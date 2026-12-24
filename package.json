@@ -8,7 +8,7 @@
   "scripts": {
     "build": "bun run scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test tests",
+    "test": "bun test ./tests",
     "test:upstream": "cd upstream/dev && npm test",
     "check": "bun run typecheck && bun run build && bun run test"
   },

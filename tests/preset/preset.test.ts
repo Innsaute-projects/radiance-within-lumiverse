@@ -1,0 +1,203 @@
+import { describe, expect, test } from 'bun:test';
+import type { SpindleAPI, UserPresetDTO } from 'lumiverse-spindle-types';
+import { releaseNames } from '#up/release/contract.js';
+import { convertPreset, installPreset, isRadiancePreset, presetEdited, shippedPresets } from '../../src/backend/preset';
+
+const [FULL, SHORT] = releaseNames as [string, string];
+const DIALOGUE = 'radiance-within-holo-dialogueColor';
+const copy = <T>(value: T): T => structuredClone(value);
+
+/** The parts of spindle.presets the module uses, behaving like the host: stored as JSON, revisions checked. */
+function fakeHost(failing = false) {
+  const rows: (UserPresetDTO & { owner: string })[] = [];
+  const warnings: string[] = [];
+  let next = 0;
+  const own = (id: string, userId?: string) => rows.find(row => row.id === id && row.owner === userId);
+  const presets = {
+    async list({ limit = 50, offset = 0, userId }: { limit?: number; offset?: number; userId?: string } = {}) {
+      if (failing) throw new Error('Presets permission not granted');
+      const mine = rows.filter(row => row.owner === userId);
+      return { data: copy(mine.slice(offset, offset + limit)), total: mine.length };
+    },
+    async get(id: string, userId?: string) { return copy(own(id, userId) ?? null); },
+    async create(input: any, userId?: string) {
+      const row = { engine: 'classic', ...JSON.parse(JSON.stringify(input)), id: `preset-${++next}`, cache_revision: 1, created_at: next, updated_at: next, owner: userId! };
+      rows.push(row);
+      return copy(row);
+    },
+    async update(id: string, input: any, userId?: string) {
+      const row = own(id, userId)!;
+      const { expected_cache_revision, ...changes } = JSON.parse(JSON.stringify(input));
+      if (expected_cache_revision !== row.cache_revision) throw new Error('revision conflict');
+      Object.assign(row, changes, { cache_revision: row.cache_revision + 1, updated_at: ++next });
+      return copy(row);
+    },
+  };
+  const spindle = { presets, log: { warn: (message: string) => warnings.push(message) } } as unknown as SpindleAPI;
+  return { spindle, rows, warnings };
+}
+
+describe.each([FULL, SHORT])('conversion of %s', name => {
+  const source = shippedPresets[name];
+  const converted = convertPreset(source, name);
+  const blocks = converted.prompt_order!;
+  const rows: { identifier: string; enabled: boolean }[] = source.prompt_order[0].order;
+
+  test('keeps every block, in order, with its switch', () => {
+    expect(blocks.length).toBe(source.prompts.length);
+    expect(blocks.map(block => block.enabled)).toEqual(rows.map(row => row.enabled));
+    for (const [index, row] of rows.entries()) {
+      const prompt = source.prompts.find((entry: any) => entry.identifier === row.identifier);
+      expect(blocks[index]!.name).toBe(prompt.name);
+      expect(blocks[index]!.content).toBe(prompt.marker ? '' : prompt.content);
+      if (!blocks[index]!.marker) expect(blocks[index]!.id).toBe(row.identifier);
+    }
+  });
+
+  test('every enabled prompt text is there', () => {
+    const texts = source.prompts.filter((p: any) => p.content && rows.find(r => r.identifier === p.identifier)?.enabled);
+    expect(texts.length).toBeGreaterThan(5);
+    for (const prompt of texts) {
+      expect(blocks.filter(block => block.enabled && block.content === prompt.content)).toHaveLength(1);
+    }
+  });
+
+  test('markers and placement around the history', () => {
+    const history = blocks.findIndex(block => block.marker === 'chat_history');
+    expect(history).toBeGreaterThan(0);
+    expect(blocks.slice(0, history + 1).every(block => block.position === 'pre_history')).toBe(true);
+    expect(blocks.slice(history + 1).filter(block => !block.marker).every(block => block.position === 'post_history')).toBe(true);
+    expect(blocks.filter(block => block.marker).map(block => block.marker)).toEqual(['main_prompt', 'world_info_before',
+      'persona_description', 'char_description', 'char_personality', 'scenario', 'world_info_after', 'dialogue_examples',
+      'chat_history', 'enhance_definitions', 'nsfw_prompt', 'jailbreak']);
+  });
+
+  test('only {{user}} and {{char}} macros', () => {
+    const macros = JSON.stringify(blocks.map(block => block.content)).match(/\{\{[^}]*\}\}/g) ?? [];
+    expect(macros.filter(macro => macro !== '{{user}}' && macro !== '{{char}}')).toEqual([]);
+  });
+
+  test('prompt behaviour texts and our mark', () => {
+    const behaviour = (converted.prompts as any).promptBehavior;
+    expect(behaviour.continueNudge).toBe(source.continue_nudge_prompt);
+    expect(behaviour.groupNudge).toBe(source.group_nudge_prompt);
+    expect(behaviour.impersonationPrompt).toBe(source.impersonation_prompt);
+    expect(behaviour.newChatPrompt).toBe('');
+    expect(behaviour.newGroupChatPrompt).toBe('');
+    expect((converted.metadata as any).radiance_within).toEqual({ release: name, version: expect.any(String) });
+  });
+});
+
+test('detection', () => {
+  expect(isRadiancePreset(null)).toBe(false);
+  expect(isRadiancePreset({ name: 'Mine' })).toBe(false);
+  expect(isRadiancePreset({ name: 'Mine', metadata: { radiance_within: {} } })).toBe(false);
+  expect(isRadiancePreset({ name: 'Renamed', metadata: { radiance_within: { release: FULL, version: '0' } } })).toBe(true);
+  for (const name of [FULL, SHORT, 'Radiance Within v3.2.1']) expect(isRadiancePreset({ name, metadata: {} })).toBe(true);
+});
+
+describe('install', () => {
+  test('adds once, then finds it, per user', async () => {
+    const host = fakeHost();
+    const [first, second] = await Promise.all([installPreset(host.spindle, 'a'), installPreset(host.spindle, 'a')]);
+    expect(first).toEqual({ state: 'added', presetId: 'preset-1' });
+    expect(second).toEqual({ state: 'selected', presetId: 'preset-1' });
+    expect((await installPreset(host.spindle, 'b')).state).toBe('added');
+    expect((await installPreset(host.spindle, 'a', { name: SHORT })).state).toBe('added');
+    expect(host.rows.map(row => [row.owner, row.name])).toEqual([['a', FULL], ['b', FULL], ['a', SHORT]]);
+  });
+
+  test('an edited copy is only rewritten on restore, and keeps samplers and name', async () => {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    const row = host.rows[0]!;
+    const marker = row.prompt_order.find(block => block.marker === 'chat_history')!.id;
+    row.name = 'My Radiance';
+    row.prompt_order[1]!.content = 'changed';
+    row.prompt_order.push({ ...row.prompt_order[1]!, id: 'extra' });
+    (row.parameters as any).samplerOverrides.temperature = 0.3;
+    (row.prompts as any).completionSettings.assistantPrefill = 'Sure';
+    (row.prompts as any).completionSettings.useSystemPrompt = false;
+    row.metadata.modelProfiles = { x: 1 };
+
+    expect((await installPreset(host.spindle, 'a')).state).toBe('changed');
+    expect(row.prompt_order[1]!.content).toBe('changed');
+    expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(true);
+
+    expect(await installPreset(host.spindle, 'a', { restore: true })).toEqual({ state: 'added', presetId: presetId! });
+    expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(false);
+    expect(host.rows).toHaveLength(1);
+    expect(row.name).toBe('My Radiance');
+    expect((row.parameters as any).samplerOverrides.temperature).toBe(0.3);
+    expect((row.prompts as any).completionSettings.useSystemPrompt).toBe(false);
+    expect(row.metadata.modelProfiles).toEqual({ x: 1 });
+    expect(row.prompt_order.find(block => block.marker === 'chat_history')!.id).toBe(marker);
+  });
+
+  test('a copy imported by hand counts', async () => {
+    const host = fakeHost();
+    const input = convertPreset(shippedPresets[FULL], FULL);
+    delete (input.metadata as any).radiance_within;
+    await host.spindle.presets.create(input, 'a');
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'selected', presetId: 'preset-1' });
+  });
+
+  test('the preferred copy wins', async () => {
+    const host = fakeHost();
+    await installPreset(host.spindle, 'a');
+    await host.spindle.presets.create(convertPreset(shippedPresets[FULL], FULL), 'a');
+    expect((await installPreset(host.spindle, 'a', { presetId: 'preset-2' })).presetId).toBe('preset-2');
+  });
+
+  test('looks past the first page', async () => {
+    const host = fakeHost();
+    for (let i = 0; i < 205; i++) await host.spindle.presets.create({ name: `other ${i}`, provider: 'loom' }, 'a');
+    await installPreset(host.spindle, 'a');
+    expect((await installPreset(host.spindle, 'a')).state).toBe('selected');
+  });
+
+  test('unavailable without the permission', async () => {
+    const host = fakeHost(true);
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'unavailable' });
+    expect(host.warnings[0]).toContain('permission');
+  });
+});
+
+describe('edited check', () => {
+  async function edited(change: (row: UserPresetDTO) => void): Promise<boolean> {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    change(host.rows[0]!);
+    return presetEdited(host.spindle, 'a', presetId!);
+  }
+  const first = (row: UserPresetDTO) => row.prompt_order[1]!;
+
+  test('the shipped one is not edited', async () => expect(await edited(() => {})).toBe(false));
+  test('host fields, names, line endings and optional cards do not count', async () => {
+    expect(await edited(row => {
+      row.name = 'Other name';
+      for (const block of row.prompt_order as any[]) Object.assign(block, { id: block.marker ? 'new' : block.id, color: 'red', name: 'x', group: 'g', stashId: 's' });
+      first(row).content = first(row).content.replaceAll('\n', '\r\n');
+      (row.prompt_order as any[]).find(block => block.id === DIALOGUE).enabled = true;
+      (row.parameters as any).samplerOverrides.temperature = 2;
+    })).toBe(false);
+  });
+  test.each<[string, (row: UserPresetDTO) => void]>([
+    ['text', row => { first(row).content += ' '; }],
+    ['switch', row => { first(row).enabled = false; }],
+    ['role', row => { first(row).role = 'user'; }],
+    ['order', row => { row.prompt_order.reverse(); }],
+    ['removal', row => { row.prompt_order.pop(); }],
+    ['optional text', row => { (row.prompt_order as any[]).find(block => block.id === DIALOGUE).content = ''; }],
+    ['behaviour', row => { (row.prompts as any).promptBehavior.continueNudge = 'go on'; }],
+    ['prefill', row => { (row.prompts as any).completionSettings.assistantPrefill = 'Sure'; }],
+  ])('%s counts', async (_, change) => expect(await edited(change)).toBe(true));
+
+  test('other presets and earlier versions are never edited', async () => {
+    const host = fakeHost();
+    for (const name of ['Other', 'Radiance Within v3.2.1']) await host.spindle.presets.create({ name, provider: 'loom' }, 'a');
+    expect(await presetEdited(host.spindle, 'a', 'preset-1')).toBe(false);
+    expect(await presetEdited(host.spindle, 'a', 'preset-2')).toBe(false);
+    expect(await presetEdited(host.spindle, 'a', 'gone')).toBe(false);
+  });
+});
