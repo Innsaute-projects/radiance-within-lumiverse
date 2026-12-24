@@ -1,0 +1,6 @@
+/* Laid over upstream's styles, for the page inside Lumiverse's sandbox frame. */
+:root { --radiance-background: url('RADIANCE_BACKGROUND'); }
+/* Lumiverse makes the frame's page transparent with !important; upstream's needs its own ground. */
+html:root { background: linear-gradient(125deg, #f4f6f315, transparent 50%) fixed, #0b1b2d !important; }
+/* The card about an unreadable save stands outside .app-shell, so the background's shade lay over it. */
+.recovery-card { position: relative; z-index: 1; }

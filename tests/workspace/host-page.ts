@@ -1,0 +1,79 @@
+// The page around the workspace in the browser test: a make-believe Lumiverse with a backend that keeps the
+// store and its revisions. The test drives it through window.lab.
+import { createViewCore } from '../../src/core/view-core';
+import { openWorkspace } from '../../src/frontend/workspace-window';
+import type { BackendMessage, FrontendMessage, RadianceClient, Snapshot, ViewCore } from '../../src/shared/contract';
+import { createSandboxFrame, showModal } from './lumiverse';
+import { chat, messages, noChat, scope, snapshot } from './story';
+
+const clientId = 'page';
+const sent: FrontendMessage[] = [];
+const calls: { method: string; args: unknown[] }[] = [];
+const store = new Map<string, { value: string | null; rev: number; by?: string }>();
+const relays = new Set<(message: BackendMessage) => void>();
+let seq = 1, core: ViewCore, mute = false;
+
+function tell(message: BackendMessage): void {
+  core.apply(message);
+  for (const relay of relays) relay(message);
+}
+function send(message: FrontendMessage): void {
+  sent.push(message);
+  if (mute) return;
+  setTimeout(() => {
+    if (message.type === 'rw:store-set') {
+      const now = store.get(message.key) ?? { value: null, rev: 0 };
+      // A window that saves twice before the first save is confirmed has overtaken nobody but itself.
+      if (message.baseRev !== now.rev && now.by !== message.clientId) {
+        tell({ type: 'rw:store-conflict', id: message.id, origin: message.clientId, entry: { key: message.key, value: now.value, rev: now.rev } });
+        return;
+      }
+      write(message.key, message.value, message.clientId);
+    } else if (message.type === 'rw:settings-patch') {
+      Object.assign(settings, message.patch);
+      tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings } });
+    }
+  }, 5);
+}
+function write(key: string, value: string | null, origin?: string): void {
+  const rev = (store.get(key)?.rev ?? 0) + 1;
+  store.set(key, { value, rev, by: origin });
+  tell({ type: 'rw:store', seq: ++seq, entries: [{ key, value, rev }], ...(origin ? { origin } : {}) });
+}
+const settings: Record<string, unknown> = {};
+const answers: Record<string, unknown> = {
+  releaseStatus: { state: 'complete', ok: true, fieldsChecked: 9, failed: [], mode: 'release' }, presetEdited: false, publicContextStatus: null,
+  readActiveLore: { books: [] }, useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
+};
+const client: RadianceClient = {
+  clientId,
+  get core() { return core; },
+  onChange: listener => core.onChange(listener),
+  call: async (method: string, ...args: unknown[]) => {
+    calls.push({ method, args });
+    // Lumiverse's part: the preset is selected, and the backend says so.
+    if (method === 'useRelease' && !answers.bound) setTimeout(() => tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName: chat.presetName, presetActive: true } }), 50);
+    return structuredClone(answers[method]) as any;
+  },
+  onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
+  send,
+  dispose() {},
+};
+const ctx: any = { ui: { showModal }, dom: { createSandboxFrame }, assets: { url: (path: string) => `/${path}` } };
+
+function start(first: Snapshot): void {
+  store.clear();
+  for (const { key, value, rev } of first.store) store.set(key, { value, rev });
+  core = createViewCore(first, { clientId, send });
+}
+start(snapshot());
+
+const lab = {
+  sent, calls, store, scope, answers, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  mute: (on: boolean) => { mute = on; },
+  open: (page?: string) => openWorkspace(ctx, client, page),
+  nextSeq: () => ++seq,
+};
+export type Lab = typeof lab;
+declare global { interface Window { lab: Lab } }
+window.lab = lab;
