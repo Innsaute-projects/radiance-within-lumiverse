@@ -1,0 +1,16 @@
+import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
+const { chromium } = await import('/opt/npm-tools/node_modules/playwright/index.mjs');
+const URL_BASE = 'http://127.0.0.1:7860', lab = await connectLab();
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const context = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+await context.addCookies(lab.cookie.split('; ').map(part => { const at = part.indexOf('='); return { name: part.slice(0, at), value: part.slice(at + 1), url: URL_BASE }; }));
+const page = await context.newPage();
+const reply = 'The road forks in the rain.\n\n<CYOA>\n1. Take the left road\n2. Take the right road\n</CYOA>';
+const chat = await lab.newChat('Review CYOA page');
+await page.goto(`${URL_BASE}/chat/${chat}`); await page.locator('[data-component="InputArea"] textarea').waitFor(); await page.waitForTimeout(2000);
+await page.evaluate(() => { const w = window as any; w.log = []; let last = ''; const look = () => { const all = [...document.querySelectorAll<HTMLElement>('[data-component="MessageContent"]')]; const t = all.at(-1)?.innerText.replace(/\s+/g, ' ') ?? ''; if (t !== last && !/^\*?Mira/.test(t)) { w.log.push(t); last = t; } requestAnimationFrame(look); }; look(); });
+await lab.script([{ text: reply, delayMs: 40, chunkSize: 12 }]);
+await lab.send('I walk.', { chatId: chat }); await page.waitForTimeout(2500);
+const log = await page.evaluate(() => (window as any).log); console.log('longest text the player saw :', log.reduce((a: string, b: string) => b.length > a.length ? b : a, '')); console.log('what stays on the page      :', log.at(-1));
+await page.screenshot({ path: '/home/claude/review/s/cyoa.png' });
+await browser.close(); lab.close(); process.exit(0);

@@ -1,0 +1,11 @@
+import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
+const lab = await connectLab();
+const chat = await lab.newChat('Review CYOA');
+const full = 'The road forks in the rain.\n\n<CYOA>\n1. Take the left road\n2. Take the right road\n</CYOA>';
+const sheet = 'You rest.\n\n<Character_Sheet>\nHP: 12/20\nGold: 7\n</Character_Sheet>';
+await lab.script([full, sheet]);
+const a = await lab.send('I walk.', { chatId: chat });
+console.log('model wrote  :', JSON.stringify(full)); console.log('stored text  :', JSON.stringify(a.message!.content), JSON.stringify(a.message!.swipes));
+const b = await lab.send('I rest.', { chatId: chat });
+console.log('model wrote  :', JSON.stringify(sheet)); console.log('stored text  :', JSON.stringify(b.message!.content));
+console.log(chat); lab.close(); process.exit(0);
