@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["bun-types"],
+    "strict": true, "skipLibCheck": true, "noEmit": true, "allowJs": false,
+    "resolveJsonModule": true, "forceConsistentCasingInFileNames": true, "allowImportingTsExtensions": true
+  },
+  "include": ["src", "scripts", "tests"],
+  "exclude": ["node_modules", "dist", "upstream"]
+}

@@ -1,0 +1,133 @@
+/* World State and Inventory pages, and their reply panels. */
+/* The first card of both pages is the window's own panel (live-panels.js, world-live.css) with
+   quiet edit buttons on it. These rules never touch the window itself. */
+.w-live-panel>.w-live{padding:20px 22px 22px}
+.w-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin-left:-7px}
+.w-tool{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:2px 7px;border-radius:5px;color:var(--subtle);font-size:.78rem;line-height:1.4;white-space:nowrap}
+.w-tool .icon{width:13px;height:13px}
+.w-pen{display:inline-grid;place-items:center;flex-shrink:0;width:24px;height:24px;border-radius:5px;color:var(--subtle)}
+#page-content .w-live button.w-pen .icon,#page-content .w-live .rp-scene-label button.w-pen>.icon{width:13px;height:13px;color:inherit}
+.w-tool:hover,.w-pen:hover{background:#e4ecf114;color:var(--accent)}
+.w-tool.is-danger:hover,.w-pen.is-danger:hover{color:#f0a0a0}
+.w-pen:disabled{opacity:.35;pointer-events:none}
+.w-since{margin-left:auto;color:var(--subtle);font-size:.72rem;white-space:nowrap}
+.rp-scene-label .w-pen{margin:-4px -7px -4px auto}
+.rp-scene-mood .w-pen{align-self:center;margin:-3px -7px -3px auto}
+.rp-scene-box .w-tools{margin-top:auto}
+.w-live .rp-character{display:flex;flex-direction:column}
+.rp-character>.w-tools{margin:auto 0 0;padding:5px 12px 6px 5px;border-top:1px solid #dce6ef0d}
+.w-live .rp-section-label>span:nth-child(2){margin-left:auto;color:#8fa8bb;font-size:.75rem}
+.w-live .rp-section-label>.w-tool{margin:-4px -7px -4px 0;color:var(--accent)}
+.rp-away .w-tools{margin-top:2px}
+.rp-drawer-body>.w-tools,.rp-drawer-body>.w-hint{margin-top:8px}
+#page-content .w-live .w-currency-fold{margin-bottom:16px}
+.w-item-tools{display:inline-flex;align-self:flex-start;flex-shrink:0;margin-right:-7px}
+#page-content .rp-scene-box small.w-said{color:var(--subtle);font-size:.75rem}
+.w-live ul{margin:0;padding:0;list-style:none}
+.w-live li{margin-top:0}
+.w-live .rp-you{margin-bottom:0}
+#page-content .rp-phase-dock{position:static}
+.w-tracking .s-note{margin-top:0}
+.w-no-money{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.w-initial{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-family:var(--heading);font-weight:750;font-size:.8125rem}
+.w-updated{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font-size:.75rem;color:var(--green);white-space:nowrap}
+.w-updated .icon{width:13px;height:13px}
+.w-actions{display:flex;flex-wrap:wrap;gap:6px}
+.w-empty{font-size:.875rem;color:var(--subtle);margin:0}
+.w-hint{font-size:.8125rem;color:var(--subtle);line-height:1.6;margin:4px 0 0}
+/* What came in, went out or moved: on the Inventory page and in the pop-up. */
+.w-log{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(max(260px,calc((100% - 20px)/2)),1fr));gap:8px 20px}
+.w-log>li{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:1px 8px;min-width:0;margin:0;padding:4px 0 4px 11px;border-left:2px solid #dce6ef26;font-size:.8125rem;line-height:1.55;overflow-wrap:anywhere}
+.w-log>li.is-up{border-left-color:#a3dac58c}
+.w-log>li.is-down{border-left-color:#e7a59a8c}
+.w-log b{color:#f0d79e;font-weight:650}
+.w-log span{color:#e0e7eb}
+.w-log small{flex-basis:100%;color:#9fb3c2;font-size:.75rem}
+.w-log-empty{font-size:.8125rem;line-height:1.7;color:#a8bdce}
+.w-log-older{margin-top:10px}
+.w-log-older>summary{cursor:pointer;font-size:.8125rem;color:#b9c9d6;padding:6px 12px}
+.w-log-older[open]>summary{margin-bottom:2px}
+.w-log-older .w-log{margin-top:8px}
+.w-new-coin{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;padding-top:12px;border-top:1px solid var(--border-subtle)}
+/* Arc phase and scene phase */
+.w-phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-top:16px}
+.w-phase{display:grid;gap:8px;border:1px solid var(--border);border-radius:10px;background:#0b1826;padding:12px 14px}
+.w-phase-label{font-size:.6875rem;text-transform:uppercase;letter-spacing:.08em;color:var(--subtle)}
+.w-phase strong{font-size:.9375rem;color:var(--text);overflow-wrap:anywhere}
+.w-phase-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.w-phase-bar>span{height:4px;border-radius:3px;background:#2a3a4b}
+.w-phase-bar>span.is-past{background:#b8862f8c}
+.w-phase-bar>span.is-now{background:#f5b53d;box-shadow:0 0 8px #f5b53d80}
+/* What the World State tracks */
+.w-parts{display:grid;gap:14px}
+.w-part-group{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;align-items:start}
+.w-part-label{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--subtle);padding-top:9px}
+.w-part-row{display:flex;flex-wrap:wrap;gap:8px}
+.w-part{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 12px 5px 7px;border:1px solid var(--border);border-radius:999px;background:#0c2032;color:#aebfca;font-size:.84rem}
+.w-part:hover{border-color:#d7c1926b;color:#e8d9bb}
+.w-part-tick{display:grid;place-items:center;width:17px;height:17px;border:1px solid #9fb4c366;border-radius:50%;flex-shrink:0}
+.w-part-tick>.icon{width:11px;height:11px;opacity:0;stroke-width:2.6}
+.w-part.is-on{border-color:#e2c78e99;background:#d6ba7d1c;color:#f3dcae}
+.w-part.is-on .w-part-tick{background:#e8c98a;border-color:#e8c98a;color:#1b1406}
+.w-part.is-on .w-part-tick>.icon{opacity:1}
+.w-part small{font-size:.6875rem;color:var(--green)}
+@media (max-width:720px){.w-part-group{grid-template-columns:1fr}.w-part-label{padding-top:0}}
+/* The character's own status block */
+.w-status-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px;font-size:.875rem;font-weight:650;letter-spacing:.04em;color:var(--text)}
+.w-status-title .icon{width:15px;height:15px;color:var(--accent)}
+.w-status{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.w-status>li{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface2);padding:10px 14px}
+.w-status-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;flex:1;min-width:min(240px,100%)}
+.w-status-main strong{font-size:.875rem;color:var(--text);overflow-wrap:anywhere}
+.w-status-value{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+.w-status-value.is-unset{color:var(--subtle);font-style:italic}
+.w-status-feed{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;color:var(--green)}
+.w-status-feed .icon{width:13px;height:13px}
+.w-status-feed.is-paused{color:var(--muted);font-style:italic}
+.w-status-show.is-on{border-color:#e2c78e66;color:#f3dcae}
+.w-found-list{display:grid;gap:6px;max-height:min(420px,55vh);overflow:auto;padding-right:4px}
+.w-found{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface2);padding:9px 12px;cursor:pointer}
+.w-found input{margin-top:3px;accent-color:#e8c98a}
+.w-found>span{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;min-width:0}
+.w-found strong{font-size:.875rem;color:var(--text)}
+.w-found span>span{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+.w-found small{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--green)}
+.w-found small .icon{width:12px;height:12px}
+/* Reply panels */
+.rp-atmosphere{font-size:.8125rem;line-height:1.7;color:#b8c8d5;margin:-9px 0 18px}
+.rp-you{border:1px solid #dce6ef19;border-radius:9px;background:#c5d6e305;margin-bottom:20px}
+.rp-you>header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:11px 13px;border-bottom:1px solid #dce6ef13}
+.rp-you>header .icon{width:15px;height:15px;color:#f1cc83}
+.rp-you h3{font-size:.8125rem;color:#e2e5df}
+.rp-you>header>span{font-size:.75rem;color:#9fb6c7}
+.rp-facts{display:grid;gap:10px;padding:13px;margin:0}
+.rp-facts>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px}
+.rp-character .rp-facts>div{grid-template-columns:96px minmax(0,1fr)}
+.rp-facts dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:#9eb3c3;line-height:1.8}
+.rp-facts dd{font-size:.8125rem;line-height:1.7;color:#d3dde3;margin:0;overflow-wrap:anywhere}
+.rp-elsewhere{display:flex;align-items:flex-start;gap:8px;margin-top:13px;font-size:.8125rem;line-height:1.7;color:#aebfce;overflow-wrap:anywhere}
+.rp-elsewhere .icon{width:15px;height:15px;flex-shrink:0;margin-top:3px;color:#d9c79f}
+.rp-elsewhere strong{color:#d5dfe4;margin-right:4px}
+.rp-elsewhere>div{min-width:0;flex:1}
+.rp-elsewhere ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
+.rp-elsewhere li{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0}
+.rp-elsewhere li small{font-size:.75rem;color:#93a9ba}
+.rp-thread-card ul{margin:0;padding-left:20px;font-size:.8125rem;line-height:1.8;color:#aebfce;overflow-wrap:anywhere}
+.rp-wealth{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:18px}
+.rp-coin{display:flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid #e9c77e40;border-radius:23px;background:#f1d39012;font-size:.8125rem}
+.rp-coin .icon{width:15px;height:15px;color:#f1cc83}
+.rp-coin span{color:#c6d2dc;text-transform:capitalize}
+.rp-coin strong{color:#fff1d5}
+.rp-coin.is-empty{border-color:#dce6ef19;background:transparent}
+.rp-coin.is-empty strong,.rp-coin.is-empty .icon{color:#8fa5b6}
+.rp-items{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px}
+.rp-items>li{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;border:1px solid #dce6ef17;border-radius:8px;background:#0c1a26;padding:10px 12px;font-size:.8125rem;color:#dfe6ea;overflow-wrap:anywhere;min-width:0}
+.rp-items b{color:#f1cc83}
+.rp-items small{flex-basis:100%;font-size:.75rem;color:#93a9ba}
+@media(max-width:900px){.w-new-coin{grid-template-columns:1fr}}
+/* Lists here space their own rows; no extra gap above each one. */
+.rp-items>li,.rp-elsewhere li{margin-top:0}
+/* A long mood wraps inside the card header instead of pushing past it. */
+.rp-character-tag{white-space:normal;overflow-wrap:anywhere;text-align:left}
+/* Narrower desktop windows: the reply tabs tighten so more of the row fits. */
+@media(max-width:1500px){.rp-tab{padding:11px 11px;gap:6px}}

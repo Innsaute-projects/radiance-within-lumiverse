@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "name": "Radiance Within",
+  "identifier": "radiance_within",
+  "author": "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
+  "github": "https://github.com/Innsaute-glitch/radiance-within-lumiverse",
+  "homepage": "https://github.com/Innsaute-glitch/radiance-within-lumiverse",
+  "description": "Keeps track of a roleplay story in the background: World State, Inventory, Bonds, Quests, Body State, Rivals, Family Tree and more.",
+  "permissions": ["chats", "chat_mutation", "generation", "interceptor", "presets", "characters", "personas", "world_books", "ui_panels"],
+  "entry_backend": "dist/backend.js",
+  "entry_frontend": "dist/frontend.js",
+  "frontend_assets_dir": "dist/assets",
+  "interceptorTimeoutMs": 30000,
+  "minimum_lumiverse_version": "1.3.0"
+}

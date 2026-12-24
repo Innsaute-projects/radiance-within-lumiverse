@@ -1,0 +1,177 @@
+// The one contract between the backend, the frontend and the workspace frame.
+// Everything that crosses a boundary is declared here. Change it only with a reason, and say so.
+
+export const PROTOCOL = 1;
+export const IDENTIFIER = 'radiance_within';
+
+/** A chat message in the shape the upstream trackers read (SillyTavern's), built by src/compat/messages.ts. */
+export interface StMessage {
+  /** Lumiverse message id. Upstream ignores it; the in-chat UI needs it. */
+  lumiId: string;
+  is_user: boolean;
+  /** Upstream's flag for a hidden message or a host note. A Lumiverse hidden message sets it. */
+  is_system: boolean;
+  name: string;
+  /** The full reply as the trackers must see it: visible text plus the hidden blocks kept in the vault. */
+  mes: string;
+  /** ISO time of the ACTIVE swipe. Upstream keys reply updates on it, so it must never change for a swipe. */
+  send_date: string;
+  gen_started: string;
+  gen_finished: string;
+  swipe_id: number;
+  /** Present only where upstream needs other swipes (branches). May be omitted on the wire. */
+  swipes?: string[];
+  swipe_info?: { send_date: string; gen_started: string; gen_finished: string; extra?: Record<string, unknown> }[];
+  /** Lumiverse character id of the speaker, or absent. Stands in for SillyTavern's avatar file name. */
+  original_avatar?: string;
+  extra: Record<string, unknown>;
+}
+
+export interface CharacterInfo { id: string; name: string }
+
+/** Who and what the open chat is. `chatId: null` means no chat is open. */
+export interface ChatContext {
+  chatId: string | null;
+  account: string;
+  personaId: string | null;
+  userName: string;
+  /** The character of a one-to-one chat; in a group, the member replying or null. */
+  characterId: string | null;
+  /** Characters of this chat (one, or a group's members), not the whole library. */
+  characters: CharacterInfo[];
+  groupId: string | null;
+  /** chat.metadata.branched_from: the chat this one was branched from. */
+  branchedFrom: string | null;
+  /** Name of the preset this chat generates with. */
+  presetName: string | null;
+  /** Whether that preset is a Radiance Within one. The trackers only run then. */
+  presetActive: boolean;
+}
+
+/** One persisted text value. Keys are upstream's own localStorage keys (host-state.js, preferences.js). */
+export interface StoreEntry { key: string; value: string; rev: number }
+
+/** Upstream's extensionSettings.radianceWithin, plus this port's own switches. Account-wide. */
+export interface RadianceSettings {
+  sharedSettings?: boolean;
+  dock?: Record<string, unknown>;
+  /** Keep hidden update blocks out of the stored reply text (default true). See docs/ARCHITECTURE.md, "The vault". */
+  vault?: boolean;
+  [key: string]: unknown;
+}
+
+export interface Snapshot {
+  protocol: number;
+  version: string;
+  seq: number;
+  context: ChatContext;
+  messages: StMessage[];
+  store: StoreEntry[];
+  settings: RadianceSettings;
+  generating: boolean;
+}
+
+/** Backend to frontend, and relayed unchanged from the frontend to the workspace frame. */
+export type BackendMessage =
+  | { type: 'rw:snapshot'; snapshot: Snapshot }
+  /** Replaces the chat from index `from` on: chat = [...chat.slice(0, from), ...messages]. */
+  | { type: 'rw:messages'; chatId: string; seq: number; from: number; messages: StMessage[] }
+  | { type: 'rw:context'; chatId: string | null; seq: number; context: ChatContext }
+  /** `value: null` removes the key. `origin` is the clientId whose write this confirms. */
+  | { type: 'rw:store'; seq: number; entries: { key: string; value: string | null; rev: number }[]; origin?: string }
+  /** A write whose baseRev was stale. The receiver takes `entry` as the truth and tells the person. */
+  | { type: 'rw:store-conflict'; id: string; origin: string; entry: { key: string; value: string | null; rev: number } }
+  | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
+  | { type: 'rw:generating'; chatId: string; generating: boolean; generationType: string }
+  | { type: 'rw:reply'; id: string; ok: true; value: unknown }
+  | { type: 'rw:reply'; id: string; ok: false; error: string };
+
+/** Things only the backend can do. Args and results are JSON. */
+export interface BackendCalls {
+  /** Upstream readActiveLore: { books: [...] } for Abilities and story currencies. */
+  readActiveLore: { args: []; result: { books: unknown[] } };
+  /** Adds the preset if it is missing (or restores it) and returns upstream's useRelease states. */
+  useRelease: { args: [{ restore?: boolean; name?: string }]; result: { state: string } };
+  presetEdited: { args: []; result: boolean };
+  releaseStatus: { args: []; result: { state: string; [key: string]: unknown } };
+  requestStoryUpdate: { args: [string]; result: boolean };
+  queuePublicContext: { args: [unknown]; result: boolean };
+  publicContextStatus: { args: []; result: unknown };
+  /** Which declared permissions are missing, for the drawer tab to say so. */
+  missingPermissions: { args: []; result: string[] };
+}
+
+export type FrontendMessage =
+  /** Sent on start, on every chat or persona change, and to resync after a gap in `seq`. */
+  | { type: 'rw:hello'; clientId: string; chatId: string | null }
+  | { type: 'rw:store-set'; clientId: string; id: string; key: string; value: string | null; baseRev: number }
+  | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings> }
+  | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] };
+
+/** A synchronous, localStorage-shaped store. The upstream code reads and writes it as if it were localStorage. */
+export interface SyncStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+  key(index: number): string | null;
+  readonly length: number;
+  revOf(key: string): number;
+}
+
+/**
+ * The upstream trackers over one chat, the same object in the backend, the frontend and the workspace frame.
+ * `services` holds what upstream's index.js keeps in its variables of the same names, unchanged: read the
+ * upstream native-*.js file for what each offers.
+ */
+export interface Core {
+  getContext(): any;
+  currentScope(): string | null;
+  /** currentScope(), or the "home" scope with no chat open (the settings new chats start from). */
+  workspaceScope(): string | null;
+  /** The saved workspace's `values` for the open chat (defaults and carried settings applied), or null. */
+  values(): Record<string, any> | null;
+  /** Upstream's `settled` storage: defaults, carried settings, branches and shared settings applied. */
+  storage: Pick<SyncStore, 'getItem' | 'setItem'>;
+  rawStorage: Pick<SyncStore, 'getItem' | 'setItem'>;
+  freshState(key?: string | null, alone?: boolean): string;
+  sharing(): boolean;
+  setSharing(on: boolean, key: string): boolean;
+  dock(): any;
+  setDock(patch: any): boolean;
+  services: {
+    story: any; requests: any; dialogue: any; notebook: any; worldState: any; bonds: any; abilities: any; fame: any;
+    seeds: any; body: any; quests: any; palette: any; scene: any; rivals: any; family: any; relations: any; writing: any;
+    publicContext: any; sounds: any; language: any;
+  };
+  /** Settings or workspace changed: every service re-reads what it caches. */
+  refresh(): void;
+  dispose(): void;
+}
+
+/** A Core fed by BackendMessages instead of by Spindle. Used by the frontend and by the workspace frame. */
+export interface ViewCore extends Core {
+  readonly snapshot: Snapshot;
+  /** Applies one backend message. Returns false when a gap in `seq` was found and the caller must send rw:hello. */
+  apply(message: BackendMessage): boolean;
+  /** Called after the chat, the store, the settings or the context changed, whoever changed it. */
+  onChange(listener: (what: 'chat' | 'messages' | 'store' | 'settings' | 'context' | 'generating') => void): () => void;
+}
+export interface ViewCoreOptions {
+  clientId: string;
+  /** Sends a store write or a settings change towards the backend. */
+  send(message: FrontendMessage): void;
+}
+
+/** What the frontend modules work with (src/frontend/client.ts). */
+export interface RadianceClient {
+  readonly clientId: string;
+  /** Null until the first snapshot came. */
+  readonly core: ViewCore | null;
+  onChange: ViewCore['onChange'];
+  call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
+  /** Every raw backend message, for relaying to the workspace frame. */
+  onBackendMessage(listener: (message: BackendMessage) => void): () => void;
+  /** Sends a message as is; the frame's own messages go through here. */
+  send(message: FrontendMessage): void;
+  dispose(): void;
+}
