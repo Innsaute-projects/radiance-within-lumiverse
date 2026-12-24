@@ -1,0 +1,43 @@
+/* The drawer tab follows Lumiverse's theme: its variables pass into the shadow root. */
+:host { display: block; color: var(--lumiverse-text, #eee); font-family: var(--lumiverse-font-family, system-ui, sans-serif); font-size: calc(13px * var(--lumiverse-font-scale, 1)); line-height: 1.5; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.tab { display: grid; gap: 18px; padding: 2px 2px 20px; }
+section { display: grid; gap: 8px; min-width: 0; }
+h3, p, ul { margin: 0; padding: 0; }
+h3 { color: var(--lumiverse-text-muted, #bbb); font-size: calc(11px * var(--lumiverse-font-scale, 1)); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+ul { display: grid; gap: 6px; list-style: none; }
+.icon { flex: none; width: 17px; height: 17px; }
+.state { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--lumiverse-border, #8884); border-radius: var(--lumiverse-radius, 8px); background: var(--lumiverse-fill-subtle, #0002); }
+.state strong { display: flex; align-items: center; gap: 8px; font-size: calc(14px * var(--lumiverse-font-scale, 1)); font-weight: 600; }
+.state strong::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--lumiverse-text-dim, #888); }
+.state.is-on strong::before { background: var(--lumiverse-success, #22c55e); }
+.state.is-off strong::before { background: var(--lumiverse-warning, #f59e0b); }
+.state p, .hint, li p { color: var(--lumiverse-text-muted, #bbb); overflow-wrap: anywhere; }
+.state button { justify-self: start; margin-top: 6px; }
+.said { padding-top: 6px; color: var(--lumiverse-text, #eee); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible { outline: 2px solid var(--lumiverse-primary, #9370db); outline-offset: 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 7px 14px; border: 1px solid var(--lumiverse-border, #8884); border-radius: var(--lumiverse-radius, 8px); background: var(--lumiverse-fill-subtle, #0002); transition: background var(--lumiverse-transition-fast, 150ms ease), border-color var(--lumiverse-transition-fast, 150ms ease); }
+.btn:hover:not(:disabled) { background: var(--lumiverse-fill-hover, #0003); border-color: var(--lumiverse-border-hover, #8886); }
+.btn.is-main { border-color: var(--lumiverse-primary-050, #9370db80); background: var(--lumiverse-primary-015, #9370db26); }
+.btn.is-main:hover:not(:disabled) { background: var(--lumiverse-primary-020, #9370db33); }
+.windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 4px; }
+.page { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 10px; border: 0; border-radius: var(--lumiverse-radius, 8px); background: none; text-align: left; }
+.page .icon { color: var(--lumiverse-primary-text, var(--lumiverse-text-muted, #bbb)); }
+.page:hover { background: var(--lumiverse-fill-subtle, #0002); }
+.row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.row > div { display: grid; gap: 2px; min-width: 0; }
+.row strong { font-weight: 550; }
+.switch { position: relative; flex: none; width: 38px; height: 22px; margin-top: 1px; padding: 0; border: 1px solid var(--lumiverse-border-hover, #8886); border-radius: 999px; background: var(--lumiverse-fill, #0004); transition: background var(--lumiverse-transition-fast, 150ms ease); }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--lumiverse-text-muted, #bbb); transition: transform var(--lumiverse-transition-fast, 150ms ease); }
+.switch[aria-checked="true"] { border-color: transparent; background: var(--lumiverse-primary, #9370db); }
+.switch[aria-checked="true"]::after { background: #fff; transform: translateX(16px); }
+.sides { display: flex; flex-wrap: wrap; gap: 6px; }
+.sides .btn { min-height: 32px; padding: 5px 12px; }
+.sides .btn[aria-pressed="true"] { border-color: var(--lumiverse-primary-050, #9370db80); background: var(--lumiverse-primary-015, #9370db26); }
+.missing li { padding: 8px 12px; border-left: 3px solid var(--lumiverse-warning, #f59e0b); border-radius: 4px; background: var(--lumiverse-warning-015, #f59e0b26); }
+.missing strong { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

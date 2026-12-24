@@ -1,0 +1,350 @@
+// Users, pages, saved texts and what happens to them when things go wrong.
+import { describe, expect, test } from 'bun:test';
+import { createViewCore } from '../../src/core/view-core';
+import type { BackendMessage, FrontendMessage } from '../../src/shared/contract';
+import { preferencesKey } from '#up/preferences.js';
+import { normalizeState } from '#up/ui/workspace-state.js';
+import { Table, change, hidden, world } from './harness';
+import { PRESET } from './fake-spindle';
+
+const scene = (place: string) => world(`Loc: ${place}\nClock: 18:00`);
+const place = (view: { core: any }) => view.core.services.worldState.view()?.view.scene.location;
+const saved = (table: Table, part: string) => [...table.host.files.keys()].filter(name => name.includes(part)).sort();
+
+describe('saving', () => {
+  test('everything is there again after a restart, also for a page that stayed open', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    await table.play(chat, 'One.', `A.${scene('North Gate')}${hidden(['Inventory_Update', 'Gained: Brass key | Why: found'])}`);
+    await change(view.client, host, values => { values['world.currencies'] = ['royal coin']; values['seeds.enabled'] = false; });
+    view.core.setDock({ on: true, side: 'left' }); await host.settle();
+    await table.restart();
+    // The open page writes on what it knew. The backend has never heard of the page.
+    await change(view.client, host, values => { values['world.currencies'] = ['royal coin', 'credit']; });
+    await host.settle(60);
+    expect(view.core.values()!['world.currencies']).toEqual(['royal coin', 'credit']);
+    const fresh = await table.view(chat);
+    expect(fresh.core.values()!['world.currencies']).toEqual(['royal coin', 'credit']);
+    expect(fresh.core.values()!['seeds.enabled']).toBe(false);
+    expect(fresh.core.dock()).toEqual({ on: true, size: 100, side: 'left' });
+    expect(place(fresh)).toBe('North Gate');
+    const { told } = await table.play(chat, 'Two.', 'B.');
+    expect(told).toContain('North Gate'); expect(told).toContain('Brass key');
+    expect(table.errors()).toEqual([]);
+  });
+
+  test('one file per workspace, with names any file system takes', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat();
+    await table.play(chat, 'One.', 'A.');
+    expect(saved(table, 'workspaces')).toEqual([`u1/workspaces/character-mira/${chat}/persona-u1.json`]);
+    expect([...host.files.keys()].every(name => /^[\w./-]+$/.test(name) && !name.endsWith('.new'))).toBe(true);
+    const odd = 'CON'; host.characters.set(odd, { id: odd, name: 'Con', world_book_ids: [], extensions: {} });
+    const other = host.newChat('u1', { character: odd });
+    await table.play(other, 'One.', 'A.');
+    expect(saved(table, other)).toHaveLength(1);
+    expect(saved(table, other)[0]).toMatch(/character-x[0-9a-f]{16}3\//);
+  });
+
+  test('a chat keeps the settings it is played with, from its first reply', async () => {
+    const table = new Table(), { host } = table, first = host.newChat(), second = host.newChat(), view = await table.view(first);
+    await change(view.client, host, values => { values['notebook.maxTruths'] = 2; });
+    expect(saved(table, second)).toEqual([]);
+    await table.play(second, 'One.', 'A.');
+    expect(saved(table, second)).toHaveLength(1);
+    await change(view.client, host, values => { values['notebook.maxTruths'] = 5; });
+    expect((await table.view(second)).core.values()!['notebook.maxTruths']).toBe(2);
+    expect((await table.view(host.newChat())).core.values()!['notebook.maxTruths']).toBe(5);
+    // Not with another preset.
+    host.set('u1', 'activeLoomPresetId', 'p-other');
+    const third = host.newChat(); await table.play(third, 'One.', 'A.');
+    expect(saved(table, third)).toEqual([]);
+  });
+
+  test('a workspace that is open while its first reply comes goes on saving', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), scope = view.core.workspaceScope()!;
+    const shown = view.core.storage.getItem(scope);
+    await table.play(chat, 'One.', 'A.');
+    expect(saved(table, chat)).toHaveLength(1);
+    // What openWorkspace compares before every save (host-state.js).
+    expect(view.core.storage.getItem(scope)).toBe(shown);
+  });
+
+  test('a file that cannot be read is kept, and nothing is tracked or saved over it', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat();
+    await table.play(chat, 'One.', `A.${scene('North Gate')}`);
+    const [name] = saved(table, 'workspaces');
+    await table.restart();
+    host.files.set(name!, 'half a fi');
+    const { told } = await table.play(chat, 'Two.', `B.${scene('Salt Harbor')}`);
+    expect(told).toBe('');
+    expect(host.files.get(name!)).toBe('half a fi');
+    const view = await table.view(chat);
+    expect(view.core.values()).toBeNull();
+    expect(view.core.rawStorage.getItem(view.core.currentScope()!)).toBe('half a fi');
+    // The person starts over: the file is set aside, not lost.
+    view.core.storage.setItem(view.core.currentScope()!, view.core.freshState(null)); await host.settle();
+    expect(saved(table, 'damaged').map(file => host.files.get(file))).toEqual(['half a fi']);
+    expect(JSON.parse(host.files.get(name!)!).v).toBe(1);
+    expect(await table.peek(chat)).toContain('Salt Harbor');
+  });
+
+  test('a disk that fails for a while loses nothing', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    host.fullDisk = true;
+    await change(view.client, host, values => { values['world.currencies'] = ['royal coin']; });
+    expect(saved(table, chat)).toEqual([]);
+    host.fullDisk = false;
+    await host.settle(400);
+    expect(host.files.get(saved(table, chat)[0]!)).toContain('royal coin');
+  });
+
+  test('a write that was cut short leaves the last one whole', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    await change(view.client, host, values => { values['world.currencies'] = ['royal coin']; });
+    const [name] = saved(table, chat);
+    await table.restart();
+    host.files.set(`${name}.new`, '{"v":1,"key"');
+    expect((await table.view(chat)).core.values()!['world.currencies']).toEqual(['royal coin']);
+  });
+
+  test('deleted chats and characters take their workspaces along', async () => {
+    const table = new Table(), { host } = table, one = host.newChat(), two = host.newChat(), three = host.newChat('u1', { character: 'tomas' });
+    for (const chat of [one, two, three]) await table.play(chat, 'One.', 'A.');
+    host.deleteChat(one); await host.settle();
+    expect(saved(table, 'workspaces')).toHaveLength(2); expect(saved(table, one)).toEqual([]);
+    host.deleteCharacter('mira'); await host.settle();
+    expect(saved(table, 'workspaces')).toEqual([`u1/workspaces/character-tomas/${three}/persona-u1.json`]);
+  });
+});
+
+describe('users and pages', () => {
+  test('two users share nothing', async () => {
+    const table = new Table(), { host } = table, mine = host.newChat('u1'), theirs = host.newChat('u2'), a = await table.view(mine, 'u1'), b = await table.view(theirs, 'u2');
+    await Promise.all([table.play(mine, 'One.', `A.${scene('North Gate')}`), table.play(theirs, 'Uno.', `B.${scene('Salt Harbor')}`)]);
+    await change(a.client, host, values => { values['seeds.enabled'] = false; values['world.currencies'] = ['royal coin']; });
+    a.core.setDock({ on: true }); await host.settle();
+    expect(place(a)).toBe('North Gate'); expect(place(b)).toBe('Salt Harbor');
+    expect(b.core.values()!['seeds.enabled']).toBe(true); expect(b.core.dock().on).toBe(false);
+    expect(JSON.stringify(b.page.seen)).not.toContain('North Gate'); expect(JSON.stringify(b.page.seen)).not.toContain('royal coin'); expect(JSON.stringify(b.page.seen)).not.toContain('u1');
+    expect([...host.files.keys()].filter(name => name.startsWith('u2/')).map(name => host.files.get(name)).join()).not.toContain('royal coin');
+    // A chat of somebody else's stays closed, whoever asks for it.
+    const nosy = await table.view(mine, 'u2');
+    expect(nosy.core.snapshot.context.chatId).toBeNull();
+    expect(JSON.stringify(nosy.page.seen)).not.toContain('North Gate');
+  });
+
+  test('two pages with different chats each hear of their own', async () => {
+    const table = new Table(), { host } = table, one = host.newChat(), two = host.newChat(), a = await table.view(one), b = await table.view(two);
+    await table.play(one, 'One.', `A.${scene('North Gate')}`);
+    expect(place(a)).toBe('North Gate'); expect(b.core.snapshot.messages).toHaveLength(1);
+    await change(a.client, host, values => { values['world.currencies'] = ['royal coin']; });
+    expect(JSON.stringify(b.page.seen)).not.toContain('royal coin');
+    b.page.open(one); await host.settle(60);
+    expect(place(b)).toBe('North Gate'); expect(b.core.values()!['world.currencies']).toEqual(['royal coin']);
+  });
+
+  test('of two pages that save the same chat the second one hears that it was late', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), a = await table.view(chat), b = await table.view(chat), scope = a.core.currentScope()!;
+    const with_ = (core: any, coin: string) => { const state = JSON.parse(core.storage.getItem(scope)); state.values['world.currencies'] = [coin]; return JSON.stringify(state); };
+    a.core.storage.setItem(scope, with_(a.core, 'royal coin'));
+    b.core.storage.setItem(scope, with_(b.core, 'credit'));
+    b.core.storage.setItem(scope, with_(b.core, 'credit note')); // before the answer
+    expect(b.core.values()!['world.currencies']).toEqual(['credit note']);
+    await host.settle();
+    expect(a.core.values()!['world.currencies']).toEqual(['royal coin']); expect(b.core.values()!['world.currencies']).toEqual(['royal coin']);
+    const conflicts = b.page.seen.filter((message: BackendMessage) => message.type === 'rw:store-conflict');
+    expect(conflicts.length).toBeGreaterThan(0); expect(conflicts[0].origin).toBe(b.client.clientId);
+    expect(a.page.seen.filter((message: BackendMessage) => message.type === 'rw:store-conflict')).toEqual([]);
+    expect(host.files.get(saved(table, chat)[0]!)).toContain('royal coin');
+    // From here on it can save again, several times in a row and without waiting.
+    for (const coin of ['x', 'y', 'z']) b.core.storage.setItem(scope, with_(b.core, coin));
+    await host.settle();
+    expect(a.core.values()!['world.currencies']).toEqual(['z']);
+    expect(a.core.rawStorage.getItem(scope)).toBe(b.core.rawStorage.getItem(scope));
+  });
+
+  test('one set of settings reaches every chat, and each gets its own back', async () => {
+    const table = new Table(), { host } = table, one = host.newChat(), two = host.newChat(), a = await table.view(one), b = await table.view(two);
+    await change(a.client, host, values => { values['story.language'] = 'German'; });
+    await change(b.client, host, values => { values['story.language'] = 'Polish'; });
+    expect(b.core.setSharing(true, b.core.workspaceScope()!)).toBe(true); await host.settle();
+    expect(a.core.sharing()).toBe(true); expect(a.core.values()!['story.language']).toBe('Polish');
+    expect((await table.play(one, 'One.', 'A.')).prompt.some((item: any) => /IN POLISH ONLY/.test(item.content))).toBe(true);
+    b.core.setSharing(false, b.core.workspaceScope()!); await host.settle();
+    expect(a.core.values()!['story.language']).toBe('German'); expect(b.core.values()!['story.language']).toBe('Polish');
+  });
+
+  test('without a chat a page shows the settings new chats start from', async () => {
+    const table = new Table(), { host } = table, view = await table.view(null);
+    expect(view.core.currentScope()).toBeNull(); expect(view.core.values()).toBeNull();
+    expect(view.core.workspaceScope()).toContain('"home"');
+    await change(view.client, host, values => { values['seeds.enabled'] = false; });
+    expect(saved(table, 'workspaces')).toEqual([]);
+    const chat = host.newChat();
+    view.page.open(chat); await host.settle(60);
+    expect(view.core.values()!['seeds.enabled']).toBe(false);
+    view.page.open(null); await host.settle(60);
+    expect(view.core.snapshot.messages).toEqual([]);
+    expect(view.core.workspaceScope()).toContain('"home"');
+  });
+
+  test('another persona has another workspace', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), seen: string[] = [];
+    host.personas.set('other', { id: 'other', user: 'u1', name: 'Rin', is_default: false });
+    await change(view.client, host, values => { values['world.currencies'] = ['royal coin']; });
+    view.client.onChange(what => seen.push(what));
+    host.set('u1', 'activePersonaId', 'other'); await host.settle(60);
+    expect(view.core.snapshot.context).toMatchObject({ personaId: 'other', userName: 'Rin' });
+    expect(view.core.values()!['world.currencies']).toEqual([]);
+    expect(seen).toContain('chat');
+    host.set('u1', 'activePersonaId', 'persona-u1'); await host.settle(60);
+    expect(view.core.values()!['world.currencies']).toEqual(['royal coin']);
+  });
+
+  test('a temporary chat has no workspace and stays as it is', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { character: null, metadata: { temporary: true }, greeting: '' }), view = await table.view(chat);
+    expect(view.core.workspaceScope()).toBeNull(); expect(view.core.values()).toBeNull();
+    const text = `A.${scene('North Gate')}`, { told } = await table.play(chat, 'One.', text);
+    expect(told).toBe(''); expect(saved(table, 'workspaces')).toEqual([]);
+  });
+
+  test('messages lost on the way are noticed', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    view.page.state.drop = 1;
+    await table.play(chat, 'One.', `A.${scene('North Gate')}`); await host.settle(60);
+    expect(place(view)).toBe('North Gate'); expect(view.core.snapshot.messages).toHaveLength(3);
+    // Offline for a while, with something written meanwhile on both sides.
+    view.page.lose(); await host.settle();
+    await table.play(chat, 'Two.', `B.${scene('Salt Harbor')}`);
+    const scope = view.core.currentScope()!, state = JSON.parse(view.core.storage.getItem(scope)!); state.values['world.currencies'] = ['royal coin'];
+    view.core.storage.setItem(scope, JSON.stringify(state)); await host.settle();
+    view.page.reconnect(); await host.settle(80);
+    expect(place(view)).toBe('Salt Harbor');
+    expect(view.core.values()!['world.currencies']).toEqual(['royal coin']);
+    expect(host.files.get(saved(table, chat)[0]!)).toContain('royal coin');
+  });
+
+  test('messages keep their object while nothing about them changes', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    await table.play(chat, 'One.', `A.${scene('North Gate')}`);
+    const before = [...view.core.snapshot.messages], live = view.core.getContext().chat, mirror = table.backend.users.get('u1')!.loadedChat(chat)!.mirror, objects = [...mirror.chat];
+    await table.play(chat, 'Two.', 'B.');
+    expect(view.core.getContext().chat).toBe(live);
+    before.forEach((message, index) => expect(view.core.snapshot.messages[index]).toBe(message));
+    objects.forEach((message, index) => expect(mirror.chat[index]).toBe(message));
+    expect(live.every((message: any) => !('swipes' in message))).toBe(true);
+  });
+
+  test('the text a page builds for an unsaved chat is the one the backend builds', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), session = table.backend.users.get('u1')!.loadedChat(chat)!;
+    expect(view.core.storage.getItem(view.core.currentScope()!)).toBe(session.core.storage.getItem(session.core.currentScope()!));
+    expect(() => normalizeState(JSON.parse(view.core.storage.getItem(view.core.currentScope()!)!), { strict: true, nativeMode: true })).not.toThrow();
+  });
+
+  test('a view needs nothing but messages: it also runs in a sandboxed frame', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), sent: FrontendMessage[] = [];
+    const names = ['localStorage', 'sessionStorage', 'fetch', 'document', 'indexedDB'] as const, kept = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+    for (const name of names) Object.defineProperty(globalThis, name, { configurable: true, get() { throw new Error(`used ${name}`); } });
+    try {
+      const frame = createViewCore(structuredClone(view.core.snapshot), { clientId: 'frame', send: message => sent.push(message) });
+      for (const [name, service] of Object.entries(frame.services)) if (typeof service.read === 'function' && name !== 'story') service.read();
+      frame.refresh();
+      const scope = frame.workspaceScope()!;
+      frame.storage.setItem(scope, frame.freshState(scope, true).replace('"seeds.enabled":true', '"seeds.enabled":false'));
+      expect(sent.map(message => message.type)).toEqual(['rw:store-set', 'rw:store-set']);
+      frame.dispose();
+    } finally { names.forEach((name, index) => { if (kept[index]) Object.defineProperty(globalThis, name, kept[index]!); else delete (globalThis as any)[name]; }); }
+    // Through the page to the backend, and back to both.
+    for (const message of sent) view.client.send(message); await host.settle();
+    expect(view.core.values()!['seeds.enabled']).toBe(false);
+  });
+});
+
+describe('what only the backend can do', () => {
+  const requested = (prompt: string) => /JSON \["([0-9a-f]{32})"/.exec(prompt)?.[1] ?? '';
+  const report = (prompt: string) => `Your left hand is bruised.\n<Blocks>\n<Body_State>${JSON.stringify([requested(prompt), [['left hand', 'bruised', 'Your left hand is bruised.']]])}</Body_State>\n</Blocks>`;
+
+  test('a requested update is asked for once, and its receipt outlives a restart', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    expect(await view.client.call('requestStoryUpdate', 'body')).toBe(false); // Body State tracks by itself
+    await change(view.client, host, values => { values['bodyState.tracking'] = false; });
+    expect(await view.client.call('requestStoryUpdate', 'body')).toBe(true);
+    host.say(chat, 'I look at my hands.');
+    const { prompt } = await host.generate(chat, 'normal', { answer: report }); await host.settle(20);
+    const id = requested(prompt.map((item: any) => item.content).join('\n'));
+    expect(id).toHaveLength(32);
+    const reports = (of: { core: any }) => of.core.services.story.read(of.core.getContext().chat, of.core.services.requests.receiptFor).reports.map((row: any) => [row.field, row.value, row.sourceId]);
+    // Upstream works out the digests first, so the first look finds nothing yet.
+    const look = async (of: { core: any }) => { reports(of); await host.settle(20); return reports(of); };
+    expect(await look(view)).toEqual([['left hand', 'bruised', id]]);
+    expect((await table.play(chat, 'Again.', 'B.')).prompt.map((item: any) => item.content).join('\n')).not.toContain('One-turn optional');
+    await table.restart();
+    expect(await look(await table.view(chat))).toEqual([['left hand', 'bruised', id]]);
+    expect(saved(table, 'receipts')).toHaveLength(1);
+    host.deleteChat(chat); await host.settle();
+    expect(saved(table, 'receipts')).toEqual([]);
+  });
+
+  test('the lore a chat is reading', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { chat_world_book_ids: ['b-chat'] } }), view = await table.view(chat);
+    const entry = (uid: string, key: string[], more = {}) => ({ id: uid, uid, key, keysecondary: [], content: `About ${uid}.`, comment: '', constant: false, disabled: false, ...more });
+    host.books.set('b-chat', { id: 'b-chat', name: 'Archive', entries: [entry('1', ['lantern']), entry('2', ['dragon']), entry('3', ['x'], { constant: true }), entry('4', ['lantern'], { disabled: true })] });
+    host.books.set('b-char', { id: 'b-char', name: 'Mira', entries: Array.from({ length: 450 }, (_, n) => entry(`c${n}`, [n === 449 ? 'lantern' : 'never'])) });
+    host.books.set('b-me', { id: 'b-me', name: 'Ari', entries: [entry('5', ['unsaid'])] });
+    host.books.set('b-all', { id: 'b-all', name: 'World', entries: [entry('6', ['LANTERN'])] });
+    host.characters.get('mira').world_book_ids = ['b-char', 'b-chat']; host.personas.get('persona-u1').attached_world_book_id = 'b-me'; host.settings.set('u1 globalWorldBooks', ['b-all', 'b-char']);
+    await table.play(chat, 'I light the Lantern.', 'A.');
+    const { books } = await view.client.call('readActiveLore') as any;
+    expect(books.map((book: any) => [book.scope, book.name, book.entries.map((item: any) => item.id)])).toEqual([
+      ['persona', 'Ari (Lumiverse, persona)', ['uid-5']], ['chat', 'Archive (Lumiverse, chat)', ['uid-1', 'uid-3']], ['character', 'Mira (Lumiverse, character)', ['uid-c449']], ['global', 'World (Lumiverse, global)', ['uid-6']]]);
+  });
+
+  test('the preset: installing it, its state, and picking it', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat();
+    host.presets.delete('p-ours'); host.set('u1', 'activeLoomPresetId', 'p-other');
+    const view = await table.view(chat);
+    expect(await view.client.call('releaseStatus')).toEqual({ state: 'not-selected' });
+    expect(await view.client.call('presetEdited')).toBe(false);
+    const added = await view.client.call('useRelease', {});
+    expect(added.state).toBe('added'); expect(host.presets.get(added.presetId!).name).toBe(PRESET);
+    host.set('u1', 'activeLoomPresetId', added.presetId); await host.settle(60);
+    expect(view.core.snapshot.context).toMatchObject({ presetName: PRESET, presetActive: true });
+    expect(await view.client.call('releaseStatus')).toEqual({ state: 'selected-awaiting-request' });
+    await table.play(chat, 'One.', `A.${scene('North Gate')}`);
+    expect(await view.client.call('releaseStatus')).toEqual({ state: 'unverified' });
+    expect(await view.client.call('presetEdited')).toBe(false);
+    // Edited and renamed, it still runs the trackers, and says so.
+    const preset = host.presets.get(added.presetId!); preset.name = 'My own'; preset.prompt_order[0].content = 'Changed.';
+    host.emit('PRESET_CHANGED', { id: preset.id, preset }, 'u1'); await host.settle(350);
+    expect(view.core.snapshot.context).toMatchObject({ presetName: 'My own', presetActive: true });
+    expect(await view.client.call('presetEdited')).toBe(true);
+    expect((await view.client.call('useRelease', { restore: true })).presetId).toBe(added.presetId);
+    expect(await table.peek(chat)).toContain('North Gate');
+  });
+
+  test('calls that go wrong, and calls that are never answered', async () => {
+    const table = new Table(), { host } = table, view = await table.view(host.newChat());
+    await expect(view.client.call('nothing' as any)).rejects.toThrow('Unknown call');
+    await expect(view.client.call('constructor' as any)).rejects.toThrow('Unknown call');
+    const open = view.client.call('missingPermissions'); view.client.dispose();
+    await expect(open).rejects.toThrow('closed');
+    await expect(view.client.call('missingPermissions')).rejects.toThrow('closed');
+  });
+
+  test('nonsense from a page is dropped', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    for (const message of [null, 5, {}, { type: 'rw:x' }, { type: 'rw:store-set' }, { type: 'rw:store-set', key: 'other', value: 'x' }, { type: 'rw:store-set', key: 'radiance-within:x', value: 5 }, { type: 'rw:settings-patch' }, { type: 'rw:settings-patch', patch: JSON.parse('{"__proto__":{"a":1}}') }, { type: 'rw:call' }]) view.page.ctx.sendToBackend(message);
+    await host.settle();
+    expect(({} as any).a).toBeUndefined();
+    expect((await table.play(chat, 'One.', 'A.')).told).toContain('<World_State>');
+    expect([...host.files.keys()].some(name => name.includes('other/') && host.files.get(name)!.includes('"key":"other"'))).toBe(false);
+  });
+
+  test('preferences are the account’s', async () => {
+    const table = new Table(), { host } = table, view = await table.view(host.newChat());
+    await change(view.client, host, values => { values['seeds.enabled'] = false; });
+    const key = preferencesKey('u1');
+    expect(JSON.parse(view.core.rawStorage.getItem(key)!)['seeds.enabled']).toBe(false);
+    await table.restart();
+    expect((await table.view(host.newChat())).core.values()!['seeds.enabled']).toBe(false);
+  });
+});

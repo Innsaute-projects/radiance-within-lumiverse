@@ -1,0 +1,249 @@
+// The Character State bar under each story reply: what the people in it thought, then how they felt about you once it
+// ended, as of that reply. The newest is open and older ones are closed, and a closed one is drawn when it is opened.
+// A port of upstream's host-character-state.js. It is only a display and never part of the message's text.
+//
+// Lumiverse keeps what ctx.dom.inject() puts under a message through scrolling, so a bar is put in once and then only
+// changed. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
+import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
+import { bondsHere, thinkerMoods } from '#up/host-world-card.js';
+import { renderCharacterState } from '#up/ui/live-panels.js';
+import { isStoryReply } from '#up/ui/reply-blocks.js';
+import { icon } from '#up/ui/ui.js';
+import type { RadianceClient, StMessage } from '../../shared/contract.ts';
+import type { ChatList } from './chat-list.ts';
+import type { BrowserMemory } from './local.ts';
+import type { Readers } from './readers.ts';
+import { styledRoot } from './styles.ts';
+
+export interface CharacterBars { refresh(): void; chatChanged(): void; dispose(): void }
+
+// A reply of the story: not yours, not a note, and not a picture an extension posted.
+const isReply = (message: StMessage | undefined): message is StMessage => !!message && isStoryReply(message) && typeof message.mes === 'string' && !message.extra?.type;
+
+/** Which message a reply is being written into now: it has no bar until it is finished. */
+export function writingIndex(chat: StMessage[], writing: boolean): number {
+  if (!writing) return -1;
+  return isReply(chat.at(-1)) ? chat.length - 1 : -1;
+}
+
+/** A number for each message that stays the same while it and everything before it do. */
+export function createMarks() {
+  const known = new Map<string, { before: number; text: string; swipe: number; sent: string; hidden: boolean; mark: number }>();
+  let count = 0;
+  return {
+    of(chat: StMessage[]): number[] {
+      let before = 0;
+      return chat.map(message => {
+        const was = known.get(message.lumiId), hidden = !!message.is_system;
+        if (was && was.before === before && was.text === message.mes && was.swipe === message.swipe_id && was.sent === message.send_date && was.hidden === hidden) return before = was.mark;
+        known.set(message.lumiId, { before, text: message.mes, swipe: message.swipe_id, sent: message.send_date, hidden, mark: ++count });
+        return before = count;
+      });
+    },
+    next: () => ++count,
+    clear() { known.clear(); },
+  };
+}
+
+// This near to its end, the chat counts as being at the bottom.
+const NEAR_BOTTOM = 40;
+// After the newest bar is drawn, Lumiverse still takes the chat to its end, some frames later and more than once.
+// For this long the end is the one that leaves the reply in view.
+const SETTLE = 1500;
+
+interface Bar { wrapper: Element; box: HTMLElement; head: HTMLElement; body: HTMLElement; id: string; key: string; html: string | null }
+
+export function attachCharacterBars({ ctx, client, readers, memory, list, openPage }: {
+  ctx: SpindleFrontendContext; client: RadianceClient; readers: Readers; memory: BrowserMemory; list: ChatList; openPage(page: string | null): void;
+}): CharacterBars {
+  const bars = new Map<string, Bar>(), marks = createMarks();
+  // By message id: whether you opened or closed its bar, and what it was when it turned out to have nothing to show.
+  const byHand = new Map<string, boolean>(), nothing = new Map<string, string>();
+  let source: any = null, newest: string | null = null, newestAt = -1, frame = 0, disposed = false;
+
+  // ------------------------------------------------------- what replies say --
+  // The replies' thoughts and bonds, read once for each change of the chat or the workspace.
+  function read(chat: StMessage[]) {
+    const core = client.core!, scope = core.currentScope(), { scene, bonds, worldState } = core.services;
+    // Without the time of the save: every page opened in the workspace saves it anew.
+    const state = scope ? `${scope}\n${core.storage.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null;
+    const user = core.snapshot.context.userName, at = marks.of(chat), last = at.at(-1) ?? 0;
+    const same = source?.state === state && source.user === user;
+    if (same && source.last === last && source.size === chat.length) return source;
+    const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
+    return source = { state, last, user, size: chat.length, at, version: same ? source.version : marks.next(),
+      on: !!(bar?.thoughts || history), thoughts: bar?.thoughts ?? (() => []), history, met: history ? worldState.met() : Infinity };
+  }
+  // What a bar shows; '' when there is nothing. Everything from a reply is escaped by upstream's renderer.
+  function contents(message: StMessage, index: number): string {
+    const thoughts = source.thoughts(message), people = source.history?.at(index) ?? [], facts = client.core!.services.worldState.at(index);
+    const split = source.history ? bondsHere({ view: { people } }, facts) : null;
+    return renderCharacterState({ thoughts, moods: thinkerMoods(thoughts.map((item: any) => item.name), facts), bondsAll: memory.get().bondsAll === true,
+      bonds: split && (people.length || split.starting.length) ? { ...split, people, fields: source.history.fields, at: index + 1 } : null });
+  }
+
+  // ------------------------------------------------------------ the replies --
+  const isOpen = (id: string) => byHand.get(id) ?? (id === newest && memory.get().stateOpen !== false);
+  function sync() {
+    if (disposed) return;
+    const core = client.core, chat: StMessage[] = core?.snapshot.context.chatId ? core.getContext().chat ?? [] : [];
+    if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); return; }
+    read(chat);
+    const places = new Map(chat.map((message, index) => [message.lumiId, index])), last = chat.findLastIndex(isReply);
+    // A reply taken away to be written again does not open the one before it meanwhile.
+    if (!(last < newestAt && core.snapshot.generating && newest !== null && !places.has(newest))) {
+      // What you did with the newest is how the newest is shown, so with the next reply it closes.
+      const now = chat[last]?.lumiId ?? null;
+      if (newest && newest !== now) byHand.delete(newest);
+      newest = now; newestAt = last;
+    }
+    let opened: Bar | null = null, atEnd = false;
+    const busy = writingIndex(chat, readers.writing()), rows = new Map(list.rows().map(({ id, row }) => [id, row]));
+    // A bar that is scrolled away comes back as it was, so it is kept right too.
+    for (const id of new Set([...rows.keys(), ...bars.keys()])) {
+      const index = places.get(id) ?? -1, message = chat[index], row = rows.get(id);
+      let bar = bars.get(id);
+      // Lumiverse forgets what it kept for a message that was deleted, also when the same message comes back.
+      if (bar && row && !bar.wrapper.isConnected && !replayed(bar, row)) { drop(bar); bar = undefined; }
+      const key = `${source.at[index]}|${source.version}`;
+      if (!source.on || !isReply(message) || index === busy || nothing.get(id) === key
+        || !(index >= source.met || source.thoughts(message).length || source.history?.at(index).length)) { if (bar) drop(bar); continue; }
+      const open = isOpen(id), full = `${key}|${open}|${open && memory.get().bondsAll === true}`;
+      if (bar && row) inPlace(bar, row);
+      if (bar?.key === full) continue;
+      const html = open ? contents(message, index) : '';
+      // Known for certain only once it is read: nobody was there after all.
+      if (open && !html && !byHand.has(id)) { nothing.set(id, key); if (bar) drop(bar); continue; }
+      if (!bar) {
+        if (!row) continue;
+        const fresh = id === newest && open;
+        if (fresh) { const area = scrollArea(row); atEnd = !!area && toEnd(area) <= NEAR_BOTTOM; }
+        bar = build(id, row) ?? undefined;
+        if (!bar) continue;
+        if (fresh) opened = bar;
+      }
+      bar.key = full;
+      draw(bar, open, html);
+    }
+    if (opened && atEnd) settle(opened);
+  }
+  // Lumiverse puts a kept bar back a moment after its row; until then it is neither gone nor there.
+  const waiting = new WeakMap<Element, number>();
+  function replayed(bar: Bar, row: Element) {
+    const since = waiting.get(row) ?? Date.now();
+    waiting.set(row, since);
+    if (Date.now() - since > 1500) return false;
+    setTimeout(refresh, 400);
+    return true;
+  }
+  // The bubble is drawn anew in another chat style, and then comes after the bar.
+  function inPlace(bar: Bar, row: Element) {
+    if (bar.wrapper.parentElement !== row) return;
+    for (let node = bar.wrapper.nextElementSibling; node; node = node.nextElementSibling) if (ctx.dom.getMessageId(node) === bar.id && node.matches('[data-component]')) { row.append(bar.wrapper); return; }
+  }
+
+  // ---------------------------------------------------------------- the bar --
+  function build(id: string, row: Element): Bar | null {
+    let wrapper: Element;
+    try { wrapper = ctx.dom.inject(row, '<div></div>', 'beforeend'); } catch { return null; }
+    const host = wrapper.firstElementChild as HTMLElement, box = document.createElement('div');
+    box.className = 'radiance-cstate rw-ext';
+    box.innerHTML = `<button type="button" class="radiance-cstate-head" aria-expanded="false"><span>Character State</span>${icon('down')}</button><div class="radiance-cstate-body" hidden></div>`;
+    styledRoot(host, 'bar').append(box);
+    const bar: Bar = { wrapper, box, head: box.querySelector<HTMLElement>('.radiance-cstate-head')!, body: box.querySelector<HTMLElement>('.radiance-cstate-body')!, id, key: '', html: null };
+    box.addEventListener('click', event => {
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest('.radiance-cstate-head')) { toggle(bar); return; }
+      const who = event.target.closest<HTMLElement>('[data-rp-bonds]')?.dataset.rpBonds;
+      if (who) { keepReading(bar); memory.patch({ bondsAll: who === 'all' }); sync(); return; }
+      const page = event.target.closest<HTMLElement>('[data-nav]');
+      if (page) openPage(page.dataset.nav || null);
+    });
+    // A button presses itself on these; Lumiverse has shortcuts of its own.
+    box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
+    bars.set(id, bar);
+    return bar;
+  }
+  function drop(bar: Bar) { bars.delete(bar.id); ctx.dom.uninject(bar.wrapper); }
+  function draw(bar: Bar, open: boolean, html: string) {
+    bar.box.classList.toggle('is-open', open);
+    bar.head.setAttribute('aria-expanded', String(open));
+    bar.body.hidden = !open;
+    const next = open ? html || '<div class="rp-panel-empty">Nobody else is in this scene.</div>' : '';
+    if (bar.html === next) return;
+    bar.html = next;
+    // The button in use keeps the focus when the bar is drawn again.
+    const active = (bar.box.getRootNode() as ShadowRoot).activeElement, held = active && bar.body.contains(active) ? (active as HTMLElement).dataset : null;
+    bar.body.innerHTML = next;
+    if (held) bar.body.querySelector<HTMLElement>(held.rpBonds ? `[data-rp-bonds="${held.rpBonds === 'all' ? 'all' : 'here'}"]` : '[data-nav]')?.focus({ preventScroll: true });
+  }
+  function toggle(bar: Bar) {
+    const open = !bar.box.classList.contains('is-open');
+    keepReading(bar);
+    byHand.set(bar.id, open);
+    // The next replies come the way the newest was left.
+    if (bar.id === newest) memory.patch({ stateOpen: open });
+    sync();
+    if (open) requestAnimationFrame(() => requestAnimationFrame(() => reveal(bar)));
+  }
+
+  // ---------------------------------------------------------------- scrolling --
+  // Lumiverse's own list keeps the reader's place. This event of its own says that a part of a message was opened by
+  // hand, so that it does not follow the end of the chat then; a host that does not know it ignores it.
+  const keepReading = (bar: Bar) => bar.wrapper.dispatchEvent(new CustomEvent('lumiverse:collapsible-toggle-layout', { bubbles: true, composed: true }));
+  function scrollArea(node: Element): HTMLElement | null {
+    let area = node.parentElement;
+    while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement;
+    return area;
+  }
+  const toEnd = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight;
+  // A bar opened at the lower edge comes into view, its line first.
+  function reveal(bar: Bar) {
+    const area = scrollArea(bar.wrapper);
+    if (!area) return;
+    const box = bar.box.getBoundingClientRect(), shown = area.getBoundingClientRect(), below = Math.min(box.bottom - shown.bottom + 8, box.top - shown.top - 8);
+    if (below > 0) area.scrollBy({ top: below, behavior: 'smooth' });
+  }
+  // The open bar of a reply that has just come takes the lower half of the view at most, so the reply's last lines stay
+  // where they are being read. Your own scrolling is left alone.
+  let unsettle = () => {};
+  function settle(bar: Bar) {
+    unsettle();
+    const area = scrollArea(bar.wrapper);
+    if (!area) return;
+    // Looked at in every frame, not on scroll events: Lumiverse can take the chat back to its end within one frame.
+    const until = Date.now() + SETTLE, hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    let next = requestAnimationFrame(look);
+    function look() {
+      if (Date.now() > until || !bar.wrapper.isConnected || !bar.box.classList.contains('is-open')) { stop(); return; }
+      next = requestAnimationFrame(look);
+      if (toEnd(area!) > NEAR_BOTTOM) return;
+      const over = area!.getBoundingClientRect().top + area!.clientHeight / 2 - bar.box.getBoundingClientRect().top;
+      if (over <= 1) return;
+      // Or Lumiverse goes on taking the chat to its end.
+      keepReading(bar);
+      area!.scrollTop = Math.max(0, area!.scrollTop - over);
+    }
+    function stop() {
+      cancelAnimationFrame(next);
+      for (const type of hands) document.removeEventListener(type, stop, { capture: true });
+      unsettle = () => {};
+    }
+    for (const type of hands) document.addEventListener(type, stop, { capture: true, passive: true });
+    unsettle = stop;
+  }
+
+  // All changes of one frame are drawn at once.
+  function refresh() { if (!frame && !disposed) frame = requestAnimationFrame(() => { frame = 0; sync(); }); }
+  const undo = [list.onChange((_touched, rows) => { if (rows) refresh(); }), readers.onWriting(refresh)];
+  refresh();
+  return {
+    refresh,
+    chatChanged() {
+      for (const bar of [...bars.values()]) drop(bar);
+      byHand.clear(); nothing.clear(); marks.clear(); source = null; newest = null; newestAt = -1;
+      refresh();
+    },
+    dispose() { disposed = true; unsettle(); cancelAnimationFrame(frame); for (const stop of undo) stop(); for (const bar of [...bars.values()]) drop(bar); },
+  };
+}

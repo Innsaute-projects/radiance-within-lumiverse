@@ -1,0 +1,69 @@
+/* The port's own rules for the World State window, the dock and the Character State bar.
+   They come after the upstream sheets and only undo what was SillyTavern's page around them. */
+:host {
+  all: initial; display: block; box-sizing: border-box; color-scheme: dark;
+  --mainFontFamily: var(--lumiverse-font-family, system-ui, sans-serif);
+  font-family: var(--mainFontFamily); color: #f2e8ce;
+}
+:host([hidden]) { display: none; }
+
+/* The host widget or panel places and sizes the window, and the shadow host scrolls (see world-frame.ts). */
+#radiance-hud-window, #radiance-hud-window.is-docked {
+  --rw-head: 46px;
+  position: relative; inset: auto; z-index: auto; display: block; box-sizing: border-box;
+  width: 100%; height: auto; min-width: 0; min-height: 100%; max-width: none; max-height: none;
+  overflow: visible; resize: none; border: 0; border-radius: 0; box-shadow: none;
+}
+#radiance-hud-window .radiance-hud-head {
+  position: sticky; top: 0; z-index: 4; box-sizing: border-box; height: var(--rw-head);
+  font: 400 15px/1.4 var(--mainFontFamily); background: linear-gradient(120deg, #fff5da0a, transparent), #081826;
+}
+#radiance-hud-window .radiance-hud-body { overflow: visible; min-height: 0; font: 400 15px/1.6 var(--mainFontFamily); }
+#radiance-hud-window .rp-tab-bar { top: var(--rw-head); }
+#radiance-hud-window .radiance-hud-head .icon { flex: none; width: 16px; height: 16px; }
+#radiance-hud-window .radiance-hud-grip .icon { width: 14px; height: 14px; display: block; }
+#radiance-hud-window .radiance-hud-icon { display: inline-flex; }
+#radiance-hud-window .radiance-hud-tools .menu_button { font-family: inherit; line-height: 1.3; cursor: pointer; }
+#radiance-hud-window .radiance-hud-title { white-space: nowrap; }
+#radiance-hud-window .radiance-hud-where { min-width: 0; white-space: nowrap; }
+#radiance-hud-window .rw-hud-button .icon { width: 15px; height: 15px; }
+/* What a button in the window answered. */
+#radiance-hud-window .rw-said { margin: 12px 14px 0; padding: 10px 14px; border: 1px solid #f4d29140; border-radius: 9px; background: #f1d3900a; color: #e8dcc0; font: 400 .875rem/1.6 var(--mainFontFamily); }
+#radiance-hud-window .rw-said[hidden] { display: none; }
+
+/* Full screen on a phone: nothing to drag or resize, and controls a finger can hit. */
+#radiance-hud-window.is-sheet { --rw-head: calc(54px + env(safe-area-inset-top, 0px)); }
+#radiance-hud-window.is-sheet .radiance-hud-head { padding-top: env(safe-area-inset-top, 0px); padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); cursor: default; }
+#radiance-hud-window.is-sheet :is(.radiance-hud-grip, .radiance-hud-size) { display: none; }
+#radiance-hud-window.is-sheet .radiance-hud-tools .menu_button { min-width: 44px; min-height: 40px; justify-content: center; }
+#radiance-hud-window.is-sheet .radiance-hud-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* What is in it, also in a pop-up on a phone. */
+#radiance-hud-window.is-narrow .rp-panel { padding: 14px 12px 20px; }
+#radiance-hud-window.is-narrow .rp-character-more { min-width: 36px; min-height: 36px; }
+#radiance-hud-window.is-narrow .rp-tab { min-height: 46px; padding-inline: 13px; }
+/* As upstream lays out the narrow dock: time and weather side by side, the date and the place across, and the phases
+   at the end instead of over the text. */
+#radiance-hud-window.is-narrow .rp-scene-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#radiance-hud-window.is-narrow .rp-scene-boxes:not(.rp-inv-boxes) > .rp-scene-box { grid-column: auto; }
+#radiance-hud-window.is-narrow .rp-scene-boxes:not(.rp-inv-boxes) > .rp-scene-box:is(.is-date, .is-place) { grid-column: 1 / -1; order: 1; }
+#radiance-hud-window.is-narrow .rp-inv-boxes > .is-hands { grid-column: 1 / -1; }
+#radiance-hud-window.is-narrow .rp-phase-dock { position: static; margin: 16px -12px -20px; padding: 12px; }
+#radiance-hud-window.is-narrow .rp-drawer-preview { display: none; }
+#radiance-hud-window.is-narrow .rp-you.is-compact { margin-bottom: 0; }
+
+/* In Lumiverse's own pop-up its header names the window and closes it. */
+#radiance-hud-window.is-modal { border-radius: 10px; }
+#radiance-hud-window.is-modal :is(.radiance-hud-grip, .radiance-hud-icon, #radiance-hud-title, .radiance-hud-size, .radiance-hud-close) { display: none; }
+#radiance-hud-window.is-modal .rp-phase-dock { position: static; }
+#radiance-hud-window.is-modal .radiance-hud-head { cursor: default; border-radius: 10px 10px 0 0; }
+
+/* The dock: upstream hides Close there, because it had no other way in. Here it switches the dock off. */
+#radiance-hud-window.is-docked { background: #0d1d2f; }
+/* "Size" enlarges the panels and not the header they stick under. */
+#radiance-hud-window.is-docked .rp-tab-bar { top: calc(var(--rw-head) / var(--dock-size, 1)); }
+#radiance-hud-window.is-docked .radiance-hud-head { cursor: default; padding: 0 .5rem; }
+#radiance-hud-window.is-docked .radiance-hud-close { display: inline-flex; }
+
+/* The Character State bar stands under the reply, across the message's width. */
+.radiance-cstate { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
+@container radiance-cstate (max-width: 420px) { .radiance-cstate .radiance-cstate-head { padding: 8px 14px; } }

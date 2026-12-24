@@ -90,8 +90,11 @@ export type BackendMessage =
 export interface BackendCalls {
   /** Upstream readActiveLore: { books: [...] } for Abilities and story currencies. */
   readActiveLore: { args: []; result: { books: unknown[] } };
-  /** Adds the preset if it is missing (or restores it) and returns upstream's useRelease states. */
-  useRelease: { args: [{ restore?: boolean; name?: string }]; result: { state: string } };
+  /**
+   * Adds the preset if it is missing (or restores it) and returns upstream's useRelease states.
+   * `presetId` is the preset for the frontend to select: a backend cannot choose the active one.
+   */
+  useRelease: { args: [{ restore?: boolean; name?: string }]; result: { state: string; presetId?: string } };
   presetEdited: { args: []; result: boolean };
   releaseStatus: { args: []; result: { state: string; [key: string]: unknown } };
   requestStoryUpdate: { args: [string]; result: boolean };

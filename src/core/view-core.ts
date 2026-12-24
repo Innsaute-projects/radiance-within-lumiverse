@@ -1,0 +1,147 @@
+// A core fed by the backend's messages, for the page and for the workspace frame. It keeps everything in memory:
+// no storage, no network, so it also runs in a sandboxed frame.
+import type { BackendMessage, RadianceSettings, Snapshot, StMessage, ViewCore, ViewCoreOptions } from '../shared/contract';
+import { createStore } from '../compat/store';
+import { sameMessage, updateMessage } from '../compat/messages';
+import { createCore } from './core';
+
+export type ViewChange = 'chat' | 'messages' | 'store' | 'settings' | 'context' | 'generating';
+export interface ViewOptions extends ViewCoreOptions {
+  /** See CoreOptions.document: only for a page whose messages upstream can paint. */
+  document?: any;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore {
+  const { clientId, send } = options;
+  const snapshot: Snapshot = { ...first, messages: [], settings: structuredClone(first.settings) };
+  const chat: StMessage[] = snapshot.messages;
+  const listeners = new Set<(what: ViewChange) => void>();
+  const tell = (what: ViewChange) => { for (const listener of [...listeners]) try { listener(what); } catch (error) { console.error('[Radiance Within]', error); } };
+  let writes = 0, disposed = false;
+
+  // A write counts here at once and is confirmed later. Until then the backend's news about its key is older
+  // than what stands here; if somebody else was first, a conflict says so.
+  const pending = new Set<string>();
+  const sendWrite = (key: string) => send({ type: 'rw:store-set', clientId, id: `${clientId}:${++writes}`, key, value: store.getItem(key), baseRev: store.revOf(key) });
+  const store = createStore(first.store, ({ key }) => { pending.add(key); sendWrite(key); queueMicrotask(() => { if (!disposed) tell('store'); }); });
+
+  let known: RadianceSettings = structuredClone(first.settings);
+  function saveSettings() {
+    const now = snapshot.settings, patch: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(now), ...Object.keys(known)])) if (!same(now[key], known[key])) patch[key] = now[key] ?? null;
+    if (!Object.keys(patch).length) return;
+    known = structuredClone(now);
+    send({ type: 'rw:settings-patch', clientId, patch: patch as Partial<RadianceSettings> });
+    queueMicrotask(() => { if (!disposed) tell('settings'); });
+  }
+  const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, document: options.document });
+
+  /** Replaces the chat from one place on, keeping the object of every message that is still there. */
+  function setMessages(from: number, messages: StMessage[]): boolean {
+    const objects = new Map(chat.slice(from).map(message => [message.lumiId, message]));
+    let changed = chat.length !== from + messages.length;
+    const next = messages.map((message, index) => {
+      const before = objects.get(message.lumiId);
+      if (before && sameMessage(before, message)) { changed ||= chat[from + index] !== before; return before; }
+      changed = true;
+      return updateMessage(before, message);
+    });
+    chat.length = Math.min(chat.length, from);
+    for (const message of next) chat.push(message);
+    return changed;
+  }
+  function setSettings(settings: RadianceSettings): boolean {
+    if (same(snapshot.settings, settings)) return false;
+    snapshot.settings = structuredClone(settings);
+    known = structuredClone(settings);
+    return true;
+  }
+  function adopt(entries: { key: string; value: string | null; rev: number }[]): boolean {
+    let changed = false;
+    for (const { key, value, rev } of entries) {
+      if (pending.has(key)) continue;
+      changed ||= store.getItem(key) !== value;
+      store.adopt(key, value, rev);
+    }
+    return changed;
+  }
+  function applySnapshot(next: Snapshot): void {
+    const scope = core.workspaceScope(), before = snapshot.context, generating = snapshot.generating;
+    snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
+    snapshot.context = next.context; snapshot.generating = next.generating;
+    for (const entry of next.store) {
+      if (!pending.has(entry.key)) continue;
+      // What was lost on the way is sent again; what had arrived is confirmed by standing here.
+      if (entry.value === store.getItem(entry.key)) pending.delete(entry.key);
+    }
+    const here = new Set(next.store.map(entry => entry.key));
+    const gone = store.entries().filter(entry => !here.has(entry.key)).map(({ key }) => ({ key, value: null, rev: 0 }));
+    const stored = adopt([...gone, ...next.store]);
+    for (const key of pending) sendWrite(key);
+    const settings = setSettings(next.settings);
+    const moved = before.chatId !== next.context.chatId || scope !== core.workspaceScope();
+    const messages = setMessages(0, next.messages);
+    snapshot.store = store.entries();
+    core.changedOwner();
+    if (moved) { tell('chat'); return; }
+    if (!same(before, next.context)) tell('context');
+    if (settings) tell('settings');
+    if (stored) tell('store');
+    if (messages) tell('messages');
+    if (generating !== next.generating) tell('generating');
+  }
+  /** What an apply() of a numbered message means: 'next' in line, 'old' news from before the snapshot, or a 'gap'. */
+  const order = (seq: number) => seq === snapshot.seq + 1 ? 'next' : seq <= snapshot.seq && seq > 0 ? 'old' : 'gap';
+
+  setMessages(0, first.messages);
+
+  return {
+    ...core,
+    get snapshot() { snapshot.store = store.entries(); return snapshot; },
+    onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    dispose() { disposed = true; listeners.clear(); core.dispose(); },
+    apply(message: BackendMessage): boolean {
+      if (disposed) return true;
+      if (message.type === 'rw:snapshot') { applySnapshot(message.snapshot); return true; }
+      if (message.type === 'rw:generating') {
+        if (message.chatId === snapshot.context.chatId && snapshot.generating !== message.generating) { snapshot.generating = message.generating; tell('generating'); }
+        return true;
+      }
+      if (message.type === 'rw:store-conflict') {
+        if (message.origin !== clientId) return true;
+        pending.delete(message.entry.key);
+        if (adopt([message.entry])) { core.changedOwner(); tell('store'); }
+        return true;
+      }
+      if (message.type === 'rw:reply') return true;
+      // Our own write came through. This counts also when the numbers do not fit, or it would wait forever.
+      if (message.type === 'rw:store' && message.origin === clientId) for (const { key, value, rev } of message.entries) {
+        const mine = store.getItem(key);
+        store.adopt(key, mine, rev);
+        if (value === mine) pending.delete(key);
+      }
+      const place = order(message.seq);
+      if (place === 'gap') return false;
+      if (place === 'old') return true;
+      snapshot.seq = message.seq;
+      if (message.type === 'rw:store') { if (adopt(message.entries)) { core.refresh(); tell('store'); } return true; }
+      if (message.type === 'rw:settings') { if (setSettings(message.settings)) { core.changedOwner(); tell('settings'); } return true; }
+      if (message.type === 'rw:context') {
+        const scope = core.workspaceScope(), before = snapshot.context;
+        // A context for another chat belongs to a snapshot that is still on its way.
+        if (message.chatId !== before.chatId) return false;
+        if (same(before, message.context)) return true;
+        snapshot.context = message.context;
+        core.changedOwner();
+        tell(scope !== core.workspaceScope() ? 'chat' : 'context');
+        return true;
+      }
+      if (message.chatId !== snapshot.context.chatId) return true;
+      if (message.from > chat.length) return false;
+      if (setMessages(message.from, message.messages)) { core.services.dialogue.refresh(); tell('messages'); }
+      return true;
+    },
+  };
+}

@@ -1,0 +1,376 @@
+// A small Lumiverse 1.3 for tests: the parts of its chats, generation and extension services this port uses,
+// with the order of their events and the differences between its own messages and what getMessages gives.
+// Source: src/services/chats.service.ts, src/services/generate.service.ts, src/spindle/worker-host.ts.
+//
+// Everything between host and extension goes through two queues, a message at a time and copied, as it does
+// between two processes.
+import type { SpindleAPI } from 'lumiverse-spindle-types';
+
+export const IDENTIFIER = 'radiance_within';
+export const PRESET = 'Radiance Within Holo Alpha 1';
+const copy = <T>(value: T): T => value === undefined ? value : structuredClone(value);
+const hop = () => new Promise<void>(resolve => setImmediate(resolve));
+
+export interface Row {
+  id: string; chat_id: string; index_in_chat: number; is_user: boolean; name: string; content: string; send_date: number;
+  swipe_id: number; swipes: string[]; swipe_dates: number[]; extra: Record<string, any>; parent_message_id: null; branch_id: null; created_at: number;
+}
+interface Chat { id: string; user: string; character_id: string | null; name: string; metadata: Record<string, any>; created_at: number; updated_at: number }
+interface Generation { id: string; controller: AbortController; done: Promise<void> }
+
+export interface GenerateOptions {
+  text?: string;
+  /** The reply, for one that depends on the prompt. */
+  answer?: (prompt: string) => string;
+  messageId?: string;
+  background?: boolean;
+  /** Stops with this much of the text: 0 for before the prompt went out. */
+  stopAfter?: number;
+  fail?: boolean;
+  dry?: boolean;
+  presetId?: string | null;
+  personaId?: string;
+  speaker?: string;
+  /** Runs once the prompt is built and before the reply is saved. */
+  meanwhile?: () => unknown;
+}
+
+export class FakeLumiverse {
+  clock = Date.parse('2026-03-01T10:00:00Z') / 1000;
+  chats = new Map<string, Chat>();
+  rows: Row[] = [];
+  characters = new Map<string, any>();
+  personas = new Map<string, any>();
+  presets = new Map<string, any>();
+  books = new Map<string, any>();
+  settings = new Map<string, any>();
+  files = new Map<string, string>();
+  granted = new Set(['chats', 'chat_mutation', 'generation', 'interceptor', 'presets', 'characters', 'personas', 'world_books', 'ui_panels']);
+  capabilities: Record<string, number> = { 'chat-lean-messages-v1': 1, 'frontend-session-routing-v1': 1 };
+  logs: string[] = [];
+  /** Names of storage files whose reading fails. */
+  broken = new Set<string>();
+  updates = 0;
+  private ids = 0;
+  private toWorker: (() => unknown)[] = [];
+  private toHost: (() => unknown)[] = [];
+  private pumping = 0;
+  private worker = 0;
+  private handlers = new Map<string, Set<(payload: any, userId?: string) => void>>();
+  private interceptor: ((messages: any[], context: any) => Promise<any>) | null = null;
+  private frontend: ((payload: any, userId: string, session?: string) => void) | null = null;
+  private changed: ((detail: any) => void)[] = [];
+  private pages = new Map<string, { user: string; receive(payload: any): void; events: Map<string, Set<(payload: any) => void>> }>();
+  private running = new Map<string, Generation>();
+
+  constructor() {
+    for (const [id, name] of [['mira', 'Mira'], ['tomas', 'Tomas']]) this.characters.set(id!, { id, name, extensions: {}, world_book_ids: [] });
+    this.presets.set('p-ours', { id: 'p-ours', name: PRESET, metadata: {}, prompt_order: [], cache_revision: 1 });
+    this.presets.set('p-other', { id: 'p-other', name: 'Something else', metadata: {}, prompt_order: [], cache_revision: 1 });
+    this.addUser('u1', 'Ari'); this.addUser('u2', 'Bo');
+  }
+  addUser(user: string, name: string): void {
+    this.personas.set(`persona-${user}`, { id: `persona-${user}`, user, name, is_default: true, attached_world_book_id: null });
+    this.settings.set(`${user} activeLoomPresetId`, 'p-ours');
+    this.settings.set(`${user} activePersonaId`, `persona-${user}`);
+  }
+  id(kind: string): string { return `${kind}-${++this.ids}`; }
+  later(seconds = 7): number { this.clock += seconds; return this.clock; }
+
+  // -------------------------------------------------------------- queues --
+  private post(queue: 'toWorker' | 'toHost', task: () => unknown): void { this[queue].push(task); void this.pump(queue); }
+  private active = new Set<string>();
+  private async pump(queue: 'toWorker' | 'toHost'): Promise<void> {
+    if (this.active.has(queue)) return;
+    this.active.add(queue); this.pumping++;
+    while (this[queue].length) { await hop(); await null; const task = this[queue].shift(); try { task?.(); } catch (error) { this.logs.push(`queue: ${error}`); } }
+    this.active.delete(queue); this.pumping--;
+  }
+  /** Waits until nothing moves between host, extension and pages. */
+  async settle(ms = 0): Promise<void> {
+    for (let quiet = 0; quiet < 6;) { await hop(); quiet = this.pumping || this.toHost.length || this.toWorker.length ? 0 : quiet + 1; }
+    if (ms) { await new Promise(resolve => setTimeout(resolve, ms)); await this.settle(); }
+  }
+  private ask<T>(permission: string | null, task: () => T | Promise<T>): Promise<T> {
+    const worker = this.worker;
+    return new Promise((resolve, reject) => this.post('toHost', async () => {
+      if (worker !== this.worker) return;
+      try {
+        if (permission && !this.granted.has(permission)) throw new Error(`PERMISSION_DENIED: ${permission}`);
+        const result = copy(await task());
+        this.post('toWorker', () => resolve(result));
+      } catch (error) { this.post('toWorker', () => reject(error)); }
+    }));
+  }
+  private static needs: Record<string, string> = {
+    CHAT_DELETED: 'chats', CHAT_FORKED: 'chats', MESSAGE_SENT: 'chats', MESSAGE_EDITED: 'chats', MESSAGE_DELETED: 'chats', MESSAGE_SWIPED: 'chats', SWIPE_EDITED: 'chats',
+    GENERATION_STARTED: 'generation', GENERATION_ENDED: 'generation', GENERATION_STOPPED: 'generation', CHARACTER_EDITED: 'characters', CHARACTER_DELETED: 'characters',
+    PERSONA_CHANGED: 'personas', PRESET_CHANGED: 'presets', PRESET_DELETED: 'presets',
+  };
+  emit(event: string, payload: any, user: string): void {
+    for (const page of this.pages.values()) if (page.user === user) for (const listener of page.events.get(event) ?? []) { const given = copy(payload); setImmediate(() => listener(given)); }
+    const permission = FakeLumiverse.needs[event];
+    if (permission && !this.granted.has(permission)) return;
+    const given = copy(event === 'CHAT_CHANGED' ? { chatId: payload.chatId } : payload);
+    this.post('toWorker', () => { for (const handler of this.handlers.get(event) ?? []) handler(given, user); });
+  }
+
+  // --------------------------------------------------------------- chats --
+  newChat(user = 'u1', { character = 'mira' as string | null, metadata = {}, greeting = '*Mira waves.* "Hello."' } = {}): string {
+    const chat: Chat = { id: this.id('chat'), user, character_id: character, name: '', metadata, created_at: this.clock, updated_at: this.clock };
+    this.chats.set(chat.id, chat);
+    if (greeting) this.create(chat.id, { is_user: false, name: 'Mira', content: greeting, extra: { greeting: true } });
+    return chat.id;
+  }
+  messages(chatId: string): Row[] { return this.rows.filter(row => row.chat_id === chatId).sort((a, b) => a.index_in_chat - b.index_in_chat); }
+  row(id: string): Row { const row = this.rows.find(item => item.id === id); if (!row) throw new Error(`no message ${id}`); return row; }
+  last(chatId: string): Row { return this.messages(chatId).at(-1)!; }
+  private user(chatId: string): string { return this.chats.get(chatId)!.user; }
+  create(chatId: string, { is_user, name, content, extra = {} }: { is_user: boolean; name: string; content: string; extra?: Record<string, any> }): Row {
+    const row: Row = { id: this.id('m'), chat_id: chatId, index_in_chat: Math.max(-1, ...this.messages(chatId).map(item => item.index_in_chat)) + 1, is_user, name, content,
+      send_date: this.clock, swipe_id: 0, swipes: [content], swipe_dates: [this.clock], extra, parent_message_id: null, branch_id: null, created_at: this.clock };
+    this.rows.push(row);
+    this.emit('MESSAGE_SENT', { chatId, message: row }, this.user(chatId));
+    return row;
+  }
+  say(chatId: string, content: string): Row {
+    this.later();
+    const user = this.user(chatId);
+    return this.create(chatId, { is_user: true, name: this.persona(user)?.name ?? 'User', content, extra: { persona_id: this.persona(user)?.id } });
+  }
+  update(id: string, patch: { content?: string; contentSwipeId?: number; swipe_id?: number; swipes?: string[]; extra?: Record<string, any> }): void {
+    const row = this.row(id), before = row.swipe_id, shaped = patch.swipe_id !== undefined || patch.swipes !== undefined;
+    if (patch.swipes) row.swipes = [...patch.swipes];
+    if (patch.swipe_id !== undefined) { if (patch.swipe_id < 0 || patch.swipe_id >= row.swipes.length) throw new Error('updateMessage: swipe_id out of range'); row.swipe_id = patch.swipe_id; }
+    if (patch.content !== undefined) row.swipes[patch.contentSwipeId ?? row.swipe_id] = patch.content;
+    if (patch.extra) row.extra = patch.extra;
+    row.content = row.swipes[row.swipe_id]!;
+    this.emit('MESSAGE_EDITED', { chatId: row.chat_id, message: row }, this.user(row.chat_id));
+    if (shaped) this.emit('SWIPE_EDITED', { chatId: row.chat_id, message: row, previousSwipeId: before }, this.user(row.chat_id));
+  }
+  edit(id: string, content: string): void { this.update(id, { content }); }
+  hide(id: string, hidden: boolean): void { this.update(id, { extra: { ...this.row(id).extra, hidden } }); }
+  remove(id: string): void {
+    const { chat_id } = this.row(id);
+    this.rows = this.rows.filter(row => row.id !== id);
+    this.emit('MESSAGE_DELETED', { chatId: chat_id, messageId: id }, this.user(chat_id));
+  }
+  private swiped(row: Row, action: string, swipeId: number, previousSwipeId?: number): void { row.content = row.swipes[row.swipe_id]!; this.emit('MESSAGE_SWIPED', { chatId: row.chat_id, message: row, action, swipeId, previousSwipeId }, this.user(row.chat_id)); }
+  addSwipe(id: string, content: string, select = true): void { const row = this.row(id); row.swipes.push(content); row.swipe_dates.push(this.clock); if (select) row.swipe_id = row.swipes.length - 1; this.swiped(row, 'added', row.swipes.length - 1); }
+  swipeTo(id: string, index: number): void { const row = this.row(id), before = row.swipe_id; row.swipe_id = index; this.swiped(row, 'navigated', index, before); }
+  deleteSwipe(id: string, index: number): void {
+    const row = this.row(id), before = row.swipe_id;
+    row.swipes.splice(index, 1); row.swipe_dates.splice(index, 1);
+    if (index < before) row.swipe_id--; else if (index === before) row.swipe_id = Math.min(before, row.swipes.length - 1);
+    this.swiped(row, 'deleted', index, before);
+  }
+  branch(chatId: string, atMessage: string): string {
+    const source = this.chats.get(chatId)!, id = this.id('chat');
+    this.chats.set(id, { ...copy(source), id, metadata: { ...copy(source.metadata), branched_from: chatId, branch_at_message: atMessage } });
+    for (const row of this.messages(chatId)) if (row.index_in_chat <= this.row(atMessage).index_in_chat) this.rows.push({ ...copy(row), id: this.id('m'), chat_id: id });
+    this.emit('CHAT_FORKED', { sourceChatId: chatId, forkedChatId: id }, source.user);
+    return id;
+  }
+  deleteChat(id: string): void { const user = this.user(id); this.chats.delete(id); this.rows = this.rows.filter(row => row.chat_id !== id); this.emit('CHAT_DELETED', { id }, user); }
+  deleteCharacter(id: string, user = 'u1'): void { this.characters.delete(id); this.emit('CHARACTER_DELETED', { id, status: 'completed' }, user); }
+  /** A setting an extension's backend is not told about; pages are. */
+  set(user: string, key: string, value: any): void { this.settings.set(`${user} ${key}`, value); this.emit('SETTINGS_UPDATED', { key, value }, user); }
+  persona(user: string): any { return this.personas.get(this.settings.get(`${user} activePersonaId`)) ?? [...this.personas.values()].find(item => item.user === user && item.is_default) ?? null; }
+
+  // --------------------------------------------------------- generations --
+  /** The history as prompt assembly hands it on, and a preset with a block before and one after it. */
+  private assemble(chatId: string, type: string, exclude: string | undefined, continued: string | undefined): any[] {
+    const history = this.messages(chatId).filter(row => row.id !== exclude && row.extra.hidden !== true)
+      .map(row => ({ role: row.is_user ? 'user' : 'assistant', content: row.content, __isChatHistory: true, sourceMessageId: row.id, sourceIndexInChat: row.index_in_chat }));
+    const out: any[] = [{ role: 'system', content: 'Core engine.' }, ...history, { role: 'system', content: 'Formatting rules.' }];
+    if (type === 'continue') {
+      // finalizeContinuePrompt: the reply moves to the end and is no history any more.
+      const [reply] = out.splice(out.findIndex(item => item.sourceMessageId === continued), 1);
+      out.push({ role: 'assistant', content: reply.content }, { role: 'system', content: '[Continue your last message.]' });
+    }
+    return out;
+  }
+  private async intercept(messages: any[], context: any, signal: AbortSignal): Promise<{ messages: any[]; breakdown?: any[] }> {
+    if (!this.interceptor || !this.granted.has('interceptor')) return { messages };
+    const worker = this.worker;
+    return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      const given = copy(messages);
+      this.post('toWorker', () => {
+        const inner = new AbortController();
+        signal.addEventListener('abort', () => inner.abort(signal.reason), { once: true });
+        void this.interceptor!(given, { ...copy(context), signal: inner.signal }).then(result => {
+          if (worker === this.worker) this.post('toHost', () => resolve(copy(Array.isArray(result) ? { messages: result } : result)));
+        }, error => { this.logs.push(`interceptor: ${error}`); this.post('toHost', () => resolve({ messages })); });
+      });
+    });
+  }
+  /** One reply, from the button to the saved message. Gives the prompt that would go to the model. */
+  async generate(chatId: string, type: string = 'normal', options: GenerateOptions = {}): Promise<{ prompt: any[]; breakdown: any[]; messageId?: string }> {
+    const chat = this.chats.get(chatId)!, { user } = chat, { dry = false } = options;
+    let { text = 'She nods.' } = options;
+    if (!dry && ['swipe', 'regenerate', 'continue'].includes(type) && !options.messageId && this.last(chatId)?.is_user !== false) type = 'normal';
+    const controller = new AbortController(), generationId = this.id('gen');
+    if (!dry) {
+      const other = this.running.get(chatId);
+      if (other) { other.controller.abort(new Error('replaced')); await other.done; }
+    }
+    let finish!: () => void;
+    if (!dry) this.running.set(chatId, { id: generationId, controller, done: new Promise(resolve => { finish = resolve; }) });
+    const presetId = options.presetId !== undefined ? options.presetId : this.settings.get(`${user} activeLoomPresetId`) ?? null, preset = presetId ? this.presets.get(presetId) : null;
+    const speaker = options.speaker ?? chat.character_id ?? undefined, name = this.characters.get(speaker!)?.name ?? 'Assistant';
+    const target = options.messageId ? this.row(options.messageId) : ['swipe', 'regenerate', 'continue'].includes(type) ? this.messages(chatId).findLast(row => !row.is_user) : undefined;
+    let targetMessageId: string | undefined, exclude: string | undefined, swipe = target?.swipe_id ?? 0;
+    this.later(1);
+    if (dry) exclude = ['swipe', 'regenerate'].includes(type) ? target?.id : undefined;
+    else if (type === 'swipe' || type === 'regenerate') { this.addSwipe(target!.id, '', !options.background); swipe = target!.swipes.length - 1; targetMessageId = exclude = target!.id; }
+    else if (type === 'normal') targetMessageId = exclude = this.create(chatId, { is_user: false, name, content: '', extra: speaker ? { character_id: speaker } : {} }).id;
+    if (!dry) this.emit('GENERATION_STARTED', { generationId, chatId, targetMessageId, targetSwipeId: swipe, backgroundSwipe: options.background === true, characterId: speaker, characterName: name, generationType: type }, user);
+
+    const save = (content: string) => {
+      if (type === 'continue') this.update(target!.id, { content: `${target!.swipes[swipe]}${content}`, contentSwipeId: swipe });
+      else if (type === 'normal') this.update(targetMessageId!, { content, contentSwipeId: 0 });
+      else if (type !== 'impersonate' && type !== 'quiet') { const row = this.row(targetMessageId!); row.swipes[swipe] = content; this.swiped(row, 'updated', swipe); }
+      return targetMessageId ?? target?.id;
+    };
+    try {
+      if (options.stopAfter === 0) setImmediate(() => controller.abort(new Error('stopped')));
+      const messages = this.assemble(chatId, type, exclude, target?.id);
+      const context = { chatId, connectionId: 'c1', personaId: options.personaId ?? this.settings.get(`${user} activePersonaId`), generationType: type, dryRun: dry, userId: user, presetId, presetMetadata: preset?.metadata?.[IDENTIFIER] };
+      const { messages: prompt, breakdown = [] } = await this.intercept(messages, context, controller.signal);
+      if (dry) return { prompt, breakdown };
+      if (options.answer) text = options.answer(prompt.map(item => item.content).join('\n'));
+      await options.meanwhile?.();
+      await hop();
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (options.stopAfter !== undefined || options.fail) {
+        const messageId = save(text.slice(0, options.stopAfter ?? Math.ceil(text.length / 2)));
+        if (options.fail) this.emit('GENERATION_ENDED', { generationId, chatId, messageId, error: 'The provider failed.', generationType: type }, user);
+        else this.emit('GENERATION_STOPPED', { generationId, chatId, content: '' }, user);
+        return { prompt, breakdown, messageId };
+      }
+      this.later();
+      const messageId = save(text);
+      this.running.delete(chatId);
+      this.emit('GENERATION_ENDED', { generationId, chatId, messageId, content: text, generationType: type }, user);
+      return { prompt, breakdown, messageId };
+    } catch (error) {
+      if (type === 'normal' && targetMessageId) this.remove(targetMessageId);
+      this.emit('GENERATION_STOPPED', { generationId, chatId, content: '' }, user);
+      return { prompt: [], breakdown: [] };
+    } finally {
+      if (this.running.get(chatId)?.id === generationId) this.running.delete(chatId);
+      finish?.();
+    }
+  }
+  stop(chatId: string): void { this.running.get(chatId)?.controller.abort(new Error('stopped')); }
+
+  // ----------------------------------------------------------- extension --
+  /** The extension stops at once, as Lumiverse stops it: whatever was under way is lost. */
+  crash(): void { this.worker++; this.handlers.clear(); this.interceptor = null; this.frontend = null; this.changed = []; this.toWorker = []; }
+  permit(permission: string, granted: boolean): void {
+    if (granted) this.granted.add(permission); else this.granted.delete(permission);
+    if (permission === 'interceptor' && !granted) this.interceptor = null;
+    this.post('toWorker', () => { for (const handler of this.changed) handler({ extensionId: 'x', permission, granted, allGranted: [...this.granted] }); });
+  }
+  private file(path: string, user: string): string { if (path.split('/').some(part => !part || part === '..')) throw new Error('Path traversal detected'); return `${user}/${path}`; }
+  readonly spindle: SpindleAPI = this.api();
+  private api(): SpindleAPI {
+    const own = (chatId: string, user: string) => { const chat = this.chats.get(chatId); return chat?.user === user ? chat : null; };
+    const page = <T>(list: T[], { limit = 50, offset = 0 }: { limit?: number; offset?: number } = {}) => ({ data: list.slice(offset, offset + Math.min(200, limit)), total: list.length });
+    const metadataOf = (row: Row, options: any) => {
+      const { spindle_metadata, ...extra } = row.extra;
+      const metadata = options?.ownMetadataOnly ? (spindle_metadata?.[IDENTIFIER] !== undefined ? { [IDENTIFIER]: spindle_metadata[IDENTIFIER] } : undefined) : spindle_metadata;
+      return { ...row, extra, role: row.is_user ? 'user' : row.extra.spindle_role === 'system' ? 'system' : 'assistant', hidden: row.extra.hidden === true, metadata,
+        swipes: options?.light ? row.swipes.map((text, index) => index === row.swipe_id ? text : null) : row.swipes };
+    };
+    const api = {
+      host: { descriptorVersion: 1, lumiverseVersion: '1.3.0', capabilities: this.capabilities, extensionInstallationId: 'x' },
+      manifest: { version: '0.1.0', identifier: IDENTIFIER, permissions: ['chats', 'chat_mutation', 'generation', 'interceptor', 'presets', 'characters', 'personas', 'world_books', 'ui_panels'] },
+      log: { info: (text: string) => this.logs.push(`info: ${text}`), warn: (text: string) => this.logs.push(`warn: ${text}`), error: (text: string) => this.logs.push(`error: ${text}`) },
+      on: (event: string, handler: any) => {
+        const permission = FakeLumiverse.needs[event];
+        if (permission && !this.granted.has(permission)) throw new Error(`subscribed to ${event} without ${permission}`);
+        (this.handlers.get(event) ?? this.handlers.set(event, new Set()).get(event)!).add(handler);
+        return () => { this.handlers.get(event)?.delete(handler); };
+      },
+      registerInterceptor: (handler: any) => { this.interceptor = handler; return () => { if (this.interceptor === handler) this.interceptor = null; }; },
+      onFrontendMessage: (handler: any) => { this.frontend = handler; return () => { this.frontend = null; }; },
+      sendToFrontend: (payload: any, user: string, options?: { frontendSessionId?: string }) => {
+        const given = copy(payload);
+        if (!user) throw new Error('A message to every user.');
+        this.post('toHost', () => { for (const [session, target] of this.pages) if (target.user === user && (options?.frontendSessionId === undefined || options.frontendSessionId === session)) target.receive(copy(given)); });
+      },
+      permissions: { has: (name: string) => this.granted.has(name), getGranted: async () => [...this.granted], onChanged: (handler: any) => { this.changed.push(handler); return () => { this.changed = this.changed.filter(item => item !== handler); }; }, onDenied: () => () => {} },
+      chats: { get: (id: string, user: string) => this.ask('chats', () => own(id, user)) },
+      chat: {
+        getMessages: (chatId: string, options?: any) => this.ask('chat_mutation', () => { if (!this.chats.has(chatId)) throw new Error('Chat not found'); const all = this.messages(chatId); return (options?.tail ? all.slice(-options.tail) : all).map(row => metadataOf(row, options)); }),
+        updateMessage: (chatId: string, id: string, patch: any) => this.ask('chat_mutation', () => {
+          const row = this.row(id);
+          if (row.chat_id !== chatId) throw new Error('Message not found');
+          this.updates++;
+          let extra: Record<string, any> | undefined;
+          // An older host drops the field without a word.
+          if (patch.ownMetadata !== undefined && !this.forgetful) {
+            const bag = { ...row.extra.spindle_metadata };
+            if (patch.ownMetadata === null) delete bag[IDENTIFIER]; else bag[IDENTIFIER] = patch.ownMetadata;
+            extra = { ...row.extra, spindle_metadata: bag };
+          }
+          this.update(id, { content: patch.content, swipe_id: patch.swipe_id, swipes: patch.swipes, extra });
+        }),
+      },
+      characters: { get: (id: string) => this.ask('characters', () => this.characters.get(id) ?? null) },
+      personas: {
+        get: (id: string, user: string) => this.ask('personas', () => { const found = this.personas.get(id); return found?.user === user ? found : null; }),
+        getActive: (user: string) => this.ask('personas', () => this.personas.get(this.settings.get(`${user} activePersonaId`)) ?? null),
+        getDefault: (user: string) => this.ask('personas', () => [...this.personas.values()].find(item => item.user === user && item.is_default) ?? null),
+      },
+      presets: {
+        get: (id: string) => this.ask('presets', () => this.presets.get(id) ?? null),
+        list: (options: any) => this.ask('presets', () => page([...this.presets.values()], options)),
+        getActive: (chatId: string | undefined, user: string) => this.ask('presets', () => { if (chatId && !own(chatId, user)) throw new Error('Chat not found'); return { preset_id: this.settings.get(`${user} activeLoomPresetId`) ?? null, source: 'none', source_id: null, block_states: {} }; }),
+        create: (input: any, user: string) => this.ask('presets', () => { const preset = { ...input, id: this.id('preset'), cache_revision: 1, updated_at: this.clock }; this.presets.set(preset.id, preset); this.emit('PRESET_CHANGED', { id: preset.id, preset }, user); return preset; }),
+        update: (id: string, input: any, user: string) => this.ask('presets', () => { const preset = Object.assign(this.presets.get(id), input, { cache_revision: this.presets.get(id).cache_revision + 1 }); this.emit('PRESET_CHANGED', { id, preset }, user); return preset; }),
+      },
+      world_books: {
+        get: (id: string) => this.ask('world_books', () => this.books.get(id) ?? null),
+        getGlobal: (user: string) => this.ask('world_books', () => this.settings.get(`${user} globalWorldBooks`) ?? []),
+        entries: { list: (id: string, options: any) => this.ask('world_books', () => page(this.books.get(id)?.entries ?? [], options)) },
+      },
+      userStorage: {
+        exists: (path: string, user: string) => this.ask(null, () => this.files.has(this.file(path, user))),
+        read: (path: string, user: string) => this.ask(null, () => { const text = this.files.get(this.file(path, user)); if (this.broken.has(path)) throw new Error('EIO: i/o error'); if (text === undefined) throw new Error('File not found'); return text; }),
+        write: (path: string, data: string, user: string) => this.ask(null, () => { if (this.fullDisk) throw new Error('ENOSPC: no space left on device'); this.files.set(this.file(path, user), data); }),
+        move: (from: string, to: string, user: string) => this.ask(null, () => { const text = this.files.get(this.file(from, user)); if (text === undefined) throw new Error('File not found'); this.files.delete(this.file(from, user)); this.files.set(this.file(to, user), text); }),
+        delete: (path: string, user: string) => this.ask(null, () => { const at = this.file(path, user); for (const key of [...this.files.keys()]) if (key === at || key.startsWith(`${at}/`)) this.files.delete(key); }),
+        list: (prefix: string | undefined, user: string) => this.ask(null, () => { const at = prefix ? `${this.file(prefix, user)}/` : `${user}/`; return [...this.files.keys()].filter(key => key.startsWith(at)).map(key => key.slice(at.length)); }),
+      },
+    };
+    return api as unknown as SpindleAPI;
+  }
+  forgetful = false;
+  fullDisk = false;
+
+  // --------------------------------------------------------------- pages --
+  /** One loaded page of a user, with as much of the frontend API as the client uses. */
+  page(user: string, open: string | null, session = this.id('page')) {
+    const events = new Map<string, Set<(payload: any) => void>>(), inbox = new Set<(payload: any) => void>(), seen: any[] = [], said: any[] = [];
+    const state = { open, online: true, drop: 0 };
+    this.pages.set(session, { user, events, receive: payload => { if (!state.online) return; if (state.drop > 0) { state.drop--; return; } seen.push(payload); for (const listener of [...inbox]) listener(payload); } });
+    const on = (event: string, listener: (payload: any) => void) => { const list = events.get(event) ?? events.set(event, new Set()).get(event)!; list.add(listener); return () => { list.delete(listener); }; };
+    const tell = (event: string, payload: any = {}) => { for (const listener of [...(events.get(event) ?? [])]) listener(payload); };
+    const ctx = {
+      getActiveChat: () => ({ chatId: state.open, characterId: null }),
+      sendToBackend: (payload: any) => { const given = copy(payload); said.push(given); if (state.online) this.post('toWorker', () => this.frontend?.(given, user, session)); },
+      onBackendMessage: (listener: any) => { inbox.add(listener); return () => { inbox.delete(listener); }; },
+      events: { on },
+    };
+    return {
+      ctx: ctx as any, seen, said, session, state,
+      open: (chatId: string | null) => { state.open = chatId; this.settings.set(`${user} activeChatId`, chatId); tell('CHAT_SWITCHED', { chatId }); },
+      reconnect: () => { state.online = true; tell('CONNECTED'); },
+      lose: () => { state.online = false; this.post('toWorker', () => { for (const handler of this.handlers.get('FRONTEND_SESSION_CLOSED') ?? []) handler({ frontendSessionId: session }, user); }); },
+      close: () => { this.pages.delete(session); this.post('toWorker', () => { for (const handler of this.handlers.get('FRONTEND_SESSION_CLOSED') ?? []) handler({ frontendSessionId: session }, user); }); },
+    };
+  }
+}
