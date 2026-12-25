@@ -2,19 +2,22 @@
 //
 //   bun tests/inchat/browser.ts [folder for screenshots] [only checks whose name holds this]
 //
-// Not part of `bun test`: it needs Chrome and playwright (CHROME and PLAYWRIGHT say where).
+// Not part of `bun test`: it needs Chrome and playwright (CHROME and PLAYWRIGHT say where). BROWSER=firefox or webkit runs it there.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { CHROME, PLAYWRIGHT, SHOTS } from '../../lab/config.ts';
+import { BROWSER, launch, SHOTS } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
 import { realCore, serve } from './serve.ts';
 
-const { chromium } = await import(PLAYWRIGHT);
 const shots = process.argv[2] ?? join(SHOTS, 'inchat'), only = process.argv[3] ?? '';
 await mkdir(shots, { recursive: true });
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await launch();
+// Playwright's WebKit, drawing without a graphics card, can take longer for one frame than a check waits, and what changed is
+// drawn in the next frame. scripts/check.sh shows the line.
+const webkit = BROWSER === 'webkit';
+if (webkit) console.log('exception: webkit: a pause ends only after the next frame, which can come late on a busy machine');
 const WIDE = { viewport: { width: 1440, height: 900 } }, PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const problems: string[] = [];
 let failed = 0;
@@ -26,7 +29,7 @@ async function visit(options: object = WIDE) {
   page.on('pageerror', (error: Error) => problems.push(`${error.message}\n${error.stack}`));
   await page.goto(site.url);
   await page.waitForFunction(() => 'rwLab' in window);
-  const pause = (ms = 160) => page.waitForTimeout(ms);
+  const pause = async (ms = 160) => { await page.waitForTimeout(ms); if (webkit) await page.evaluate(() => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); })); };
   return {
     page, context, pause,
     start: async (change: object = {}, connect = true) => { await page.evaluate(([given, on]: any) => window.rwLab.start(given, on), [change, connect]); await pause(300); },

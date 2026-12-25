@@ -104,7 +104,18 @@ async function visit(one: Account) {
     shot: async (name: string) => { await page.waitForTimeout(400); await page.screenshot({ path: join(shots, `${name}-${one.word}.png`) }); },
     async go(chatId: string) { await page.goto(`${URL_BASE}/chat/${chatId}`); await input.locator('textarea').waitFor(); await page.locator('[data-component$="Message"]').first().waitFor(); await page.waitForTimeout(1200); },
     async say(text: string) { await input.locator('textarea').fill(text); await input.locator('button[title*="end" i][title*="message" i], button[aria-label*="send" i]').first().click(); },
-    async tab() { await page.locator('button[class*="_drawerTab_"]').dispatchEvent('click'); await page.waitForTimeout(500); await page.locator('button[title="Radiance Within"]').click(); await page.locator('.tab [data-do="world"]').waitFor(); await page.waitForTimeout(500); },
+    async tab() {
+      await page.locator('button[class*="_drawerTab_"]').dispatchEvent('click');
+      await page.waitForTimeout(500);
+      await page.locator('button[title="Radiance Within"]').click();
+      // Lumiverse's bug (docs/NEXT.md, item 1), and the drawer is only the way to the preset here: once more, and it is said.
+      if (!await page.locator('.tab [data-do="world"]').waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+        console.log('note  the drawer tab did not open at the first click');
+        await page.locator('button[title="Radiance Within"]').click();
+        await page.locator('.tab [data-do="world"]').waitFor();
+      }
+      await page.waitForTimeout(500);
+    },
     async world() { await page.locator('#radiance-within-hud-button').click(); await page.locator('#radiance-hud-window .rp-tab').first().waitFor(); },
     async workspace() { await page.locator('#radiance-hud-window .radiance-hud-page').click(); await frame.locator('.app-shell').waitFor(); await frame.locator('body[data-view="world"]').waitFor({ state: 'attached' }); },
   };
@@ -367,10 +378,10 @@ async function goneStale(at: Visit, before: Awaited<ReturnType<Visit['barred']>>
   known.push(`${one.word}: an open page goes stale when only the extension restarts`);
   console.log(`known: ${known.at(-1)}`);
 }
+const extension = async () => (await alder.lab.request<{ extensions: any[] }>('GET', '/spindle')).extensions.find(item => item.identifier === 'radiance_within');
 await check('the extension restarts under both', async (a, b) => {
   await Promise.all([a, b].map(at => at.go(chats.get(at.one)!)));
   const before = await Promise.all([a, b].map(at => at.barred()));
-  const extension = async () => (await alder.lab.request<{ extensions: any[] }>('GET', '/spindle')).extensions.find(item => item.identifier === 'radiance_within');
   await alder.lab.request('POST', `/spindle/${(await extension()).id}/restart`);
   for (let n = 0; (await extension()).status !== 'running'; n++) { assert.ok(n < 60, 'it runs again'); await Bun.sleep(500); }
   await a.page.waitForTimeout(4000);
@@ -383,9 +394,13 @@ await check('the extension restarts under both', async (a, b) => {
 
 await check('Lumiverse restarts under both', async (a, b) => {
   await Promise.all([a, b].map(at => at.go(chats.get(at.one)!)));
+  const { id } = await extension(), before = problems.length;
   for (const command of ['down', 'up']) { const { status, stderr } = spawnSync(BUN, [join(REPO, 'lab/lab.ts'), command], { encoding: 'utf8' }); assert.equal(status, 0, stderr); }
   for (const { lab } of both) { lab.close(); await lab.listen(); }
   await a.page.waitForTimeout(12_000);
+  // As it goes down, Lumiverse may still tell the open pages that it stopped the extension: this script did that.
+  const stopped = `[Spindle] Extension error (${id}): Runtime exited (code=null, signal=SIGTERM)`;
+  problems = problems.filter((text, n) => n < before || !both.some(({ word }) => text === `${word}: ${stopped}`));
   await goOn(a, b, ['09:09', '21:21'], 'after Lumiverse came back');
   for (const at of [a, b]) { await showsReply(at, 'after Lumiverse came back'); await at.shot('after-Lumiverse-came-back'); }
   await Promise.all([a, b].map(async at => { await at.go(chats.get(at.one)!); await at.world(); }));
