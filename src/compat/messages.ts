@@ -26,6 +26,9 @@ export function isoDate(value: unknown): string {
 const activeSwipe = (message: LumiMessage): number =>
   Number.isSafeInteger(message.swipe_id) && message.swipe_id >= 0 ? message.swipe_id : 0;
 
+/** A picture Lumiverse's image generation posts as a message of its own (image-gen.service.ts, "chat_attachment"). */
+const isPicture = (message: LumiMessage) => !message.is_user && message.name === 'ImageGen' && !!message.extra?.image_gen;
+
 /** The date a swipe is known by. Only an old import has none of its own. */
 const dateOf = (message: LumiMessage, swipe: number) => message.swipe_dates?.[swipe] ?? message.send_date;
 
@@ -42,6 +45,8 @@ export function toStMessage(message: LumiMessage, { swipes = false }: ConvertOpt
   const kept: Record<string, unknown> = {};
   if (note) kept.type = 'narrator';
   if (Array.isArray(extra.attachments) && extra.attachments.length) kept.media = extra.attachments.map((item: any) => ({ type: item?.type ?? 'file' }));
+  // How SillyTavern marks one: it is no reply, and Character State goes on showing the one before it.
+  if (kept.media && isPicture(message)) kept.inline_image = false;
   const speaker = !message.is_user ? extra.character_id ?? extra.greeting_character_id : null;
   const result: StMessage = {
     lumiId: message.id,

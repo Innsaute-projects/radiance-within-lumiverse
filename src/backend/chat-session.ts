@@ -67,7 +67,7 @@ export class ChatSession {
       store: dry ? createStore(user.store.entries()) : user.store,
       settings: () => settings ?? user.settings,
       saveSettings: () => { if (!dry) user.settingsChanged(); },
-      innerChatter: () => user.innerChatter,
+      innerChatter: () => user.innerChatter(context().presetName),
       lightPage: () => user.settings.lightPage === true,
       onError: (event, error) => user.warn(`A tracker failed on ${event}`, error),
     });

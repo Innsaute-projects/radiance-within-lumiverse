@@ -56,7 +56,7 @@ export class UserSession {
   private ready: Promise<void> | null = null;
   private settingsRev = 0;
 
-  constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: string) {
+  constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
     // Writes of the trackers themselves. A view's writes come through storeSet().
     this.store = createStore([], ({ key, value }) => {
