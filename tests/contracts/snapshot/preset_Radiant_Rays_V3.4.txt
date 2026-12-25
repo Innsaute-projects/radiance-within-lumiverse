@@ -23,4 +23,4 @@ block 21 Formatting Rules: 3b920e629603
 block 22 Release Prose Rules: a7d6f68efe8c
 block 23 Final Checks: baa907f6cdc1
 block 24 Player Agency: b2fab00052bb
-everything else: f9a34a0007e3
+everything else: 27e9dba507b7

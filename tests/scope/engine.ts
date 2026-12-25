@@ -48,7 +48,9 @@ export async function engine(): Promise<Areas> {
   areas.notices = host.toasts.join('\n');
   areas['errors in the log'] = table.errors().join('\n');
   for (const [name, preset] of Object.entries(shippedPresets)) areas[`preset ${name}`] = text(convertPreset(preset, name))
-    .replace(/"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/g, '"<new id>"').replace(/"importedAt": \d+/g, '"importedAt": <now>');
+    .replace(/"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/g, '"<new id>"').replace(/"importedAt": \d+/g, '"importedAt": <now>')
+    // The port's own version, in the mark it leaves: a new one is no change of the preset.
+    .replace(/("release": "[^"]*",\s*"version": )"[^"]*"/, '$1"<version>"');
   view.dispose(); table.backend.dispose();
   return areas;
 }

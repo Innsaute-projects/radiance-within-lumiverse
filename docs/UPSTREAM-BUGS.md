@@ -1,0 +1,31 @@
+# Bugs that are not the port's
+
+For bug reports. Found while comparing the port with the original 0.6.3 and with Lumiverse 1.3.0. "Read" means: seen in the code, not tried.
+
+## In Radiance Within (the original)
+
+1. **Character thoughts are asked for in the wrong preset's words.** `live-assembly.js` (`innerChatter`) takes them from the version in use in
+   Dev mode, also when a fixed preset is selected. To see it: leave Holo Alpha 1 in use in Dev mode, import and select Radiant Rays V3.4, put
+   Character thoughts among the blocks, send a message. The prompt says "Protect mysteries in freely chosen thoughts", which is Holo's. Read.
+   The port asks in the words of the preset in use.
+2. **The Character State tab stays on the old reply during Regenerate.** `index.js` gives `attachCharacterState` the plain `getContext`, not
+   `storyContext`. To see it: "Open in the Background" on, Character State "In the World State window", open that tab, press Regenerate. The
+   other tabs show the story without the reply that is being replaced; this one shows that reply until the new one is finished. Read.
+3. **The workspace can stay behind the story.** `ui/main.js`, `storyUpdated`: nothing is drawn while a field has the focus or a dialog is open,
+   and it is not made up for. To see it: click into a text field on the Bonds page, let a reply with updates finish, leave the field without
+   changing it. The old values stand until the next click. Read. The port does the same.
+4. **"Use the Radiance Within preset" takes the focus out of the World State window.** `host-buttons.js`, `turnOn` always focuses the Quick access
+   button. To see it: select another preset, open World State, press the button in its note, press Escape. The window stays open. Read. The
+   port does not do this.
+5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
+   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code.
+
+## In Lumiverse 1.3.0
+
+1. **An extension's drawer tab does not open at the first click.** Reported: https://github.com/prolix-oc/Lumiverse/pull/590.
+2. **A page can miss a preset that was chosen on another device.** Choose preset A in Lumiverse's own menu, choose B on another device or by the API,
+   then choose A again on the first: nothing happens, because that page still takes A for selected. Seen on a real server. Likely
+   `consumeOwnSettingsUpdate` in `frontend/src/store/slices/settings.ts`.
+3. **`ctx.state.get('ui.layout')` should always give zeros.** It looks for class names that the build renames. Read, to be tried first.
+4. **An interceptor's `match: { isDryRun }` never matches.** `interceptor-pipeline.ts` compares `isDryRun` with a context that has only `dryRun`
+   (`generate.service.ts`). Read.

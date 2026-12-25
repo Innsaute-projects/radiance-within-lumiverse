@@ -1,0 +1,36 @@
+# batch-1: 5901a4f against baseline (ede4f06)
+# source  package.json                         |  2 +-
+# source  scripts/build-workspace.ts           | 16 +++++++++++++-
+# source  scripts/patches.ts                   | 60 +++++++++++++++++++++++++++++++++++++++++++++++++++-
+# source  spindle.json                         |  2 +-
+# source  src/backend/backend.ts               | 22 +++++++++++++++----
+# source  src/backend/chat-session.ts          |  2 +-
+# source  src/backend/preset.ts                |  7 +++---
+# source  src/backend/user-session.ts          | 42 +++++++++++++++++++++++++++---------
+# source  src/compat/messages.ts               |  5 +++++
+# source  src/core/core.ts                     | 14 ++++++------
+# source  src/core/view-core.ts                | 10 +++++----
+# source  src/frontend/inchat/character-bar.ts | 88 ++++++++++++++++++++++++++++++++++++++++++++++------------------------------
+# source  src/frontend/inchat/inchat.css       |  5 ++---
+# source  src/frontend/inchat/local.ts         |  2 +-
+# source  src/frontend/inchat/readers.ts       | 55 +++++++++++++++++++++++++++++------------------
+# source  src/frontend/inchat/styles.ts        |  2 +-
+# source  src/frontend/inchat/use-preset.ts    | 11 ++++++++--
+# source  src/frontend/inchat/veil.ts          |  2 +-
+# source  src/frontend/inchat/world-frame.ts   | 16 +++++++++-----
+# source  src/frontend/inchat/world-panel.ts   |  9 +++++---
+# source  src/frontend/inchat/world-window.ts  |  5 +++--
+# source  src/frontend/index.ts                | 23 ++++++++++----------
+# source  src/frontend/workspace-window.ts     | 43 +++++++++++++++++++++++++------------
+# source  src/shared/contract.ts               | 15 ++++++++++---
+# source  src/workspace/boot.ts                | 27 +++++++++++++++++++-----
+# source  src/workspace/bridge.ts              | 17 +++++++++------
+# source  src/workspace/messages.ts            |  8 +++++++
+message_to_the_page_rw_generating: 2 lines came, 0 went   tasks/scope/batch-1/message_to_the_page_rw_generating.diff
+message_to_the_page_rw_snapshot: 1 lines came, 0 went   tasks/scope/batch-1/message_to_the_page_rw_snapshot.diff
+preset_Radiance_Within_Holo_Alpha_1: 1 lines came, 1 went   tasks/scope/batch-1/preset_Radiance_Within_Holo_Alpha_1.diff
+preset_Radiance_Within_Holo_Alpha_1_Experimental: 1 lines came, 1 went   tasks/scope/batch-1/preset_Radiance_Within_Holo_Alpha_1_Experimental.diff
+preset_Radiant_Rays_V3.4: 1 lines came, 1 went   tasks/scope/batch-1/preset_Radiant_Rays_V3.4.diff
+workspace_desktop_preset: 69 lines came, 43 went   tasks/scope/batch-1/workspace_desktop_preset.diff
+workspace_phone_preset: 69 lines came, 43 went   tasks/scope/batch-1/workspace_phone_preset.diff
+CHANGED 7 areas

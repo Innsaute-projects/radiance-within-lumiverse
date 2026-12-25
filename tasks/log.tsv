@@ -70,3 +70,6 @@
 2026-12-26 00:24:34	2	verify	CONCERNS 1
 2026-12-26 00:24:56	2	done	870539e verified in round 2 (CONCERNS 1): Continue's name can move to a message posted meanwhile, fixed by orch at the merge
 2026-12-26 00:27:39	orch	note	batch 1 merged; orch fixed at the merge: Continue's target, the bound sentence and its use in index.ts (only when presetBound), 4 s wait as upstream (part of C-1), the listener after the recovery card; docs and version 0.2.0
+2026-12-26 00:27:57	orch	note	task 5 launched on 5901a4f, worktree fast-forwarded
+2026-12-26 00:28:13	5	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aefecb8730240fe59, branch worktree-agent-aefecb8730240fe59
+2026-12-26 00:41:30	orch	note	merge of batch 1: gate with e2e PASS but for the version in the presets' mark (pin no longer holds it); seams PASS; 7 areas changed, all explained: D-11, D-12, version, the Presets card
