@@ -52,7 +52,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
         if (typeof payload.forkedChatId === 'string') void user.openChat(payload.forkedChatId).then(branch => branch?.run(() => branch.refresh())).catch(error => user.warn('Could not prepare a branch', error));
         break;
       case 'GENERATION_STARTED':
-        if (typeof payload.chatId === 'string') user.started({ generationId: payload.generationId, chatId: payload.chatId, type: payload.generationType ?? 'normal', targetMessageId: payload.targetMessageId, characterId: payload.characterId, startedAt: Date.now() });
+        if (typeof payload.chatId === 'string') user.started({ generationId: payload.generationId, chatId: payload.chatId, type: payload.generationType ?? 'normal', targetMessageId: payload.targetMessageId, background: payload.backgroundSwipe === true, characterId: payload.characterId, startedAt: Date.now() });
         break;
       case 'GENERATION_ENDED': user.finished(payload.chatId, payload.generationId, payload.error ? 'failed' : 'ended', payload.messageId, payload.generationType); break;
       case 'GENERATION_STOPPED': user.finished(payload.chatId, payload.generationId, 'stopped', payload.messageId); break;

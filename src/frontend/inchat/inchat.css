@@ -59,6 +59,6 @@
 #radiance-hud-window.is-docked .rp-tab-bar { top: calc(var(--rw-head) / var(--dock-size, 1)); }
 #radiance-hud-window.is-docked .radiance-hud-head { cursor: default; padding: 0 .5rem; }
 
-/* The Character State bar stands under the reply, across the message's width. */
-.radiance-cstate { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
+/* The Character State bar stands under the reply, across the message's width. As a tab it reads like the others. */
+.radiance-cstate:not(.is-tab) { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
 @container radiance-cstate (max-width: 420px) { .radiance-cstate .radiance-cstate-head { padding: 8px 14px; } }

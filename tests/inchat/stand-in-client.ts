@@ -32,7 +32,10 @@ export function backend(change: Partial<Snapshot> = {}) {
     get core() { return core!; },
     chat: (): StMessage[] => core!.snapshot.messages,
     messages(from: number, messages: StMessage[]) { tell({ type: 'rw:messages', chatId: core!.snapshot.context.chatId!, seq: ++seq, from, messages }); },
-    generating(generating: boolean, generationType = 'normal') { tell({ type: 'rw:generating', chatId: core!.snapshot.context.chatId!, generating, generationType }); },
+    /** writing: a new reply's message, which the backend leaves out of the chat until it has text. Any other kind is written into the last one. */
+    generating(generating: boolean, generationType = 'normal', writing: string | null = ['swipe', 'regenerate', 'continue'].includes(generationType) ? core!.snapshot.messages.at(-1)?.lumiId ?? null : null) {
+      tell({ type: 'rw:generating', chatId: core!.snapshot.context.chatId!, generating, generationType, ...(generating ? { writing } : {}) });
+    },
     context(patch: Partial<ChatContext>) { const context = { ...core!.snapshot.context, ...patch }; tell({ type: 'rw:context', chatId: context.chatId, seq: ++seq, context }); },
     open(patch: Partial<ChatContext>, messages: StMessage[]) { tell({ type: 'rw:snapshot', snapshot: { ...core!.snapshot, seq: ++seq, context: { ...core!.snapshot.context, ...patch }, messages } }); },
     store(entries: StoreEntry[]) { tell({ type: 'rw:store', seq: ++seq, entries }); },

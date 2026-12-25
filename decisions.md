@@ -10,3 +10,4 @@
 2026-12-25  D-8: Radiant Rays V3.4 ships, Holo Alpha 1 stays the default; the port becomes 0.2.0 (no objection)
 2026-12-25  D-9: the drawer tab that does not open at the first click is Lumiverse's bug; the test stays as a known failure (user)
 2026-12-25  D-10: prompts, saved fields and presets were pinned again at 0.6.3; what changed there is the original's own (follows D-1)
+2026-12-25  D-11: optional fields `rw:generating.writing` and `Snapshot.running`, so that a page knows which message is being written (orchestrator, an addition; contract v2)

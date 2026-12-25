@@ -43,7 +43,7 @@ export function createViewCore(first: Snapshot, { clientId, send }: ViewCoreOpti
       if (message.type === 'rw:messages') { snapshot.messages = [...snapshot.messages.slice(0, message.from), ...message.messages]; tell('messages'); }
       if (message.type === 'rw:context') { snapshot.context = message.context; tell('context'); }
       if (message.type === 'rw:settings') { snapshot.settings = message.settings; tell('settings'); }
-      if (message.type === 'rw:generating') { snapshot.generating = message.generating; tell('generating'); }
+      if (message.type === 'rw:generating') { snapshot.generating = message.generating; snapshot.running = message.generating ? { type: message.generationType, writing: message.writing ?? null } : undefined; tell('generating'); }
       if (message.type === 'rw:store') { for (const { key, value } of message.entries) if (value === null) store.delete(key); else store.set(key, value); tell('store'); }
       return true;
     },

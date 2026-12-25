@@ -37,7 +37,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     cleanups.push(attachVeil(ctx, client, list));
     const dialogue = later(attachDialogueColors(ctx, client, list));
     const memory = browserMemory(), layer = later(createLayer(ctx));
-    const readers: Readers = later(createReaders(client, { people: () => bars.panel() }));
+    const readers: Readers = later(createReaders(client, { people: starting => bars.panel(starting) }));
 
     let workspace: { close(): void } | null = null;
     cleanups.push(() => workspace?.close());
@@ -71,7 +71,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     }));
     const dock = later(createDock(ctx, client, layer, services, world));
     const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
-    const bars = later(attachCharacterBars({ ctx, client, readers, memory, list, openPage }));
+    const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
     const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
 
     // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
@@ -99,7 +99,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
       }
       // The first snapshot, and every settings change, may bring the dock.
       if (what !== 'messages' && what !== 'generating') { dock.place(); drawer.refresh(); }
-      dialogue.refresh(); world.refresh(); dock.refresh(); bars.refresh();
+      dialogue.refresh(); world.refresh(what === 'settings'); dock.refresh(); bars.refresh();
     }));
     dock.place();
     return teardown;

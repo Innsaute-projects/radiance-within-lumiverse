@@ -123,7 +123,7 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
     const given = drawnFrom(area);
     if (given) return { source: given.content, own: given.isUser, writing: given.isStreaming };
     const chat: StMessage[] = client.core?.getContext().chat ?? [], message = chat.find(item => item.lumiId === messageId);
-    const writing = client.core?.snapshot.generating === true && chat.at(-1) === message;
+    const writing = messageId !== null && client.core?.snapshot.running?.writing === messageId;
     // What the backend said of a reply that is being written is behind what is shown of it.
     return { source: writing ? null : message?.mes ?? null, own: message?.is_user === true, writing };
   }

@@ -79,9 +79,9 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     return changed;
   }
   function applySnapshot(next: Snapshot): void {
-    const scope = core.workspaceScope(), before = snapshot.context, generating = snapshot.generating;
+    const scope = core.workspaceScope(), before = snapshot.context, { generating, running } = snapshot;
     snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
-    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.unsaved = next.unsaved ?? [];
+    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? [];
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
       // What was lost on the way is sent again; what had arrived is confirmed by standing here.
@@ -101,7 +101,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     if (settings) tell('settings');
     if (stored) tell('store');
     if (messages) tell('messages');
-    if (generating !== next.generating) tell('generating');
+    if (generating !== next.generating || !same(running, next.running)) tell('generating');
   }
   /** What an apply() of a numbered message means: 'next' in line, 'old' news from before the snapshot, or a 'gap'. */
   const order = (seq: number) => seq === snapshot.seq + 1 ? 'next' : seq <= snapshot.seq && seq > 0 ? 'old' : 'gap';
@@ -117,7 +117,9 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
       if (disposed) return true;
       if (message.type === 'rw:snapshot') { applySnapshot(message.snapshot); return true; }
       if (message.type === 'rw:generating') {
-        if (message.chatId === snapshot.context.chatId && snapshot.generating !== message.generating) { snapshot.generating = message.generating; tell('generating'); }
+        const { generating } = message, running = generating ? { type: message.generationType || 'normal', writing: message.writing ?? null } : undefined;
+        // Another reply can begin without a word of the first one's end.
+        if (message.chatId === snapshot.context.chatId && (snapshot.generating !== generating || !same(snapshot.running, running))) { snapshot.generating = generating; snapshot.running = running; tell('generating'); }
         return true;
       }
       if (message.type === 'rw:store-conflict') {
