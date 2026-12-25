@@ -22,7 +22,7 @@ package bun bun "$BUN_VERSION"
 package playwright playwright "$PLAYWRIGHT_VERSION"
 # For scripts/check.sh --browsers. What is there already is not fetched again.
 export PLAYWRIGHT_BROWSERS_PATH="$RW_TOOLS/browsers"
-node "$RW_TOOLS/playwright/node_modules/playwright/cli.js" install firefox webkit
+node "$RW_TOOLS/playwright/node_modules/playwright/cli.js" install firefox webkit || echo "Firefox and WebKit are not there: check.sh --browsers will not work. The rest does." >&2
 
 source="$RW_TOOLS/lumiverse-source"
 [ -d "$source" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "$LUMIVERSE_TAG" https://github.com/prolix-oc/Lumiverse "$source"

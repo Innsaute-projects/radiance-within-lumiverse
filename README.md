@@ -110,6 +110,7 @@ environment variables that change them.
 scripts/setup.sh                      # a checkout or a fresh worktree
 scripts/check.sh [path...]            # every test, or only these; ends with PASS or FAIL
 scripts/check.sh --e2e                # and the whole extension in a real Lumiverse (lab/README.md)
+scripts/check.sh --browsers           # the browser tests in Firefox and WebKit too
 scripts/check-scope.sh --label <name> # where behaviour differs from the git tag `baseline`
 scripts/check-seams.sh                # tests/seams, where tasks of a plan meet
 scripts/wait-ready.sh <url | port>    # until a server answers

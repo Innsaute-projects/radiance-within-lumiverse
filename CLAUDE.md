@@ -9,7 +9,7 @@ Project facts for every agent. The full contracts are in `plan.md`, section Cont
 - No saved chat message is ever written to. Nothing in `src/` may do it.
 - Runtime: Bun 1.5.0 through `scripts/bun.sh <args>`; never another bun.
 - Fresh worktree setup: `scripts/setup.sh`. Build: `scripts/bun.sh run build`. Tracked build output: `dist/`, left out of task commits (`git add -A -- . ':!dist'`); the orchestrator rebuilds it.
-- Tests: `scripts/check.sh [path...]` prints failures and a final PASS or FAIL line; full output in `.check/<group>.log`. It takes a machine-wide lock itself: run it in the foreground, never in parallel, and never run test groups any other way. `scripts/check.sh --e2e [path]` also plays through a real Lumiverse (about 5 minutes); only where your task says so.
+- Tests: `scripts/check.sh [path...]` prints failures and a final PASS or FAIL line; full output in `.check/<group>.log`. It takes a machine-wide lock itself: run it in the foreground, never in parallel, and never run test groups any other way. `scripts/check.sh --e2e [path]` also plays through a real Lumiverse, `--browsers` also runs the browser tests in Firefox and WebKit; only where your task says so. Each takes 6 to 9 minutes, both together 12 or more: start them through `park.sh run`.
 - `tests/workspace/browser.ts` compares every workspace page with the original's, side by side. Nothing does that for the chat page: compare the code.
 - Contract snapshots: a change needs a line in `tasks/approved-changes/task-N.tsv` (kind, scenario or *, exact item, decisions.md line), tab-separated.
 - `scripts/check-scope.sh --label task-N` reports where behaviour changed against the tag `baseline`; it never fails.

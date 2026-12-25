@@ -17,7 +17,7 @@ export async function launch() {
   // Looked at only here: other programs have a BROWSER of their own meaning, and the rest of the lab does not care.
   if (!['chrome', 'firefox', 'webkit'].includes(BROWSER)) throw new Error(`BROWSER=${BROWSER} is not chrome, firefox or webkit`);
   // Playwright reads it when it is loaded. scripts/setup.sh puts its Firefox and WebKit there.
-  process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(TOOLS, 'browsers');
+  process.env.PLAYWRIGHT_BROWSERS_PATH = join(TOOLS, 'browsers');
   const playwright = await import(PLAYWRIGHT);
   return BROWSER === 'chrome' ? playwright.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] }) : playwright[BROWSER].launch();
 }
