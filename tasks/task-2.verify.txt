@@ -1,0 +1,56 @@
+CONCERNS 4
+Reviewed ede4f06..4dc269f
+Concerns:
+1. src/frontend/inchat/character-bar.ts `before` / `writingIndex`, with `type` in readers.ts: which reply counts as "being written" now depends on what stood last when this page heard of the generation, and on its kind. A snapshot says only `generating: true`, with no kind, so `type` stays 'normal' or whatever ran last. Sequence: a new reply is being written; reload, open a second page, or leave the chat and come back. If the unfinished message is already in the chat, it becomes `before`, counts as finished, and can get a bar while it is written (Bonds alone is enough for one). In the window, a part-written reply can be held as the tab's content until the end. The same if a new empty message reaches the page before `rw:generating` does. The old code gave the last reply no bar in all these cases. By reading only: whether Lumiverse has the message in the chat that early was not checked.
+2. readers.ts `follow` with `before`, group chats: `before` is taken only when writing goes from off to on. If a second member's generation starts before the first one's end is told (user-session.ts `finished` then sends no "off"), `before` stays the message from before the first member. The first member's finished reply then loses its bar again, which is the bug the report says it fixed, and the tab stays on the older story.
+3. readers.ts held `people`, when "Where Character State shows" is changed while a reply is written: the bars follow at once, the tab follows the held value. To the window: the bars go and no tab appears, so Character State is nowhere until the reply ends. Back to the replies: the tab stays beside the bars. The task's Shared line says the change shows at once. Upstream holds only with the dock on; here it happens without the dock too.
+4. src/frontend/inchat/inchat.css `.radiance-cstate` (font 15px/1.6), written for the bar: the new tab has the same class and the window loads this sheet too, so the tab gets the bar's font size and line height instead of the window's. Small and only visual: the tab beside the other tabs, in the window and the dock.
+
+What each change is for:
+- character-bar.ts: upstream's rules for bars (isWrittenReply, senderOf, askers, Standing's fields, colors, redraw on `index === last` and `colorOf`), no bars while the window has them, `panel()` for the tab, and the last reply keeping its bar until the next one is there.
+- readers.ts: colors and people held like the other readers; the kind of generation for the bars.
+- world-panel.ts: passes both to upstream's card; the tab's switch and its focus.
+- styles.ts, inchat.css: the bar's stylesheet in the window's root; one rule removed that upstream's world-live.css now has.
+- index.ts, local.ts: wiring and comments.
+Looked at beyond their own case: other users of `writing()` and the held readers, order of messages in client.ts and view-core.ts, dock and window redraws, `bondsAll` shared by bar and tab. By reading only.
+Only dist/ is uncommitted, as CLAUDE.md allows. No snapshot changed. One existing test changed (`writingIndex` in inchat.test.ts); the report names it under D-1 and D-5. D-1 covers following upstream; the `before` rule itself is the owner's own.
+
+Design choices:
+- Character State stands under each reply unless the player chooses the window; the choice is for the whole account (upstream, per plan).
+- While a reply is written, the window and dock show what that reply was told, the new tab and the colors included (per plan). Also with the dock off, where upstream does not hold (older than this task; the report says it is not in CHANGES.md). Doubtful: see concern 3.
+- On swipe and regenerate the tab shows the reply before the one being replaced, like the other tabs. Upstream keeps showing the replaced one; the owner calls that an upstream bug (owner's assumption). Doubtful: a difference from the original on purpose, while the report says CHANGES.md needs no line for this task.
+- On continue the tab keeps showing the reply that goes on, as it was at the start (owner, as upstream).
+- After an empty send or in a group, the last reply keeps its bar until the next reply is there (upstream; how it is recognised is the owner's).
+- "In the scene / everyone" is one choice for all bars and the tab, remembered in this browser (upstream, per plan).
+- Older bars take today's dialogue colors, not those of their time (upstream).
+- Edit in the tab and in the window's header both open the Bonds page (upstream, per plan).
+- With no reply yet, the tab stays and says "Nothing to show yet"; with both blocks out of the stack there is no tab (upstream).
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 4dc269f..870539e
+Earlier concerns:
+1. Resolved. The backend names the message, a snapshot carries kind and name, and the page's guess is gone. Lumiverse's generate.service.ts does set `targetMessageId` before it announces a new reply, a swipe and a regenerate (read, not run).
+2. Resolved. view-core.ts tells `generating` for every change of kind or message, so a second member's reply is noticed without an end of the first, and held panels are taken anew.
+3. Resolved with the dock off: nothing is held there. With the dock on it is as before: changed to the window during a reply, the bars go and no tab stands until the end. That is upstream's own behaviour (its held readers), so it is under Design choices now.
+4. Resolved. The bar's font and margin leave out the tab.
+
+New concerns:
+1. src/backend/user-session.ts `writing()` for Continue: the name is "the last message in the chat", worked out again each time messages are sent, not fixed when the generation starts. Sequence: Continue runs, and another message lands at the end of the chat meanwhile, such as a picture or a line an extension posts. The name moves to that message (a new test expects exactly this). The reply that is still being written then counts as finished: it can get its bar back, veil.ts takes its last saved text for current in the fallback path, and with the dock on the held panels are taken again in mid-reply. Rare. When a user message lands there, the name becomes null, with the same effects.
+
+veil.ts, looked at closest: one line, only in the fallback for when React's record of the message cannot be read (drawn-from.ts); normally `isStreaming` from there decides, unchanged. By name instead of "last while generating" it is at least as careful for a new reply (also before the backend has its text), a swipe and a regenerate. It no longer treats these as unfinished: the last message during a background swipe, a quiet question or a draft for you. Their text is the saved one, so nothing hidden should show. The one weaker case is new concern 1.
+
+What each change is for:
+- contract.ts, backend.ts, user-session.ts, view-core.ts: the name of the message being written, in `rw:generating` and the snapshot (D-11). They match plan.md, contract v2.
+- character-bar.ts, veil.ts: go by that name.
+- readers.ts: hold only with "Open in the Background" on, let go when it is switched off.
+- world-frame.ts, world-window.ts, index.ts: the open window is not redrawn while something is generated, except for a changed setting.
+- inchat.css: concern 4.
+Approvals: two lines in the worktree's tasks/approved-changes/task-2.tsv, both D-11, matching the diff. The `writingIndex` test went with its function (D-11). The unit test for holding changed to need the dock; the report says so, and it follows upstream (D-1). Only dist/ is uncommitted.
+
+Design choices:
+- With the dock off, nothing is held: the open window says "Live" and stands still until the reply ends, for any generation, a quiet one included (as upstream). Opening it or changing its tab during a reply draws the story as it is at that moment, half-written reply included, while Character State leaves that reply out. Doubtful: "Live" on a window that stands still, and tabs that can disagree.
+- With the dock on, the place of Character State changed during a reply: bars at once, tab at the end (as upstream). Per plan's Shared line it would be at once, so plan and upstream differ here: for the user to settle.
+- Regenerate: the tab shows the reply before the replaced one. The report now asks for a line in CHANGES.md, with the reason: Lumiverse empties the reply before it announces the generation.
+- A background swipe leaves the bar of the version you are reading (owner, D-11).
+- On Continue the reply loses its bar until it is finished, and the dock's tab shows it as it was at the start (as upstream).

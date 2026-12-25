@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 1)
+## Contracts (version 3)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -15,6 +15,10 @@ Agents never change this section. The orchestrator may add to it (a new optional
 - `core.services.bonds.history(): { fields, at, askers(index: number): string[] } | null`: `askers` names who gave a quest still open after message `index`. The core hands the quests' `askers` to `attachBonds`, as upstream's `index.js` does.
 - `bars.panel(): { here: string; all: string } | null` (what `attachCharacterBars` returns gains it), as upstream's `attachCharacterState().panel`: null while the bars stand under the replies; empty strings when no reply is finished yet.
 - `client.call('useRelease', { restore?: boolean; name?: string })`: `name` is one of upstream's `releaseNames`; without it, the default. Unchanged in `src/shared/contract.ts`.
+
+- (v2) `rw:generating` gains `writing?: string | null`: the `lumiId` of the message the reply is written into; null when that is none a page shows as unfinished (a swipe made in the background). For a new reply it is the staged message, which `rw:messages` leaves out until it has text. `Snapshot` gains `running?: { type: string; writing: string | null }`, there while `generating` is true. A page goes by these and guesses nothing.
+
+- (v3) `ChatContext.presetBound?: boolean`: Lumiverse chose the preset by a binding (chat, persona, character or connection), from the `source` of `presets.getActive()`. Absent when that was not asked.
 
 ### State shape
 - `settings().dock.people`: `'reply'` (default; also for anything unreadable) or `'window'`. For the account, not the chat. Written only through `core.setDock`. A change reaches every page as `rw:settings`, and there `client.onChange('settings')`.

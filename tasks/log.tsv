@@ -1,1 +1,71 @@
 2026-12-25 22:26:55	orch	note	baseline moved to cd47574 (0.6.3 groundwork), old one is baseline-v1; batch 1 base cd47574
+2026-12-25 22:27:53	4	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab6d839fddc8396c5, branch worktree-agent-ab6d839fddc8396c5
+2026-12-25 22:27:53	4	blocked	worktree is on ab254ed, not batch base cd47574 (no plan.md, setup.sh, 0.6.3); HEAD is an ancestor and the tree is clean: propose git merge --ff-only cd47574 by the orchestrator, or its OK for me to run it
+2026-12-25 22:27:54	1	blocked	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab36d16c17aeac1d8 was cut from origin/main ab254ed, not local main: no plan.md or 0.6.3; asked main to fast-forward it (merge --ff-only main)
+2026-12-25 22:27:55	2	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aeb8c088f272d7b4d, branch worktree-agent-aeb8c088f272d7b4d
+2026-12-25 22:27:55	2	blocked	worktree was cut from origin/main (ab254ed), not main (ede4f06): no 0.6.3, plan.md, CLAUDE.md or tasks/. Proposed: orchestrator runs git merge --ff-only main in it
+2026-12-25 22:27:59	orch	note	the four worktrees started on ab254ed (origin/main); fast-forwarded to ede4f06, the base of batch 1
+2026-12-25 22:28:03	1	parked	6b2ea09722ad47d4 waiting for plan.md in the worktree
+2026-12-25 22:28:03	3	blocked	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ae79bad133b351083 (branch worktree-agent-ae79bad133b351083) is based on origin/main ab254ed, not on batch base cd47574: no plan.md, scripts or 0.6.3; the other three worktrees too. Proposed: git merge --ff-only main in each, by the orchestrator
+2026-12-25 22:28:10	3	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ae79bad133b351083, branch worktree-agent-ae79bad133b351083; base ede4f06, unblocked
+2026-12-25 22:28:11	1	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab36d16c17aeac1d8, branch worktree-agent-ab36d16c17aeac1d8, at ede4f06
+2026-12-25 22:28:14	2	launched	unblocked: on ede4f06, set up; worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aeb8c088f272d7b4d, branch worktree-agent-aeb8c088f272d7b4d
+2026-12-25 22:28:17	4	note	unblocked by orch (base ede4f06), building
+2026-12-25 22:30:56	1	assumption	character thoughts are asked for in the words of the preset in use (Radiant Rays has its own): the port's choice of preset stands for the original's choice of version; until now always Holo Alpha 1's
+2026-12-25 22:30:56	1	assumption	a picture posted by Lumiverse's image generation (name ImageGen, extra.image_gen) gets inline_image: false as SillyTavern marks one, so isWrittenReply does not take it for the newest reply
+2026-12-25 22:31:41	orch	note	task 3 question answered: TOO_LARGE becomes 'Workspace too large to save. Export a copy.' in contract.ts line 9 and by a patch of host-state.js; task 3 makes both edits
+2026-12-25 22:35:07	3	note	TOO_LARGE wording changed in src/shared/contract.ts and scripts/patches.ts, allowed by main
+2026-12-25 22:38:11	3	parked	waiting for scripts/check.sh tests/workspace
+2026-12-25 22:40:14	3	parked	6b2ea36f28d90046: full check, the card in a real Lumiverse, e2e; log /tmp/claude-1000/s/175805990614/scratchpad/long.log
+2026-12-25 22:42:31	1	parked	6b2ea3f600d33ce1 mutation run waiting for the check lock
+2026-12-25 22:44:43	2	parked	6b2ea48035ba5bd0: tests/inchat/browser.ts waiting for the check lock
+2026-12-25 22:46:13	2	parked	6b2ea4d147c23405: tests/inchat/browser.ts in the queue, log /tmp/claude-1000/s/175805990614/scratchpad/t2-inchat.log
+2026-12-25 22:49:45	2	parked	6b2ea5a243583d9f: browser file, then --e2e tests/inchat, log scratchpad/t2-inchat.log
+2026-12-25 22:51:31	4	parked	6b2ea61933187173 waiting for the second two-users.ts run
+2026-12-25 22:51:45	1	parked	6b2ea625683c6efb full check and scope, log /tmp/claude-1000/s/175805990614/scratchpad/task1/chain.log
+2026-12-25 22:53:39	3	parked	full check again and the card in a real Lumiverse; log /tmp/claude-1000/s/175805990614/scratchpad/long2.log
+2026-12-25 23:05:14	2	parked	6b2ea94e422f5712: --e2e tests/inchat, log /tmp/claude-1000/s/175805990614/scratchpad/t2-e2e.log
+2026-12-25 23:12:24	2	parked	--e2e tests/inchat again (the new check's reply was too short), log /tmp/claude-1000/s/175805990614/scratchpad/t2-e2e.log
+2026-12-25 23:12:54	1	built	e7ed5fa: check PASS, scope UNCHANGED, report tasks/task-1.report.md
+2026-12-25 23:14:46	1	verify	CONCERNS 1
+2026-12-25 23:15:02	4	parked	6b2eab9c17aa2c2c two-users.ts rerun, log /tmp/claude-1000/s/175805990614/scratchpad/u.log
+2026-12-25 23:15:05	1	done	e7ed5fa verified (CONCERNS 1, judged no problem: without the presets permission the name is unknown, and the default's words stand as before)
+2026-12-25 23:15:21	3	built	check PASS, e2e PASS, scope: Preset page only; report tasks/task-3.report.md
+2026-12-25 23:16:34	3	verify	CONCERNS 4
+2026-12-25 23:17:07	orch	note	task 3 review: concerns 1 (stale In use mark and banner), 2 (two quick choices) and 3 (bound preset said to have failed) sent back as defects; 4 is as the original. At the merge: index.ts usePreset() takes the sentence from use-preset.ts
+2026-12-25 23:17:13	3	note	round 2 started: review concerns 1 to 3
+2026-12-25 23:19:44	2	parked	--e2e tests/inchat, then the full check and check-scope, log /tmp/claude-1000/s/175805990614/scratchpad/t2-e2e.log
+2026-12-25 23:20:18	3	parked	round 2: browser checks with and without the fixes; log /tmp/claude-1000/s/175805990614/scratchpad/r2.log
+2026-12-25 23:21:51	4	parked	6b2ead2c479b54d5 both scripts on a fresh lab, log /tmp/claude-1000/s/175805990614/scratchpad/final.log
+2026-12-25 23:26:19	2	parked	tests/inchat, then --e2e tests/inchat, after a fix (the tab during a regeneration), log /tmp/claude-1000/s/175805990614/scratchpad/t2-e2e.log
+2026-12-25 23:34:09	3	parked	round 2: full check, then the three cases in a real Lumiverse; log /tmp/claude-1000/s/175805990614/scratchpad/r2b.log
+2026-12-25 23:39:57	2	parked	full check and check-scope, log /tmp/claude-1000/s/175805990614/scratchpad/t2-full.log
+2026-12-25 23:42:48	4	built	groups.ts 14 checks, two-users.ts 10 checks, all passed on a fresh lab, 1 known port bug (open page stale after an extension-only restart); check PASS, scope UNCHANGED; tasks/task-4.report.md
+2026-12-25 23:43:39	4	verify	CONCERNS 4
+2026-12-25 23:43:55	orch	note	task 4 review: concerns 1 to 4 (checks that could pass without proving it, window and workspace after swipes, a too wide known bug) sent back. Port bug T4-1 (page stale after a restart of the extension alone) goes on the review list
+2026-12-25 23:44:00	4	launched	round 2: tightening both scripts after review, worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab6d839fddc8396c5
+2026-12-25 23:45:21	4	parked	6b2eb2b62a686316 round 2, both scripts on a fresh lab, log /tmp/claude-1000/s/175805990614/scratchpad/final2.log
+2026-12-25 23:46:30	2	built	4dc269f: check PASS, --e2e tests/inchat PASS, scope UNCHANGED; report tasks/task-2.report.md
+2026-12-25 23:47:55	2	verify	CONCERNS 4
+2026-12-25 23:48:38	orch	note	contract v2: optional rw:generating.writing and Snapshot.running (B-1; task 2's verify 1 and 2). Task 2 makes it, in contract.ts, user-session.ts and view-core.ts too: task 1 is done
+2026-12-25 23:50:37	2	note	round 2 started: contract v2 (writing, running), hold only while docked, tab font
+2026-12-25 23:52:20	2	note	helper's pictures of 4dc269f done; editing
+2026-12-25 23:53:15	2	parked	6b2eb48d1e5c6c17: round 2, tests/engine, contracts and inchat, log /tmp/claude-1000/s/175805990614/scratchpad/t2-r2.log
+2026-12-25 23:55:57	2	parked	round 2: tests/inchat, then --e2e tests/inchat, log /tmp/claude-1000/s/175805990614/scratchpad/t2-r2.log
+2026-12-25 23:58:16	4	parked	6b2eb5ba66a44dd0 round 2 final run (both scripts, check.sh), log /tmp/claude-1000/s/175805990614/scratchpad/final3.log
+2026-12-25 23:59:28	3	question	may ChatContext say presetBound (source of presets.getActive)? needs contract.ts and user-session.ts; going on without it
+2026-12-25 23:59:42	orch	note	task 3 question answered: ChatContext.presetBound added as contract v3 (D-12); task 3 makes it in contract.ts and user-session.ts. Task 2's fields are D-11
+2026-12-25 23:59:49	3	note	main allowed presetBound (contract v3, D-12): ChatContext, PresetInfo, presetOf, contextOf
+2026-12-26 00:01:01	3	parked	round 2: full check, then a real Lumiverse; log /tmp/claude-1000/s/175805990614/scratchpad/r3.log
+2026-12-26 00:04:14	orch	note	at the user's suggestion: two read-only surveys of what Lumiverse offers extensions, tasks/options-server.md and tasks/options-page.md; their findings join the review list
+2026-12-26 00:09:24	2	parked	round 2: --e2e tests/inchat again (D-9's dock failure only), full check, check-scope, log /tmp/claude-1000/s/175805990614/scratchpad/t2-r2.log
+2026-12-26 00:13:24	4	built	round 2: all 4 review concerns fixed in the two scripts; both All passed on a fresh lab, check PASS; no new port bug; report has a round 2 section
+2026-12-26 00:13:50	4	verify	NO CONCERNS
+2026-12-26 00:13:57	4	done	aef8c96 verified, round 2 NO CONCERNS; port bug T4-1 open, on the review list
+2026-12-26 00:22:43	3	built	round 2: concerns 1 to 3 fixed, presetBound (D-12); check PASS; report, section Round 2
+2026-12-26 00:23:21	2	built	870539e round 2: check PASS, --e2e tests/inchat PASS, scope only D-11's two lines; report tasks/task-2.report.md
+2026-12-26 00:23:39	3	verify	CONCERNS 3
+2026-12-26 00:24:01	3	done	9788644 verified in round 2 (CONCERNS 3): 2 is the original's own rule for redraws; 1 (listener missing after the recovery card) and 3 (was selected, connection) are fixed by orch at the merge
+2026-12-26 00:24:01	orch	note	review list: T3-1, the workspace in one tab closes when another tab opens a different chat (cause open; suspect the account-wide persona)
+2026-12-26 00:24:34	2	verify	CONCERNS 1
+2026-12-26 00:24:56	2	done	870539e verified in round 2 (CONCERNS 1): Continue's name can move to a message posted meanwhile, fixed by orch at the merge

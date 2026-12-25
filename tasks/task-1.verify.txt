@@ -1,0 +1,21 @@
+CONCERNS 1
+Reviewed ede4f06..e7ed5fa
+Concerns:
+1. src/backend/user-session.ts `presetOf` (fallback when the preset cannot be read, e.g. no presets permission) with the new `innerChatter(presetName)` in backend.ts: a generation that carries our mark comes back as ours with an empty name, so presetName becomes null and thoughts are asked for in Holo Alpha 1's words even when Radiant Rays V3.4 is in use. Sequence: permission missing or the read fails, Radiant Rays selected, Character thoughts among the blocks, send a message. Small effect (same as before this task), but it is a hole in what the change is for.
+
+What each change is for:
+- core.ts keepStarts / withStarts (branch, home save, shared save, sharedTexts): upstream's lines, same order and same failure path. Turning sharing on is indeed unchanged in upstream's index.js.
+- core.ts askers: hands quest givers to Bonds. Called only while a prompt is written or a page reads, so `quests` being created after `bonds` does no harm.
+- messages.ts isPicture / inline_image: a picture message is not the newest reply. Name and extra match image-gen.service.ts in the local Lumiverse copy; the light read keeps `extra`.
+- backend.ts, user-session.ts, chat-session.ts innerChatter: words for thoughts follow the preset in use, the dry run included.
+Looked at beyond their own case: other readers of inline_image (world-changes.js, story-runtime-context.js, character-bar.ts), readers of presetName, and the sharing round trip. By reading only.
+Only dist/ is uncommitted in the worktree, as CLAUDE.md allows. No existing test or snapshot was changed, so no approvals were needed.
+
+Design choices:
+- Words for character thoughts follow the preset selected in Lumiverse, not a separately chosen version (owner, assumption 1).
+- A preset of an earlier release, or one whose name is not known, gets Holo Alpha 1's words (owner). The words come from the shipped file, so a player's own edits to the preset do not change them (as before).
+- A picture is recognised by the name `ImageGen` plus `extra.image_gen` plus an attachment (owner, assumption 2). Pictures posted as messages by other extensions still count as a reply. The bar under the replies also skips such a picture, through the check already in character-bar.ts.
+- Shared settings keep the starting numbers of the chat sharing was turned on from; a branch made while sharing takes those rather than its parent's own (upstream, per plan).
+- Switching sharing off gives each chat its own starting numbers back (upstream, per plan).
+- Somebody who gave a quest still open is not set aside as met in passing, in the prompt and on the page (upstream, per plan).
+- dist/backend.js also carries the Radiant Rays engine file, 132 KB by the report, of which this uses one text (owner).

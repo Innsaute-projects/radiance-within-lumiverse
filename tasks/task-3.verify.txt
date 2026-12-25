@@ -1,0 +1,44 @@
+CONCERNS 4
+Reviewed ede4f06..6820ef6
+Concerns:
+1. Preset page, "In use" mark (src/workspace/boot.ts rw:context, bridge.ts refreshStatus): the page is redrawn only if the release status or public context changed, not if just the preset's name did. Switching from one shipped preset to another outside this page (another tab or device, Lumiverse's own menu) with "nothing checked yet" before and after looks like it leaves the old one marked "In use", without a button, and the "was edited" banner of the old one. "Restore" on such a stale banner now acts on whichever preset is really in use, so it could rewrite a different edited preset than the one named.
+2. Two quick choices (src/frontend/workspace-window.ts useRelease): the wait is now for one exact name. Pressing "Use this preset" on one preset and then on another before the first settles: the first call may never see its name, and after 4 seconds shows a red "Lumiverse did not select the preset" although the second choice worked. Nothing seen in the diff disables the buttons meanwhile.
+3. Choosing a preset while the chat has another shipped one bound to it (chat, character or persona): the backend adds it and Lumiverse is told to select it, then the page says "Lumiverse did not select the preset". The selection outside this chat may well have changed all the same, so other chats could run with the new preset after a message that says it failed. The words do not mention the binding, unlike the in-chat button's. This was reachable before only while Radiance was off.
+4. A page that failed to load (workspace-window.ts addFrame/open): the error is now caught inside addFrame, so open() goes on to wait with the workspace's lock held; before, the error released it. While the failed window stays open, another tab is told "This workspace is open in another tab". The original holds its lock in that case too, as far as I read it.
+Design choices:
+- The card "Presets" stands on the Preset page always, above "Your preset", with all three presets, the Experimental one included (plan).
+- One click adds and selects at once, without a confirmation, and applies to the user's Lumiverse selection, not to this chat only (plan; the account-wide reach is not said on the page).
+- Choosing a preset whose copy was edited selects the edited copy, does not restore it, and says so (plan by way of useRelease's existing rules).
+- Without a name, the shipped preset in use is taken, else Holo Alpha 1; an unknown name counts as none; an earlier version in use gives Holo Alpha 1 (plan for restore, upstream's rule; the rest the owner).
+- With several copies of one name: the one in use, else the newest unedited, else the newest (already so, now for each preset).
+- Success words are Dev mode's "<name> is now in use. The next story request gets it."; after a restore the toast keeps "The Radiance Within preset was added and selected.", also for Radiant Rays (owner).
+- The banner for "off in this chat" still offers only Holo Alpha 1, even to somebody who last used Radiant Rays (plan).
+- The token popover measures the shipped preset in use; with any other preset selected, Holo Alpha 1 (owner).
+- Token counts are upstream's estimate, fixed at build time; the card shows the shipped text's size, also for an edited copy (owner).
+- Load failure: upstream's words with Lumiverse in them, for every failed fetch, an HTTP error included (plan). The other message no longer mentions browser storage (owner).
+- "Workspace too large to save. Export a copy." and, for a failed sharing switch, "This could not be changed. Close the workspace and open it again." (owner; the first allowed by main in the log). The second may be doubtful: it is advice the owner made up, in place of upstream's reason.
+- SillyTavern texts judged unreachable are left as they are and listed in patches.test.ts (owner).
+Approvals: no task-3.tsv; I saw no contract snapshot change in the diff. src/shared/contract.ts (orchestrator's file) changed one text, logged as allowed by main. The changed expectation for the load error follows the plan. Only dist/ is uncommitted.
+
+--- Round 2 (re-check) ---
+CONCERNS 3
+Reviewed 6820ef6..9788644
+Earlier concerns:
+1. Mostly resolved: a changed preset redraws the page, the banner is tied to the preset it was checked for, Restore carries that name. What is left: new concerns 1 and 2.
+2. Resolved: the newest choice wins, the older one is silent.
+3. Resolved in behaviour: a bound preset is named. Its words: new concern 3.
+4. Judged to be as in the original; unchanged.
+Concerns:
+1. After the recovery card (scripts/patches.ts, the 'radiance-preset-changed' listener; ui/main.js, end of file): the listener is added only in the branch where the save could be read. Open a workspace with an unreadable save, start it over or open the repaired copy, then change the preset elsewhere: boot.ts now sends only this event, which nobody hears, so the page stays stale, also when Radiance goes on or off. In round 1 that on/off case was still redrawn through the other event.
+2. A redraw that is skipped is not made up for (bridge.ts `drawn`; ui/main.js storyUpdated): `drawn` is set before the page decides whether to draw, and storyUpdated does nothing while a dialog is open, while a field has the focus, or on pages outside its list (Settings among them, where the banner stands too). Change the preset elsewhere during that, then cancel the dialog: the old "In use" mark or banner looks set to stay until something else draws the page. Restore still names the right preset, so this is about what is shown.
+3. The bound-preset sentence (use-preset.ts boundPresetGoesFirst): by the owner's own finding, Lumiverse puts the bound preset back as the selected one, so "The ... preset is selected, but" is untrue by the time it shows. presetBound also covers a connection, which the sentence does not name: a player whose connection binds the preset is sent to look in three wrong places.
+Not from this diff, for the orchestrator: the owner saw the workspace in one tab close when another tab opens a different chat, cause unknown. Unsaved work in an open editor could be at stake there. No task seems to have it.
+Looked at beyond their own case: presetOf/contextOf (a generation keeps the known binding, a chosen preset asks again), the choice counter, the early return on 'superseded', concurrent checkRelease calls.
+Design choices:
+- Of several quick choices the newest wins, and older ones end without a message, even if the newest then fails (owner).
+- Restore acts on the preset the banner names and also selects it, even if another was chosen elsewhere meanwhile (owner). Doubtful: a late press switches the player back to the older choice.
+- Restore on a preset superseded by a newer choice may still have rewritten it, without a word (owner).
+- "Bound" is said only after the usual 4 seconds, and only if Lumiverse reports a binding; else "Lumiverse did not select the preset" (owner).
+- A connection's binding counts as bound, a preset's defaults do not (D-12, plan contract v3).
+- The bound sentence is the in-chat button's, with the chosen name in it (owner; doubtful, see concern 3).
+Approvals: the one pinned change (rw:snapshot presetBound) is in task-3.tsv under D-12 and matches the scope diff. contract.ts and user-session.ts were allowed by main. decisions.md is edited in the worktree too and lacks main's D-11 line, so the two copies differ at the same place. Only dist/ is uncommitted.

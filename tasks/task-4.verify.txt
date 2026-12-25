@@ -1,0 +1,39 @@
+CONCERNS 4
+Reviewed ede4f06..0d932ba
+
+Concerns:
+1. tests/e2e/groups.ts, "two members named in one message": the bar assertion is only an upper bound, so a page that draws no bar at all for the two replies still passes.
+2. tests/e2e/two-users.ts, "what one of them deletes is gone for that one only": nothing shows that BIRCH's workspace files held that story before the delete, so the "gone" half can pass on files that were never there or were never searched.
+3. tests/e2e/groups.ts, coverage against the plan's "bars, window, workspace and prompt each say what they should": the World State window is read only after the first three replies. After swipe, swipe back, Regenerate, Continue and a member removed, a stale window (or, for most of these, a stale workspace) would not be seen.
+4. tests/e2e/two-users.ts, `knownBug` in "the extension restarts under both": any mismatch of the newest bar counts as the known bug, whatever caused it, and the first failing page ends the block, so the second account's page is not judged separately before the reload.
+
+Looked beyond their own case: both scripts against lab/api.ts, lab/page.ts and lab/config.ts (only new files, nothing in src/ or existing tests changed, no uncommitted changes).
+
+Design choices:
+- An open page that goes stale after an extension-only restart is reported, marked `known:` and not counted as failed, so "All passed" includes it (plan, Task 4 "Does NOT: fix the port"). It is a port bug with no owner; whether it is fixed is open.
+- An extension update is taken as unaffected by that bug from reading Lumiverse's code only; not tested (owner).
+- A removed member's replies, mood and bonds stay in the story and the prompt (owner, pinned by the check; described as the chat owning the story, plan).
+- In a group, Abilities reads the chat's lorebooks only, not a member's (owner, "as in the original").
+- Each persona has its own hand edits of one group chat; the replies are shared (owner, pinned by the check).
+- "Somebody's turn chosen by hand" is taken to mean the member bar (owner).
+- The branch, lorebook and some turns are driven through the API, not the page (owner).
+- A requested Body State update is checked up to the prompt, not its receipt; muting and solo-to-group are not covered (owner).
+- The two scripts are not part of `check.sh --e2e` (owner; the report leaves it to the orchestrator).
+- Lumiverse's limit of 5 toasts per 10 s is shared by all accounts, so one account can cost another a toast; noted, not tested (owner).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 0d932ba..aef8c96
+
+Earlier concerns:
+1. Resolved. The two replies must carry the only two bars, and both bars' contents are checked.
+2. Resolved. The same search must find BIRCH's edits and character id before the delete and nothing after; ALDER's file list is compared by name.
+3. Resolved. Bar, open window, World State and Bonds pages and a previewed next prompt are compared after swipe, swipe back, Regenerate, Continue, member added, member removed and the reply after that.
+4. Resolved. Only the reported state counts as known (new reply without a bar, older bars unchanged), each page is judged by itself, and a fixed bug fails the check.
+
+No new concerns. No uncommitted changes; only the two test scripts and task files changed.
+
+New design choices:
+- With the window open, Regenerate, Continue, the swipe arrows and the member buttons are now triggered by a dispatched event, so these checks no longer show that a mouse can reach them (owner: the window lies over the message box).
+- The "next prompt" in the four-places comparison is Lumiverse's dry-run preview; prompts really sent are still checked at each turn (owner).
+- The stale-page bug is now counted once per account, so a passing run of two-users.ts reports 2 known lines for the 1 bug (owner).
