@@ -55,21 +55,25 @@ export function fittingBlockTag(tag, taken) {
   }
   return own;
 }
-// Where every tracker asks for its hidden block. The preset orders a reply as
+// Where every tracker asks for its hidden block, all in one comment as the preset has it. The preset orders a reply as
 // dice, the character's panel, the story, then one final <Blocks> envelope
 // with nothing after it, so the blocks go between the story and that envelope.
-export const BLOCK_PLACEMENT = 'right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope)';
+export const BLOCK_PLACEMENT = 'right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share';
 const MAX_TEXT = 100000;
 const MAX_OPENERS = 32;
 const ALT = HIDDEN_BLOCK_TAGS.join('|');
-const ANY = ALL_HIDDEN_TAGS.join('|');
+// A model sometimes gives an update the name of the record it was shown. In a comment that can
+// only be the update, or an echo of the record, which holds nothing new. Current_World_State and
+// Current_Body are left out: an echo of those moves dates and shortens what was written.
+const MISNAMED = Object.freeze({ Current_Family: 'Family_Update', Current_Relations: 'Relations_Update', Player_Reputation: 'Fame_Update', Current_Rivals: 'Rivals_Update', Current_Inventory: 'Inventory_Update', Current_Bonds: 'Bonds_Update', Current_Quests: 'Quests_Update', Player_Abilities: 'Abilities_Update', Planted_Seeds: 'Seeds_Update', Author_Notebook: 'Notebook_Update', Dialogue_Colors: 'Colors_Update' });
+const ANY = [...ALL_HIDDEN_TAGS, ...Object.keys(MISNAMED)].join('|');
 const OPENER = new RegExp(`<(?:${ANY})>`, 'gi');
 const CLOSER = new RegExp(`</(?:${ANY})>`, 'i');
 const NESTED = new RegExp(`</?(?:${ANY})>`, 'i');
 const BLOCK = new RegExp(`<(${ALT})>([\\s\\S]*?)</\\1>`, 'gi');
 const BLOCK_IN_COMMENT = new RegExp(`<(${ANY})>([\\s\\S]*?)</\\1>`, 'gi');
 const CLOSE_AT_END = new RegExp(`</(${ALT})>$`, 'i');
-const TAG_NAMES = new Map(ALL_HIDDEN_TAGS.map(tag => [tag.toLowerCase(), tag]));
+const TAG_NAMES = new Map([...ALL_HIDDEN_TAGS.map(tag => [tag, tag]), ...Object.entries(MISNAMED)].map(([tag, name]) => [tag.toLowerCase(), name]));
 const canonical = name => TAG_NAMES.get(String(name).toLowerCase()) || name;
 const accepts = (name, body) => !(['World_Update', 'World_State'].includes(canonical(name)) && /^\s*\[/.test(body));
 
@@ -88,8 +92,13 @@ export function locateHiddenBlocks(text) {
   // the block unreadable.
   const add = (start, end, name, body, inComment = false) => {
     if (overlaps(start, end) || !accepts(name, body) || (!inComment && COMMENT_ONLY_TAGS.includes(canonical(name)))) return false;
-    if (!NESTED.test(body)) { found.push({ start, end, name: canonical(name), body }); return true; }
+    if (!NESTED.test(body)) { found.push({ start, end, name: canonical(name), body, ...(canonical(name).toLowerCase() === name.toLowerCase() ? {} : { record: name }) }); return true; }
     const offset = start + name.length + 2, inner = [];
+    // Around the update itself, the record's name says nothing.
+    if (canonical(name).toLowerCase() !== name.toLowerCase()) {
+      for (const match of body.matchAll(BLOCK_IN_COMMENT)) add(offset + match.index, offset + match.index + match[0].length, match[1], match[2], true);
+      return true;
+    }
     let rest = '', last = 0;
     for (const match of body.matchAll(new RegExp((inComment ? BLOCK_IN_COMMENT : BLOCK).source, 'gi'))) {
       if (canonical(match[1]) === canonical(name) || NESTED.test(match[2]) || !accepts(match[1], match[2])) return false;
@@ -148,6 +157,8 @@ export function locateHiddenBlocks(text) {
     end = openAt; back();
   }
   if (!found.length) return null;
+  // Beside the update itself, the record is an echo, and would put the old values back.
+  for (const item of found) if (item.record && found.some(other => !other.record && other.name === item.name)) item.name = item.record;
   found.sort((a, b) => a.start - b.start);
   return { source, found };
 }
@@ -231,6 +242,9 @@ export function isStoryReply(message) {
   const extra = message.extra;
   return message.name !== SYSTEM_NAME && !extra?.type && !extra?.uses_system_ui && !Array.isArray(extra?.tool_invocations);
 }
+// A reply that was written: not a narrator's or a note's line, and not a picture an image extension posted.
+export const isWrittenReply = message => isStoryReply(message) && typeof message.mes === 'string' && !message.extra?.type
+  && !(message.extra?.inline_image === false && message.extra.media?.length > 0);
 // What a reader adds to the entries of a hidden reply.
 export const hiddenMark = message => message.is_system ? { hidden: true } : {};
 

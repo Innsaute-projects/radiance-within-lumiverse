@@ -26,9 +26,9 @@ import { attachReplyVeil } from './ui/reply-veil.js';
 import { attachHostButtons } from './host-buttons.js';
 import { attachCharacterState } from './host-character-state.js';
 import { freshChatState, normalizeState } from './ui/workspace-state.js';
-import { dockSettings } from './ui/world-dock.js';
+import { dockSettings, peopleInWindow } from './ui/world-dock.js';
 import { isStoryReply, replyStamps, stamp } from './ui/reply-blocks.js';
-import { PREFERENCES_KEY, keepOwnSettings, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences } from './preferences.js';
+import { PREFERENCES_KEY, keepOwnSettings, keepStarts, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences, withStarts } from './preferences.js';
 import { branchValues } from './chat-branch.js';
 import { createPublicContext } from './story-runtime-context.js';
 import { createHostVersionStore, frameStatus, installFrame } from './engine-versions.js';
@@ -179,7 +179,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     if (parts && typeof parent === 'string' && parent && parent !== parts[3]) {
       try {
         const raw = storage.getItem(keyFromParts([...parts.slice(0, 3), parent, parts[4]]));
-        if (raw !== null) { prefs = preferencesOf(raw) ?? prefs; parentValues = JSON.parse(raw)?.values ?? null; }
+        if (raw !== null) { prefs = preferencesOf(raw) ?? prefs; parentValues = JSON.parse(raw)?.values ?? null; if (parentValues) keepStarts(parentValues, sharing() && own ? JSON.parse(own) : {}); }
       } catch { parentValues = null; }
     }
     const build = (base, names) => {
@@ -240,7 +240,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     setItem: (key, value) => {
       const prefs = preferencesOf(value), own = ownPreferencesKey(key);
       if (isHome(key)) {
-        if (prefs && own) storage.setItem(own, prefs);
+        if (prefs && own) storage.setItem(own, sharing() ? withStarts(prefs, storage.getItem(own)) : prefs);
         homeText = value; homeFrom = ownPreferences(key);
         freshTexts = new Map();
         return;
@@ -248,15 +248,15 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
       if (prefs && own && sharing()) {
         // Every chat reads these, so the chat is saved only once they are. What was changed is
         // everyone's: the chat's own settings stay in its save as they were.
-        const before = storage.getItem(own), kept = keepOwnSettings(value, settingsOf(storage.getItem(key) ?? freshState(key)));
-        storage.setItem(own, prefs);
+        const before = storage.getItem(own), shared = withStarts(prefs, before), kept = keepOwnSettings(value, settingsOf(storage.getItem(key) ?? freshState(key)));
+        storage.setItem(own, shared);
         try { storage.setItem(key, kept); } catch (error) {
           if (before !== null) try { storage.setItem(own, before); } catch { /* The newer settings stay. */ }
           throw error;
         }
         freshTexts = new Map();
         // Read back as it was saved, so the open workspace knows it.
-        sharedTexts.set(key, {from: kept, prefs, text: value});
+        sharedTexts.set(key, {from: kept, prefs: shared, text: value});
         return;
       }
       // Only a changed setting reaches new chats: opening a page in an older chat saves it too.
@@ -296,6 +296,8 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     (ctx.extensionSettings.radianceWithin ??= {}).dock = dockSettings({...dock(), ...patch});
     ctx.saveSettingsDebounced?.();
     buttons?.dockChanged?.();
+    buttons?.refresh?.();
+    characterState?.refresh();
     return true;
   }
   // What the trackers read the story from. A swipe or a regeneration is told the story without the
@@ -347,9 +349,14 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
   if ('radianceWorkspaceFor' in hostWindow) throw new Error('Radiance workspace bridge already in use.');
   Object.defineProperty(hostWindow, 'radianceWorkspaceFor', {configurable: true, value: workspaceFor});
 
+  // The workspace's window, or null while the browser shows an error page there instead (SillyTavern's
+  // server was off): that page belongs to nobody here, and reading anything of it throws.
+  function windowOf(frame) {
+    try { return typeof frame.contentWindow.Event === 'function' ? frame.contentWindow : null; } catch { return null; }
+  }
   function dismiss(force = false) {
-    if (active && !force) {
-      const frameWindow = active.frame.contentWindow;
+    const frameWindow = active && !force ? windowOf(active.frame) : null;
+    if (frameWindow) {
       const closing = new frameWindow.Event('radiance-before-close', {cancelable: true});
       if (!frameWindow.dispatchEvent(closing)) return;
     }
@@ -428,6 +435,9 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
       ...(home ? Object.fromEntries(CHAT_READERS.map(name => [name, () => null])) : {}),
     });
     active = session;
+    frame.addEventListener('load', () => {
+      if (active === session && status && !windowOf(frame)) status.textContent = 'The workspace could not load. Check that SillyTavern is still running, then close this window and open it again.';
+    });
     // Quick access opens the workspace on the page picked there.
     frame.src = page ? `${editorUrl.href}&page=${encodeURIComponent(page)}` : editorUrl.href;
     status.textContent = 'Radiance Within';
@@ -502,7 +512,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     language = attachLanguage(nativeServices);
     notebook = attachNotebook(nativeServices);
     worldState = attachWorld({ ...nativeServices, known: () => bonds?.names() });
-    bonds = attachBonds(nativeServices);
+    bonds = attachBonds({ ...nativeServices, askers: last => quests?.askers(last) ?? [] });
     abilities = attachAbilities(nativeServices);
     fame = attachReputation(nativeServices);
     seeds = attachSeeds(nativeServices);
@@ -550,13 +560,15 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
       readQuests: () => quests?.view() ?? null,
       readAbilities: () => abilities?.view() ?? null,
       readLayout: () => ({worldState: worldState?.read(), colors: palette?.read()}),
+      readColors: () => palette?.speakers() ?? null,
+      readPeople: () => characterState?.panel() ?? null,
       presetName: () => selectedPresetName(getContext()),
       readDock: dock, chatKey: currentScope});
-    // Character thoughts and Bonds in a bar at the end of each reply.
+    // Character thoughts and Bonds in a bar at the end of each reply, or in a tab of the window.
     characterState = attachCharacterState({document, hostWindow, local: storage, getContext,
       // Without the time of the save: every page opened in the workspace saves it anew.
       readState: () => { const scope = currentScope(); return scope ? `${scope}\n${settled.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null; },
-      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, world: worldState});
+      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, world: worldState, palette, inWindow: () => peopleInWindow(dock())});
     void versionStore.ensureLoaded();
     try { live.register(); } catch { /* The section check reports a missing slot. */ }
     const cleanup = await attachRuntime(getContext(), {live});
@@ -763,8 +775,8 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
   for (const event of ['CHAT_CHANGED', 'CHAT_LOADED', 'PERSONA_CHANGED']) on(event, changedOwner);
   function notifyFrame() {
     if (active && active.scope === currentScope()) {
-      const frame = active.frame.contentWindow;
-      frame.dispatchEvent(new frame.Event('radiance-story-updated'));
+      const frame = windowOf(active.frame);
+      frame?.dispatchEvent(new frame.Event('radiance-story-updated'));
     }
   }
   // Continue rewrites the continued reply's dates, which name its blocks. Keep the

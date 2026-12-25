@@ -9,6 +9,7 @@
 import type { PromptBlockDTO, SpindleAPI, UserPresetCreateDTO, UserPresetDTO } from 'lumiverse-spindle-types';
 import { inspectMessages, olderReleaseNames, releaseName, releaseNames, releaseOptional, releaseSections } from '#up/release/contract.js';
 import fullPreset from '#up/release/Radiance Within Holo Alpha 1.json';
+import raysPreset from '#up/release/Radiant Rays V3.4.json';
 import experimentalPreset from '#up/release/Radiance Within Holo Alpha 1 Experimental.json';
 import manifest from '../../spindle.json';
 import { IDENTIFIER } from '../shared/contract';
@@ -16,6 +17,7 @@ import { IDENTIFIER } from '../shared/contract';
 /** The shipped SillyTavern presets, by release name. */
 export const shippedPresets: Readonly<Record<string, any>> = Object.freeze({
   'Radiance Within Holo Alpha 1': fullPreset,
+  'Radiant Rays V3.4': raysPreset,
   'Radiance Within Holo Alpha 1 Experimental': experimentalPreset,
 });
 

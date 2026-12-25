@@ -3,7 +3,7 @@ import type { SpindleAPI, UserPresetDTO } from 'lumiverse-spindle-types';
 import { releaseNames } from '#up/release/contract.js';
 import { carriesMark, checkRequest, convertPreset, installPreset, isRadiancePreset, presetEdited, shippedPresets } from '../../src/backend/preset';
 
-const [FULL, SHORT] = releaseNames as [string, string];
+const [FULL, RAYS, SHORT] = releaseNames as [string, string, string];
 const DIALOGUE = 'radiance-within-holo-dialogueColor';
 const copy = <T>(value: T): T => structuredClone(value);
 
@@ -37,7 +37,7 @@ function fakeHost(failing = false) {
   return { spindle, rows, warnings };
 }
 
-describe.each([FULL, SHORT])('conversion of %s', name => {
+describe.each([FULL, RAYS, SHORT])('conversion of %s', name => {
   const source = shippedPresets[name];
   const converted = convertPreset(source, name);
   const blocks = converted.prompt_order!;
@@ -93,7 +93,7 @@ test('detection', () => {
   expect(isRadiancePreset({ name: 'Mine' })).toBe(false);
   // By its name alone, as upstream: a renamed copy of ours is somebody's own preset.
   expect(isRadiancePreset(Object.assign({ name: 'Renamed' }, { metadata: { radiance_within: { release: FULL, version: '0' } } }))).toBe(false);
-  for (const name of [FULL, SHORT, 'Radiance Within v3.2.1']) expect(isRadiancePreset({ name })).toBe(true);
+  for (const name of [FULL, RAYS, SHORT, 'Radiance Within v3.2.1']) expect(isRadiancePreset({ name })).toBe(true);
   expect(carriesMark({ release: FULL })).toBe(true); expect(carriesMark({})).toBe(false); expect(carriesMark(undefined)).toBe(false);
 });
 

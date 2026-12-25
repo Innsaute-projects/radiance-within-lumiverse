@@ -18,8 +18,6 @@ value<json>.values.abilities.tracking: boolean
 value<json>.values.addons.color: boolean
 value<json>.values.blockFields.bonds[].label: string
 value<json>.values.blockFields.bonds[].max: number
-value<json>.values.blockFields.bonds[].pace: string
-value<json>.values.blockFields.bonds[].start: number
 value<json>.values.blockFields.bonds[].type: string
 value<json>.values.blockFields.sheet[]: empty
 value<json>.values.blockStack.custom[]: empty
@@ -47,6 +45,8 @@ value<json>.values.bodyState.tracking: boolean
 value<json>.values.bonds.absorbed[]: empty
 value<json>.values.bonds.before: null
 value<json>.values.bonds.people[]: empty
+value<json>.values.bonds.standing.on: boolean
+value<json>.values.bonds.standing.titles[]: string
 value<json>.values.bonds.tailIndex: number
 value<json>.values.bonds.tailKeys[]: empty
 value<json>.values.bonds.tracking: boolean
@@ -69,6 +69,7 @@ value<json>.values.demo.world.weather: string
 value<json>.values.dialogueColors.assignments[]: empty
 value<json>.values.familyTree.absorbed[]: empty
 value<json>.values.familyTree.activeBotId: string
+value<json>.values.familyTree.before: null
 value<json>.values.familyTree.bots[]: empty
 value<json>.values.familyTree.enabled: boolean
 value<json>.values.familyTree.tracking: boolean
@@ -78,10 +79,12 @@ value<json>.values.inventory.tracking: boolean
 value<json>.values.inventory.wealth[]: empty
 value<json>.values.layout.enabled: boolean
 value<json>.values.notebook.absorbed[]: empty
+value<json>.values.notebook.before: null
 value<json>.values.notebook.maxTruths: number
 value<json>.values.notebook.nextId: number
 value<json>.values.notebook.tracking: boolean
 value<json>.values.npcRelations.absorbed[]: empty
+value<json>.values.npcRelations.before: null
 value<json>.values.npcRelations.data.actors[]: empty
 value<json>.values.npcRelations.data.connections[]: empty
 value<json>.values.npcRelations.enabled: boolean

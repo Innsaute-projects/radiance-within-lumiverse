@@ -15,8 +15,6 @@ entries[].value<json>.values.abilities.tracking: boolean
 entries[].value<json>.values.addons.color: boolean
 entries[].value<json>.values.blockFields.bonds[].label: string
 entries[].value<json>.values.blockFields.bonds[].max: number
-entries[].value<json>.values.blockFields.bonds[].pace: string
-entries[].value<json>.values.blockFields.bonds[].start: number
 entries[].value<json>.values.blockFields.bonds[].type: string
 entries[].value<json>.values.blockFields.sheet[]: empty
 entries[].value<json>.values.blockStack.custom[]: empty
@@ -44,6 +42,8 @@ entries[].value<json>.values.bodyState.tracking: boolean
 entries[].value<json>.values.bonds.absorbed[]: empty
 entries[].value<json>.values.bonds.before: null
 entries[].value<json>.values.bonds.people[]: empty
+entries[].value<json>.values.bonds.standing.on: boolean
+entries[].value<json>.values.bonds.standing.titles[]: string
 entries[].value<json>.values.bonds.tailIndex: number
 entries[].value<json>.values.bonds.tailKeys[]: empty
 entries[].value<json>.values.bonds.tracking: boolean
@@ -66,6 +66,7 @@ entries[].value<json>.values.demo.world.weather: string
 entries[].value<json>.values.dialogueColors.assignments[]: empty
 entries[].value<json>.values.familyTree.absorbed[]: empty
 entries[].value<json>.values.familyTree.activeBotId: string
+entries[].value<json>.values.familyTree.before: null
 entries[].value<json>.values.familyTree.bots[]: empty
 entries[].value<json>.values.familyTree.enabled: boolean
 entries[].value<json>.values.familyTree.tracking: boolean
@@ -75,10 +76,12 @@ entries[].value<json>.values.inventory.tracking: boolean
 entries[].value<json>.values.inventory.wealth[]: empty
 entries[].value<json>.values.layout.enabled: boolean
 entries[].value<json>.values.notebook.absorbed[]: empty
+entries[].value<json>.values.notebook.before: null
 entries[].value<json>.values.notebook.maxTruths: number
 entries[].value<json>.values.notebook.nextId: number
 entries[].value<json>.values.notebook.tracking: boolean
 entries[].value<json>.values.npcRelations.absorbed[]: empty
+entries[].value<json>.values.npcRelations.before: null
 entries[].value<json>.values.npcRelations.data.actors[]: empty
 entries[].value<json>.values.npcRelations.data.connections[]: empty
 entries[].value<json>.values.npcRelations.enabled: boolean

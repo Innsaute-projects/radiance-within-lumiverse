@@ -26,8 +26,8 @@
 // the scene with it. The first change the author makes takes everything the
 // story has done so far into the stored values (see absorbed keys).
 import { BLOCK_PLACEMENT, locateHiddenBlocks, replyKey, takenIn } from './reply-blocks.js';
-import { addMinutes, clockLine, clockMinutes, clockValue, dateParts, formatClock, latestOf, rollDate, splitTime, storyClock, withinPart } from './world-clock.js';
-import { nameBook, nameLine, namingRule, underName } from './story-names.js';
+import { addMinutes, clockLine, clockMinutes, clockValue, dateParts, datedInFull, formatClock, latestOf, keepWeek, rollDate, sameDate, splitTime, storyClock, weekdayOf, withinPart } from './world-clock.js';
+import { byShorterName, isDescribed, nameBook, nameLine, namingRule, underName } from './story-names.js';
 
 export const WORLD_KEY = /^w[0-9a-f]{16}$/;
 export const WORLD_ABSORBED_MAX = 20000;
@@ -50,6 +50,8 @@ export const SEASON_NAMES = Object.freeze(['Early spring', 'Spring', 'Late sprin
 // each dropping out once this many messages pass without them coming back.
 export const OFFSCREEN_LIMIT = 4;
 export const OFFSCREEN_LAPSE = 16;
+// Somebody no reply spoke of for this many messages is no longer in the scene.
+const STILL_HERE = 16;
 const FIELD = {
   outfit: { id: 'outfit', line: 'Outfit', label: 'Outfit', size: 160 },
   position: { id: 'position', line: 'Position', label: 'Position', size: 160 },
@@ -260,9 +262,10 @@ export function normalizeCast(value, { strict = false } = {}) {
     seen.add(fold(name));
     const person = { name, present: item.present !== false, note: text(item, 'note', 160, path, strict) };
     for (const field of NPC_FIELDS) person[field.id] = field.id === 'hands' ? handsValue(text(item, field.id, field.size, path, strict)) : text(item, field.id, field.size, path, strict);
-    for (const key of ['addedAt', 'updatedAt']) if (Number.isSafeInteger(item[key]) && item[key] > 0) person[key] = item[key];
+    for (const key of ['addedAt', 'updatedAt', 'seenAt']) if (Number.isSafeInteger(item[key]) && item[key] > 0) person[key] = item[key];
     // When someone stepped away, counted in messages, so they drop out if they do not come back.
     if (!person.present && Number.isSafeInteger(item.awayAt) && item.awayAt > 0) person.awayAt = item.awayAt;
+    if (!person.present && typeof item.place === 'string' && item.place) person.place = clip(item.place, SIZE.location);
     result.push(person);
   }
   return result;
@@ -479,7 +482,7 @@ const NO_SEASON = /^(?:unknown|none|unclear|unspecified|undetermined|not (?:yet 
 const PLACEHOLDERS = new Set(['the new time', 'the new place', 'the new weather', 'the scene’s new mood', "the scene's new mood", 'a word or two', 'what they want right now',
   'what they hold', 'where they went', 'a new open goal', 'a goal that is settled', '#number of a goal that is settled or no longer matters', 'item name xn (where it is kept)', 'item name (the new place it is kept)', 'item name xn', 'item name', 'where it is kept', 'the new place it is kept', 'how they got it', 'where it went', 'what it was for',
   'the new total of a currency that changed, such as 12 silver', 'name = where they went',
-  'the new date, only when a new day begins', 'the full date with day, month and year, only when a new day begins', 'the full date with day, month and year', 'the new time as hh:mm on a 24-hour clock', 'hh:mm', 'where they went, back soon', 'name = where they went, back soon',
+  'the new date, only when a new day begins', 'the full date with weekday, day, month and year, only when a new day begins', 'the full date with weekday, day, month and year', 'the full date with day, month and year, only when a new day begins', 'the full date with day, month and year', 'the new time as hh:mm on a 24-hour clock', 'hh:mm', 'where they went, back soon', 'name = where they went, back soon',
   'early simmer, building, midpoint tension, climax or breather', 'setup, escalation, complication, crisis or resolution',
   'the new season, only when it turns', 'the season',
   'the time as hh:mm on a 24-hour clock', 'where the scene is', 'the weather', 'the scene’s mood', "the scene's mood", 'what they wear', 'where they are', 'an open goal', 'an open question or tension', 'a new open question or tension', '#number of a thread that is settled or no longer matters']);
@@ -527,11 +530,63 @@ function offscreenEntries(value) {
   return entries;
 }
 
-function worldOps(body, dropped) {
+// "Time: Night | Loc: Tavern | Wx: Rain" is three lines; a pipe inside one value is not.
+function sceneCells(line) {
+  if (!line.includes('|')) return [line];
+  const cells = line.split(/\s*\|\s*/), labelled = cells.filter(cell => Object.hasOwn(SCENE_ALIAS, squash(/^[\s*_-]*([^:：]{1,24})[:：]/.exec(plainLine(cell))?.[1] ?? '').toLowerCase()));
+  return labelled.length > 1 && labelled.length === cells.length ? cells : [line];
+}
+// One person's fields together, "Mira.Outfit: apron | Mood: calm", "Mira | Outfit: apron" or "Mira:" with
+// "- Outfit: apron" below it, are a line for each field. Loc and Mood alone may be the scene's own.
+const FIELD_CELL = /^([^:：]{1,24})[:：]\s*\S/;
+const cellField = text => { const label = squash(FIELD_CELL.exec(text)?.[1] ?? ''); return label && characterField(label) ? label : ''; };
+function personLines(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], cells = line.split(/\s*\|\s*/).map(plainLine).filter(Boolean);
+    if (cells.length > 1 && cells.slice(1).every(cellField)) {
+      const [, name, first] = /^([^:.]{1,80}?)\s*[:.]\s*(.+)$/.exec(cells[0]) ?? [null, cells[0].replace(/:$/, ''), ''];
+      if (first ? cellField(first) : !cellField(cells[0])) { out.push(...[first, ...cells.slice(1)].filter(Boolean).map(cell => `${name}.${cell}`)); continue; }
+    }
+    const head = /^([^:=.|]{1,80})[:：]$/.exec(plainLine(line)), listed = /^\s*[-*•–—]|^\s{2,}/, name = head && squash(head[1]);
+    if (name && !Object.hasOwn(SCENE_ALIAS, name.toLowerCase()) && !characterField(name)) {
+      const under = [], bullets = listed.test(lines[i + 1] ?? '') && !(listed.test(line) && !/^\s/.test(lines[i + 1]));
+      for (let j = i + 1; j < lines.length && cellField(plainLine(lines[j])) && (bullets ? listed.test(lines[j]) : !Object.hasOwn(SCENE_ALIAS, cellField(plainLine(lines[j])).toLowerCase())); j++) under.push(plainLine(lines[j]));
+      if (under.some(cell => !Object.hasOwn(SCENE_ALIAS, cellField(cell).toLowerCase()))) { out.push(...under.map(cell => `${name}.${cell}`)); i += under.length; continue; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+// "a few minutes later", "same" or "half past nine" is no calendar date; "the next day" and "two days
+// later" move the one on record. Whatever else a Date line says stands as it is.
+const NO_DATE = new Set('a an the few couple of some several one two three four five six seven eight nine ten eleven twelve half quarter past to o clock oclock h hour hours minute minutes second seconds moment moments while later after before just shortly soon same that this still now around about circa ca at in on mid early late day days next following tomorrow today night evening morning afternoon noon midnight dawn dusk sunset sunrise tonight unknown unchanged unclear and or'.split(' '));
+const COUNTED_DAYS = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function dateSaid(text, bare = true) {
+  const said = squash(text).replace(/^still\s+(?=.*\d)/i, ''), list = said.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (/^(?:unchanged|same)\b/i.test(said) && !/^same (?:time|week|month|year)/i.test(said)) return {};
+  if (!list.length || /^day\s+\p{N}/iu.test(said) || !list.every(word => NO_DATE.has(word) || /^\d{1,2}$/.test(word)) || (bare && list.every(word => /^\d+$/.test(word)))) return { date: said };
+  const days = /\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+days?\s+(?:later|after)\b/i.exec(said), count = days ? COUNTED_DAYS[days[1].toLowerCase()] ?? Number(days[1]) : /\b(?:next|following)(?:\s+(?:day|morning|afternoon|evening|night))?$|^tomorrow\b/i.test(said) ? 1 : 0;
+  return count ? { days: count } : {};
+}
+// "- Mira" on a line of its own, as Megumin Suite wrote someone who left.
+const GONE_LINE = /^\s*[-–—]\s+(\p{Lu}[^:=|.]{1,60})$/u;
+const NO_THREADS = /^(?:none|nothing|no|n\/a|nil|[-–—]+|no (?:new |open |other )*threads?|none (?:new|open|yet|so far))[.!]?$/i;
+// whole: a <World_State>, where every dash is a bullet.
+function worldOps(body, dropped, whole = false) {
   const ops = [];
-  for (const line of body.split('\n')) {
+  let heading = false, listing = false;
+  for (const line of personLines(body.split('\n').flatMap(sceneCells))) {
     const clean = plainLine(line);
     if (!clean || UNCHANGED.test(clean)) continue;
+    // "Threads:" with one thread on each line below it.
+    if (/^threads:$/i.test(clean)) { heading = listing = true; continue; }
+    const under = listing ? /^\s*(?:[-–—•*]|#?\d{1,2}[.):])\s+(.+)$/.exec(line) : null;
+    if (under) { const words = plainLine(under[1]); if (!NO_THREADS.test(words)) ops.push({ op: 'thread+', text: clip(words, WORLD_LIMITS.thread) }); continue; }
+    listing = false;
+    const gone = whole || heading ? null : GONE_LINE.exec(line);
+    if (gone) { ops.push({ op: 'offscreen', name: bareName(gone[1]), note: '' }); continue; }
+    if (/^[^:=]{1,60}:$/.test(clean)) heading = true;
     const match = /^([^:=]{1,120}?)\s*[:=]\s*(.*)$/.exec(clean);
     if (!match) continue;
     const key = squash(match[1].replace(/[．＃０-９]/g, sign => narrow(sign))), value = stripQuotes(squash(match[2]));
@@ -540,6 +595,10 @@ function worldOps(body, dropped) {
     // other words are what it says now. "Thread-: #2" and "Thread-: #2, #5" close by number.
     const thread = /^threads?\s*(?:([+＋])|([-−‐‑–—－]))?\s*(?:#?\s*(\d{1,2}))?\s*([+＋])?([-−‐‑–—－])?$/iu.exec(key);
     if (thread) {
+      if (NO_THREADS.test(value)) continue;
+      // "Threads: one; another" lists several.
+      const several = /^threads$/i.test(key) && !/^#?\s*\d/.test(value) ? value.split(/;\s+/).map(squash).filter(Boolean) : [];
+      if (several.length > 1) { for (const text of several) ops.push({ op: 'thread+', text: clip(text, WORLD_LIMITS.thread) }); continue; }
       // "Thread #2: settled" closes it as well.
       const [, plus, minus, own, plusAfter, minusAfter] = thread, closes = !!(minus || minusAfter) || (!!own && !plus && !plusAfter && /^(?:done|settled|resolved|closed|completed?|finished|over|dropped|no longer matters)[.!]*$/i.test(value));
       const listed = /^((?:(?:threads?\s*)?#?\s*\d{1,2}\s*(?:,|&|\band\b|$)\s*)+)$/i.exec(narrow(value).replace(/[，、]/g, ',')), first = /^(?:#\s*(?=\d{1,2}\b)|(?=\d{1,2}\s*[.:)–—-]\s))(\d{1,2})[\s.:)–—-]*(.*)$/.exec(value.replace(/^[＃#]?\s*[０-９\d]{1,2}(?=[\s.:)–—-]|$)/, start => narrow(start)));
@@ -577,14 +636,15 @@ function worldOps(body, dropped) {
     if (scene === 'clock') {
       // "Clock: 14:35", "Clock: 2:35 pm", or a part of the day ("Clock: evening").
       const split = splitTime(clockLine(value));
-      if (split.clock) ops.push({ op: 'scene', field: 'clock', value: split.clock, ...(split.part ? { part: split.part } : {}), ...(/\b(?:next|following) day\b/i.test(value) ? { nextDay: true } : {}) });
+      if (split.clock) ops.push({ op: 'scene', field: 'clock', value: split.clock, ...(split.part ? { part: split.part } : {}), ...(/\b(?:next|following) (?:day|morning|afternoon|evening)\b|^tomorrow\b/i.test(value) ? { nextDay: true } : {}) });
       else dropped.count++;
     } else if (scene === 'time' || scene === 'date') {
       // A Time or Date line may hold both: "Day 3, 18:10" or "Day 3 · Early evening".
       const split = splitTime(/^day$/i.test(key) && /^\d{1,7}$/.test(value) ? `Day ${value}` : scene === 'time' || /[時时點点시]/.test(value) ? clockLine(value) : latestOf(value));
       // "2 May, 14:20 → 16:45" gives the day before the arrow.
-      const date = split.date || (split.clock ? splitTime(value.replace(/\s*(?:→|➔|➜|[-=]+>).*$/, '')).date : '');
+      const { date, days } = dateSaid(split.date || (split.clock ? splitTime(value.replace(/\s*(?:→|➔|➜|[-=]+>).*$/, '')).date : ''), scene === 'date');
       if (date) ops.push({ op: 'scene', field: 'date', value: clip(date, SIZE.date) });
+      else if (days) ops.push({ op: 'days', days });
       if (split.clock) ops.push({ op: 'scene', field: 'clock', value: split.clock, ...(split.part ? { part: split.part } : {}) });
     } else ops.push({ op: 'scene', field: scene, value: clip(scene === 'location' ? value : latestOf(value), SIZE[scene]) });
   }
@@ -788,19 +848,27 @@ function inventoryOps(body, dropped) {
 // A hidden <World_State> (the preset's own first-fill form) is read as a world update.
 const WORLD_TAGS = new Set(['World_Update', 'World_State']);
 export function parseWorldReply(text) {
-  const located = locateHiddenBlocks(text);
-  const found = located?.found.filter(item => WORLD_TAGS.has(item.name) || item.name === 'Inventory_Update');
-  if (!found?.length) return null;
+  const located = locateHiddenBlocks(text), scene = sceneList(located?.source ?? text);
+  const found = located?.found.filter(item => WORLD_TAGS.has(item.name) || item.name === 'Inventory_Update') ?? [];
+  if (!found.length && !scene) return null;
   // Each block is its own entry, so a Continue that adds a block leaves the
   // earlier one, and whether the author took it in, as it was (the host keeps
   // the reply's dates from before the Continue; see replyStamps).
   const blocks = [];
   for (const block of found) {
     const dropped = { count: 0 }, part = WORLD_TAGS.has(block.name) ? 'world' : 'inventory';
-    const read = part === 'world' ? worldOps(block.body, dropped) : inventoryOps(block.body, dropped), ops = read.slice(0, WORLD_LIMITS.ops), over = read.length - ops.length;
+    const read = part === 'world' ? worldOps(block.body, dropped, block.name === 'World_State') : inventoryOps(block.body, dropped), ops = read.slice(0, WORLD_LIMITS.ops), over = read.length - ops.length;
+    // A <World_State> with the place and the people in it is the whole scene.
+    if (block.name === 'World_State' && !scene && ops.some(op => op.op === 'scene' && op.field === 'location') && ops.some(op => op.op === 'set')) ops.push({ op: 'whole' });
     if (ops.length || dropped.count) blocks.push({ part, ops, dropped: dropped.count, ...(over ? { over } : {}), raw: located.source.slice(block.start, block.end) });
   }
+  if (scene) {
+    const last = blocks.findLast(block => block.part === 'world');
+    if (last) last.ops.push(scene.op); else blocks.push({ part: 'world', ops: [scene.op], dropped: 0, raw: scene.raw });
+  }
   if (!blocks.length) return null;
+  const prose = blocks.some(block => block.part === 'world') ? proseOf(located?.source ?? text, located?.found ?? []) : '';
+  for (const block of blocks) if (block.part === 'world') block.prose = prose;
   return { blocks, ops: blocks.flatMap(block => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0), raw: blocks.map(block => block.raw).join('\n') };
 }
 
@@ -814,11 +882,103 @@ export function worldReplyEntries(message, parsed, index) {
   return (parsed?.blocks || []).map(block => {
     const n = seen.get(block.raw) || 0;
     seen.set(block.raw, n + 1);
-    return { key: worldReplyKey(message, n ? `${block.raw}#${n}` : block.raw), index, part: block.part, ops: block.ops, dropped: block.dropped, ...(block.over ? { over: block.over } : {}) };
+    return { key: worldReplyKey(message, n ? `${block.raw}#${n}` : block.raw), index, part: block.part, ops: block.ops, dropped: block.dropped, ...(block.over ? { over: block.over } : {}), ...(block.prose !== undefined ? { prose: spokenBy(message, block.prose) } : {}) };
   });
 }
 
 // ------------------------------------------------------------- projection --
+// Whether two location lines are one place, said in more or fewer words: "Common room, Copper
+// Lantern Inn" and "Copper Lantern Inn", but not its cellar, nor the street outside it.
+const PLACE_FILLER = new Set('the a an of in at on by near beside inside within and to le la der die das el'.split(' '));
+const OUTDOORS = /\b(?:outside|street|alley|road|yard|courtyard|rooftop|in front of)\b/i;
+const FLOOR = /\b(?:floor|storey|story|level)\b/i;
+// A carriage is one place, whatever road it is on.
+const RIDE = /\b(?:carriage|coach|wagon|cart|car|van|taxi|train|bus|ship|boat|airship|ferry|plane)\b/i;
+const placeWords = text => words(text).filter(word => !PLACE_FILLER.has(word));
+const holds = (a, b) => b.length > 0 && b.every(word => a.includes(word));
+export function samePlace(a, b) {
+  const [x, y] = [a, b].map(placeWords);
+  if (!x.length || !y.length) return true;
+  if (OUTDOORS.test(a) !== OUTDOORS.test(b) && !(RIDE.test(a) && RIDE.test(b))) return false;
+  if (holds(x, y) || holds(y, x)) return true;
+  let parts = [a, b].map(text => text.split(/[,;–—|、，·]|\s-\s/).filter(part => placeWords(part).length));
+  // A floor only one of them gives says nothing.
+  const floors = parts.map(list => list.filter(part => !FLOOR.test(part)));
+  if (floors.every(list => list.length) && (floors[0].length < parts[0].length) !== (floors[1].length < parts[1].length)) parts = floors;
+  const [mine, theirs] = parts.map(list => list.map(placeWords)), alike = (one, two) => holds(one, two) || holds(two, one);
+  if (RIDE.test(a) && alike(mine[0], theirs[0])) return true;
+  // One place told in more detail; with something else in each, whether the room or the town comes first, they are two.
+  const other = (list, against) => list.some(part => !against.some(item => alike(part, item)));
+  return !(other(mine, theirs) && other(theirs, mine));
+}
+// Whether a reply's own words name somebody, in any case ending ("Лену") and with whatever follows
+// the name ("Rem's", "Emilia-tan"), but not a word that only begins like it ("remember"). What a
+// reply says is read once per reply and name.
+const NAME_FILLER = new Set('the a an of and old young little big sir lord lady mr mrs ms miss dr von van de'.split(' '));
+const DROPPED_VOWEL = /[aeiouyаеёиоуыьэюяйαεηιουωσς]$/u;
+const plainWord = word => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const cased = word => word.toLowerCase() !== word.toUpperCase();
+const spoken = new WeakMap();
+function tokensOf(prose) {
+  const tokens = new Map();
+  for (const token of prose.normalize('NFC').match(/[\p{L}\p{N}\p{M}]+/gu) ?? []) if (cased(token)) { const word = plainWord(token); tokens.set(word, tokens.get(word) || /^\p{Lu}/u.test(token)); }
+  return [...tokens];
+}
+function nameWords(name, playerWords) {
+  const own = squash(name).normalize('NFC').replace(/[’]/g, "'").split(/[^\p{L}\p{N}\p{M}']+/u).filter(word => /[\p{L}\p{N}]/u.test(word) && !NAME_FILLER.has(word.toLowerCase()));
+  // "Kai's mother" is a mother, whoever Kai is.
+  const free = own.filter(word => !/'s$/i.test(word) && !playerWords.has(word.toLowerCase()));
+  const kin = free.length < own.length;
+  return (free.length ? free : own.filter(word => !playerWords.has(word.toLowerCase()))).map(word => ({ word: word.replace(/'.*$/, ''), any: kin || isDescribed(name) || !/^\p{Lu}/u.test(word) })).filter(item => item.word);
+}
+function namedIn({ word, any }, reply, said) {
+  if (!cased(word)) {
+    // "山田太郎" is called 太郎, "김민지" 민지.
+    const short = /^[\p{Script=Han}\p{Script=Hangul}]{3,4}$/u.test(word) ? word.slice(-2) : word;
+    return reply.prose.normalize('NFC').includes(short);
+  }
+  const whole = plainWord(word), letters = whole.length, tail = letters < 3 ? 0 : letters === 3 ? 2 : 4;
+  const stem = letters > 3 && DROPPED_VOWEL.test(whole) ? whole.slice(0, -1) : null;
+  said.tokens ??= tokensOf(reply.prose);
+  return said.tokens.some(([token, capital]) => (any || capital) && (token === whole || (token.startsWith(whole) && token.length <= letters + tail) || (stem !== null && token.startsWith(stem) && /^[aeiouyаеиоуыьюяαεηιουω]{1,2}[jmuйюмхвν]?$/u.test(token.slice(stem.length)))));
+}
+function speaksOf(reply, person, playerWords) {
+  if (typeof reply.prose !== 'string') return true;
+  let said = spoken.get(reply.ops);
+  if (!said) spoken.set(reply.ops, said = { names: new Map(), tokens: null });
+  if (!said.names.has(person.name)) {
+    const own = nameWords(person.name, playerWords);
+    said.names.set(person.name, !own.length || own.some(word => namedIn(word, reply, said)));
+  }
+  return said.names.get(person.name);
+}
+// A reply that says the player went alone, and one that says the company came along.
+const ALONE = /\b(?:alone|by yourself|on your own|sol[oa]|seule?|allein|sozinh[oa]|sam[ao]? jeden)\b|(?<!\p{L})один(?!\p{L})|(?<!\p{L})одна(?!\p{L})|一人で|独自|獨自|혼자/iu;
+const TOGETHER = /\b(?:the others|the rest of (?:them|the)|all of you|you all|the (?:whole )?(?:group|party) (?:\p{L}+)|both of them|the (?:two|three|four|five|six) of (?:you|them))\b/iu;
+// Who is in the scene, when a reply lists it: Megumin Suite ends every reply with
+// <Scene> / Here: Lona, +Mira / Remote: Kade / </Scene>. Null without such a list.
+const SCENE_LIST = /<Scene>([\s\S]*?)<\/Scene>/gi;
+function sceneList(source) {
+  if (!/<Scene>/i.test(source)) return null;
+  const block = [...source.matchAll(SCENE_LIST)].at(-1), here = block && [...block[1].matchAll(/^[\s*_•-]*(?:here|present)[\s*_]*[:：](.*)$/gim)].filter(line => /[^\s*_]/.test(line[1]));
+  if (!here?.length || here.some(line => /^[\s*_]*\[/.test(line[1]))) return null;
+  return { raw: block[0], op: { op: 'here', names: here.flatMap(line => presentNames(line[1].replace(/(^|[\s,;])\+\s*/g, '$1'))).slice(0, WORLD_LIMITS.cast) } };
+}
+// Who a reply is by counts as its first word: in a group chat Rem's own reply rarely says "Rem".
+const spokenBy = (message, prose) => typeof message?.name === 'string' ? `${squash(message.name).slice(0, 80)}\n${prose}` : prose;
+// What a story reply without a World State block says, for the next one that has it: it may still
+// speak of people the scene keeps.
+export function heardReply(message) {
+  const located = locateHiddenBlocks(message.mes);
+  return { ops: [], prose: spokenBy(message, proseOf(located?.source ?? message.mes, located?.found ?? [])) };
+}
+// A reply's own words, without its hidden blocks and the model's reasoning.
+function proseOf(source, found) {
+  let prose = '', from = 0;
+  for (const block of [...found].sort((a, b) => a.start - b.start)) { if (block.start > from) prose += source.slice(from, block.start); from = Math.max(from, block.end); }
+  prose += source.slice(from);
+  return prose.replace(/<(think|thinking|Scene)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+}
 const PLAYER_WORDS = new Set(['{{user}}', '<user>', 'user', 'player', 'you', 'your', 'yourself', 'me', 'myself', 'protagonist', 'main character', 'the player', 'player character', 'pc', 'mc']);
 export function isPlayerName(name, playerNames = []) {
   const said = fold(name);
@@ -827,7 +987,7 @@ export function isPlayerName(name, playerNames = []) {
   return playerNames.some(item => typeof item === 'string' && item.trim() && fold(item) === said);
 }
 // Exact name first; otherwise a single person whose name contains every word
-// said ("Tomas" finds "Old Tomas"). An ambiguous name finds no one.
+// said ("Tomas" finds "Old Tomas"), or whose whole name is in what was said. An ambiguous name finds no one.
 function findPerson(cast, name) {
   const said = fold(name);
   const exact = cast.find(person => fold(person.name) === said);
@@ -835,7 +995,7 @@ function findPerson(cast, name) {
   const parts = words(name);
   if (!parts.length) return null;
   const partial = cast.filter(person => { const have = new Set(words(person.name)); return parts.every(word => have.has(word)); });
-  return partial.length === 1 ? partial[0] : null;
+  return partial.length ? partial.length === 1 ? partial[0] : null : byShorterName(cast, name);
 }
 // loose: "bread" for "loaf of fresh bread", or "tomas's key" for "key", when only one thing
 // fits. Something gained is only added to the same thing, never to one that sounds like it.
@@ -978,13 +1138,13 @@ function applyCardGroup(view, group, { skipPart, isPlayer, room, running, dated 
   view.fed[feeds] = Math.max(view.fed[feeds] ?? -1, group.index);
   if (feeds === 'time' || feeds === 'clock' || feeds === 'date') {
     const split = splitTime(feeds === 'date' ? latestOf(value) : clockLine(value));
-    const date = feeds === 'clock' ? '' : feeds === 'date' && !split.clock ? latestOf(value) : split.date;
+    const date = feeds === 'clock' ? '' : dateSaid(feeds === 'date' && !split.clock ? latestOf(value) : split.date, feeds === 'date').date ?? '';
     const before = view.scene.date;
-    if (date && !skipPart.has('date')) view.scene.date = clip(date, SIZE.date);
+    if (date && !skipPart.has('date')) view.scene.date = clip(keepWeek(before, date), SIZE.date);
     // "Afternoon" while the clock already reads 15:55 leaves it running.
     const within = split.part && withinPart(clockMinutes(view.scene.clock), split.part);
     if (feeds !== 'date' && split.clock && !within && !skipPart.has('clock') && group.index >= (view.clockIndex ?? -1)) {
-      const step = clockStep(view, split.clock, group.index, { running, newDay: Boolean(date) && !skipPart.has('date') && view.scene.date !== before });
+      const step = clockStep(view, split.clock, group.index, { running, newDay: Boolean(date) && !skipPart.has('date') && !sameDate(view.scene.date, before) });
       // A block that names the day itself has already moved it on, or says it is still the same one.
       if (step === 'roll' && !date && !dated) view.scene.date = rollDate(view.scene.date, 1);
       if (step !== 'keep') { view.scene.clock = split.clock; view.clockIndex = group.index; }
@@ -1003,7 +1163,8 @@ function applyCardGroup(view, group, { skipPart, isPlayer, room, running, dated 
         person = { ...emptyPerson(name), addedAt: group.index + 1 };
         view.cast.push(person);
       }
-      if (!person.present) { person.present = true; person.note = ''; delete person.awayAt; }
+      if (!person.present) { person.present = true; person.note = ''; delete person.awayAt; delete person.place; }
+      person.seenAt = Math.max(person.seenAt || 0, group.index + 1);
       here.add(person);
     }
     view.cast = view.cast.filter(person => !person.present || here.has(person));
@@ -1069,6 +1230,8 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
     clockIndex: null, fed: {},
   };
   const skipPart = offSet(off);
+  // Whoever the author put here themselves stands with the ones the story spoke of last.
+  if (!resume && savedAt > 0) { const last = Math.max(0, ...view.cast.map(person => person.present ? person.seenAt || 0 : 0)) || savedAt; for (const person of view.cast) if (person.present) person.seenAt ||= last; }
   for (const field of SCENE_FIELDS) view.scene[field.id] = typeof view.scene[field.id] === 'string' ? view.scene[field.id] : '';
   const list = Array.isArray(replies) ? replies : [];
   const skip = heldUpdates(absorbed, list);
@@ -1135,18 +1298,69 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
   // Status block readings, applied at their own message.
   const groups = cardGroups(card, { savedAt, savedCard, skipPart });
   let nextGroup = 0;
+  // Somebody who is no longer here: they step away, or with Stepped away switched off leave the World State.
+  const goes = (person, at, place = '') => {
+    if (skipPart.has('offscreen')) { view.cast.splice(view.cast.indexOf(person), 1); return; }
+    person.present = false; person.awayAt = at;
+    if (place) { person.place = clip(place, SIZE.location); person.note = clip(`at ${place}`, 160); }
+  };
+  // Who is still here once a whole reply was read. A reply that lists the scene has said so itself.
+  // Otherwise whoever it does not speak of stays behind when the story moves to another place, and
+  // has gone when no reply spoke of them for STILL_HERE messages. The last one never goes that way.
+  let turn = null;
+  const endTurn = () => {
+    if (!turn) return;
+    const { at, from, replies, listed: told } = turn;
+    turn = null;
+    if (skipPart.has('cast')) return;
+    const to = view.scene.location, moved = !skipPart.has('location') && !!from && !!to && !samePlace(from, to);
+    const spoke = person => person.updatedAt === at || replies.some(reply => speaksOf(reply, person, personaWords));
+    if (moved) {
+      // Where somebody stood in the last place says nothing about this one.
+      const placed = new Set(replies.flatMap(reply => reply.ops.filter(op => op?.op === 'set' && op.field === 'position').flatMap(op => eachName(op.who)).map(name => isPlayer(name) ? view.player : recorded(name))));
+      for (const who of [view.player, ...view.cast.filter(person => person.present)]) if (who.position && !placed.has(who)) who.position = '';
+    }
+    const before = Math.max(0, ...view.cast.map(person => person.present ? person.seenAt || 0 : 0));
+    for (const person of view.cast) if (person.present && (told || !person.seenAt || spoke(person))) person.seenAt = at;
+    if (told) return;
+    // Replies without a World State block since the one before.
+    const heard = replies.flatMap(reply => Array.isArray(reply.heard) ? reply.heard : []);
+    for (const person of view.cast) if (person.present && person.seenAt !== at) for (const past of heard) if (past?.at > person.seenAt && speaksOf(past, person, personaWords)) person.seenAt = past.at;
+    // In a group chat, whoever the story left behind and who then replies came along after all.
+    for (const { prose } of [...heard, ...replies]) {
+      const by = typeof prose === 'string' ? recorded(prose.split('\n', 1)[0]) : null;
+      if (by && !by.present && by.place && by.awayAt < at) { by.present = true; by.note = ''; by.seenAt = at; delete by.awayAt; delete by.place; }
+    }
+    if (moved) {
+      // "She takes your hand and leads you up the stairs" names nobody: whoever the story last spoke
+      // of came along, unless it says the player went alone. So did the others when it says so.
+      const present = view.cast.filter(person => person.present), prose = replies.map(reply => reply.prose ?? '').join('\n'), last = Math.max(before, ...present.map(person => person.seenAt === at ? 0 : person.seenAt));
+      if (TOGETHER.test(prose) || (!ALONE.test(prose) && !present.some(person => person.seenAt === at))) for (const person of present) if (person.seenAt === last) person.seenAt = at;
+      for (const person of view.cast.filter(person => person.present && person.seenAt !== at)) goes(person, at, from);
+      // Somebody the reply itself left there ("Offscreen: Halden = at the tavern") is found there again too.
+      for (const person of view.cast) if (!person.present && person.awayAt === at && !person.place && samePlace(person.note, from)) person.place = clip(from, SIZE.location);
+      for (const person of view.cast) if (!person.present && person.place && person.awayAt !== at && samePlace(person.place, to) && spoke(person)) { person.present = true; person.note = ''; person.seenAt = at; delete person.awayAt; delete person.place; }
+      return;
+    }
+    // At their last save the author saw them here.
+    const here = view.cast.filter(person => person.present), quiet = here.filter(person => at - Math.max(person.seenAt, savedAt) >= STILL_HERE);
+    if (quiet.length && quiet.length === here.length) quiet.splice(quiet.indexOf(quiet.reduce((last, person) => person.seenAt > last.seenAt ? person : last)), 1);
+    for (const person of quiet) goes(person, at);
+  };
   // Old names a reply still uses after it gave the new one.
   const book = nameBook();
   const blocksBefore = index => { while (nextGroup < groups.length && groups[nextGroup].index < index) { const group = groups[nextGroup++]; applyCardGroup(view, group, { skipPart, isPlayer, room, running, dated: groups.some(other => other.feeds === 'date' && other.index === group.index) }); } };
   for (const reply of list) {
+    if (turn && reply?.index + 1 !== turn.at) endTurn();
     if (reply && Number.isSafeInteger(reply.index)) blocksBefore(reply.index);
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0) continue;
     book.open(reply.index);
     const at = reply.index + 1, part = reply.part === 'inventory' ? 'inventory' : reply.part === 'world' ? 'world' : null;
     const replacement = reply.index === replacedAt;
     // Whether this reply gives a new date, wherever its Date line stands.
-    const dates = givenDates(reply.ops), newDay = dates.some(date => date !== view.scene.date);
+    const dates = givenDates(reply.ops), daysOn = !dates.length && reply.ops.some(op => op?.op === 'days'), newDay = daysOn || dates.some(date => !sameDate(date, view.scene.date));
     let world = false, inventory = false;
+    if (part === 'world') { turn ??= { at, from: view.scene.location, replies: [], listed: false }; turn.replies.push(reply); }
     if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0) { if (part === 'inventory') view.droppedInventory += reply.dropped; else view.droppedWorld += reply.dropped; }
     if (reply.over > 0) event(`${part}-long`, at, reply.over);
     // The same inventory block twice in one reply counts once.
@@ -1163,12 +1377,17 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
         if (op.field === 'clock') {
           // "Evening" while the clock already shows 19:40 leaves it running.
           if (op.part && withinPart(clockMinutes(view.scene.clock), op.part)) continue;
-          const step = clockStep(view, op.value, reply.index, { running: clockSet, newDay });
+          const step = clockStep(view, op.value, reply.index, { running: clockSet, newDay: newDay || op.nextDay === true });
           if (step === 'keep') continue;
-          if ((step === 'roll' || op.nextDay) && !dates.length) { view.scene.date = rollDate(view.scene.date, 1); world = true; }
+          if ((step === 'roll' || op.nextDay) && !dates.length && !daysOn) { view.scene.date = rollDate(view.scene.date, 1); world = true; }
           view.clockIndex = reply.index;
         }
-        if (view.scene[op.field] !== op.value) { view.scene[op.field] = op.value; world = true; }
+        const value = op.field === 'date' ? clip(keepWeek(view.scene.date, op.value), SIZE.date) : op.value;
+        if (view.scene[op.field] !== value) { view.scene[op.field] = value; world = true; }
+      } else if (op.op === 'days') {
+        if (!daysOn || skipPart.has('date') || !view.scene.date || !Number.isSafeInteger(op.days)) continue;
+        const next = rollDate(view.scene.date, op.days);
+        if (next !== view.scene.date) { view.scene.date = next; world = true; }
       } else if ((op.op === 'thread+' || op.op === 'thread-') && skipPart.has('threads')) {
         continue;
       } else if (op.op === 'thread+') {
@@ -1213,8 +1432,25 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
             person = { ...emptyPerson(who), addedAt: at };
             view.cast.push(person);
           }
-          person[op.field] = op.value; person.present = true; person.note = ''; delete person.awayAt; person.updatedAt = at; world = true;
+          person[op.field] = op.value; person.present = true; person.note = ''; delete person.awayAt; delete person.place; person.updatedAt = at; world = true;
         }
+      } else if (op.op === 'here' || op.op === 'whole') {
+        // Everybody the reply lists is here, and anyone else has gone.
+        if (skipPart.has('cast')) continue;
+        const here = op.op === 'whole' ? new Set(view.cast.filter(person => person.updatedAt === at)) : new Set();
+        for (const name of op.names ?? []) {
+          if (isPlayer(name)) continue;
+          let person = recorded(name);
+          if (!person) {
+            if (!room(at)) continue;
+            person = { ...emptyPerson(name), addedAt: at };
+            view.cast.push(person); world = true;
+          }
+          if (!person.present) { person.present = true; person.note = ''; delete person.awayAt; delete person.place; world = true; }
+          here.add(person);
+        }
+        for (const person of view.cast.filter(person => person.present && !here.has(person))) { goes(person, at); world = true; }
+        if (turn) turn.listed = true;
       } else if (op.op === 'offscreen') {
         if (skipPart.has('cast')) continue;
         for (const name of eachName(op.name, true)) {
@@ -1225,6 +1461,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
           if (skipPart.has('offscreen')) { view.cast.splice(view.cast.indexOf(person), 1); world = true; continue; }
           // "Rem in the kitchen" says where after the name.
           const where = op.name.toLowerCase().startsWith(`${name.toLowerCase()} `) ? op.name.slice(name.length).trim() : '';
+          if (person.place && op.note && !samePlace(op.note, person.place)) delete person.place;
           person.present = false; person.note = op.note || clip(where, 160) || person.note; person.awayAt = at; person.updatedAt = at; world = true;
         }
       } else if (op.op === 'forget') {
@@ -1299,6 +1536,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
     if (inventory) view.lastInventory = at;
     if (world || inventory) view.lastUpdate = at;
   }
+  endTurn();
   blocksBefore(Infinity);
   if (partWay) return view;
   // Off screen keeps only those coming back soon: the most recent few, and
@@ -1380,7 +1618,7 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
   const npcFields = NPC_FIELDS.filter(field => on(DETAIL_PART[field.id]));
   const lines = [];
   if (world) {
-    for (const field of SCENE_FIELDS) if (on(SCENE_PART[field.id]) && view.scene[field.id]) lines.push(line(field.line, view.scene[field.id]));
+    for (const field of SCENE_FIELDS) if (on(SCENE_PART[field.id]) && view.scene[field.id]) lines.push(line(field.line, field.id === 'date' ? datedInFull(view.scene.date) : view.scene[field.id]));
     if (on('player')) for (const field of playerFields) if (view.player[field.id]) lines.push(line(`${name}.${field.line}`, view.player[field.id]));
     if (on('cast')) {
       for (const person of recentlyActive(view)) {
@@ -1388,6 +1626,8 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
         if (!known.length) lines.push(line('In the scene', person.name));
         for (const field of known) lines.push(line(`${person.name}.${field.line}`, person[field.id]));
       }
+      const told = new Set(recentlyActive(view)), others = view.cast.filter(person => person.present && !told.has(person));
+      if (others.length) lines.push(line('Also in the scene', listText(others.map(person => person.name))));
     }
     if (on('cast') && on('offscreen')) {
       const away = view.cast.filter(item => !item.present).sort((a, b) => (b.awayAt || 0) - (a.awayAt || 0)).slice(0, OFFSCREEN_LIMIT);
@@ -1417,12 +1657,13 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
   // With Location switched off, the first thing recorded ends the first fill.
   const empty = world && (on('location') ? !view.scene.location && !view.cast.length && !Object.values(view.player).some(value => typeof value === 'string' && value) : !lines.length);
   const tag = empty ? 'World_State' : 'World_Update';
-  // The pop-up shows the day, the month and the year: a date is asked for until it holds all three.
-  const date = dateParts(view.scene.date), fullDate = !!(date.day && date.month && date.year);
+  // The pop-up shows the day with its weekday, the month and the year: a date is asked for until it
+  // holds them all.
+  const date = dateParts(view.scene.date), threeParts = !!(date.day && date.month && date.year), fullDate = threeParts && !!weekdayOf(view.scene.date);
   const block = [], goal = quests ? 'question or tension' : 'goal';
   if (world) {
     block.push(`<${tag}>`);
-    if (ask('date')) block.push(`Date: the full date with day, month and year${fullDate ? ', only when a new day begins' : ''}`);
+    if (ask('date')) block.push(`Date: the full date with weekday, day, month and year${fullDate ? ', only when a new day begins' : ''}`);
     if (ask('season')) block.push(empty && !view.scene.season ? 'Season: the season' : 'Season: the new season, only when it turns');
     if (ask('clock')) block.push(`Clock: the ${empty && !view.scene.clock ? '' : 'new '}time as HH:MM on a 24-hour clock`);
     if (ask('location')) block.push(`Loc: ${empty ? 'where the scene is' : 'the new place'}, from the room out, with what kind of building it is, such as kitchen, ground floor, Red Lion inn, Old Town`);
@@ -1464,22 +1705,24 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
       : empty && !view.scene.clock ? '' : 'The clock does not run on its own: write Clock whenever this reply moves time on, with the new time.');
     if (on('player') && ask('condition') && body) rules.push('Condition is a passing state, such as tired or soaked; injuries belong to Body State.');
     if (ask('date')) {
-      rules.push('Date is the full date in the story’s own calendar: the day, the month and the year, such as 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it.' +
+      rules.push('Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it.' +
         (!view.scene.date ? (empty ? '' : ' No date is recorded yet: write Date in full in this reply.') : ' When a new day begins, also write Date.' +
-          (fullDate ? '' : ` The date recorded now, “${view.scene.date}”, is missing its ${[!date.day && 'day', !date.month && 'month', !date.year && 'year'].filter(Boolean).join(' and ')}: write Date in full in this reply.`)));
+          (fullDate ? '' : ` The date recorded now, “${view.scene.date}”, is missing its ${[threeParts && 'weekday', !date.day && 'day', !date.month && 'month', !date.year && 'year'].filter(Boolean).join(' and ')}: write Date in full in this reply.`)));
     }
     if (ask('season')) rules.push(`Season is the time of year in the story’s own calendar. Write it ${view.scene.season ? 'only when the season turns' : 'once the story makes it clear'}; one day’s weather never changes it.`);
     if (ask('pace') || ask('arc')) rules.push(`${ask('pace') ? 'Scene phase is where this scene stands' : ''}${ask('pace') && ask('arc') ? '; ' : ''}${ask('arc') ? `${ask('pace') ? 'Arc' : 'Arc is'} where the larger story stands` : ''}.${(ask('pace') && !view.scene.pace) || (ask('arc') && !view.scene.arc) ? '' : ` Write ${ask('pace') && ask('arc') ? 'them' : 'it'} only when that shifts.`}`);
     if (on('threads') && quests) rules.push('A thread is an open question or tension; quests and tasks belong to the quest journal.');
     if (on('threads') && view.threads.length >= WORLD_LIMITS.threads) rules.push(`All ${WORLD_LIMITS.threads} open threads are taken: close the ones that are settled or no longer matter, or a new one has no place.`);
     if (on('hands') && (on('player') || on('cast'))) rules.push('Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn.');
-    rules.push(`Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to ${name}.`);
-    if (on('cast') && on('opinion')) rules.push(`Opinion is how that character sees ${name} right now, in a few words, from what they have seen and heard.`);
+    rules.push(`Never record what anyone else owns or carries${on('hands') && on('cast') ? ' beyond their hands' : ''}: other characters’ belongings stay unknown until the story shows them to ${name}.`);
+    if (on('cast') && on('opinion')) rules.push('Opinion rests on what that character has seen and heard.');
     // known: people other trackers keep, such as somebody from Bonds who is elsewhere now.
     if (on('cast')) rules.push(namingRule([...view.cast.map(person => person.name), ...known], name));
     if (on('cast')) rules.push(empty ? 'A field line brings that person into the scene.' : on('offscreen')
       ? `A field line brings that person into the scene. Offscreen is only for someone who steps away for a short while and will be back soon, such as to fetch something or use the bathroom, and only for someone already recorded; keep at most ${OFFSCREEN_LIMIT}. Someone who leaves for a long time, or with no return in sight, such as on a long journey, is not off screen: write Left: Name, and they leave the World State until the story brings them back.`
       : 'A field line brings that person into the scene. When someone leaves the scene, write Left: Name, and they leave the World State until the story brings them back.');
+    const stayed = on('cast') ? `, a new Position for ${name} and everyone who came along, and ${on('offscreen') ? 'Offscreen or Left' : 'Left'} for whoever stayed behind` : ` and a new Position for ${name}`;
+    if (!empty && on('location') && on('position') && (on('player') || on('cast'))) rules.push(`When the scene moves to another room or place, write its Loc${stayed}.`);
   }
   if (inventory) rules.push(
     `The inventory is ${name}’s alone: every item ${name} owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money ${name} physically carries right now; money in a bank, a house or a chest does not count.`,

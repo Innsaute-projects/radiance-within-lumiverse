@@ -48,7 +48,7 @@ test('reads the story at once', () => {
     expect([name, JSON.stringify(bridge[name]()).includes('"replies":[{')]).toEqual([name, true]);
   }
   expect(bridge.readColors().story.map((pick: any) => pick.name)).toEqual(['Mira', 'Tomas']);
-  expect(bridge.dock).toEqual({ on: false, side: 'right', size: 100, room: 'tab' });
+  expect(bridge.dock).toEqual({ on: false, side: 'right', size: 100, people: 'reply', room: 'tab' });
   expect(bridge.inspectDialogue()).toEqual(chatPage.dialogue);
   expect(bridge.readStoryUpdates([])).toBeObject();
 });

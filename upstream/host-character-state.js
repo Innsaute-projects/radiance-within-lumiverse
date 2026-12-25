@@ -2,14 +2,16 @@
 // thought (Character thoughts), and under it how they felt about you once it ended (Bonds). One
 // bar with both at once, drawn like the World State window (ui/live-panels.js). The newest is
 // open and older ones are closed, and a closed one is drawn when it is opened.
+// The player may have it as a tab of the World State window instead (ui/world-dock.js): then no
+// reply has a bar, and panel() gives that tab what the newest reply's bar would show.
 //
 // It is only a display: it stands beside the message's text and never in it, so nothing that
 // SillyTavern copies, edits, exports, translates, reads out or sends has it.
 
-import { bondsHere, thinkerMoods } from './host-world-card.js';
+import { bondsHere, senderOf, thinkerMoods } from './host-world-card.js';
 import { PLACE_KEY } from './host-buttons.js';
 import { renderCharacterState } from './ui/live-panels.js';
-import { isStoryReply } from './ui/reply-blocks.js';
+import { isWrittenReply } from './ui/reply-blocks.js';
 import { icon } from './ui/ui.js';
 
 export const BAR_CLASS = 'radiance-cstate';
@@ -22,13 +24,10 @@ const NEAR_BOTTOM = 40;
 // again when a picture has loaded. For this long that end is the one that leaves the reply in view.
 const SETTLE = 1200;
 
-// A reply of the story: not yours, not a note, and not a picture an image extension posted.
-const isReply = message => isStoryReply(message) && typeof message.mes === 'string' && !message.extra?.type
-  && !(message.extra?.inline_image === false && message.extra.media?.length > 0);
-
 // readState(): the open chat's workspace as saved, with whose it is; null without a chat.
 // scene, bonds, world: what the replies say (native-scene.js, native-bonds.js, native-world.js).
-export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, world }) {
+// palette: everyone's dialogue color as it is now, in older bars too (native-dialogue.js).
+export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, world, palette = null, inWindow = () => false }) {
   const root = document.getElementById('chat');
   if (!root) return { refresh() {}, dispose() {} };
   const saved = () => { try { const value = JSON.parse(local?.getItem(PLACE_KEY)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
@@ -59,14 +58,14 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
     const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
     const same = source?.state === state && source.user === context?.name1;
     return source = { state, last, user: context?.name1, size: chat.length, at, version: same ? source.version : ++count,
-      on: !!(bar?.thoughts || history), thoughts: bar?.thoughts ?? (() => []), history, met: history ? world.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette?.speakers() ?? null : null, thoughts: bar?.thoughts ?? (() => []), history, met: history ? world.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing.
-  function contents(message, index) {
-    const thoughts = source.thoughts(message), people = source.history?.at(index) ?? [], facts = world.at(index);
-    const split = source.history ? bondsHere({ view: { people } }, facts) : null;
-    return renderCharacterState({ thoughts, moods: thinkerMoods(thoughts.map(item => item.name), facts), bondsAll: saved().bondsAll === true,
-      bonds: split && (people.length || split.starting.length) ? { ...split, people, fields: source.history.fields, at: index + 1 } : null });
+  function contents(message, index, bondsAll = saved().bondsAll === true) {
+    const people = source.history?.at(index) ?? [], facts = world.at(index), thoughts = source.thoughts(message, senderOf(message, facts, people));
+    const split = source.history ? bondsHere({ view: { people, fields: source.history.fields } }, facts, { at: index + 1, askers: () => source.history.askers(index) }) : null;
+    return renderCharacterState({ thoughts, moods: thinkerMoods(thoughts.map(item => item.name), facts), bondsAll, colorOf: source.colorOf,
+      bonds: split && (split.people.length || split.starting.length) ? { ...split, fields: source.history.fields, at: index + 1 } : null });
   }
 
   // ------------------------------------------------------------ the replies --
@@ -86,7 +85,7 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   function sync(stay = null) {
     if (disposed || !ready) return;
     const context = getContext(), chat = Array.isArray(context?.chat) ? context.chat : [], rows = [...root.children].filter(node => node.classList.contains('mes'));
-    const { on, at, version } = read(context, chat), last = chat.findLastIndex(isReply), changes = [];
+    const told = read(context, chat), { at, version } = told, on = told.on && !inWindow(), last = chat.findLastIndex(isWrittenReply), changes = [];
     let opened = null;
     // A reply taken away to be written again does not open the one before it meanwhile.
     if (!(last < newestAt && document.body.dataset?.generating === 'true' && !chat.includes(newest))) {
@@ -95,18 +94,19 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
       newest = chat[last] ?? null; newestAt = last;
     }
     for (const row of rows) {
-      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), reply = on && isReply(message), now = reply && writing(context, chat, index);
-      if (reply && !now) finished.add(message);
-      const key = `${at[index]}|${version}`;
+      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), written = told.on && isWrittenReply(message), now = written && writing(context, chat, index), reply = on && written;
+      if (written && !now) finished.add(message);
+      // The newest one also shows what you set by hand since, when the replies after it were deleted.
+      const key = `${at[index]}|${version}|${index === last}`;
       if (!reply || now || nothing.get(message) === key || !(index >= source.met || source.thoughts(message).length || source.history?.at(index).length)) { if (bar) changes.push(() => bar.remove()); continue; }
       const open = isOpen(message), known = bar && drawn.get(bar), full = `${key}|${open}|${open && saved().bondsAll === true}`;
-      if (known?.key === full && known.message === message) { known.index = index; continue; }
+      if (known?.key === full && known.message === message && (!open || known.colorOf === source.colorOf)) { known.index = index; continue; }
       const html = open ? contents(message, index) : '';
       // Known for certain only once it is read: nobody was there after all.
       if (open && !html && !byHand.has(message)) { nothing.set(message, key); if (bar) changes.push(() => bar.remove()); continue; }
       changes.push(() => {
         const node = bar ?? build();
-        drawn.set(node, { key: full, message, index, swipe: message.swipe_id, html: bar ? known?.html : undefined });
+        drawn.set(node, { key: full, message, index, colorOf: source.colorOf, swipe: message.swipe_id, html: bar ? known?.html : undefined });
         draw(node, open, html);
         if (!bar) row.querySelector('.mes_block')?.append(node);
         // Also when the player swiped to another version of the reply.
@@ -223,9 +223,26 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   const links = [...(document.querySelectorAll?.('link[data-radiance-within]') ?? [])];
   void Promise.race([Promise.all(links.map(styled)), new Promise(done => setTimeout(done, STYLES_WAIT))]).then(() => { ready = true; refresh(); });
 
+  // ------------------------------------------------------- in the window --
+  // What the newest reply's bar would show, for the World State window's tab; null while the bars
+  // stand under the replies or there is nothing to keep. here: with the bonds of the people in the
+  // scene; all: with everyone's.
+  let panelled = null;
+  function panel() {
+    if (disposed || !inWindow()) return null;
+    const context = getContext(), chat = Array.isArray(context?.chat) ? context.chat : [], { on, at, version, colorOf } = read(context, chat);
+    if (!on) return null;
+    const index = chat.findLastIndex((message, index) => isWrittenReply(message) && !writing(context, chat, index));
+    if (index < 0) return { here: '', all: '' };
+    const key = `${at[index]}|${version}`;
+    if (panelled?.key !== key || panelled.colorOf !== colorOf) panelled = { key, colorOf, here: contents(chat[index], index, false), all: contents(chat[index], index, true) };
+    return panelled;
+  }
+
   return {
     // The chat, the workspace or the persona changed.
     refresh,
+    panel,
     dispose() {
       disposed = true;
       for (const observer of observers) observer.disconnect();

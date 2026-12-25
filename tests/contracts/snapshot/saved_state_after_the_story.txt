@@ -17,34 +17,41 @@ saved state after the story
   {
    "label": "Affection",
    "type": "meter",
-   "max": 100,
-   "start": 20,
-   "pace": "slow"
+   "max": 100
   },
   {
    "label": "Trust",
    "type": "meter",
-   "max": 100,
-   "start": 30,
-   "pace": "slow"
+   "max": 100
   },
   {
    "label": "Desire",
    "type": "meter",
-   "max": 100,
-   "start": 0,
-   "pace": "steady"
+   "max": 100
   },
   {
    "label": "Tension",
    "type": "meter",
-   "max": 100,
-   "start": 10,
-   "pace": "quick"
+   "max": 100
   }
  ],
  "bonds.tracking": true,
+ "bonds.standing": {
+  "on": true,
+  "titles": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ]
+ },
  "bonds.people": [],
+ "bonds.base": {},
  "bonds.absorbed": [],
  "bonds.tailIndex": -1,
  "bonds.tailKeys": [],
@@ -94,6 +101,9 @@ saved state after the story
  "rivalState.before": null,
  "bodyState.before": null,
  "reputation.before": null,
+ "familyTree.before": null,
+ "npcRelations.before": null,
+ "notebook.before": null,
  "story.language": "English",
  "story.pronouns": "",
  "layout.enabled": true,

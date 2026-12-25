@@ -16,8 +16,6 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.addons.color: boolean
 <json>.value<json>.values.blockFields.bonds[].label: string
 <json>.value<json>.values.blockFields.bonds[].max: number
-<json>.value<json>.values.blockFields.bonds[].pace: string
-<json>.value<json>.values.blockFields.bonds[].start: number
 <json>.value<json>.values.blockFields.bonds[].type: string
 <json>.value<json>.values.blockFields.sheet[]: empty
 <json>.value<json>.values.blockStack.custom[]: empty
@@ -45,6 +43,8 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.bonds.absorbed[]: empty
 <json>.value<json>.values.bonds.before: null
 <json>.value<json>.values.bonds.people[]: empty
+<json>.value<json>.values.bonds.standing.on: boolean
+<json>.value<json>.values.bonds.standing.titles[]: string
 <json>.value<json>.values.bonds.tailIndex: number
 <json>.value<json>.values.bonds.tailKeys[]: empty
 <json>.value<json>.values.bonds.tracking: boolean
@@ -67,6 +67,7 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.dialogueColors.assignments[]: empty
 <json>.value<json>.values.familyTree.absorbed[]: empty
 <json>.value<json>.values.familyTree.activeBotId: string
+<json>.value<json>.values.familyTree.before: null
 <json>.value<json>.values.familyTree.bots[]: empty
 <json>.value<json>.values.familyTree.enabled: boolean
 <json>.value<json>.values.familyTree.tracking: boolean
@@ -76,10 +77,12 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.inventory.wealth[]: empty
 <json>.value<json>.values.layout.enabled: boolean
 <json>.value<json>.values.notebook.absorbed[]: empty
+<json>.value<json>.values.notebook.before: null
 <json>.value<json>.values.notebook.maxTruths: number
 <json>.value<json>.values.notebook.nextId: number
 <json>.value<json>.values.notebook.tracking: boolean
 <json>.value<json>.values.npcRelations.absorbed[]: empty
+<json>.value<json>.values.npcRelations.before: null
 <json>.value<json>.values.npcRelations.data.actors[]: empty
 <json>.value<json>.values.npcRelations.data.connections[]: empty
 <json>.value<json>.values.npcRelations.enabled: boolean

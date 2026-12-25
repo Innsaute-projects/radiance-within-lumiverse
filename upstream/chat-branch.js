@@ -10,8 +10,8 @@ import { createSeedsReader } from './native-seeds.js';
 import { createWorldReader } from './native-world.js';
 
 // Not taken from replies: it always comes along.
-const ALWAYS = ['dialogueColors.assignments', 'familyTree.bots', 'familyTree.activeBotId', 'familyTree.absorbed', 'npcRelations.data', 'npcRelations.absorbed',
-  'buildingLayout.locations', 'buildingLayout.scene', 'blockStack.oldTags', 'writing.ignore', 'world.currencies'];
+const ALWAYS = ['dialogueColors.assignments', 'familyTree.bots', 'familyTree.activeBotId', 'familyTree.absorbed', 'familyTree.before', 'npcRelations.data', 'npcRelations.absorbed', 'npcRelations.before',
+  'buildingLayout.locations', 'buildingLayout.scene', 'blockStack.oldTags', 'writing.ignore', 'world.currencies', 'bonds.base', 'bonds.standing'];
 // Every part that mixes what the replies reported with what you set yourself.
 const PARTS = [
   ['world', createWorldReader, ['world.', 'inventory.', 'demo.world.']],

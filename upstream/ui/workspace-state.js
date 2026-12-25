@@ -20,7 +20,8 @@ import { rivalDefaults, normalizeRivalData } from './rival-model.js';
 import { relationshipDefaults, normalizeRelationshipData } from './npc-relationship-model.js';
 import { WORLD_KEY, castFromPeople, normalizeBefore, normalizeCard, normalizeCast, normalizeInventoryLog, normalizeItems, normalizeOff, normalizePlayer, normalizeWealth } from './world-model.js';
 import { clockValue, splitTime } from './world-clock.js';
-import { BONDS_KEY, PACES, normalizeBondPeople } from './bonds-model.js';
+import { BONDS_KEY, BONDS_LIMITS, normalizeBase, normalizeBondPeople, oldStarts } from './bonds-model.js';
+import { normalizeStanding } from './standing.js';
 import { ABILITIES_KEY, abilitiesDefaults, normalizeAbilities } from './abilities-model.js';
 import { SEEDS_KEY, seedsDefaults, normalizeSeeds } from './seeds-model.js';
 import { NOTEBOOK_KEY, TRUTH_MARK } from './notebook-model.js';
@@ -179,10 +180,12 @@ function normalizeFields(value, key, strict) {
     const type = ['meter', 'number', 'text', 'list'].includes(requestedType) ? requestedType : 'meter';
     const record = { label, type };
     if (type === 'meter') record.max = Math.max(1, own(item, 'max') ? scalar(item.max, 100, `${path}.max`, strict) : 100);
-    // Bonds meters and numbers may say how fast the story can change them.
-    if (key === 'blockFields.bonds' && ['meter', 'number'].includes(type) && own(item, 'pace')) {
-      if (Object.hasOwn(PACES, item.pace)) record.pace = item.pace;
-      else invalid(`${path}.pace`, 'slow, steady or quick', strict);
+    // A Bonds tracker may say what it measures. The pace and starting value it had before 0.5.0 are gone.
+    if (key === 'blockFields.bonds') {
+      const about = stringField(item, 'about', '', path, strict).trim().slice(0, BONDS_LIMITS.about);
+      // The names it had before: other chats may still tell of it by one of them.
+      const was = (Array.isArray(item.was) ? item.was : []).filter(name => typeof name === 'string' && name.trim()).map(name => name.trim().slice(0, BONDS_LIMITS.field)).slice(-BONDS_LIMITS.was);
+      return { ...record, ...(about ? { about } : {}), ...(was.length ? { was } : {}) };
     }
     const numeric = ['meter', 'number'].includes(type);
     const startDefault = numeric ? 0 : '';
@@ -291,6 +294,7 @@ function normalizeArray(value, key, strict, nativeMode) {
   if (key === 'inventory.wealth') return normalizeWealth(value, { strict });
   if (key === 'inventory.log') return normalizeInventoryLog(value, { strict });
   if (key === 'bonds.people') return normalizeBondPeople(value, { strict });
+  if (key === 'bonds.base') return normalizeBase(value);
   if (key === 'abilities.items') return normalizeAbilities(value, { strict });
   if (key === 'seeds.items') return normalizeSeeds(value, { strict });
   if (key === 'writing.ignore') { const list = stringArray(value, [], key, strict); return normalizeWritingIgnore(list); }
@@ -354,6 +358,8 @@ export function validateValues(values, { strict = true, nativeMode = false } = {
       delete values['blockStack.overrides.inventory.visibility'];
     }
   }
+  // Before 0.5.0 everybody started at the values of the fields. A chat from then keeps them, for the people it knows.
+  if (!own(values, 'bonds.base') && own(values, 'blockFields.bonds')) values = { ...values, 'bonds.base': oldStarts(values['blockFields.bonds']) };
   if (newInventoryFeature && Array.isArray(values['blockFields.sheet'])) {
     values = { ...values, 'blockFields.sheet': values['blockFields.sheet'].filter(item => !(isRecord(item) && typeof item.label === 'string'
       && ((/^gold$/i.test(item.label.trim()) && item.type === 'number') || (/^inventory$/i.test(item.label.trim()) && item.type === 'list')))) };
@@ -438,6 +444,7 @@ export function validateValues(values, { strict = true, nativeMode = false } = {
   clean['world.player'] = normalizePlayer(own(values, 'world.player') ? values['world.player'] : defaults['world.player'], { strict: strict && own(values, 'world.player') });
   clean['world.absorbed'] = clean['world.absorbed'].filter(key => WORLD_KEY.test(key));
   clean['world.tailKeys'] = clean['world.tailKeys'].filter(key => WORLD_KEY.test(key)).slice(-16);
+  clean['bonds.standing'] = normalizeStanding(clean['bonds.standing'], { strict });
   clean['bonds.absorbed'] = clean['bonds.absorbed'].filter(key => BONDS_KEY.test(key));
   clean['bonds.tailKeys'] = clean['bonds.tailKeys'].filter(key => BONDS_KEY.test(key)).slice(-16);
   clean['abilities.absorbed'] = clean['abilities.absorbed'].filter(key => ABILITIES_KEY.test(key));
@@ -504,7 +511,7 @@ export function validateValues(values, { strict = true, nativeMode = false } = {
   // The world without the last reply taken in, for when that reply is swiped or deleted.
   clean['world.before'] = normalizeBefore(clean['world.before'], { strict });
   // The other trackers note what that reply changed.
-  const KEYS = { bonds: BONDS_KEY, questState: QUESTS_KEY, bodyState: BODY_KEY, abilities: ABILITIES_KEY, reputation: FAME_KEY, rivalState: RIVALS_KEY, seeds: SEEDS_KEY };
+  const KEYS = { bonds: BONDS_KEY, questState: QUESTS_KEY, bodyState: BODY_KEY, abilities: ABILITIES_KEY, reputation: FAME_KEY, rivalState: RIVALS_KEY, seeds: SEEDS_KEY, familyTree: FAMILY_KEY, npcRelations: RELATIONS_KEY, notebook: NOTEBOOK_KEY };
   for (const name of LAST_REPLY_PARTS) clean[`${name}.before`] = normalizeLastReply(clean[`${name}.before`], name, KEYS[name]);
   // When the author last saved the World State: the message count then, and the time, which the story clock runs on from.
   if (!Number.isSafeInteger(clean['world.savedAt']) || clean['world.savedAt'] < -1) {
@@ -640,6 +647,7 @@ export function freshChatState() {
   // The first story reply writes down what the player already has.
   v['abilities.filled'] = false;
   v['bonds.tailIndex'] = -1;
+  v['bonds.base'] = {};
   v['buildingLayout.scene'] = { mode: 'outside', locationId: '', roomId: '', occupants: [] };
   v['familyTree.activeBotId'] = '';
   v['reputation.activeAudienceId'] = '';

@@ -22,7 +22,8 @@ const OLD_PLACEMENT = /very end|after everything else/i;
 
 test('every tracker asks for its hidden block after the story and before the final Blocks envelope', () => {
   assert.match(BLOCK_PLACEMENT, /before the final <Blocks> envelope/);
-  assert.match(BLOCK_PLACEMENT, /nothing may follow that envelope/);
+  // The preset wants every hidden update in one comment, so no system may ask for one of its own.
+  assert.match(BLOCK_PLACEMENT, /in the one HTML comment all updates share$/);
   const world = worldPrompt(projectWorld(storedWorld({}), []), { user: 'Kai' });
   const inventoryOnly = worldPrompt(projectWorld(storedWorld({}), []), { user: 'Kai', world: false });
   const notebook = notebookPrompt([], { cap: 3 });
@@ -77,7 +78,7 @@ test('a <World_State> first fill is read in a hidden comment or the final Blocks
   const hidden = parseWorldReply('*The harbor is loud.*\n<!--\n<World_State>\nLoc: The harbor\nMira.Mood: Calm\n</World_State>\n-->');
   assert.equal(hidden.blocks.length, 1);
   assert.equal(hidden.blocks[0].part, 'world');
-  assert.deepEqual(hidden.ops.map(op => op.op), ['scene', 'set']);
+  assert.deepEqual(hidden.ops.map(op => op.op), ['scene', 'set', 'whole']);
   // Megumin Suite is replaced, so the preset's own envelope carries a first fill too (live finding, 2026-12-09).
   const enveloped = parseWorldReply('*The harbor is loud.*\n<Blocks>\n<World_State>\nLoc: The harbor\n</World_State>\n</Blocks>');
   assert.equal(enveloped.blocks.length, 1);

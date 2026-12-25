@@ -93,8 +93,8 @@ const said = (text: string) => text
   .replaceAll('Saved in this browser', 'Saved in Lumiverse')
   .replaceAll('Select Radiance Within Live, a fixed Radiance Within preset or your own preset made of [[tags]].', 'Select a fixed Radiance Within preset.')
   .replaceAll('SillyTavern', 'Lumiverse');
-// Dev mode's parts: its page, its button, and the writing styles for the preset it fills.
-const withoutDevMode = (text: string) => text.replace(/\nWriting styles\n[\s\S]*?(?=\nYour preset\n)/, '').split('\n').map(line => line.trim()).filter(line => line && !/^(?:Dev mode|Open Dev mode)$/.test(line)).join('\n');
+// Dev mode's parts: its page, its button, and the choice of what the preset it fills holds.
+const withoutDevMode = (text: string) => text.replace(/\nPresets\n[\s\S]*?(?=\nYour preset\n)/, '').split('\n').map(line => line.trim()).filter(line => line && !/^(?:Dev mode|Open Dev mode)$/.test(line)).join('\n');
 
 async function everything(at: Visit): Promise<Record<string, string>> {
   await at.press();

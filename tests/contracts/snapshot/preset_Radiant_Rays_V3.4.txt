@@ -1,0 +1,26 @@
+preset Radiant Rays V3.4
+block 1 Main Prompt: 4ced3f089015
+block 2 Core Engine 1: ed02c2731877
+block 3 Core Engine 3: 2b07ad67291d
+block 4 Core Engine 4: d01b32febe98
+block 5 Core Engine 5: 516824772e65
+block 6 Core Engine 6: 688e6c8a52b9
+block 7 Writing Style: 2a5ee311320f
+block 8 World Info (before): 421720adde20
+block 9 Persona Description: fa767bc84f16
+block 10 Character Description: c21492df4a83
+block 11 Character Personality: 62860874c0f3
+block 12 Scenario: 44137893755a
+block 13 World Info (after): a63a698bf055
+block 14 Chat Examples: 5674b3eee2ae
+block 15 Chat History: 055f102b8851
+block 16 Enhance Definitions: 782b74e55ff0
+block 17 Auxiliary Prompt: b0f16e456624
+block 18 Post-History Instructions: 4d2e02abd707
+block 19 Roleplay Planning: e5d601ab8e3d
+block 20 Dialogue Colors: 39b3f8597760
+block 21 Formatting Rules: 3b920e629603
+block 22 Release Prose Rules: a7d6f68efe8c
+block 23 Final Checks: baa907f6cdc1
+block 24 Player Agency: b2fab00052bb
+everything else: f9a34a0007e3

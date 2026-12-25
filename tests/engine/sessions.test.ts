@@ -25,7 +25,7 @@ describe('saving', () => {
     const fresh = await table.view(chat);
     expect(fresh.core.values()!['world.currencies']).toEqual(['royal coin', 'credit']);
     expect(fresh.core.values()!['seeds.enabled']).toBe(false);
-    expect(fresh.core.dock()).toEqual({ on: true, size: 100, side: 'left' });
+    expect(fresh.core.dock()).toEqual({ on: true, size: 100, side: 'left', people: 'reply' });
     expect(place(fresh)).toBe('North Gate');
     const { told } = await table.play(chat, 'Two.', 'B.');
     expect(told).toContain('North Gate'); expect(told).toContain('Brass key');

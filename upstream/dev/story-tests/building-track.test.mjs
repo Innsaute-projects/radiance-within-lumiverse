@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshChatState } from '../extension/ui/workspace-state.js';
 import { buildingDefaults } from '../extension/ui/building-model.js';
-import { readPlace, trackPlaces, sketchBuilding, addRoomTo, placePeople } from '../extension/ui/building-track.js';
+import { readPlace, trackPlaces, sketchBuilding, addRoomTo } from '../extension/ui/building-track.js';
+import { placePeople } from '../extension/ui/building-people.js';
 import { renderBuildingDiagram } from '../extension/ui/building-diagram.js';
 import { handleBuildingAction, handleBuildingPanel, invalidateBuildingTransientState, renderBuildingLayout, renderBuildingPanel } from '../extension/ui/building-layout.js';
 import { renderWorldCard } from '../extension/host-world-card.js';
@@ -279,7 +280,7 @@ test('the World State pop-up has a Building Layout tab with the same plan', () =
   const html = card('layout');
   assert.deepEqual([...html.matchAll(/data-rw-tab="([^"]+)"/g)].map(match => match[1]), ['world', 'layout']);
   assert.match(html, /<svg class="bd-floorplan/);
-  assert.match(text(html), /Kitchen Roswaal Mansion · 1st floor/);
+  assert.match(text(html), /Kitchen Roswaal Mansion · Ground floor/);
   assert.match(text(html), /Rem by the stove/);
   assert.match(html, /data-nav="layout"/);
   assert.doesNotMatch(html, /track-save|track-edit|undefined|NaN/);
@@ -308,4 +309,38 @@ test('the standalone preview keeps its local editor', () => {
   const html = renderBuildingLayout({ values: structuredClone(buildingDefaults) });
   assert.match(html, /Willow House/);
   assert.doesNotMatch(html, /Where the story is now/);
+});
+
+test('sheds, huts and boathouses are buildings, and an open place after them says where they stand', () => {
+  const inside = (building, room = '') => ({ status: 'inside', building, room, near: '' }), outside = near => ({ status: 'outside', building: '', room: '', near });
+  // The first line is from a real story: it was read as "Outdoors".
+  assert.deepEqual(pick(readPlace('inside the basket shed, canal-side fish market, Commercial District, Royal Capital')), inside('Basket shed'));
+  assert.deepEqual(pick(readPlace('basket shed entrance, canal-side fish market, Royal Capital')), outside('Basket shed'));
+  assert.deepEqual(pick(readPlace("fisherman's hut, beach")), inside("Fisherman's hut"));
+  assert.deepEqual(pick(readPlace('Old Boathouse, lake shore')), inside('Old Boathouse'));
+  assert.deepEqual(pick(readPlace('bookshop, Market Street')), inside('Bookshop'));
+  assert.deepEqual(pick(readPlace('behind the shed, Alder Inn')), outside('Shed'));
+  // "Inside" says it for every building; without it the open place is where the story is.
+  assert.deepEqual(pick(readPlace('inside the tavern, courtyard')), inside('Tavern'));
+  assert.deepEqual(pick(readPlace('Alder Inn, courtyard')), outside('Alder Inn'));
+  assert.deepEqual(pick(readPlace('washhouse, Alder Inn')), inside('Alder Inn', 'Washhouse'));
+});
+
+test('a shed is one room with a door to the open, and gets more rooms only when the story names them', () => {
+  const at = (...lines) => { const history = lines.map((value, i) => ({ index: i * 2 + 2, value })); return trackPlaces({ history, location: lines.at(-1), latest: lines.length * 2 }); };
+  const shed = at('market square, Royal Capital', 'inside the basket shed, canal-side fish market, Royal Capital');
+  assert.equal(shed.place.building.name, 'Basket shed');
+  assert.equal(shed.place.room.name, 'Basket shed');
+  const plan = sketchBuilding(shed.place.building);
+  assert.deepEqual(plan.rooms.map(room => [room.name, !!room.unexplored, room.kind ?? 'room']), [['Basket shed', false, 'room']]);
+  assert.deepEqual(plan.openings.filter(item => item.type === 'door').map(item => item.roomId), [plan.rooms[0].id]);
+  assert.ok(plan.furniture.length);
+  const hut = at("fisherman's hut, beach", "kitchen, fisherman's hut, beach"), rooms = sketchBuilding(hut.place.building).rooms;
+  assert.equal(hut.place.room.name, 'Kitchen');
+  assert.ok(!rooms.some(room => room.unexplored));
+  assert.deepEqual(rooms.filter(room => room.kind !== 'hall').map(room => room.name), ["Fisherman's hut", 'Kitchen']);
+  // A plan of one room drawn by hand is the room the story is in.
+  const saved = [{ ...plan, id: 'shed_1', name: 'Basket shed', rooms: [{ ...plan.rooms[0], name: 'Net room' }] }];
+  const known = trackPlaces({ history: [{ index: 2, value: 'inside the basket shed, fish market' }], location: 'inside the basket shed, fish market', latest: 2 }, saved);
+  assert.equal(known.place.room.name, 'Net room');
 });
