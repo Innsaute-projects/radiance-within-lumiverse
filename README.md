@@ -13,7 +13,8 @@ Like the original, it is laid out for desktop screens.
 
 - Lumiverse 1.3.0 or newer, as released on 19 December 2026. Builds of the `staging` branch from before 15 December also
   call themselves 1.3.0, but the workspace cannot open there: "Unable to open the workspace. Check the host version…".
-  Updating Lumiverse fixes that; the extension can stay installed.
+  The same happens when Lumiverse was updated with `git pull` but its page was not rebuilt. Update, then start once with
+  `./start.sh --build`, and reload the browser. The extension can stay installed.
 - The instance's owner or an admin account, to install it.
 - `git` on the server, and access to this private repository.
 
