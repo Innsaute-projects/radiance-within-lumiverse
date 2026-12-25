@@ -59,6 +59,8 @@ for name in "${names[@]}"; do
   failed=1; echo "== $name failed (exit $code), $ROOT/$out/$name.log"
   # The failures themselves in each runner's words, or the end of the log when it has none of them.
   grep -E -A12 '^FAIL |^\(fail\)|^not ok|^error:|error TS[0-9]+' "$out/$name.log" | head -60 | cut -c1-400 | grep . || tail -n 25 "$out/$name.log" | cut -c1-400
+  # Said, not forgiven: it still fails, and any other failure beside it counts.
+  [[ $name == e2e-inchat* ]] && grep -A2 '^waitFor: Timeout' "$out/$name.log" | grep -qF '.tab [data-do="world"]' && echo "known: the tab not opening is Lumiverse's bug (docs/NEXT.md, item 1). If nothing else failed, run it again."
 done
 echo "passed: ${summary:-none}"
 [ $# -eq 0 ] && ! git diff --quiet HEAD -- dist && echo "note: the build changed dist/ (leave it out of task commits; the orchestrator commits it after a merge)"
