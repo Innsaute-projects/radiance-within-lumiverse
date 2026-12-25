@@ -6,7 +6,7 @@
 import type { ChatContext, Core, RadianceSettings, StMessage, SyncStore } from '../shared/contract';
 import { createCompat, type Compat } from '../compat/context';
 import { keyFromParts, scopeKey, scopeParts } from '#up/host-state.js';
-import { keepOwnSettings, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences } from '#up/preferences.js';
+import { keepOwnSettings, keepStarts, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences, withStarts } from '#up/preferences.js';
 import { branchValues } from '#up/chat-branch.js';
 import { freshChatState, normalizeState } from '#up/ui/workspace-state.js';
 import { dockSettings } from '#up/ui/world-dock.js';
@@ -104,7 +104,7 @@ export function createCore(options: CoreOptions): HostCore {
     if (parts && typeof parent === 'string' && parent && parent !== parts[3]) {
       try {
         const raw = storage.getItem(keyFromParts([...parts.slice(0, 3), parent, parts[4]]));
-        if (raw !== null) { prefs = preferencesOf(raw) ?? prefs; parentValues = JSON.parse(raw)?.values ?? null; }
+        if (raw !== null) { prefs = preferencesOf(raw) ?? prefs; parentValues = JSON.parse(raw)?.values ?? null; if (parentValues) keepStarts(parentValues, sharing() && own ? JSON.parse(own) : {}); }
       } catch { parentValues = null; }
     }
     const build = (base: string | null, names: string[]) => {
@@ -161,7 +161,7 @@ export function createCore(options: CoreOptions): HostCore {
     setItem(key: string, value: string): void {
       const prefs = preferencesOf(value), own = ownPreferencesKey(key);
       if (isHome(key)) {
-        if (prefs && own) storage.setItem(own, prefs);
+        if (prefs && own) storage.setItem(own, sharing() ? withStarts(prefs, storage.getItem(own)) : prefs);
         homeText = value; homeFrom = ownPreferences(key);
         freshTexts = new Map();
         return;
@@ -169,15 +169,15 @@ export function createCore(options: CoreOptions): HostCore {
       if (prefs && own && sharing()) {
         // Every chat reads these, so the chat is saved only once they are. What was changed is everyone's:
         // the chat's own settings stay in its save as they were.
-        const before = storage.getItem(own), kept = keepOwnSettings(value, settingsOf(storage.getItem(key) ?? freshState(key)));
-        storage.setItem(own, prefs);
+        const before = storage.getItem(own), shared = withStarts(prefs, before), kept = keepOwnSettings(value, settingsOf(storage.getItem(key) ?? freshState(key)));
+        storage.setItem(own, shared);
         try { storage.setItem(key, kept); } catch (error) {
           if (before !== null) try { storage.setItem(own, before); } catch { /* The newer settings stay. */ }
           throw error;
         }
         freshTexts = new Map();
         // Read back as it was saved, so the open workspace knows it.
-        sharedTexts.set(key, { from: kept, prefs, text: value });
+        sharedTexts.set(key, { from: kept, prefs: shared, text: value });
         return;
       }
       // Only a changed setting reaches new chats: opening a page in an older chat saves it too.
@@ -224,7 +224,7 @@ export function createCore(options: CoreOptions): HostCore {
   const language = attachLanguage(nativeServices);
   const notebook = attachNotebook(nativeServices);
   const worldState = attachWorld({ ...nativeServices, known: () => bonds.names() });
-  const bonds: any = attachBonds(nativeServices);
+  const bonds: any = attachBonds({ ...nativeServices, askers: (last: number) => quests.askers(last) });
   const abilities = attachAbilities(nativeServices);
   const fame = attachReputation(nativeServices);
   const seeds = attachSeeds(nativeServices);

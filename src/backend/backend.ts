@@ -2,7 +2,9 @@
 import type { SpindleAPI, WorldInfoInterceptorCtxDTO, WorldInfoInterceptorResultDTO } from 'lumiverse-spindle-types';
 import type { FrontendMessage } from '../shared/contract';
 import type { LumiMessage } from '../compat/messages';
-import engine from '#up/release/sources/Radiance Within Holo Alpha 1 - Core Engine and CoT.json';
+import holoEngine from '#up/release/sources/Radiance Within Holo Alpha 1 - Core Engine and CoT.json';
+import raysEngine from '#up/release/sources/Radiant Rays V3.4 - Core Engine and CoT.json';
+import { engineName, RELEASES } from '#up/release/contract.js';
 import { meguminCleanup } from '#up/release/engine-format.js';
 import { isStopped, type PromptContext } from './chat-session';
 import { STORY_TYPES, hideSecrets, strip, stripHistory, type PromptMessage } from './prompt';
@@ -20,9 +22,21 @@ const EVENTS: Record<string, string | null> = {
   PRESET_CHANGED: 'presets', PRESET_DELETED: 'presets',
 };
 
+const ENGINES: Readonly<Record<string, { npc_inner_chatter?: string }>> = {
+  'Radiance Within Holo Alpha 1 - Core Engine and CoT.json': holoEngine,
+  'Radiant Rays V3.4 - Core Engine and CoT.json': raysEngine,
+};
+/**
+ * The words the preset in use has for character thoughts (upstream live-assembly.js, innerChatter). There they
+ * come from the version chosen on the Preset page; here that choice is a preset. One of an earlier version
+ * gets the default's, as there.
+ */
+function innerChatter(preset: string | null): string {
+  const engine = ENGINES[RELEASES.find((release: { name: string }) => release.name === preset)?.engineName ?? engineName];
+  return meguminCleanup(engine?.npc_inner_chatter ?? '').trim();
+}
+
 export function startBackend(spindle: SpindleAPI): Backend {
-  // The words the shipped preset has for character thoughts (upstream live-assembly.js, innerChatter).
-  const innerChatter = meguminCleanup(engine.npc_inner_chatter ?? '').trim();
   const users = new Map<string, UserSession>(), cleanup: (() => void)[] = [];
   const text = (error: unknown) => error instanceof Error ? error.message : String(error);
   function userOf(userId: unknown): UserSession | null {

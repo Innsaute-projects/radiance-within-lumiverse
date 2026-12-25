@@ -1,0 +1,7 @@
+# task-1: ede4f06 and uncommitted changes against baseline (ede4f06)
+# source  src/backend/backend.ts      | 20 +++++++++++++++++---
+# source  src/backend/chat-session.ts |  2 +-
+# source  src/backend/user-session.ts |  2 +-
+# source  src/compat/messages.ts      |  5 +++++
+# source  src/core/core.ts            | 14 +++++++-------
+UNCHANGED
