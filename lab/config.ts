@@ -1,17 +1,26 @@
 // Where the lab lives and how to reach it. Everything generated goes under LAB_HOME, never into the repo.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export const REPO = resolve(import.meta.dirname, '..');
-export const LAB_HOME = resolve(process.env.LAB_HOME || '/home/claude/lab');
-export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || '/home/claude/lv/prolix-oc_Lumiverse');
+/** Bun, Playwright, the Lumiverse source and the lab: made by scripts/setup.sh, shared by every worktree. */
+export const TOOLS = resolve(process.env.RW_TOOLS || join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'radiance-within-lumiverse'));
+export const LAB_HOME = resolve(process.env.LAB_HOME || join(TOOLS, 'lab'));
+export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || join(TOOLS, 'lumiverse-source'));
+export const PLAYWRIGHT = resolve(process.env.PLAYWRIGHT || join(TOOLS, 'playwright/node_modules/playwright/index.mjs'));
+export const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 export const LUMIVERSE = join(LAB_HOME, 'lumiverse');
-export const BUN = join(LAB_HOME, 'bun', 'node_modules', '.bin', 'bun');
-export const DATA = join(LAB_HOME, 'data');
-export const LOGS = join(LAB_HOME, 'logs');
-export const RUN = join(LAB_HOME, 'run');
-export const SHOTS = resolve(process.env.LAB_SHOTS || '/home/claude/shots/lab');
+/** The same bun runs this repo's scripts and Lumiverse. */
+export const BUN = join(TOOLS, 'bun', 'node_modules', '.bin', 'bun');
+/** LAB_NAME gives a lab of its own, next to the usual one: own data, logs and account, the same Lumiverse. Give it own ports too. */
+export const INSTANCE = process.env.LAB_NAME ? join(LAB_HOME, 'instances', process.env.LAB_NAME) : LAB_HOME;
+export const DATA = join(INSTANCE, 'data');
+export const LOGS = join(INSTANCE, 'logs');
+export const RUN = join(INSTANCE, 'run');
+/** Screenshots, a folder for each script. */
+export const SHOTS = resolve(process.env.LAB_SHOTS || join(TOOLS, 'shots'));
 export const HOST = '127.0.0.1';
 export const PORT = Number(process.env.LAB_PORT || 7860);
 export const FAKE_PORT = Number(process.env.LAB_FAKE_PORT || 7861);
@@ -36,7 +45,7 @@ export function writeJson(path: string, value: unknown): void {
 
 /** The throwaway owner account of this lab, made up on first use. */
 export function account(): { username: string; password: string } {
-  const path = join(LAB_HOME, 'account.json');
+  const path = join(INSTANCE, 'account.json');
   let value = readJson<{ username: string; password: string }>(path);
   if (!value) writeJson(path, value = { username: 'labowner', password: `lab-${randomBytes(12).toString('hex')}` });
   return value;

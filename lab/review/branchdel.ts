@@ -1,5 +1,5 @@
 // Other persona's workspace in a branch, delete while a reply is settling, council cache.
-import { Table, world, change } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
+import { Table, world, change } from '../../tests/engine/harness';
 { const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
   await table.play(chat, 'One.', 'A.' + world('Loc: Gate')); 
   // The chat is deleted while its next reply is being taken in.

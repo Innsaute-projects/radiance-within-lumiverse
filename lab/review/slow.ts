@@ -1,7 +1,7 @@
 // A long chat opened over a slow line, with the extension's real client code.
 import net from 'node:net';
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
-import { createClient } from '/home/claude/radiance-within-lumiverse/src/frontend/client.ts';
+import { connectLab } from '../api.ts';
+import { createClient } from '../../src/frontend/client.ts';
 const RATE = Number(process.argv[2]), COUNT = Number(process.argv[3]), SECONDS = Number(process.argv[4] ?? 45), reuse = process.argv[5];
 const lab = await connectLab();
 const ext = (await lab.request('GET', '/spindle')) as any; const list = Array.isArray(ext) ? ext : ext.data ?? ext.extensions; const id = list.find((e: any) => e.identifier === 'radiance_within').id;

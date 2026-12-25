@@ -1,11 +1,11 @@
 // What somebody without this extension's page sees, such as a multiplayer guest.
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
-import { URL_BASE } from '/home/claude/radiance-within-lumiverse/lab/config.ts';
-const { chromium } = await import('/opt/npm-tools/node_modules/playwright/index.mjs');
+import { connectLab } from '../api.ts';
+import { CHROME, PLAYWRIGHT, URL_BASE } from '../config.ts';
+const { chromium } = await import(PLAYWRIGHT);
 const lab = await connectLab(); const { extensions } = await lab.request('GET', '/spindle'), ext = extensions.find((e: any) => e.identifier === 'radiance_within');
 await lab.request('POST', `/spindle/${ext.id}/disable`);
 try {
-  const chat = await lab.newChat('Guest view'), browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] }), context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const chat = await lab.newChat('Guest view'), browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] }), context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   await context.addCookies(lab.cookie.split('; ').map((part: string) => { const at = part.indexOf('='); return { name: part.slice(0, at), value: part.slice(at + 1), url: URL_BASE }; }));
   const page = await context.newPage(); await page.goto(`${URL_BASE}/chat/${chat}`); await page.locator('[data-component$="Message"]').first().waitFor();
   const block = '<Notebook_Update>\nTruth+: T1 SECRETWORD sold the route.\n</Notebook_Update>';

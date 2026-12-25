@@ -7,10 +7,12 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { CHROME, PLAYWRIGHT, SHOTS } from '../../lab/config.ts';
+import { mine } from '../scope/shard.ts';
 import { realCore, serve } from './harness';
 
-const { chromium } = await import(process.env.PLAYWRIGHT ?? '/opt/npm-tools/node_modules/playwright/index.mjs');
-const shots = process.argv[2] ?? '/home/claude/shots/workspace';
+const { chromium } = await import(PLAYWRIGHT);
+const shots = process.argv[2] ?? join(SHOTS, 'workspace');
 await mkdir(shots, { recursive: true });
 /** ONLY=phone runs the checks with that word in their name. */
 const only = process.env.ONLY ?? '';
@@ -18,7 +20,7 @@ const PAGES = ['preset', 'addons', 'writing', 'blocks', 'world', 'inventory', 'b
   'relationships', 'notebook', 'settings'];
 
 const site = await serve();
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 const problems: string[] = [];
 let failed = 0;
 
@@ -62,7 +64,7 @@ async function visit(side: Side = 'port', size = { width: 1440, height: 900 }, q
 type Visit = Awaited<ReturnType<typeof visit>>;
 
 async function check(name: string, run: (at: Visit) => Promise<unknown>, ...args: Parameters<typeof visit>) {
-  if (!name.includes(only)) return;
+  if (!name.includes(only) || !mine()) return;
   const at = await visit(...args);
   problems.length = 0;
   try {

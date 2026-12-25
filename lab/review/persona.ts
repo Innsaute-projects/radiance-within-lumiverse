@@ -1,4 +1,4 @@
-import { Table, world, change } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
+import { Table, world, change } from '../../tests/engine/harness';
 const table = new Table(), { host } = table;
 host.personas.set('rin', { id: 'rin', user: 'u1', name: 'Rin', is_default: false });
 const x = host.newChat('u1', { metadata: { active_persona_id: 'persona-u1' } }), y = host.newChat('u1', { metadata: { active_persona_id: 'rin' } });

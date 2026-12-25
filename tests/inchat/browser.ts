@@ -6,13 +6,15 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { CHROME, PLAYWRIGHT, SHOTS } from '../../lab/config.ts';
+import { mine } from '../scope/shard.ts';
 import { realCore, serve } from './serve.ts';
 
-const { chromium } = await import(process.env.PLAYWRIGHT ?? '/opt/npm-tools/node_modules/playwright/index.mjs');
-const shots = process.argv[2] ?? '/home/claude/shots/inchat', only = process.argv[3] ?? '';
+const { chromium } = await import(PLAYWRIGHT);
+const shots = process.argv[2] ?? join(SHOTS, 'inchat'), only = process.argv[3] ?? '';
 await mkdir(shots, { recursive: true });
 const site = await serve();
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 const WIDE = { viewport: { width: 1440, height: 900 } }, PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const problems: string[] = [];
 let failed = 0;
@@ -47,7 +49,7 @@ async function visit(options: object = WIDE) {
 }
 type Visit = Awaited<ReturnType<typeof visit>>;
 async function check(name: string, run: (at: Visit) => Promise<unknown>, options?: object) {
-  if (!name.includes(only)) return;
+  if (!name.includes(only) || !mine()) return;
   const at = await visit(options);
   problems.length = 0;
   const late = new Promise((_, stop) => setTimeout(() => stop(new Error('It took longer than 60 seconds.')), 60_000));

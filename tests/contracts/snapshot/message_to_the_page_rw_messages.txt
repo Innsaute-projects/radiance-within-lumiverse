@@ -1,0 +1,15 @@
+message to the page rw:messages
+chatId: string
+from: number
+messages[].gen_finished: string
+messages[].gen_started: string
+messages[].is_system: boolean
+messages[].is_user: boolean
+messages[].lumiId: string
+messages[].mes: string
+messages[].name: string
+messages[].original_avatar: string
+messages[].send_date: string
+messages[].swipe_id: number
+seq: number
+type: string

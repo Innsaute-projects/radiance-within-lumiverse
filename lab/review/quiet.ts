@@ -1,5 +1,5 @@
 // A reply whose hidden blocks the player corrects by hand: the correction counts, once.
-import { Table, hidden, world } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
+import { Table, hidden, world } from '../../tests/engine/harness';
 const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
 const people = () => JSON.stringify(view.core.services.bonds.read()?.replies?.map?.((r: any) => r.key ?? r).length ?? null) + ' ' + (view.core.services.bonds.view?.()?.view?.people ?? []).map((p: any) => `${p.name} ${JSON.stringify(p.values ?? p.fields ?? '')}`).join();
 const whole = `She smiles.${hidden(['Bonds_Update', 'Mira.Affection: +2 (kind)'], ['Inventory_Update', 'Gained: Copper coin x3 | Why: found'])}`;

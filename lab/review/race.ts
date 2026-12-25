@@ -1,4 +1,4 @@
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
+import { connectLab } from '../api.ts';
 const lab = await connectLab(); const chat = await lab.newChat('Review race'); let lost = 0, doubled = 0; const N = 24, where: string[] = [];
 for (let i = 0; i < N; i++) {
   await lab.script([`Reply ${i} stands here.\n\n<!--\n<World_Update>\nClock: 10:${10 + i}\n</World_Update>\n-->`]);

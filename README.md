@@ -100,15 +100,22 @@ Removing the extension can delete what it has stored.
 
 ## Development
 
-Needs [Bun](https://bun.sh).
+Needs Node 22 or newer, `jq` and Chrome. `scripts/setup.sh` fetches the rest (Bun 1.5.0, Playwright, the Lumiverse 1.3.0
+source) into `~/.cache/radiance-within-lumiverse`, once for all worktrees. `lab/config.ts` has every path, and the
+environment variables that change them.
 
 ```
-bun install
-bun run typecheck
-bun run build          # writes dist/, which is committed
-bun run test
-bun run test:upstream  # upstream's own tests, needs Node 22 or newer
+scripts/setup.sh                      # a checkout or a fresh worktree
+scripts/check.sh [path...]            # every test, or only these; ends with PASS or FAIL
+scripts/check.sh --e2e                # and the whole extension in a real Lumiverse (lab/README.md)
+scripts/check-scope.sh --label <name> # where behaviour differs from the git tag `baseline`
+scripts/check-seams.sh                # tests/seams, where tasks of a plan meet
+scripts/wait-ready.sh <url | port>    # until a server answers
+scripts/bun.sh run build              # writes dist/, which is committed
 ```
+
+`tests/contracts/snapshot` pins the prompts, messages, saved files, notices and presets. An intended change needs its exact
+line in `tasks/approved-changes/*.tsv`; `scripts/bun.sh tests/contracts/contracts.ts --update` then pins the new state.
 
 `upstream/` is a verbatim copy of the original and is never edited; see `UPSTREAM.md`. `docs/ARCHITECTURE.md` describes
 how the port is put together.

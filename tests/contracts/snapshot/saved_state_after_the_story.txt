@@ -1,0 +1,307 @@
+saved state after the story
+{
+ "dialogueColors.assignments": [],
+ "addons.color": false,
+ "onomatopoeia.enabled": false,
+ "storyReports.approvals": [],
+ "blockStack.order": [
+  "world",
+  "inventory",
+  "quests",
+  "body",
+  "bonds"
+ ],
+ "blockStack.custom": [],
+ "blockStack.oldTags": [],
+ "blockFields.bonds": [
+  {
+   "label": "Affection",
+   "type": "meter",
+   "max": 100,
+   "start": 20,
+   "pace": "slow"
+  },
+  {
+   "label": "Trust",
+   "type": "meter",
+   "max": 100,
+   "start": 30,
+   "pace": "slow"
+  },
+  {
+   "label": "Desire",
+   "type": "meter",
+   "max": 100,
+   "start": 0,
+   "pace": "steady"
+  },
+  {
+   "label": "Tension",
+   "type": "meter",
+   "max": 100,
+   "start": 10,
+   "pace": "quick"
+  }
+ ],
+ "bonds.tracking": true,
+ "bonds.people": [],
+ "bonds.absorbed": [],
+ "bonds.tailIndex": -1,
+ "bonds.tailKeys": [],
+ "blockFields.sheet": [],
+ "demo.world.location": "",
+ "demo.world.date": "",
+ "demo.world.season": "",
+ "demo.world.clock": "",
+ "demo.world.pace": "",
+ "demo.world.arc": "",
+ "demo.world.weather": "",
+ "demo.world.mood": "",
+ "demo.world.threads": "",
+ "world.tracking": true,
+ "world.absorbed": [],
+ "world.tailIndex": -1,
+ "world.tailKeys": [],
+ "world.before": null,
+ "world.off": [],
+ "world.card": [],
+ "world.cardTitle": "",
+ "world.clockRuns": true,
+ "world.savedAt": -1,
+ "world.savedStamp": 0,
+ "world.savedCard": null,
+ "world.player": {
+  "outfit": "",
+  "position": "",
+  "condition": "",
+  "hands": ""
+ },
+ "world.cast": [],
+ "inventory.items": [],
+ "inventory.wealth": [],
+ "inventory.log": [],
+ "inventory.tracking": true,
+ "notebook.maxTruths": 3,
+ "notebook.tracking": true,
+ "notebook.absorbed": [],
+ "notebook.nextId": 0,
+ "demo.notebook": [],
+ "demo.notebookOpened": [],
+ "bonds.before": null,
+ "questState.before": null,
+ "abilities.before": null,
+ "seeds.before": null,
+ "rivalState.before": null,
+ "bodyState.before": null,
+ "reputation.before": null,
+ "story.language": "English",
+ "story.pronouns": "",
+ "layout.enabled": true,
+ "systems.left": [],
+ "bodyState.enabled": true,
+ "bodyState.tracking": true,
+ "bodyState.trackersSet": false,
+ "bodyState.absorbed": [],
+ "bodyState.tailIndex": -1,
+ "bodyState.tailKeys": [],
+ "bodyState.regions": [
+  {
+   "id": "head",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "thorax",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "stomach",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "right_arm",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "left_arm",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "right_leg",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "left_leg",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  }
+ ],
+ "bodyState.organs": [
+  {
+   "id": "brain",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "right_eye",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "left_eye",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "right_lung",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "left_lung",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "heart",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "liver",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "stomach_organ",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "intestines",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "right_kidney",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  },
+  {
+   "id": "left_kidney",
+   "severity": "unassessed",
+   "conditions": [],
+   "note": "",
+   "treatment": ""
+  }
+ ],
+ "bodyState.trackers": [],
+ "bodyState.armor": [],
+ "familyTree.enabled": true,
+ "familyTree.activeBotId": "",
+ "familyTree.bots": [],
+ "familyTree.tracking": true,
+ "familyTree.absorbed": [],
+ "buildingLayout.locations": [],
+ "buildingLayout.scene": {
+  "mode": "outside",
+  "locationId": "",
+  "roomId": "",
+  "occupants": []
+ },
+ "reputation.subjectName": "{user}",
+ "reputation.activeAudienceId": "",
+ "reputation.audiences": [],
+ "reputation.records": [],
+ "reputation.enabled": true,
+ "reputation.tracking": true,
+ "reputation.filled": false,
+ "reputation.absorbed": [],
+ "reputation.tailIndex": -1,
+ "reputation.tailKeys": [],
+ "world.currencies": [],
+ "questState.records": [],
+ "questState.tracked": "",
+ "questState.tracking": true,
+ "questState.absorbed": [],
+ "questState.tailIndex": -1,
+ "questState.tailKeys": [],
+ "rivalState.data": {
+  "proposals": [],
+  "established": [],
+  "dismissedTriggers": []
+ },
+ "rivalState.enabled": true,
+ "rivalState.tracking": true,
+ "rivalState.absorbed": [],
+ "rivalState.tailIndex": -1,
+ "rivalState.tailKeys": [],
+ "npcRelations.data": {
+  "actors": [],
+  "connections": []
+ },
+ "npcRelations.enabled": true,
+ "npcRelations.tracking": true,
+ "npcRelations.absorbed": [],
+ "abilities.enabled": true,
+ "abilities.tracking": true,
+ "abilities.items": [],
+ "abilities.filled": false,
+ "abilities.absorbed": [],
+ "abilities.tailIndex": -1,
+ "abilities.tailKeys": [],
+ "seeds.enabled": true,
+ "seeds.planting": true,
+ "seeds.items": [],
+ "seeds.next": 1,
+ "seeds.absorbed": [],
+ "seeds.tailIndex": -1,
+ "seeds.tailKeys": [],
+ "seeds.pastShown": false,
+ "seeds.floor": 1,
+ "seeds.pauseKeys": [],
+ "writing.enabled": true,
+ "writing.note": true,
+ "writing.window": "10",
+ "writing.ignore": [],
+ "world.notes": "A note."
+}

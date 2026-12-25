@@ -1,10 +1,11 @@
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
-const { chromium } = await import('/opt/npm-tools/node_modules/playwright/index.mjs');
+import { connectLab } from '../api.ts';
+import { CHROME, PLAYWRIGHT } from '../config.ts';
+const { chromium } = await import(PLAYWRIGHT);
 const URL_BASE = 'http://127.0.0.1:7860', lab = await connectLab();
 const hide = (s: string) => `\n\n<!--\n${s}\n-->`;
 const chats: string[] = [];
 for (let c = 0; c < 2; c++) { const id = await lab.newChat('Review switch ' + c); await lab.script([1,2,3].map(n => `Reply ${n} of chat ${c}.${hide(`<World_Update>\nLoc: Room ${c}${n}\nMira.Mood: calm\n</World_Update>\n<Bonds_Update>\nMira.Trust: +1 (kind)\n</Bonds_Update>`)}`)); for (let n = 0; n < 3; n++) await lab.send('Go ' + n, { chatId: id }); chats.push(id); }
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--js-flags=--expose-gc'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--js-flags=--expose-gc'] });
 const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
 await context.addCookies(lab.cookie.split('; ').map(part => { const at = part.indexOf('='); return { name: part.slice(0, at), value: part.slice(at + 1), url: URL_BASE }; }));
 const page = await context.newPage(); const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));

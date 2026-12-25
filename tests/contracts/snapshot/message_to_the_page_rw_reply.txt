@@ -1,0 +1,11 @@
+message to the page rw:reply
+id: string
+ok: boolean
+type: string
+value.failed[]: string
+value.fieldsChecked: number
+value.mode: string
+value.ok: boolean
+value.state: string
+value[].id: string
+value[].name: string

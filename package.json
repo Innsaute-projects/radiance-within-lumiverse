@@ -12,8 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test ./tests",
     "test:upstream": "cd upstream/dev && npm test",
-    "check": "bun run typecheck && bun run build && bun run test",
-    "test:e2e": "bun tests/e2e/full.ts && bun tests/inchat/real.ts"
+    "check": "scripts/check.sh",
+    "test:e2e": "bun tests/inchat/real.ts && bun tests/e2e/full.ts"
   },
   "devDependencies": {
     "bun-types": "^1.3.0",

@@ -1,0 +1,31 @@
+prompt impersonate
+[system]
+Core engine.
+[assistant]
+*Mira waves.* "Hello."
+[user]
+I shake the rain off my cloak and follow her in. "Of course I came. Where is your brother?"
+[assistant]
+*The common room is loud and warm.* Mira steers you to the table by the hearth, where Tomas is already pouring. She waits until the serving girl has gone.
+
+<font color="#c8b5f1">"Nobody has seen Bram since the caravan left Harrow,"</font> she says. <font color="#c8b5f1">"Eleven wagons, Ari. You cannot lose eleven wagons on one road."</font>
+
+Tomas turns his cup in his hands. <font color="#5fa8ff">"You can if somebody was waiting for them."</font>
+[user]
+I take the lantern and go down to the ford to look for tracks.
+[assistant]
+*The river has come up over the stones.* Your lantern finds the tracks where the bank is soft: wide wheels, heavily laden, turned off the road by someone who knew where the ground would hold.
+
+Then the reeds move. The blade is meant for your throat and finds your forearm instead.
+
+<font color="#e0a35a">"I will not lose to you twice,"</font> says Dorian, and the dark takes him again.
+[user]
+I tie off the arm and get back to the inn before I fall over.
+[assistant]
+Mira has the door open before you reach it. She looks at the arm, and then at you, and says nothing at all until the water is hot.
+
+<font color="#c8b5f1">"Sit,"</font> she says. <font color="#c8b5f1">"Tell me while I sew."</font>
+
+ The fire settles.
+[system]
+Formatting rules.

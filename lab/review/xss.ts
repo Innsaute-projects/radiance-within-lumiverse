@@ -1,8 +1,8 @@
-import { Table, change, hidden } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
-import { renderWorldCard, TAB_PAGES } from '/home/claude/radiance-within-lumiverse/upstream/host-world-card.js';
-import { renderCharacterState } from '/home/claude/radiance-within-lumiverse/upstream/ui/live-panels.js';
-import { createReaders } from '/home/claude/radiance-within-lumiverse/src/frontend/inchat/readers';
-import { bondsHere, thinkerMoods } from '/home/claude/radiance-within-lumiverse/upstream/host-world-card.js';
+import { Table, change, hidden } from '../../tests/engine/harness';
+import { renderWorldCard, TAB_PAGES } from '../../upstream/host-world-card.js';
+import { renderCharacterState } from '../../upstream/ui/live-panels.js';
+import { createReaders } from '../../src/frontend/inchat/readers';
+import { bondsHere, thinkerMoods } from '../../upstream/host-world-card.js';
 const P = `Zed<xss-a onxss=1>`, Q = `v" onxss="1`, R = `v' onxss='1`, S='&lt;xss-a&gt;', T = `</div><xss-b>`;
 const table = new Table(), { host } = table;
 host.characters.get('mira').name = P; host.personas.get('persona-u1').name = P;

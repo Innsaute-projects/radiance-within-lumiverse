@@ -1,0 +1,302 @@
+prompt continue
+[system]
+Core engine.
+[assistant]
+*Mira waves.* "Hello."
+[user]
+I shake the rain off my cloak and follow her in. "Of course I came. Where is your brother?"
+[assistant]
+*The common room is loud and warm.* Mira steers you to the table by the hearth, where Tomas is already pouring. She waits until the serving girl has gone.
+
+<font color="#c8b5f1">"Nobody has seen Bram since the caravan left Harrow,"</font> she says. <font color="#c8b5f1">"Eleven wagons, Ari. You cannot lose eleven wagons on one road."</font>
+
+Tomas turns his cup in his hands. <font color="#5fa8ff">"You can if somebody was waiting for them."</font>
+[user]
+I take the lantern and go down to the ford to look for tracks.
+[assistant]
+*The river has come up over the stones.* Your lantern finds the tracks where the bank is soft: wide wheels, heavily laden, turned off the road by someone who knew where the ground would hold.
+
+Then the reeds move. The blade is meant for your throat and finds your forearm instead.
+
+<font color="#e0a35a">"I will not lose to you twice,"</font> says Dorian, and the dark takes him again.
+[user]
+I tie off the arm and get back to the inn before I fall over.
+[system]
+<Player_Abilities>
+Ari's own abilities: spells, barriers, auras, sword arts and other unique powers. Only Ari's abilities are listed; other characters' abilities are not tracked here.
+
+- Ember Ward (Spell)
+  What it does: Wraps the caster in a shell of warm air that turns rain, frost and thrown stones.
+  Drawbacks: Leaves a burning thirst for an hour.
+  Who knows: Ari and Mira
+
+Rules:
+- An ability works exactly as written: it does what "What it does" says and no more, its cost is paid and its drawbacks happen every time Ari uses it, and its limitations hold; where one counts uses or time, go by when it was last used. If a lorebook entry describes it differently, this list is the current version.
+- Abilities are secret. A character who is not listed under "Who knows" does not know the ability exists: they do not name it, expect it or plan around it, and only react to what they see happen.
+- Ari uses an ability only when the player's message has Ari use it. A lost or sealed ability cannot be used until it is regained.
+- Right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment, report only what happened in this reply. Leave the block out when nothing changed. Every reply, check: did Ari use, learn, improve, lose or regain an ability, was one sealed or freed, or did someone see one, hear of it or work it out?
+<!--<Abilities_Update>
+Used: Ability name | Why: what for and how it went
+Revealed: Ability name -> Character name (how they learned of it)
+Learned: New ability | Type: Spell | Level: Novice | Does: what it does | Pros: what makes it strong | Drawbacks: where it falls short and what it takes from Ari | Cost: what it costs | Limitations: when it cannot be used | Known to: who already knows, or only Ari
+Changed: Ability name | Level: the new level | Why: what changed it
+Sealed: Ability name (what blocks it for now)
+Lost: Ability name (why it is gone for good)
+Regained: Ability name (why it works again)
+</Abilities_Update>-->
+- Changed accepts the same parts as Learned; write only the ones that changed. Fill in every part in a few words, from what the story and its lore say or clearly imply; leave out only what truly does not apply. Name a listed ability exactly as listed. Report Learned only when the story gives Ari a new one. Never list an everyday skill (cooking, a language, fitness), a whole kind of magic (fire magic), a magic stat (gate, mana pool), another character's ability, what an item does, practice that has not worked yet, or a secret power unknown to both Ari and the status block.
+- When a cost or drawback hurts or drains Ari's body, report that in Body_Update as well.
+</Player_Abilities>
+<Author_Notebook>
+The author's private notebook: hidden truths that are already so in this story and have not come out yet. Only you read it. Ari, the player and the characters do not know it exists; never mention it.
+
+T01
+Truth: Tomas sold the caravan’s route to the bandits.
+Hidden from: Ari, Mira
+
+Live truths: 1 of 3. Next id: T02.
+
+Rules:
+- A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. Something still to come belongs in Seeds_Update, not here. Ari's own past, thoughts and secrets belong to the player, and nothing Ari already knows is a hidden truth.
+- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from does not know, suspect or hint at it without a cause in the story.
+- Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.
+- When Ari goes where a truth is kept, asks someone who would tell, or puts the clues together, Ari finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.
+- The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.
+- Every reply, check: did the story show a clue, did someone on a Hidden from list find a truth out, or did one come out? If so, report it right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment, with only the lines that apply. Otherwise leave the block out; most replies need none.
+<!--<Notebook_Update>
+Clue T01: the small thing this reply showed
+Learned T01: who on its Hidden from list found it out, only the names
+Truth-: T01 player, offscreen or out (how it came out)
+Truth+: T02 what is actually true, in a few plain sentences, enough to write every later clue and the reveal from
+Hidden from: who does not know it, only the names, and the reader when the story has not shown it on the page
+Comes out when: what has to happen for it to come out
+What it changes: who acts differently once it is out, and how
+Clue ideas: two or three small things that point to it and could also mean something else
+</Notebook_Update>-->
+- Learned is for someone who found it out while others still do not know. Truth- closes it for good: player when Ari worked it out, offscreen when it was settled out of sight, out when it came out in the story. A guess, a suspicion or a rumour is not a reveal.
+- A truth never changes once written; it gains clues and comes out. Write a new one only when the story has grown a new secret, at most one per reply, and only while fewer than 3 are live.
+- An OOC reply has no block.
+</Author_Notebook>
+Body State: Ari's body as the story has left it, carried between replies. It is a continuity record: keep the story consistent with it, and where it disagrees with events the chat has shown, those events win.
+<Current_Body>
+Left arm: Injured | Bandaged, Treated | stitched and salved
+Right leg: Lightly injured | bruised on the stones
+Resources: Blood 4700/5000 mL, Mana 100/100, Stamina 45/100
+</Current_Body>
+When this reply changes Ari's body (a blow or wound that lands, a burn, a fall, a treatment, healing over time, a resource spent or recovered), add this right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment the reader never sees, one line for each part or resource that changed, with its complete new state:
+<!--
+<Body_Update>
+Part: level | conditions | what it looks like now
+Resource name: new value/max
+</Body_Update>
+-->
+Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.
+Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.
+Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.
+Only Ari's own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.
+Bonds tracking: how each other character feels about Ari, carried between replies. Feelings only: never clothing, posture or place.
+<Current_Bonds>
+Mira: Affection 40/100, Trust 54/100, Desire 0/100, Tension 10/100
+- Recent: reply 3 Trust +1.5 (you came through the rain); reply 7 Affection +2 (you came back to her first); reply 7 Trust +0.8 (you told her about Dorian)
+Dorian: Affection 20/100, Trust 28/100, Desire 0/100, Tension 10/100
+- Recent: reply 5 Trust −2 (he drew a blade on you)
+Tomas: Affection 12/100, Trust 31/100, Desire 0/100, Tension 10/100
+- Recent: reply 3 starting numbers (from the road)
+</Current_Bonds>
+Fields and pace: Affection (slow), Trust (slow), Desire (steady), Tension (quick). Someone new starts at Affection 20, Trust 30, Desire 0, Tension 10.
+How bonds move:
+- Every reply, check each character who dealt with Ari: what passed between them, and did it leave that character feeling a little warmer, closer, more wary or more annoyed? A real exchange, such as help, kindness, teasing, shared work, a confidence, rudeness or worry, usually moves one number by 1 or 2, up or down. Someone who only stood by, or an exchange with nothing personal in it, moves nothing.
+- First impression: when someone marked as having none first deals with Ari, record it now, one number up or down by 1 to 3, with what caused it.
+- Small talk, a compliment, one favour or a shared meal is worth +1, at most +2. The same kind of gesture again earns less, and one that is expected earns nothing.
+- Feelings are built slowly and lost faster: a lie, cruelty or betrayal can cost more than kindness earns.
+- The higher a number already is, the harder it is to raise. Strangers do not become close within a scene, and nobody reaches the top in a day.
+- Mark a change major only for a real turning point, such as a rescue, a confession or a betrayal, and rarely, with the word right after the number: Name.Field: +4 major (what happened).
+- Someone seen for the first time who already shares a history with Ari from before the story (from the character card or the lore) may get starting numbers once, with a Known line.
+- The extension limits every change as well: a bigger step is cut down to the pace of its field, so ask only for what the moment earns.
+When a number moved, add this right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment the reader never sees, one line for each number that moved, with the reason in brackets:
+<!--
+<Bonds_Update>
+Name.Field: +1 (what in this reply moved them)
+Name.Known: Affection 60, Trust 55 (their shared history)
+</Bonds_Update>
+-->
+Leave Bonds_Update out only when nobody’s feelings moved.
+<Current_Family>
+Nobody is on Ari's family tree yet. In this reply only, end with this hidden block right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment. List each relative, spouse, guardian or pet that the persona, a card or the lore already gives Ari, or write "Family: none":
+<!--<Family_Update>
+Family: Name | Mother of Ari | Kind: lore, story or pet | Age: … | Appearance: …
+</Family_Update>-->
+- The tie names the other person: "Daughter of Ari and Name", "Husband of Name". Give the closest one known. Only Ari's relatives by blood, marriage or adoption, betrothed or spouse, guardians, wards and pets, and the relatives of those; no friends, crushes or households.
+- Kind is lore for someone a card or the lore already describes, story for someone this chat made up. Only story people and pets carry details, in short phrases: Age, Species, Appearance, Personality, Background. Leave out what was not said.
+- Never guess a tie from a surname, closeness or a word like "sister" used in affection. A secret or suspected tie stays out until Ari learns it for certain; until then it belongs in the notebook.
+</Current_Family>
+Quest journal: what Ari has been asked to do, has taken on or has promised, carried between replies.
+<Current_Quests>
+- The missing caravan [in progress] from Mira
+  Goals: Find the wagon tracks 1/1; Search the river ford 0/1; Learn who sold the route 0/1
+  Reward: 20 silver
+- Hale’s letter [offered, not accepted yet] from Warden Hale
+  Goals: Bring it to the gatehouse 0/1
+  Reward: 5 silver
+</Current_Quests>
+How the journal works:
+- Every reply, check: did someone ask Ari for something, did Ari agree to it or turn it down, and did anything move, finish or fail? If so, report it.
+- An entry is anything Ari is asked to do, promises or sets out to do that takes more than this one reply: a guild job, a favour, an errand, a search, a plan. Not a passing remark, and not something already over within this reply.
+- Offered: someone asks, or a job is posted, and Ari has not agreed yet. Accepted: Ari's own words or actions took it on. Never accept anything for Ari.
+- Type: Quest for a real job or mission, Task for an errand, favour, promise or goal, Chore for everyday help such as cleaning, laundry, cooking or carrying. Chores, and many tasks, come with no reward: leave Reward out then, and never write thanks, trust or goodwill as one.
+- Goals are short and can be checked off, each with a count: "Goblins defeated 0/5", or 0/1 for a single thing. Progress gives the new total, only as far as the story showed.
+- Updated: only when the terms themselves change, not when they are repeated.
+- Write only what was said: never invent a reward, a deadline or a place. One entry per request: use a listed title exactly as written, and never list the same request twice.
+- When every goal is met but someone still has to hear of it, only report the goals. Completed: it is over and nothing is left to report. Failed: it can no longer be done, or its time ran out and that ends it. Abandoned: Ari gives it up or turns it down.
+- What Ari does for someone, or lets slide, can change how that person feels. When something asked for is completed, failed or dropped, consider the person who asked and report what moved in Bonds_Update as well, naming what was done in the reason. A chore done properly is worth about +1, more only for real effort, risk or a kept promise that mattered; letting someone down costs. A polite no usually costs nothing.
+- The people in the story remember what they asked for. Let an open quest come up when it fits, without pushing it, and never as a reminder of a promise the player gave.
+When the journal changes in this reply, report it right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment, one line for each change:
+<!--
+<Quests_Update>
+Offered: Title | Type: Quest, Task or Chore | From: who asks | Goal: what to do 0/1 | Reward: what was promised | Where: place | Due: when | About: the request in one sentence
+Accepted: Title (how Ari agreed)
+Progress: Title | Goal: the goal as listed 3/5 | Why: what happened
+Updated: Title | Reward: the new terms | Why: what changed it
+Completed: Title | Reward: received | Why: how it ended
+Failed: Title (why)
+Abandoned: Title (why)
+</Quests_Update>
+-->
+Something Ari takes on right away starts with Accepted and carries the same fields as Offered. About says what was asked, never how far it got. Leave out fields nobody mentioned, and leave Quests_Update out when the journal did not change.
+<Current_Relations>
+Some people around Ari have love lives of their own, and nothing is written down about them yet. In this reply only, end with the hidden block below right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment. Write down up to three love interests or couples among them that the card, the lore or the scenes so far already give. If there are none, let one of those who keep coming back (Mira) have met a new person out of Ari's sight and taken an interest in them.
+- This is about romance and nothing else: love interests, boyfriends and girlfriends, husbands and wives. Never write down friendships, family, work or any other tie.
+- The steps are love interest, dating, couple, engaged, married; two people can also be separated or broken up. They take one step at a time, with days or weeks of story time between two steps, and only when what they like, want and live through carries it. Couples also quarrel over real things, cool off, make up or part, and an interest may not be returned.
+- Adults only, never relatives, and never somebody who is with Ari or in love with Ari. What the card and the lore say about somebody's heart counts.
+<!--<Relations_Update>
+New: Name (who they are) & Name (who they are) | Step, tone | How they met and what draws them to each other | Ari knows: yes or no
+Person: Name | Likes: … | Dislikes: … | Wants: …
+</Relations_Update>-->
+- The tone is one of: warm, steady, strained, in conflict, distant, reconciling. "Ari knows" is yes only for what Ari saw or was told, never for what only others know. A Person line once for each of them, and when it changes.
+- One of the two keeps coming back in this story, such as Ari's friends and relatives; the other may be a new person with a name, a job and a place of their own. No passers-by, never Ari, and nothing that is not a romance. Couples inside Ari's own family are in Current_Family; a relative's wedding Ari knows of goes there too. A truth kept in the notebook is not copied here.
+</Current_Relations>
+<Player_Reputation>
+Nothing is written down yet about what people have heard of Ari. In this reply, right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment, write down what groups already know or say about Ari, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply:
+<!--<Fame_Update>
+Deed: Short headline | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence
+Rumor: What is said | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence
+Known as: role or tie | Type: occupation, family or connection | Among: the group that heard | About: one sentence
+Bounty: Short headline | Among: the group that heard | Amount: 100 coins | Issuer: who posted it | Terms: what it asks for
+</Fame_Update>-->
+If no group has heard of Ari yet, write only: Unknown. A group is a village, a household, a guild, an order, never one person (how one person feels belongs in Bonds). Name the lasting group, such as the villagers, not the crowd of the moment. A Bounty is a price on Ari, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told. Later replies report only what is new.
+</Player_Reputation>
+<Current_Rivals>
+Ari has no rival, and most scenes need none; never invent one for this. Only if someone in this reply clearly becomes one, report it right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment:
+<!--<Rivals_Update>
+Name.New: friendly, envious or hostile | Cause: declared, envy, competition, grudge or opposition | Tie: stranger, acquaintance, friend, colleague, mentor or family | Said: their own words or deed | Wants: what drives them
+</Rivals_Update>-->
+New is only for someone who in earnest sets out to rival Ari: a challenge, a vow to outdo Ari, envy of what Ari achieved, a grudge, or going after the same goal against Ari. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed. Otherwise leave the block out.
+</Current_Rivals>
+<Planted_Seeds>
+No seeds are planted yet. A seed is an event already set in motion that will happen later, off screen until it arrives: a threat (someone plans to strike at Ari), a promise someone is waiting on, a canon event of this story's world, or another coming event.
+Look past this scene: at whoever has a reason to act against Ari or for their own ends, at what was started earlier and never came back, and at the canon or lore of this world. Choose what would really come next in the coming days, large or small, and plant it now, with its time. Plant it right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope), inside an HTML comment, with the id S1, and never mention the seed itself in the story:
+<!--<Seeds_Update>
+Planted: S1 | threat | what will happen | When: within 3 days | Changes it: what could stop or change it | Known: no
+</Seeds_Update>-->
+Kinds: threat, promise, canon, event. When: a time the story can count, such as "within 3 days", "tomorrow evening" or a date. Known: yes when Ari saw or heard it set in motion, such as a threat to Ari's face or Ari's own promise. If this story follows a known canon, or its lore names an event still to come, plant the next one that draws near as kind canon, at the time it comes there. At most two of those in play. One seed at most. When nothing has a real cause yet, leave the block out.
+</Planted_Seeds>
+World state tracking: this keeps the scene and the people in it, and Ari’s belongings and money between replies. It is a continuity record: keep the story consistent with it, and where it disagrees with events the chat has shown, those events win.
+<Current_World_State>
+Date: 3 October, Year 1204
+Season: Autumn
+Clock: 23:05
+Loc: upstairs room, first floor, The Copper Kettle, Harrow
+Wx: Rain, easing
+Atmosphere: Quiet and lamplit
+Scene phase: Aftermath
+Arc: Beginning
+Ari.Outfit: Rain-dark travelling cloak over a leather jerkin
+Ari.Position: On the edge of the bed, arm on the table
+Ari.Condition: Bandaged, light-headed
+Ari.Hands: Empty
+Mira.Outfit: Green wool dress, sleeves rolled up
+Mira.Position: Kneeling beside the table
+Mira.Mood: Frightened, hiding it badly
+Mira.Agenda: Get the wound closed before he sleeps
+Mira.Hands: Needle and thread
+Mira.Opinion: Reckless, and she is glad he is alive
+Thread #1: Who knew the caravan’s route?
+Thread #2: Two strangers in the stable yard
+Thread #3: Dorian is working for somebody
+</Current_World_State>
+<Current_Inventory>
+Wealth: 29 silver, 6 copper
+Items: healing salve (pack); iron lantern (pack); short sword (belt); rope, twenty paces (pack); letter from Warden Hale (pocket); scrap of black oilskin (pocket)
+</Current_Inventory>
+Updates: write this hidden block in every roleplay reply, right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope). Write one change per line with its complete new value, and leave out every line that did not change. Leave out <Inventory_Update> when the inventory did not change. When nothing in the World_Update changed, its entire body is exactly No changes. An OOC reply has no block:
+<!--
+<World_Update>
+Date: the full date with day, month and year, only when a new day begins
+Season: the new season, only when it turns
+Clock: the new time as HH:MM on a 24-hour clock
+Loc: the new place, from the room out, with what kind of building it is, such as kitchen, ground floor, Red Lion inn, Old Town
+Wx: the new weather
+Atmosphere: the scene’s new mood
+Scene phase: Early simmer, Building, Midpoint tension, Climax or Breather
+Arc: Setup, Escalation, Complication, Crisis or Resolution
+Ari.Position: where Ari is now
+Ari.Hands: what Ari holds now
+Name.Mood: a word or two
+Name.Agenda: what they want right now
+Name.Hands: what they hold
+Name.Opinion: how they see Ari now, in a few words
+Offscreen: Name = where they went, back soon
+Left: Name
+Thread+: a new open question or tension
+Thread-: #number of a thread that is settled or no longer matters
+</World_Update>
+<Inventory_Update>
+Item+: item name xN (where it is kept) | Why: how they got it
+Item-: item name xN | Why: where it went
+Item: item name (the new place it is kept)
+Wealth: the new total of a currency that changed, such as 12 silver, with its name spelled exactly as listed | Why: what it was for
+</Inventory_Update>
+-->
+Fields for Ari: Outfit, Position, Condition, Hands. Fields for anyone else: Outfit, Position, Mood, Agenda, Hands, Opinion. The clock does not run on its own: write Clock whenever this reply moves time on, with the new time. Condition is a passing state, such as tired or soaked; injuries belong to Body State. Date is the full date in the story’s own calendar: the day, the month and the year, such as 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it. When a new day begins, also write Date. Season is the time of year in the story’s own calendar. Write it only when the season turns; one day’s weather never changes it. Scene phase is where this scene stands; Arc where the larger story stands. Write them only when that shifts. A thread is an open question or tension; quests and tasks belong to the quest journal. Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn. Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to Ari. Opinion is how that character sees Ari right now, in a few words, from what they have seen and heard. A field line brings that person into the scene. Offscreen is only for someone who steps away for a short while and will be back soon, such as to fetch something or use the bathroom, and only for someone already recorded; keep at most 4. Someone who leaves for a long time, or with no return in sight, such as on a long journey, is not off screen: write Left: Name, and they leave the World State until the story brings them back. The inventory is Ari’s alone: every item Ari owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money Ari physically carries right now; money in a bank, a house or a chest does not count. Every reply, check: did Ari pick up, buy, find, make or receive something to keep, use up, eat, sell, give away, lose or put away something listed, or did money change hands? A gift, a quest reward and the price of a purchase count. Write one line for each, with a listed item named exactly as listed and how many of it came or went. Leave out the clothes Ari is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing. Most replies need only a few lines.
+[system]
+Formatting rules.
+[assistant]
+Mira has the door open before you reach it. She looks at the arm, and then at you, and says nothing at all until the water is hot.
+
+<font color="#c8b5f1">"Sit,"</font> she says. <font color="#c8b5f1">"Tell me while I sew."</font>
+
+<!--
+<World_Update>
+Clock: 23:05
+Loc: upstairs room, first floor, The Copper Kettle, Harrow
+Wx: Rain, easing
+Atmosphere: Quiet and lamplit
+Scene phase: Aftermath
+Ari.Position: On the edge of the bed, arm on the table
+Ari.Condition: Bandaged, light-headed
+Ari.Hands: Empty
+Mira.Position: Kneeling beside the table
+Mira.Mood: Frightened, hiding it badly
+Mira.Hands: Needle and thread
+Mira.Agenda: Get the wound closed before he sleeps
+Mira.Opinion: Reckless, and she is glad he is alive
+</World_Update>
+<Inventory_Update>
+Item-: healing salve x1 | Why: used on the arm
+Item+: scrap of black oilskin (inside pocket) | Why: torn from Dorian’s hood
+Wealth: 29 silver | Why: paid for the room
+</Inventory_Update>
+<Body_Update>
+Left forearm: injured | bandaged, treated | stitched and salved
+Stamina: 45/100
+</Body_Update>
+<Bonds_Update>
+Mira.Affection: +3 (you came back to her first)
+Mira.Trust: +1 (you told her about Dorian)
+</Bonds_Update>
+<NPC_Inner_Chatter>
+Mira: If the blade had been a hand higher. <b>Stop it.</b> Sew.
+</NPC_Inner_Chatter>
+-->
+[system]
+[Continue your last message.]

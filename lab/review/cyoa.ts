@@ -1,4 +1,4 @@
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
+import { connectLab } from '../api.ts';
 const lab = await connectLab();
 const chat = await lab.newChat('Review CYOA');
 const full = 'The road forks in the rain.\n\n<CYOA>\n1. Take the left road\n2. Take the right road\n</CYOA>';

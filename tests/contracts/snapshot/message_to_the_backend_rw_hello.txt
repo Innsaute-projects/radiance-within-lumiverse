@@ -1,0 +1,5 @@
+message to the backend rw:hello
+ask: string
+chatId: string
+clientId: string
+type: string

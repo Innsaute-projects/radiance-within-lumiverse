@@ -3,3 +3,6 @@ upstream/dev/extension/
 lab/.run/
 *.log
 .DS_Store
+.check/
+.claude/worktrees/
+tasks/shots/

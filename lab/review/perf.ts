@@ -1,4 +1,4 @@
-import { Table, hidden } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
+import { Table, hidden } from '../../tests/engine/harness';
 const N = Number(process.argv[2] ?? 1000);
 const table = new Table(), { host } = table, chat = host.newChat();
 const prose = ('Mira looks at the rain and says nothing for a long while. "You came back," she tells you. ' ).repeat(28);

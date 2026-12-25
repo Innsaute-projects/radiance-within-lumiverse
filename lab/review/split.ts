@@ -1,4 +1,4 @@
-import { splitReply, joinReply } from '/home/claude/radiance-within-lumiverse/src/core/vault';
+import { splitReply, joinReply } from '../../src/core/vault';
 const cases: Record<string,[string,string[]?]> = {
  cyoaBareEnd: ['Story goes.\n\n<CYOA>\n1. Leave\n2. Stay\n</CYOA>'],
  cyoaBlocks: ['Story goes.\n\n<Blocks>\n<CYOA>\n1. Leave\n2. Stay\n</CYOA>\n</Blocks>'],

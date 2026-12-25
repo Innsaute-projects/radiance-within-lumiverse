@@ -2,9 +2,10 @@
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { LUMIVERSE_SOURCE } from '../../lab/config.ts';
 import { ALLOW, CSP, HEAD_STYLE, SANDBOX } from './lumiverse';
 
-const source = join(process.env.LAB_LUMIVERSE_SOURCE ?? '/home/claude/lv/prolix-oc_Lumiverse', 'frontend/src/lib/spindle/sandbox-frame.ts');
+const source = join(LUMIVERSE_SOURCE, 'frontend/src/lib/spindle/sandbox-frame.ts');
 
 test.skipIf(!existsSync(source))('the sandbox, its policy and its styles are Lumiverse’s own', async () => {
   const text = await Bun.file(source).text();

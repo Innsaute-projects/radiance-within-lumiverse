@@ -1,0 +1,26 @@
+preset Radiance Within Holo Alpha 1
+block 1 Main Prompt: 4ced3f089015
+block 2 Core Engine 1: c286f19a4de0
+block 3 Core Engine 3: f20bddc356c0
+block 4 Core Engine 4: 5be72c25934e
+block 5 Core Engine 5: de0068060a61
+block 6 Core Engine 6: 0b0d731b481c
+block 7 Writing Style: e7857a1f45f3
+block 8 World Info (before): 421720adde20
+block 9 Persona Description: fa767bc84f16
+block 10 Character Description: c21492df4a83
+block 11 Character Personality: 62860874c0f3
+block 12 Scenario: 44137893755a
+block 13 World Info (after): a63a698bf055
+block 14 Chat Examples: 5674b3eee2ae
+block 15 Chat History: 055f102b8851
+block 16 Enhance Definitions: 782b74e55ff0
+block 17 Auxiliary Prompt: b0f16e456624
+block 18 Post-History Instructions: 4d2e02abd707
+block 19 Roleplay Planning: 688992f4fa77
+block 20 Dialogue Colors: 39b3f8597760
+block 21 Formatting Rules: 7c4f44d8d2d7
+block 22 Release Prose Rules: 3d71f2ffd477
+block 23 Final Checks: 00ad9bb7cbd5
+block 24 Player Agency: b2fab00052bb
+everything else: 819309344d9b

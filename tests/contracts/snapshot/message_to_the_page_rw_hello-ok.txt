@@ -1,0 +1,3 @@
+message to the page rw:hello-ok
+ask: string
+type: string

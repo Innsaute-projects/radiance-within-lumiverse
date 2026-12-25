@@ -1,10 +1,10 @@
-// bun lab/lab.ts up | down | reset | status | install [dir] [--fresh] | uninstall <identifier> | seed
+// bun lab/lab.ts prepare | up | down | reset | status | install [dir] [--fresh] | uninstall <identifier> | seed
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Lab } from './api';
 import {
-  account, BUN, DATA, FAKE_PORT, FAKE_URL, HOST, LAB_HOME, LOGS, LUMIVERSE, LUMIVERSE_SOURCE, PORT, readJson, REPO, RUN,
+  account, BUN, DATA, FAKE_PORT, FAKE_URL, HOST, INSTANCE, LAB_HOME, LOGS, LUMIVERSE, LUMIVERSE_SOURCE, PORT, readJson, REPO, RUN,
   SEED_FILE, URL_BASE, writeJson, type Seed,
 } from './config';
 
@@ -23,10 +23,7 @@ function run(command: string, args: string[], cwd: string): void {
 /** First-time work only; each step is skipped once its result exists. */
 function prepare(): void {
   mkdirSync(LAB_HOME, { recursive: true });
-  if (!existsSync(BUN)) {
-    mkdirSync(join(LAB_HOME, 'bun'), { recursive: true });
-    run('npm', ['install', '--no-audit', '--no-fund', 'bun@1.5.0'], join(LAB_HOME, 'bun'));
-  }
+  if (!existsSync(BUN) || !existsSync(LUMIVERSE_SOURCE)) throw new Error('The tools are missing. Run: scripts/setup.sh');
   if (!existsSync(join(LUMIVERSE, 'package.json'))) cpSync(LUMIVERSE_SOURCE, LUMIVERSE, { recursive: true, verbatimSymlinks: true });
   if (!existsSync(join(LUMIVERSE, 'node_modules'))) run(BUN, ['install', '--frozen-lockfile'], LUMIVERSE);
   const frontend = join(LUMIVERSE, 'frontend');
@@ -101,7 +98,7 @@ async function up(): Promise<void> {
     OWNER_USERNAME: owner.username,
     OWNER_PASSWORD: owner.password,
   }, `${URL_BASE}/`);
-  console.log(`Lumiverse ${URL_BASE}, fake model ${FAKE_URL} (${((Date.now() - began) / 1000).toFixed(1)} s). Account: ${join(LAB_HOME, 'account.json')}`);
+  console.log(`Lumiverse ${URL_BASE}, fake model ${FAKE_URL} (${((Date.now() - began) / 1000).toFixed(1)} s). Account: ${join(INSTANCE, 'account.json')}`);
 }
 
 async function down(): Promise<void> {
@@ -214,6 +211,7 @@ async function main(): Promise<void> {
   const fresh = args.includes('--fresh');
   const rest = args.filter(a => a !== '--fresh');
   switch (command) {
+    case 'prepare': return prepare();
     case 'up': return up();
     case 'down': return down();
     case 'reset':
@@ -229,7 +227,7 @@ async function main(): Promise<void> {
       return uninstall(rest[0]);
     case 'seed': return seedLab();
     default:
-      console.log('bun lab/lab.ts up | down | reset | status | install [dir] [--fresh] | uninstall <identifier> | seed');
+      console.log('bun lab/lab.ts prepare | up | down | reset | status | install [dir] [--fresh] | uninstall <identifier> | seed');
       process.exitCode = 2;
   }
 }

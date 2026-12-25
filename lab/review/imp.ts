@@ -1,4 +1,4 @@
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
+import { connectLab } from '../api.ts';
 const lab = await connectLab(); const chat = await lab.newChat('Review impersonate');
 await lab.addUserMessage('I sit down.', chat);
 // As any reply holds it.

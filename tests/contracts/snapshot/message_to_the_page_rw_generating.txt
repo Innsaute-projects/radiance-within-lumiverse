@@ -1,0 +1,5 @@
+message to the page rw:generating
+chatId: string
+generating: boolean
+generationType: string
+type: string

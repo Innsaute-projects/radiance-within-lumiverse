@@ -1,6 +1,6 @@
 // A workspace as large as upstream allows, saved and read back in a second page.
-import { connectLab } from '/home/claude/radiance-within-lumiverse/lab/api.ts';
-import { openPage } from '/home/claude/radiance-within-lumiverse/lab/page.ts';
+import { connectLab } from '../api.ts';
+import { openPage } from '../page.ts';
 const lab = await connectLab(), chat = await lab.newChat('Review big workspace'); let most = 0, sets = 0, closes = 0;
 const options = { heard: (_: string, n: number) => { most = Math.max(most, n); }, said: (type: string, n: number) => { most = Math.max(most, n); if (type === 'rw:part') sets++; }, closed: () => { closes++; } };
 const page = await openPage(lab, chat, options); await Bun.sleep(800);

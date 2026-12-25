@@ -1,4 +1,4 @@
-import { Table, change } from '/home/claude/radiance-within-lumiverse/tests/engine/harness';
+import { Table, change } from '../../tests/engine/harness';
 const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
 await change(view.client, host, v => { v['world.currencies'] = ['royal coin']; });
 host.fullDisk = true;
