@@ -50,6 +50,13 @@ async function visit(options: object = { viewport: { width: 1440, height: 900 } 
       await frame.locator(`body[data-view="${id}"]`).waitFor({ state: 'attached' });
       return frame.locator('main');
     },
+    /** The messages on the page in their order, each with what its bar says, or null without one. */
+    barred: (): Promise<{ id: string; bar: string | null }[]> => page.evaluate(() => {
+      // A message's row and its bubble may both carry its id: the row comes first, and the bar stands in it.
+      const rows = new Map<string, Element>();
+      for (const node of document.querySelectorAll<HTMLElement>('[data-message-id]')) if (!rows.has(node.dataset.messageId!)) rows.set(node.dataset.messageId!, node);
+      return [...rows].map(([id, row]) => ({ id, bar: [...row.querySelectorAll('*')].map(node => node.shadowRoot?.querySelector<HTMLElement>('.radiance-cstate')?.innerText).find(text => text !== undefined) ?? null }));
+    }),
     async closeWorkspace() { await page.locator('#radiance-within-dialog > header .menu_button').click(); await page.locator('iframe[data-spindle-sandbox-frame]').waitFor({ state: 'detached' }); },
   };
 }
@@ -88,6 +95,39 @@ async function turn(chatId: string, act: () => Promise<unknown>, count = 1): Pro
   }
   await lab.settle(900);
   return lab.lastReply(chatId);
+}
+
+interface Now {
+  clock: string;
+  /** Everybody's mood. */
+  moods: Record<string, string>;
+  /** Why somebody's bond moved in the newest reply. */
+  why?: string;
+  /** What only a reply said that does not count any more. */
+  gone?: string[];
+}
+/**
+ * All four places say the same of the story as it stands: the newest reply's bar, the World State window, which has stood
+ * open since before the change, the workspace, and the prompt the next reply would get, in Lumiverse's preview of it.
+ */
+async function shows({ hud, barred, workspace, closeWorkspace, world }: Visit, chatId: string, what: string, { clock, moods, why, gone = [] }: Now) {
+  const says = (place: string, text: string, wanted: string[]) => {
+    for (const words of wanted) assert.ok(text.includes(words), `${what}: ${place} does not say “${words}”:\n${text.slice(0, 1500)}`);
+    for (const words of gone) assert.ok(!text.includes(words), `${what}: ${place} still says “${words}”`);
+  };
+  const reasons = why ? [why] : [], everybody = Object.values(moods);
+  const reply = await lab.lastReply(chatId), bar = (await barred()).find(message => message.id === reply.id)?.bar;
+  assert.ok(bar, `${what}: the newest reply has no bar`);
+  says('the bar', bar, [...everybody, ...reasons]);
+  assert.equal(await hud.count(), 1, `${what}: the window is open`);
+  says('the window', await hud.innerText(), [clock, ...everybody]);
+  says('the World State page', await (await workspace('world')).innerText(), [clock, ...everybody]);
+  says('the Bonds page', await (await workspace('bonds')).innerText(), [...Object.keys(moods), ...reasons]);
+  await closeWorkspace();
+  // The way to the workspace closed the window. It is open again for the next change.
+  await world();
+  const { messages } = await lab.request('POST', '/generate/dry-run', { chat_id: chatId, connection_id: seed.connectionId, persona_id: seed.personaId, generation_type: 'normal', target_character_id: mira });
+  says('the next prompt', read({ body: { messages } }).ours, [`Clock: ${clock}`, ...Object.entries(moods).map(([name, mood]) => `${name}.Mood: ${mood}`)]);
 }
 
 const card = async (name: string, more: object = {}): Promise<string> => (await lab.request('POST', '/characters', { name, description: `${name} belongs to the archive.`, first_mes: `${name} looks up.`, ...more })).id;
@@ -145,63 +185,73 @@ await check('each member replies in turn, and each is told what the others said'
   assert.equal(await page.locator('[data-component$="Message"]').count(), 5);
 });
 
-await check('a member’s reply is swiped, and swiped back', async ({ go, arrow, bars, page, pause, shot }) => {
+await check('a member’s reply is swiped, and swiped back', async at => {
+  const { go, arrow, bars, page, pause, shot, world } = at;
   await go(story);
+  await world();
   const other = `Sefa only shrugs.${hide({ World_Update: 'Clock: 21:26\nSefa.Mood: Bored', Bonds_Update: 'Sefa.Affection: -1 (you mocked her)' })}`;
   await lab.script([other]);
-  const reply = await turn(story, () => arrow('Next').click()), { ours, speaker: turnOf } = await told();
+  const reply = await turn(story, () => arrow('Next').dispatchEvent('click')), { ours, speaker: turnOf } = await told();
   assert.equal(speaker(reply), sefa); assert.deepEqual(reply.swipes, [written.sefa, other]);
   assert.equal(turnOf, 'Sefa');
   assert.match(ours, /Clock: 21:20/); assert.ok(!/Delighted|you laughed too/.test(ours), 'the replaced reply does not count');
   await pause();
-  assert.match(await bars.last().innerText(), /you mocked her/); assert.ok(!/you laughed too/.test(await bars.last().innerText()));
-  await arrow('Previous').click();
+  await shows(at, story, 'after the swipe', { clock: '21:26', moods: { Mira: 'Worried', Bram: 'Awake now', Sefa: 'Bored' }, why: 'you mocked her', gone: ['21:25', 'Delighted', 'you laughed too'] });
+  await arrow('Previous').dispatchEvent('click');
   await pause();
-  assert.match(await bars.last().innerText(), /you laughed too/);
+  await shows(at, story, 'after the swipe back', { clock: '21:25', moods: { Mira: 'Worried', Bram: 'Awake now', Sefa: 'Delighted' }, why: 'you laughed too', gone: ['21:26', 'Bored', 'you mocked her'] });
   await shot('swiped-back');
   await page.reload();
   await bars.last().getByText('you laughed too').waitFor();
 });
 
-await check('Regenerate and Continue stay with the member who spoke', async ({ go, input, bars, pause, member }) => {
+await check('Regenerate and Continue stay with the member who spoke', async at => {
+  const { go, input, pause, member, world } = at;
   await go(story);
+  // The window lies over the message box, so the buttons there are not clicked by mouse.
+  await world();
   written.again = `Sefa counts the coins.${hide({ World_Update: 'Clock: 21:27\nSefa.Mood: Careful', Bonds_Update: 'Sefa.Trust: +3 (you let her count)' })}`;
   await lab.script([written.again]);
-  const again = await turn(story, () => input.locator('button[title="Regenerate"]').click()), first = await told();
+  const again = await turn(story, () => input.locator('button[title="Regenerate"]').dispatchEvent('click')), first = await told();
   assert.equal(speaker(again), sefa); assert.equal(first.speaker, 'Sefa'); assert.equal(again.content, written.again);
   assert.match(first.ours, /Clock: 21:20/); assert.ok(!/Delighted|Bored/.test(first.ours));
   await pause();
-  assert.match(await bars.last().innerText(), /you let her count/);
+  await shows(at, story, 'after Regenerate', { clock: '21:27', moods: { Mira: 'Worried', Bram: 'Awake now', Sefa: 'Careful' }, why: 'you let her count', gone: ['21:25', 'Delighted', 'you laughed too'] });
 
   const more = `Then she stops.${hide({ World_Update: 'Clock: 21:28\nBram.Mood: Alarmed' })}`;
   await lab.script([more]);
-  const longer = await turn(story, () => input.locator('button[title="Continue"]').click()), second = await told();
+  const longer = await turn(story, () => input.locator('button[title="Continue"]').dispatchEvent('click')), second = await told();
   assert.equal(speaker(longer), sefa); assert.equal(second.speaker, 'Sefa');
   assert.ok(longer.content.startsWith(written.again) && longer.content.endsWith(more), longer.content);
   // The reply that goes on is written down whole, after what it is told.
   assert.ok(second.texts.findLastIndex(text => text.startsWith('Sefa counts the coins.')) > second.texts.findLastIndex(text => /<Current_World_State>/.test(text)));
   written.again = longer.content;
   await pause();
-  assert.match(await bars.last().innerText(), /you let her count/);
+  await shows(at, story, 'after Continue', { clock: '21:28', moods: { Mira: 'Worried', Bram: 'Alarmed', Sefa: 'Careful' }, why: 'you let her count' });
 
   await lab.script(['Bram gets up.']);
-  await turn(story, () => member('Bram').click());
+  await turn(story, () => member('Bram').dispatchEvent('click'));
   const { ours } = await told();
   assert.match(ours, /Clock: 21:28/); assert.match(ours, /Bram\.Mood: Alarmed/); assert.match(ours, /Sefa\.Mood: Careful/);
 });
 
-await check('two members named in one message reply one after the other', async ({ go, say, bars, pause }) => {
+await check('two members named in one message reply one after the other', async ({ go, say, barred, pause }) => {
   const chat = await group('Both of them');
   await go(chat);
   // Lumiverse starts the second reply the moment the first is over.
-  await lab.script([`Sefa points north.${hide({ World_Update: 'Clock: 06:10\nLoc: The north gate' })}`, `Bram looks.${hide({ World_Update: 'Clock: 06:11' })}`]);
+  await lab.script([`Sefa points north.${hide({ World_Update: 'Clock: 06:10\nLoc: The north gate\nSefa.Mood: Certain', Bonds_Update: 'Sefa.Known: Affection 12, Trust 20 (from the road)' })}`, `Bram looks.${hide({ World_Update: 'Clock: 06:11\nBram.Mood: Doubtful', Bonds_Update: 'Bram.Known: Affection 5, Trust 10 (you asked him too)' })}`]);
   await lab.clearRequests();
   const last = await turn(chat, () => say('@Sefa @Bram which way?'), 2), requests = await lab.requests();
   assert.equal(requests.length, 2); assert.equal(speaker(last), bram);
   assert.deepEqual(requests.map(request => read(request).speaker), ['Sefa', 'Bram']);
   assert.match(read(requests[1]!).ours, /Clock: 06:10/, 'the second reply knows what the first one changed');
   await pause();
-  assert.ok(await bars.count() <= 2);
+  // One bar for each of the two replies and none elsewhere: the older one closed, the newest open.
+  const list = await barred(), [older, newest] = (await lab.messages(chat)).filter(message => /^(?:Sefa points|Bram looks)/.test(message.content));
+  assert.deepEqual(list.filter(({ bar }) => bar !== null).map(({ id }) => id), [older!.id, newest!.id]);
+  const barOf = (message: Message) => list.find(({ id }) => id === message.id)!.bar!;
+  assert.equal(barOf(older!).trim(), 'Character State');
+  for (const words of [/Sefa/, /Certain/, /20\/100/, /Bram/, /Doubtful/, /10\/100/, /you asked him too/]) assert.match(barOf(newest!), words);
   await lab.deleteChat(chat);
 });
 
@@ -223,7 +273,8 @@ await check('a branch of the group goes its own way', async ({ go, member, page,
   await lab.deleteChat(branch);
 });
 
-await check('a member comes in, and another leaves', async ({ go, member, page, bars, pause, shot, workspace }) => {
+await check('a member comes in, and another leaves', async at => {
+  const { go, member, page, pause, shot, workspace, world } = at;
   await go(story);
   await page.locator('button[title="Add member to group"]').click();
   await page.locator('input[name="group-member-search"]').fill('Odile');
@@ -235,10 +286,12 @@ await check('a member comes in, and another leaves', async ({ go, member, page, 
   const greeting = (await lab.messages(story)).at(-1)!;
   assert.equal(greeting.content, 'Odile comes in out of the rain.');
   await lab.script([`Odile shakes off the rain.${hide({ World_Update: 'Clock: 21:40\nOdile.Mood: Cold', Bonds_Update: 'Odile.Known: Affection 1, Trust 2 (just met)' })}`]);
-  const reply = await turn(story, () => member('Odile').click()), forOdile = await told();
+  await world();
+  const reply = await turn(story, () => member('Odile').dispatchEvent('click')), forOdile = await told();
   assert.equal(speaker(reply), odile); assert.equal(forOdile.speaker, 'Odile'); assert.match(forOdile.ours, /Clock: 21:28/);
   await pause();
-  assert.match(await bars.last().innerText(), /just met/);
+  const now: Now = { clock: '21:40', moods: { Mira: 'Worried', Bram: 'Alarmed', Sefa: 'Careful', Odile: 'Cold' }, why: 'just met' };
+  await shows(at, story, 'with Odile', now);
 
   await member('Sefa').click({ button: 'right' });
   await page.getByText('Remove from Group', { exact: true }).click();
@@ -247,12 +300,14 @@ await check('a member comes in, and another leaves', async ({ go, member, page, 
   await pause();
   await shot('odile-in-sefa-out');
   // What she said was said: her replies and what is known of her stay.
+  await shows(at, story, 'without Sefa', now);
   await lab.script([`Mira counts who is left.${hide({ World_Update: 'Clock: 21:45' })}`]);
-  await turn(story, () => member('Mira').click());
+  await turn(story, () => member('Mira').dispatchEvent('click'));
   const { ours, all } = await told();
   assert.match(ours, /Clock: 21:40/); assert.match(ours, /Odile\.Mood: Cold/); assert.match(ours, /Sefa\.Mood: Careful/); assert.match(all, /Sefa counts the coins\./);
-  const people = await (await workspace('bonds')).innerText();
-  for (const who of [/Mira/, /Bram/, /Sefa/, /Odile/]) assert.match(people, who);
+  await pause();
+  await shows(at, story, 'after the next reply without her', { clock: '21:45', moods: now.moods });
+  await workspace('bonds');
   await shot('bonds-page');
 });
 

@@ -13,3 +13,7 @@ FOUND port bug 1: extension-only restart -> open page never sends rw:hello (clie
 x5/u2: 'Lumiverse restarts' failure was the test's own (two sockets of one sign-in evict each other); fixed with frontend_session. Rerunning two-users.ts (scratchpad/u.log) via park run.
 two-users.ts: 10 checks, All passed, 1 known (stale page after extension-only restart). Left: helper looks at the shots, full check, lab down, report (with Keepalive section), commit, log built.
 All done: fresh-lab run passed, check PASS, scope UNCHANGED, report written, lab down.
+ROUND 2: fixing the 4 review concerns (tasks/task-4.verify.txt in main checkout): exact bars for two mentions; deletion positive control; helper comparing bars+window+workspace+prompt; exact stale state per account.
+Round 2 edits written, typecheck ok; first fresh-lab run: scratchpad/final2.log
+Round 2: groups.ts passes alone; final run of both + check.sh: scratchpad/final3.log
+Round 2 done: both scripts and check.sh pass, report updated, committed.

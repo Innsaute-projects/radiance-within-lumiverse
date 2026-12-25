@@ -94,6 +94,13 @@ async function visit(one: Account) {
   return {
     one, page, context, frame,
     bars: page.locator('.radiance-cstate'), hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'),
+    /** The messages on the page in their order, each with what its bar says, or null without one. */
+    barred: (): Promise<{ id: string; bar: string | null }[]> => page.evaluate(() => {
+      // A message's row and its bubble may both carry its id: the row comes first, and the bar stands in it.
+      const rows = new Map<string, Element>();
+      for (const node of document.querySelectorAll<HTMLElement>('[data-message-id]')) if (!rows.has(node.dataset.messageId!)) rows.set(node.dataset.messageId!, node);
+      return [...rows].map(([id, row]) => ({ id, bar: [...row.querySelectorAll('*')].map(node => node.shadowRoot?.querySelector<HTMLElement>('.radiance-cstate')?.innerText).find(text => text !== undefined) ?? null }));
+    }),
     shot: async (name: string) => { await page.waitForTimeout(400); await page.screenshot({ path: join(shots, `${name}-${one.word}.png`) }); },
     async go(chatId: string) { await page.goto(`${URL_BASE}/chat/${chatId}`); await input.locator('textarea').waitFor(); await page.locator('[data-component$="Message"]').first().waitFor(); await page.waitForTimeout(1200); },
     async say(text: string) { await input.locator('textarea').fill(text); await input.locator('button[title*="end" i][title*="message" i], button[aria-label*="send" i]').first().click(); },
@@ -128,15 +135,6 @@ async function check(name: string, run: (a: Visit, b: Visit) => Promise<unknown>
     console.log(`FAIL  ${name}\n${error instanceof Error ? error.stack : error}`);
     for (const at of [a, b]) await at.shot(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {});
   } finally { for (const at of [a, b]) await at.context.close(); }
-}
-
-/** What fails for a bug that is reported and not fixed yet. It is said and not counted, until it is fixed: then this fails. */
-async function knownBug(name: string, run: () => unknown) {
-  try { await run(); } catch (error) {
-    if (!(error instanceof assert.AssertionError)) throw error;
-    known.push(name); console.log(`known: ${name}. ${error.message}`); return;
-  }
-  throw new Error(`"${name}" is fixed: make it an ordinary check.`);
 }
 
 const hide = (blocks: Record<string, string>) => `\n\n<!--\n${Object.entries(blocks).map(([tag, body]) => `<${tag}>\n${body}\n</${tag}>`).join('\n')}\n-->`;
@@ -352,15 +350,34 @@ async function goOn(a: Visit, b: Visit, clock: [string, string], name: string) {
   }
 }
 const showsReply = async (at: Visit, name: string) => assert.match(await at.bars.last().innerText(), new RegExp(`${at.one.word} ${name}`), `the newest bar on the page of ${at.one.word} is not the one of the newest reply`);
+/**
+ * A bug that is reported and not fixed yet: the page is never told that its backend began anew, and asks for nothing. It is said and
+ * not counted, but only as it was reported: the new reply is on the page without a bar, and the bars before it are what they were.
+ */
+async function goneStale(at: Visit, before: Awaited<ReturnType<Visit['barred']>>, name: string) {
+  const { one } = at, reply = await one.lab.lastReply(chats.get(one)!), now = await at.barred(), row = now.find(({ id }) => id === reply.id);
+  assert.ok(row, `${one.word}: the new reply is on the page`);
+  assert.ok(!row.bar?.includes(`${one.word} ${name}`), `${one.word}: the open page is fixed: make this an ordinary check`);
+  assert.equal(row.bar, null, `${one.word}: the new reply has a bar, but not its own`);
+  // Lumiverse takes messages that are far up off the page.
+  const older = now.slice(0, now.indexOf(row)), same = before.filter(({ id }) => older.some(message => message.id === id));
+  assert.ok(same.some(({ bar }) => bar?.includes(`${one.word} friends`)), `${one.word}: an open bar from before is still there`);
+  assert.deepEqual(older.filter(({ id }) => same.some(message => message.id === id)), same, `${one.word}: the older bars are as they were`);
+  assert.deepEqual(older.filter(({ id, bar }) => bar !== null && !same.some(message => message.id === id)), [], `${one.word}: no other bar came`);
+  known.push(`${one.word}: an open page goes stale when only the extension restarts`);
+  console.log(`known: ${known.at(-1)}`);
+}
 await check('the extension restarts under both', async (a, b) => {
   await Promise.all([a, b].map(at => at.go(chats.get(at.one)!)));
+  const before = await Promise.all([a, b].map(at => at.barred()));
   const extension = async () => (await alder.lab.request<{ extensions: any[] }>('GET', '/spindle')).extensions.find(item => item.identifier === 'radiance_within');
   await alder.lab.request('POST', `/spindle/${(await extension()).id}/restart`);
   for (let n = 0; (await extension()).status !== 'running'; n++) { assert.ok(n < 60, 'it runs again'); await Bun.sleep(500); }
   await a.page.waitForTimeout(4000);
   await goOn(a, b, ['08:08', '20:20'], 'after a restart');
-  // The page is never told that its backend began anew, and asks for nothing: it stays as it was before the restart.
-  await knownBug('an open page goes stale when only the extension restarts', async () => { for (const at of [a, b]) await showsReply(at, 'after a restart'); });
+  // Each page by itself: one that is as reported says nothing of the other.
+  const judged = await Promise.allSettled([a, b].map((at, n) => goneStale(at, before[n]!, 'after a restart')));
+  assert.deepEqual(judged.flatMap(result => result.status === 'rejected' ? [String(result.reason?.message ?? result.reason)] : []), []);
   await Promise.all([a, b].map(async at => { await at.go(chats.get(at.one)!); await showsReply(at, 'after a restart'); await at.shot('after-a-restart'); }));
 });
 
@@ -376,13 +393,17 @@ await check('Lumiverse restarts under both', async (a, b) => {
 });
 
 await check('what one of them deletes is gone for that one only', async () => {
-  const mine = await client(alder); mine.close();
-  const kept = files(join(folder(alder), 'workspaces')).length;
+  const workspaces = (one: Account) => files(join(folder(one), 'workspaces'));
+  // Not what the second one wrote under the first one's key, two checks up: that chat is not theirs to delete.
+  const left = () => { const text = workspaces(birch).filter(path => !path.includes(alder.lab.seed.characterId)).map(path => readFileSync(path, 'utf8')).join('\n'); return ['BIRCH snow', 'BIRCH note 39', birch.lab.seed.characterId].filter(words => text.includes(words)); };
+  const kept = workspaces(alder);
+  assert.ok(kept.length);
+  assert.equal(left().length, 3, `the same search finds the story as long as it is there: ${left()}`);
   for (const { id } of (await birch.lab.request('GET', '/chats?limit=100')).data) await birch.lab.deleteChat(id);
   await birch.lab.request('DELETE', `/characters/${birch.lab.seed.characterId}`);
   await birch.lab.settle(1500);
-  assert.ok(!/BIRCH house|BIRCH note|BIRCH snow/.test(files(join(folder(birch), 'workspaces')).filter(path => !path.includes(alder.lab.seed.characterId)).map(path => readFileSync(path, 'utf8')).join('')));
-  assert.equal(files(join(folder(alder), 'workspaces')).length, kept);
+  assert.deepEqual(left(), [], 'nothing of it is left');
+  assert.deepEqual(workspaces(alder), kept);
   assert.match(onDisk(alder), /ALDER note 39/); assert.ok(!onDisk(alder).includes('BIRCH'));
 });
 
