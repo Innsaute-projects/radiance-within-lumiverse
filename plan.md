@@ -131,6 +131,9 @@ Accepts:     the two browser test files
 Produces:    `BROWSER=firefox|webkit` for both files; `scripts/check.sh --browsers` runs them in all three
 Shared:      none
 Does:        installs Playwright's Firefox and WebKit through `scripts/setup.sh` (into `$RW_TOOLS`); runs every check in both; sorts each failure into a bug of the port, a bug of the original too, or a limit of the test browser. A bug of the port is reported, not fixed
+             Also puts `tests/e2e/groups.ts` and `tests/e2e/two-users.ts` into `scripts/check.sh --e2e`, one after the other in a lab of
+             their own (fresh, like the others; two-users.ts restarts it). No more than three labs at the same time: with six, checks
+             failed for the load alone. Their `known:` lines are shown in the output of a PASS too.
 Does NOT:    change what a check expects in Chrome; loosen a check for all browsers because one differs
 Done-check:  `scripts/check.sh` PASS; `scripts/check.sh --browsers` ends in PASS with every exception named and explained
 
