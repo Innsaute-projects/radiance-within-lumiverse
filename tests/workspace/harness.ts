@@ -14,7 +14,6 @@ export const standIns: Bun.BunPlugin = {
   setup(build) {
     if (!realCore) build.onResolve({ filter: /core\/view-core$/ }, () => ({ path: join(import.meta.dir, 'stand-in-core.ts') }));
     build.onResolve({ filter: /inchat\/(?:dock-room|dialogue)$/ }, () => ({ path: join(import.meta.dir, 'chat-page-stand-in.ts') }));
-    build.onResolve({ filter: /inchat\/use-preset$/ }, () => ({ path: join(import.meta.dir, 'use-preset-stand-in.ts') }));
   },
 };
 

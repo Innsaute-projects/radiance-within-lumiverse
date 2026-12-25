@@ -5,8 +5,8 @@ export const PROTOCOL = 1;
 export const IDENTIFIER = 'radiance_within';
 /** The longest saved text, in characters: about what a browser's localStorage takes. Upstream saves no workspace above 4,000,000. */
 export const MAX_VALUE = 5_000_000;
-/** Upstream's words for a save that is too long (host-state.js). */
-export const TOO_LARGE = 'Workspace too large for this browser. Export a copy.';
+/** What a save that is too long is told. scripts/patches.ts gives upstream's own refusal (host-state.js) the same words. */
+export const TOO_LARGE = 'Workspace too large to save. Export a copy.';
 
 /** A chat message in the shape the upstream trackers read (SillyTavern's), built by src/compat/messages.ts. */
 export interface StMessage {
@@ -50,6 +50,8 @@ export interface ChatContext {
   presetName: string | null;
   /** Whether that preset is a Radiance Within one. The trackers only run then. */
   presetActive: boolean;
+  /** Whether a binding of the chat, the character, the persona or the connection chose that preset. Absent: not known. */
+  presetBound?: boolean;
 }
 
 /** One persisted text value. Keys are upstream's own localStorage keys (host-state.js, preferences.js). */

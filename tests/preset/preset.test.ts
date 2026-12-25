@@ -133,6 +133,22 @@ describe('install', () => {
     expect(row.prompt_order.find(block => block.marker === 'chat_history')!.id).toBe(marker);
   });
 
+  test('without a name it is the one in use, as upstream, and the others stay as they are', async () => {
+    const host = fakeHost();
+    for (const name of [FULL, RAYS]) await installPreset(host.spindle, 'a', { name });
+    const full = host.rows[0]!, rays = host.rows[1]!;
+    for (const row of [full, rays]) row.prompt_order[1]!.content = 'changed';
+    expect(await installPreset(host.spindle, 'a', { restore: true, presetId: rays.id })).toEqual({ state: 'added', presetId: rays.id });
+    expect(await presetEdited(host.spindle, 'a', rays.id)).toBe(false);
+    expect(full.prompt_order[1]!.content).toBe('changed');
+    // A name goes before the one in use, and one that is not shipped is no name.
+    expect(await installPreset(host.spindle, 'a', { name: FULL, presetId: rays.id })).toEqual({ state: 'changed', presetId: full.id });
+    expect((await installPreset(host.spindle, 'a', { name: 'Mine' })).presetId).toBe(full.id);
+    // Nothing of ours in use, or one of an earlier version: the default.
+    const older = await host.spindle.presets.create({ name: 'Radiance Within v3.2.1', provider: 'loom' }, 'a');
+    for (const presetId of [older.id, 'gone']) expect((await installPreset(host.spindle, 'a', { presetId })).presetId).toBe(full.id);
+  });
+
   test('a copy imported by hand counts', async () => {
     const host = fakeHost();
     const input = convertPreset(shippedPresets[FULL], FULL);

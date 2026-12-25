@@ -11,10 +11,11 @@ import type { BackendMessage, RadianceClient } from '../shared/contract';
 import type { ChatPage, FromFrame, ToFrame } from '../workspace/messages';
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
-import { useRadiancePreset } from './inchat/use-preset';
+import { boundPresetGoesFirst, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
-const UNABLE = 'Unable to open the workspace. Check the host version, active chat, and browser storage.';
+const UNABLE = 'Unable to open the workspace. Check the host version and the active chat.';
+const NOT_LOADED = 'The workspace could not load. Check that Lumiverse is still running, then close this window and open it again.';
 /** How long the backend may take for the first snapshot before the window says that it cannot open. */
 const START_LIMIT = 20_000;
 /** How long the page may take to answer whether it can be closed. */
@@ -130,9 +131,18 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   async function addFrame(): Promise<void> {
-    const response = await fetch(ctx.assets!.url('workspace.html'), { signal: abort.signal });
-    if (!response.ok) throw new Error(`The workspace page did not load (HTTP ${response.status}).`);
-    const html = await response.text();
+    let html: string;
+    try {
+      const response = await fetch(ctx.assets!.url('workspace.html'), { signal: abort.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      html = await response.text();
+    } catch (error) {
+      if (closed) return;
+      // Upstream finds the browser's error page in its frame then (index.js, windowOf).
+      console.error('[Radiance Within] The workspace page did not load.', error);
+      status.textContent = NOT_LOADED;
+      return;
+    }
     if (closed) return;
     frame = ctx.dom.createSandboxFrame({ html, autoResize: false });
     frame.onMessage(payload => fromFrame(payload as FromFrame));
@@ -157,7 +167,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
       case 'ws:call': {
         const { id, method, args } = message;
         const answer: Promise<unknown> = method === 'useRelease'
-          ? useRelease(args[0] as { restore?: boolean } | undefined)
+          ? useRelease(args[0] as UsePresetOptions | undefined)
           : (client.call as (method: string, ...args: unknown[]) => Promise<unknown>)(method, ...args);
         answer.then(
           value => toFrame({ type: 'ws:reply', id, ok: true, value }),
@@ -174,16 +184,23 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   // The backend can add the preset, but only this side can select it. As upstream, 'not-selected' is the answer
-  // when Lumiverse does not use it in time, for example because another one is bound to the chat.
-  async function useRelease(options: { restore?: boolean } = {}): Promise<{ state: string }> {
-    const result = await useRadiancePreset(ctx, client, options);
-    if (!['added', 'selected', 'changed'].includes(result.state)) return result;
+  // when Lumiverse does not use it in time. Two answers are this port's own: 'superseded', when another one was
+  // chosen meanwhile, which then has the last word, and 'bound', with the words for it.
+  let choices = 0;
+  async function useRelease(options: UsePresetOptions = {}): Promise<{ state: string; message?: string }> {
+    const mine = ++choices, newest = () => mine === choices;
+    const { state } = await useRadiancePreset(ctx, client, options, newest);
+    if (!newest()) return { state: 'superseded' };
+    if (!presetWorked(state)) return { state };
     const until = Date.now() + PRESET_LIMIT;
-    while (!closed && !client.core?.snapshot.context.presetActive) {
-      if (Date.now() > until) return { state: 'not-selected' };
+    while (!closed) {
+      if (!newest()) return { state: 'superseded' };
+      const now = client.core?.snapshot.context;
+      if (now?.presetActive && (!options.name || now.presetName === options.name)) break;
+      if (Date.now() > until) return now?.presetBound ? { state: 'bound', message: boundPresetGoesFirst(now.presetName, options.name) } : { state: 'not-selected' };
       await new Promise(done => setTimeout(done, 100));
     }
-    return result;
+    return { state };
   }
 
   // Upstream knows at once whether a save worked. Here the page has shown it as saved by the time the backend

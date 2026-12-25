@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { Glob } from 'bun';
 import { applyPatches, patches } from '../../scripts/patches';
+import { TOO_LARGE } from '../../src/shared/contract';
 
 const upstream = join(import.meta.dir, '../../upstream');
 const read = (file: string) => Bun.file(join(upstream, file)).text();
@@ -27,4 +29,30 @@ test('main.js no longer looks at its address or its parent window', async () => 
   expect(main).not.toContain('window.parent');
   expect(main).not.toContain('location.search');
   expect(main).not.toContain("id:'devmode'");
+});
+
+test('a workspace that is too large is refused in the same words on both sides', async () => {
+  expect(applyPatches('host-state.js', await read('host-state.js'))).toContain(`if (serialized.length > MAX_CODE_UNITS) throw new Error('${TOO_LARGE}');`);
+});
+
+test('no page speaks of SillyTavern or of what only stands there', async () => {
+  // Never on a page of the port. Whatever upstream adds to this list has to be looked at.
+  const unseen = [
+    'Radiance Within needs a Chat Completion API. Switch the API type in SillyTavern first.', // useRelease never answers these two here
+    'The preset file is missing from the extension’s release folder.',
+    'Local example. In SillyTavern this page', // the page outside a chat window
+    'Manage this browser’s local workspace.',
+    '<p class="rail-note">Saved in this browser</p>', // Save & Close closes the window instead
+    'This browser’s storage is full', // no store says so
+    "const SYSTEM_NAME = 'SillyTavern System'",
+    'globalThis.SillyTavern?.libs',
+  ];
+  const left: string[] = [];
+  // Dev mode is not part of the port; its file is only there because others import from it.
+  for (const file of [...new Glob('ui/*.js').scanSync(upstream)].filter(file => file !== 'ui/dev-mode.js').sort()) {
+    let text = applyPatches(file, await read(file)).replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$|\/\* .*? \*\//gm, '');
+    for (const known of unseen) text = text.replaceAll(known, '');
+    for (const [found] of text.matchAll(/.{0,40}(?:SillyTavern|Prompt Manager|Chat Completion|this browser(?!\.')|browser’s|extension folder|release folder).{0,40}/g)) left.push(`${file}: ${found}`);
+  }
+  expect(left).toEqual([]);
 });

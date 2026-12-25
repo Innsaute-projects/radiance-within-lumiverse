@@ -12,8 +12,8 @@ export interface BridgeHost {
   chatPage(): ChatPage;
   /** Upstream's notifyFrame. */
   storyUpdated(): void;
-  /** An answer came in that the page would have had at once in SillyTavern. */
-  statusChanged(): void;
+  /** An answer came in that the page would have had at once in SillyTavern. `preset`: another preset is in use. */
+  statusChanged(preset: boolean): void;
 }
 
 export interface WorkspaceBridge {
@@ -68,15 +68,20 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   const matters = (key: string) => key === scope || home || core.sharing();
   for (const key of core.snapshot.unsaved ?? []) if (matters(key)) failing.add(key);
 
+  /** What the page was last drawn with. The context itself is no measure: it has the new preset before the page is told. */
+  const facts = () => ({ status: JSON.stringify([status(), publicContext]), preset: JSON.stringify([context().presetName, context().presetActive]) });
+  let drawn = facts();
+
   async function refreshStatus(): Promise<void> {
-    const before = JSON.stringify([status(), publicContext]);
     const [nextRelease, nextPublic] = await Promise.all([
       context().presetActive ? host.call('releaseStatus').catch(() => release) : null,
       home ? null : host.call('publicContextStatus').catch(() => publicContext),
     ]);
     release = nextRelease;
     publicContext = nextPublic;
-    if (JSON.stringify([status(), publicContext]) !== before) host.statusChanged();
+    const before = drawn;
+    drawn = facts();
+    if (drawn.preset !== before.preset || drawn.status !== before.status) host.statusChanged(drawn.preset !== before.preset);
   }
 
   const readers: Record<string, unknown> = {
@@ -125,8 +130,8 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     readPresetMode: () => context().presetActive ? 'release' : null,
     readReleaseStatus: status,
     ...readers,
-    useRelease: async (options: { restore?: boolean }) => {
-      const result = await host.call('useRelease', options);
+    useRelease: async ({ restore, name }: { restore?: boolean; name?: unknown }) => {
+      const result = await host.call('useRelease', { restore, ...(typeof name === 'string' ? { name } : {}) });
       void refreshStatus();
       return result;
     },

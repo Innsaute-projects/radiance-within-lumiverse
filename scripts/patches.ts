@@ -67,13 +67,71 @@ export const patches: readonly Patch[] = [
     why: 'the live and [[tags]] presets are filled by Dev mode',
   },
 
+  // The original offers its presets on the Preset page for the preset that Dev mode fills. Here the same card chooses
+  // among the fixed ones, always: its button adds one to Lumiverse and selects it, as the banner's button does.
+  {
+    file: 'ui/story-panels.js',
+    find: `const choices = fixed ? [] : builtinSummaries();`,
+    replace: `const choices = window.radianceWorkspace.presets(state.host?.presetName);`,
+    why: 'the versions come from the build, and the one in use is the selected preset',
+  },
+  {
+    file: 'ui/story-panels.js',
+    find: `data-action="dev:use" data-id="\${esc(item.id)}"`,
+    replace: `data-action="release:use" data-preset="\${esc(item.label)}"`,
+    why: 'a preset is selected in Lumiverse, not in Dev mode',
+  },
+  {
+    file: 'ui/main.js',
+    find: `useRelease?.({restore:name==='release:restore'});const outcome=result?.state;await checkRelease();if(RELEASE_RESULT[outcome])`,
+    // The words are Dev mode's own for this button (ui/dev-mode.js, 'use').
+    replace: `useRelease?.({restore:name==='release:restore',name:el.dataset.preset});const outcome=result?.state;if(outcome==='superseded')return;await checkRelease();if(name==='release:use'&&el.dataset.preset&&['added','selected'].includes(outcome))toast(el.dataset.preset+' is now in use. The next story request gets it.');else if(RELEASE_RESULT[outcome])`,
+    why: 'the button says which preset it is for, and only the newest choice has something to say',
+  },
+  // The preset can change while the page is open: in another tab, on another device, in Lumiverse's own menu.
+  {
+    file: 'ui/main.js',
+    find: `async function checkRelease(){let edited=false;try{edited=await state.host?.presetEdited?.()===true;}`,
+    replace: `async function checkRelease(){let edited=false;try{const name=state.host?.presetName;edited=await state.host?.presetEdited?.()===true&&name;}`,
+    why: 'the answer is kept with the preset it is about',
+  },
+  {
+    file: 'ui/main.js',
+    find: `if(releaseEdited&&mode==='release')`,
+    replace: `if(releaseEdited&&releaseEdited===name&&mode==='release')`,
+    why: 'the banner never names a preset that was not looked at',
+  },
+  {
+    file: 'ui/main.js',
+    find: `data-action="release:restore">`,
+    replace: `data-action="release:restore" data-preset="\${esc(name)}">`,
+    why: 'the preset the banner names is restored, whatever is in use by then',
+  },
+  {
+    file: 'ui/main.js',
+    find: `  if (nativeMode) void checkRelease().then(news => { if (news && !closed) render(); });`,
+    replace: `  if (nativeMode) void checkRelease().then(news => { if (news && !closed) render(); });
+  window.addEventListener('radiance-preset-changed', () => { void checkRelease().then(storyUpdated); });`,
+    why: 'src/workspace/boot.ts says when another preset is in use',
+  },
+  {
+    file: 'host-state.js',
+    find: `useRelease?.({ restore: options?.restore === true })`,
+    replace: `useRelease?.({ restore: options?.restore === true, name: options?.name })`,
+    why: 'the bridge hands on which preset was chosen',
+  },
+
   // Saves go to the server.
   { file: 'ui/main.js', find: `state.lastSaved ? 'Saved in this browser' : 'Ready'`, replace: `state.lastSaved ? 'Saved in Lumiverse' : 'Ready'`, why: 'saves are kept by Lumiverse, not by the browser' },
   { file: 'ui/main.js', find: `Changes save automatically in this browser.`, replace: `Changes save automatically in Lumiverse.`, why: 'saves are kept by Lumiverse, not by the browser' },
+  { file: 'ui/main.js', find: `This could not be changed. Your browser’s storage may be full.`, replace: `This could not be changed. Close the workspace and open it again.`, why: 'saves are kept by Lumiverse, not by the browser' },
+  // The same words as TOO_LARGE in src/shared/contract.ts.
+  { file: 'host-state.js', find: `Workspace too large for this browser. Export a copy.`, replace: `Workspace too large to save. Export a copy.`, why: 'saves are kept by Lumiverse, not by the browser' },
 
   // Words.
   say('ui/main.js', `and the SillyTavern preset that carries them.`, `and the Lumiverse preset that carries them.`),
-  say('ui/main.js', `'SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.'`, `'Lumiverse did not select the preset. Pick “'+releaseName+'” in the presets.'`),
+  say('ui/main.js', `'SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.'`, `result?.message||'Lumiverse did not select the preset. Pick “'+(el.dataset.preset||releaseName)+'” in the presets.'`),
+  say('ui/main.js', `Open Radiance from an active SillyTavern chat.`, `Open Radiance from an active Lumiverse chat.`),
   say('ui/story-panels.js', `import and select it in SillyTavern’s Chat Completion preset menu.`, `import and select it in Lumiverse’s preset menu.`),
   say('ui/story-panels.js', `card in Prompt Manager if you want colored dialogue.`, `card in the preset editor if you want colored dialogue.`),
   say('ui/story-panels.js', `card('SillyTavern preset', '',`, `card('Lumiverse preset', '',`),

@@ -93,7 +93,7 @@ const said = (text: string) => text
   .replaceAll('Saved in this browser', 'Saved in Lumiverse')
   .replaceAll('Select Radiance Within Live, a fixed Radiance Within preset or your own preset made of [[tags]].', 'Select a fixed Radiance Within preset.')
   .replaceAll('SillyTavern', 'Lumiverse');
-// Dev mode's parts: its page, its button, and the choice of what the preset it fills holds.
+// Dev mode's parts: its page and its button. The card "Presets" stands on other occasions there; it has a check of its own below.
 const withoutDevMode = (text: string) => text.replace(/\nPresets\n[\s\S]*?(?=\nYour preset\n)/, '').split('\n').map(line => line.trim()).filter(line => line && !/^(?:Dev mode|Open Dev mode)$/.test(line)).join('\n');
 
 async function everything(at: Visit): Promise<Record<string, string>> {
@@ -316,7 +316,7 @@ await check('which reply was colored', async ({ page, frame, open }) => {
 
 await check('the fixed presets can be downloaded', async ({ page, frame, open }) => {
   await open('preset');
-  for (const name of ['Radiance Within Holo Alpha 1', 'Radiance Within Holo Alpha 1 Experimental']) {
+  for (const name of ['Radiance Within Holo Alpha 1', 'Radiant Rays V3.4', 'Radiance Within Holo Alpha 1 Experimental']) {
     const [download] = await Promise.all([page.waitForEvent('download'), frame.locator('.s-release-fallback').getByRole('link', { name, exact: true }).click()]);
     assert.equal(download.suggestedFilename(), `${name}.json`);
     assert.ok(Buffer.from(await Bun.file(await download.path()).arrayBuffer()).equals(Buffer.from(await Bun.file(join(import.meta.dir, `../../upstream/release/${name}.json`)).arrayBuffer())), 'byte for byte');
@@ -361,24 +361,198 @@ await check('the preset is not selected', async ({ page, frame, open, shot }) =>
   await open('preset');
   await frame.getByText('Radiance Within is off in this chat.').waitFor();
   await shot('preset-off');
-  await frame.locator('[data-action="release:use"]').click();
+  await frame.getByRole('button', { name: 'Use the Radiance Within preset' }).click();
   await frame.getByText('The Radiance Within preset is selected.').waitFor();
   assert.deepEqual(await page.evaluate(() => window.lab.calls.filter(call => call.method === 'useRelease')), [{ method: 'useRelease', args: [{ restore: false }] }]);
   await frame.getByText('Radiance Within is off in this chat.').waitFor({ state: 'detached' });
 });
 
 await check('a preset bound to the chat goes first', async ({ page, frame, open }) => {
-  await page.evaluate(() => { const { lab } = window; lab.answers.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
+  await page.evaluate(() => { const { lab } = window; lab.presets.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
   await open('preset');
-  await frame.locator('[data-action="release:use"]').click();
-  await frame.getByText('Lumiverse did not select the preset.').waitFor();
+  await frame.getByRole('button', { name: 'Use the Radiance Within preset' }).click();
+  await frame.getByText('The Radiance Within preset is selected, but this chat still uses “Default”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.').waitFor();
+  // One of ours is bound: that it runs is no sign that the chosen one does.
+  await page.evaluate(() => { window.lab.usePreset('Radiance Within Holo Alpha 1'); });
+  await frame.locator('.dm-version.active', { hasText: 'Radiance Within Holo Alpha 1' }).waitFor();
+  await frame.locator('.dm-version', { hasText: 'Radiant Rays' }).getByRole('button').click();
+  await frame.getByText('The “Radiant Rays V3.4” preset is selected, but this chat still uses “Radiance Within Holo Alpha 1”, which is bound').waitFor();
+  // Nothing is bound any more, and Lumiverse does not use the chosen one in time.
+  await page.evaluate(() => { Object.assign(window.lab.presets, { bound: false, unheard: true }); window.lab.usePreset('Radiance Within Holo Alpha 1'); });
+  await frame.locator('.dm-version', { hasText: 'Experimental' }).getByRole('button').click();
+  await frame.getByText('Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1 Experimental” in the presets.').waitFor();
+});
+
+await check('of two choices in quick succession the last one counts', async ({ page, frame, open }) => {
+  await open('preset');
+  const use = (name: string) => frame.locator('.dm-version', { hasText: name }).getByRole('button').click();
+  // The backend is still adding the first one when the second is chosen, and is done with it later.
+  await page.evaluate(() => { window.lab.presets.slow = { 'Radiant Rays V3.4': 1200 }; });
+  await use('Radiant Rays');
+  await use('Experimental');
+  await frame.getByText('Radiance Within Holo Alpha 1 Experimental is now in use.').waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await page.evaluate(() => window.lab.presets.selected), ['Radiance Within Holo Alpha 1 Experimental']);
+  // The first one is selected already, and its turn never comes.
+  await page.evaluate(() => { Object.assign(window.lab.presets, { slow: {}, unheard: true }); });
+  await use('Radiant Rays');
+  await page.waitForFunction(() => window.lab.presets.selected.length === 2);
+  await page.evaluate(() => { window.lab.presets.unheard = false; });
+  await frame.locator('.dm-version').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).getByRole('button').click();
+  await frame.getByText('Radiance Within Holo Alpha 1 is now in use.').waitFor();
+  await frame.locator('.dm-version.active').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).waitFor();
+  // Longer than a choice waits (PRESET_LIMIT). The first one has nothing to say, good or bad.
+  await frame.locator('body').evaluate((body: HTMLElement) => { (window as any).said = []; new MutationObserver(() => { (window as any).said.push(body.innerText); }).observe(body, { childList: true, subtree: true }); });
+  await page.waitForTimeout(4500);
+  const said = await frame.locator('body').evaluate((body: HTMLElement) => [...(window as any).said, body.innerText].join('\n'));
+  assert.doesNotMatch(said, /did not select|Radiant Rays V3\.4 is now in use/);
+});
+
+for (const [name, context] of [['', {}], [' without a chat', { chatId: null, characterId: null, characters: [] }]] as const) await check(`another preset is chosen elsewhere${name}`, async ({ page, frame, open }) => {
+  await page.evaluate((change: object) => { const { lab } = window; lab.answers.releaseStatus = { state: 'selected-awaiting-request' }; lab.answers.presetEdited = true; lab.start(lab.snapshot({ context: { ...lab.chat, ...change }, ...('chatId' in change ? { messages: [] } : {}) })); }, context);
+  await open('preset');
+  const banner = frame.locator('.release-banner', { hasText: 'was edited' });
+  await banner.getByText('The “Radiance Within Holo Alpha 1” preset was edited.').waitFor();
+  // Nothing checked yet, before and after: only the preset is another one.
+  await page.evaluate(() => { window.lab.answers.presetEdited = false; window.lab.usePreset('Radiant Rays V3.4'); });
+  await frame.locator('.dm-version.active', { hasText: 'Radiant Rays' }).waitFor();
+  assert.equal(await banner.count(), 0);
+  await page.evaluate(() => { window.lab.answers.presetEdited = true; window.lab.usePreset('Radiance Within Holo Alpha 1 Experimental'); });
+  await banner.getByText('The “Radiance Within Holo Alpha 1 Experimental” preset was edited.').waitFor();
+  // The page can be behind for a moment. Its button restores what it names.
+  await page.evaluate(() => { window.lab.answers.useRelease = { state: 'added' }; window.lab.answers.presetEdited = false; });
+  await frame.getByRole('button', { name: 'Restore the original preset' }).click();
+  await frame.getByText('The Radiance Within preset was added and selected.').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.lab.calls.filter(call => call.method === 'useRelease').map(call => call.args)), [[{ restore: true, name: 'Radiance Within Holo Alpha 1 Experimental' }]]);
+  await banner.waitFor({ state: 'detached' });
+  await page.evaluate(() => { window.lab.usePreset('Default'); });
+  await frame.locator('.dm-version.active').waitFor({ state: 'detached' });
+});
+
+await check('the presets can be chosen as in the original', async at => {
+  // The original offers them while the preset that Dev mode fills is selected, or another one; the port always.
+  const original = await visit('original', undefined, '?preset=Default');
+  const row = ({ frame }: Visit, name: string) => frame.locator('.dm-version').filter({ has: frame.locator('.dm-version-name', { hasText: new RegExp(`^${name.replaceAll('.', '\\.')}(?:In use)?$`) }) });
+  const look = async ({ frame }: Visit) => {
+    await frame.locator('.dm-version').first().waitFor();
+    const list = (await frame.locator('.dm-versions').evaluate((list: HTMLElement) => list.parentElement!.parentElement!.outerHTML)).replace(/data-action="[^"]*" data-(?:id|preset)="[^"]*"/g, 'data-action');
+    const boxes = await frame.locator('.dm-version').evaluateAll((rows: HTMLElement[]) => rows.map(row => [row.offsetWidth, row.offsetHeight, getComputedStyle(row).backgroundColor, getComputedStyle(row).borderColor]));
+    await frame.locator('.brand-tokens').click();
+    const tokens = await frame.locator('#token-breakdown-popover').innerText();
+    await frame.locator('.brand-tokens').click();
+    return { list, boxes, tokens };
+  };
+  await original.open('preset');
+  await at.open('preset');
+  const first = await look(at), names = ['Radiant Rays V3.4', 'Radiance Within Holo Alpha 1 Experimental', 'Radiance Within Holo Alpha 1'];
+  assert.deepEqual(first, await look(original));
+  assert.match(first.list, /aria-current="true".*Radiance Within Holo Alpha 1<.*In use/);
+  await at.shot('presets');
+  for (const name of names) {
+    for (const side of [original, at]) {
+      await row(side, name).getByRole('button', { name: 'Use this preset' }).click();
+      await side.frame.getByText(`${name} is now in use. The next story request gets it.`).waitFor();
+      await row(side, name).and(side.frame.locator('.active')).waitFor();
+    }
+    const ours = await look(at);
+    assert.deepEqual(ours, await look(original), name);
+    if (name === names[0]) { assert.notEqual(ours.tokens, first.tokens, 'the popover measures the one in use'); await at.shot('presets-rays'); }
+  }
+  await original.context.close();
+  assert.deepEqual(await at.page.evaluate(() => window.lab.calls.filter(call => call.method === 'useRelease').map(call => call.args)), names.map(name => [{ restore: false, name }]));
+});
+
+await check('a chosen preset that was edited, or that Lumiverse does not use', async ({ page, frame, open }) => {
+  await page.evaluate(() => { window.lab.answers.useRelease = { state: 'changed' }; });
+  await open('preset');
+  await frame.locator('.dm-version', { hasText: 'Radiant Rays' }).getByRole('button').click();
+  await frame.getByText('It was edited; you can restore it from the note at the top.').waitFor();
+  // The one that was in use before is ours as well: that is no reason to take the chosen one for selected.
+  await page.evaluate(() => { const { lab } = window; lab.answers.useRelease = { state: 'selected' }; lab.presets.refuses = true; });
+  await frame.locator('.dm-version', { hasText: 'Experimental' }).getByRole('button').click();
+  await frame.getByText('Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1 Experimental” in the presets.').waitFor();
+  await frame.locator('.dm-version.active', { hasText: 'Radiant Rays' }).waitFor();
+});
+
+await both('where Character State shows can be chosen on two pages', async at => {
+  const { frame } = at;
+  await at.open('settings');
+  const now = () => frame.locator('.people-place [aria-pressed="true"]').innerText();
+  assert.equal(await now(), 'Under each reply');
+  await frame.getByRole('button', { name: 'In the World State window' }).click();
+  await frame.getByText('Character State is a tab of the World State window now.').waitFor();
+  assert.equal(await now(), 'In the World State window');
+  await frame.getByText('Character thoughts and Bonds are a tab of the World State window, from the latest reply.').waitFor();
+  if (at.side === 'port') await at.shot('people-place');
+  await at.go('blocks');
+  assert.equal(await now(), 'In the World State window');
+  await frame.getByText('A tab of the World State window.', { exact: true }).waitFor();
+  await frame.getByRole('button', { name: 'Under each reply' }).click();
+  await frame.getByText('Character State is under each reply now.').waitFor();
+  assert.equal(await now(), 'Under each reply');
+  if (at.side === 'port') assert.deepEqual(await at.page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:settings-patch').map(message => (message as any).patch.dock.people)), ['window', 'reply']);
+  else assert.equal(await at.page.evaluate(() => (window as any).original.st.extensionSettings.radianceWithin.dock.people), 'reply');
+});
+
+await check('Standing and the trackers of Bonds, step by step as in the original', async at => {
+  const original = await visit('original');
+  /** The same steps on each side, and what the page says after each. */
+  const steps = async (at: Visit): Promise<string[]> => {
+    const { frame } = at, seen: string[] = [], modal = frame.locator('#modal[open]');
+    const note = async (where = frame.locator('.content-wrap')) => { seen.push(`${await where.innerText()}\n${JSON.stringify(await where.locator('input, select').evaluateAll((all: HTMLInputElement[]) => all.map(({ name, value, placeholder }) => [name, value, placeholder])))}`); };
+    const told = (text: string) => frame.getByText(text).first().waitFor();
+    await at.open();
+    await at.go('bonds');
+    await note();
+    // Numbers by hand, Standing among them.
+    await frame.locator('[data-action="bonds:person-edit"][data-name="Mira"]').click();
+    await note(modal);
+    await modal.locator('[data-bond-field="Standing"]').fill('60');
+    await modal.locator('[data-action="bonds:person-save"]').click();
+    await told('Mira’s bonds are saved.');
+    await note();
+    // A title of one's own.
+    await frame.locator('[data-action="bonds:titles"]').click();
+    await modal.locator('[name="standing-title"]').last().fill('Beloved');
+    await note(modal);
+    await modal.locator('[data-action="bonds:titles-save"]').click();
+    await told('Titles saved.');
+    // The tracker editor: a rename, another maximum, one removed, a name that does not explain itself and one that does.
+    await frame.locator('[data-action="bonds:trackers"]').click();
+    await note(modal);
+    const row = (index: number) => modal.locator('.b-tracker-row').nth(index), last = modal.locator('.b-tracker-row').last();
+    await row(0).locator('[name="tracker-label"]').fill('Fondness');
+    await row(0).locator('[name="tracker-about"]').fill('how fond of you they are');
+    await row(1).locator('[name="tracker-max"]').fill('50');
+    await row(2).locator('[data-action="bonds:tracker-remove"]').click();
+    await modal.locator('[data-action="bonds:tracker-add"]').click();
+    await last.locator('[name="tracker-label"]').fill('Zorble');
+    await note(modal);
+    await modal.locator('[data-action="bonds:trackers-save"]').click();
+    await told('Say what Zorble measures, so the story knows when to move it.');
+    await last.locator('[name="tracker-label"]').fill('Jealousy');
+    await modal.locator('[data-action="bonds:trackers-save"]').click();
+    await told('Trackers saved.');
+    await note();
+    if (at.side === 'port') await at.shot('bonds-trackers');
+    await frame.locator('[data-action="bonds:prompt"]').click();
+    await note(modal);
+    await modal.locator('[data-action="close-modal"]').last().click();
+    await frame.locator('[data-action="bonds:standing"]').click();
+    await told('Standing is off.');
+    await note();
+    return seen;
+  };
+  const [theirs, ours] = [await steps(original), await steps(at)];
+  await original.context.close();
+  assert.deepEqual(ours, theirs.map(said));
 });
 
 await check('a page that does not load', async ({ page, frame, press, status, closeButton, gone, shot }) => {
   let broken = true;
   await page.route('**/workspace.html', (route: any) => broken ? route.fulfill({ status: 502, body: '' }) : route.continue());
   await press();
-  await page.getByText('Unable to open the workspace. Check the host version, active chat, and browser storage.').waitFor();
+  await page.getByText('The workspace could not load. Check that Lumiverse is still running, then close this window and open it again.').waitFor();
   await shot('load-error');
   problems.length = 0;
   await closeButton.click();

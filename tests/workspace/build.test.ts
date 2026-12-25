@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
-import { buildWorkspace } from '../../scripts/build-workspace';
-import { createVersionStore, loadBuiltinSources } from '#up/release/version-store.js';
-import { sizeGroups } from '#up/release/engine-format.js';
+import { buildWorkspace, presetSummaries } from '../../scripts/build-workspace';
+import { RELEASES } from '#up/release/contract.js';
 import { publicSectionSizes } from '#up/ui/token-breakdown.js';
 import { standIns } from './harness';
 
@@ -20,10 +19,18 @@ test('the page is one file that loads nothing', async () => {
   expect(html).toContain('<div id="app"></div>');
 }, 60_000);
 
-test('the token popover shows what upstream shows for its built-in version', async () => {
-  // Upstream measures the version Dev mode has in use, and shows fixed numbers until it is loaded. Here they stay.
-  const base = new URL('../../upstream/release/sources/', import.meta.url);
-  const store = createVersionStore({ read: () => null, write() {}, loadBuiltin: () => loadBuiltinSources(base, (url: URL) => fetch(url)) });
-  await store.ensureLoaded();
-  expect({ ...sizeGroups(store.active()) }).toEqual({ ...publicSectionSizes });
+test('the presets are measured as upstream measures them, and as they are sent', async () => {
+  const presets = await presetSummaries();
+  expect(presets.map(({ label, note }) => ({ label, note }))).toEqual(RELEASES.map(({ name, note }: { name: string; note: string }) => ({ label: name, note })));
+  // What upstream's popover shows until Dev mode has loaded.
+  expect({ ...presets[0]!.sizes }).toEqual({ ...publicSectionSizes });
+  // Counted again from the preset files themselves: every text of ours, four characters to a token.
+  for (const { label, stats, sizes } of presets) {
+    const file = await Bun.file(new URL(`../../upstream/release/${label}.json`, import.meta.url)).json();
+    const texts: [string, number][] = file.prompts.filter((prompt: any) => prompt.identifier.startsWith('radiance-within-holo-')).map((prompt: any) => [prompt.identifier.slice(21), [...prompt.content].length]);
+    const sum = (keep: (key: string) => boolean) => texts.filter(([key]) => keep(key)).reduce((all, [, size]) => all + size, 0);
+    const style = (key: string) => ['writing', 'formattingRules', 'banlistBuiltIn'].includes(key);
+    expect([label, stats.chars, stats.tokens]).toEqual([label, sum(() => true), Math.ceil(sum(() => true) / 4)]);
+    expect([label, { ...sizes }]).toEqual([label, { style: sum(style), planning: sum(key => key === 'planning'), core: sum(key => !style(key) && !['planning', 'dialogueColor'].includes(key)) }]);
+  }
 });

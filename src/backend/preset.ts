@@ -215,15 +215,16 @@ export interface InstallResult {
 }
 export interface InstallOptions {
   restore?: boolean;
-  /** Release name; anything else means the default release. */
+  /** Release name. Without one, as upstream's useRelease: the shipped preset in use, or else the default. */
   name?: string;
   /** The preset to prefer among several copies, normally the one the chat uses. */
   presetId?: string;
 }
 
 async function install(spindle: SpindleAPI, userId: string, { restore, name, presetId }: InstallOptions): Promise<InstallResult> {
-  const release = name && names.includes(name) ? name : releaseName as string;
-  const copies = (await listAll(spindle, userId))
+  const all = await listAll(spindle, userId), used = all.find(preset => preset.id === presetId);
+  const release = name && names.includes(name) ? name : (used && releaseOf(used)) ?? releaseName as string;
+  const copies = all
     .filter(preset => releaseOf(preset) === release)
     .sort((a, b) => b.updated_at - a.updated_at);
   const preferred = copies.find(preset => preset.id === presetId);
