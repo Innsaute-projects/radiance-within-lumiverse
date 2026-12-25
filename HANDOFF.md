@@ -1,5 +1,5 @@
 # Handoff (2026-12-26)
-- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 5 merged and checked, tag `baseline` on it. Clean, no worktrees, nothing running. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6).
+- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 5 merged and checked, tag `baseline` on it. Clean, no worktrees, nothing running. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6), without the `Claude-Session:` line. 27 unpushed commits still have it: harmless while the repo is private; offered to the user to take it out before the first push, not answered yet.
 - **Next, 1:** the fix waves (`/wave`), agreed in full: `tasks/review-list.md`, decisions D-13 to D-20. For each group a design in `tasks/bugs/W1.md` to `W6.md`, failing tests in `tasks/bugs/repro/`, rules in `tasks/bugs/PREP.md`.
   - First, by the orchestrator: contracts of D-16, D-17 and D-20 into `plan.md` (next version), and the changes all groups need in `tests/engine/fake-spindle.ts` (the host's real events).
   - Order: W3 (A-4 before the rest of it), then W1 with W2 by one owner (both live in `client.ts`), then W4 and W5, W6 last. Files overlap: each design says where.
