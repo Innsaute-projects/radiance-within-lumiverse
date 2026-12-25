@@ -3,7 +3,7 @@
 ## Radiance Within
 
 This is a **modified port** of [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) by the Radiance
-Within contributors, version 0.4.2 (commit `3134794fbe63120840e62ae4ebc8df6b08f87c71`). An unchanged copy is in
+Within contributors, version 0.6.3 (commit `e3a7e4d08995004ae3585540ef0aadeea782fdd8`). An unchanged copy is in
 `upstream/`, with its own notice (`upstream/NOTICE.md`) and license (`upstream/UPSTREAM_LICENSE`).
 
 ## Megumin Suite
@@ -27,7 +27,7 @@ commercial use is not allowed. The bundled DM Sans and Manrope fonts are under t
 - Keeps tracked stories on the server instead of in the browser.
 - Works out with code of its own which lorebook entries only hidden blocks would wake, because Lumiverse scans before an
   extension can clean the history.
-- Converts the two shipped SillyTavern presets to Lumiverse presets. Their prompt texts are unchanged.
+- Converts the three shipped SillyTavern presets to Lumiverse presets. Their prompt texts are unchanged.
 - Patches some upstream files when building (`scripts/patches.ts`).
 - Leaves out Dev mode's imported engines, the Live frame, filling Megumin Suite presets, and moving stories over from
   SillyTavern.

@@ -13,14 +13,14 @@ import { createDrawer } from './inchat/drawer.ts';
 import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
 import { createReaders, type Readers } from './inchat/readers.ts';
-import { presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
+import { boundPresetGoesFirst, presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
 import { attachVeil } from './inchat/veil.ts';
 import type { FrameServices } from './inchat/world-frame.ts';
 import { panelView } from './inchat/world-panel.ts';
 import { createWorldWindow } from './inchat/world-window.ts';
 
-/** How long Lumiverse may take to use the preset it was just told to select. */
-const PRESET_WAIT = 2500;
+/** How long Lumiverse may take to use the preset it was just told to select: `settle` of upstream's useRelease. */
+const PRESET_WAIT = 4000;
 
 export function setup(ctx: SpindleFrontendContext): () => void {
   // In the order they were made; taken away in reverse.
@@ -53,8 +53,8 @@ export function setup(ctx: SpindleFrontendContext): () => void {
       if (!presetWorked(state)) return { text, good };
       const until = Date.now() + PRESET_WAIT;
       while (!readers.active() && Date.now() < until) await new Promise(done => setTimeout(done, 150));
-      // Selected, and still another one in use: a preset bound to the chat, the character or the persona goes first.
-      if (readers.hasChat() && !readers.active()) return { good: false, text: `The Radiance Within preset is selected, but this chat still uses “${readers.presetName() ?? 'another preset'}”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.` };
+      // Still another one in use: a bound preset goes first, or Lumiverse did not switch in time.
+      if (readers.hasChat() && !readers.active()) return { good: false, text: client.core?.snapshot.context.presetBound ? boundPresetGoesFirst(readers.presetName()) : presetOutcome('not-selected') };
       return { text, good };
     }
     async function turnOn(): Promise<void> {

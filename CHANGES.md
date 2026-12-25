@@ -1,14 +1,14 @@
 # Changes from the original
 
 Everything that differs between this port and the original
-[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.4.2 (commit `3134794`).
+[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.3 (commit `e3a7e4d`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
 seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 118 of its 122 script files run in the port as they are, 17 of them with
+- The original's code is in `upstream/`, unedited. 122 of its 126 script files run in the port as they are, 18 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -24,10 +24,11 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| The two presets are Lumiverse (Loom) presets. They are converted the way Lumiverse itself imports a SillyTavern preset. | Lumiverse has no Chat Completion presets. |
+| The three presets are Lumiverse (Loom) presets. They are converted the way Lumiverse itself imports a SillyTavern preset. | Lumiverse has no Chat Completion presets. |
 | It asks for nine permissions, and says which are missing and what each is for. | Lumiverse extensions need permissions; SillyTavern has none. |
+| The Preset page always offers the three presets, each with "Use this preset", and marks the one in use. The token popover measures that one. | The original offers them there only for the preset that Dev mode fills. Otherwise you download the file and import it. |
 | There is a drawer tab: on or off in this chat, the workspace, World State, Quick access, missing permissions. | It stands in for SillyTavern's Extensions page. |
-| It tells you when a preset bound to the chat, character or persona goes before the Radiance one. | SillyTavern's selected preset cannot be overruled that way. |
+| It tells you when a preset bound to the chat, character, persona or connection goes before the one you chose. | SillyTavern's selected preset cannot be overruled that way. |
 | Texts say Lumiverse instead of SillyTavern, and "preset editor" instead of "Prompt Manager". | It is where you are. |
 
 ### In the chat
@@ -35,9 +36,10 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Difference | Why |
 |---|---|
 | On a phone, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
-| The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | It is one of Lumiverse's floating widgets. |
+| The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar stands under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
+| With Character State in the World State window, its tab goes back to the reply before while a reply is regenerated. The original keeps the one being replaced. | Lumiverse empties a reply before it says that it is written again. |
 | A hidden update block quoted as code is hidden too. | Lumiverse takes tags out before it knows what is code. |
 | A hidden comment at the start of a line that never ends hides everything after it. | Lumiverse draws an open comment that way. |
 | A very short reply can show hidden lines in Lumiverse's message browser and chat list. | They show the raw beginning of a message, as SillyTavern's chat list does. |
@@ -47,7 +49,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| Stories are saved by the server, not in the browser, so every device you use sees the same ones. The header says "Saved in Lumiverse". | An extension has no browser storage it can rely on. |
+| Stories are saved by the server, not in the browser, so every device you use sees the same ones. The header says "Saved in Lumiverse", and messages about a save speak of Lumiverse, not of the browser's storage. | The server writes the prompt, so it needs them. |
 | A save that fails shows a moment later. The window can also say that a change is "not confirmed" or that Lumiverse "does not answer". The save is tried again for as long as Lumiverse runs. | Saves travel to the server. The browser's storage answers at once. |
 | The page behind the open workspace is slightly darker. | The window stands inside Lumiverse's own dialog. |
 | Escape closes the workspace while a reply is being written and does not stop the reply. | Lumiverse would otherwise take the key for itself. |
@@ -65,11 +67,12 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| Lumiverse's own memory, summaries, Council and vector search, and requests other extensions send by themselves, read the stored replies with their hidden blocks, Notebook secrets too. | They do not pass through anything an extension can change. The original cleans such requests in SillyTavern. |
-| Old hidden blocks still count when Lumiverse decides how much history fits, so a long chat can lose its oldest messages a little earlier. | It cuts the history before an extension sees the prompt. |
+| Lumiverse's own summaries and Council, and requests other extensions send by themselves, read the stored replies with their hidden blocks, Notebook secrets too. | They do not pass through anything an extension can change. The original cleans such requests in SillyTavern. |
+| With "vectorize chat messages" on, Lumiverse's long-term memory and vector search keep the text of hidden blocks without their tags, and memory can bring it back in a later prompt. | Lumiverse reads the stored replies for it. A regex script of the extension could keep the blocks out of the memory; the port has none. |
+| Old hidden blocks still count when Lumiverse decides how much history fits, so a long chat can lose its oldest messages a little earlier. | It cuts the history before it calls the extension's prompt interceptor. |
 | Lumiverse's prompt preview shows the trackers' instructions. | It shows a dry run as the real prompt. |
 | An entry found by vector search can be found because of a hidden block. | An extension cannot change what that search looks for. |
-| A lorebook entry with a "not" key that stands only in a hidden block stays asleep. | An extension can take an entry out of a scan, not put one in. |
+| A lorebook entry with a "not" key that stands only in a hidden block stays asleep. | The port only takes entries out of a scan. Putting one in would go past Lumiverse's own counting. |
 | If a "not" key is written differently in the story (other capitals, or part of a longer word), an entry that only a hidden block wakes can stay awake. | Lumiverse does not tell an extension whether it forces case or whole words. |
 | A lorebook entry left out of a scan does not count that turn for its delay or cooldown. | Lumiverse stops counting for entries that are left out. |
 
@@ -126,20 +129,20 @@ twice, and two windows that save the same story are told about it in the origina
 
 ## 4. Patches to the original's files
 
-39 small text replacements in 17 files, made while building. Each must match exactly once, or the build stops. The full list
+50 small text replacements in 18 files, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
 |---|---|
-| 4 in `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
-| 1 in `ui/main.js`, 2 in `ui/story-panels.js` | No page, button or text for Dev mode |
-| 2 in `ui/main.js` | "Saved in Lumiverse" instead of "Saved in this browser" |
-| 30 in all 17 files | Lumiverse instead of SillyTavern in visible texts |
+| In `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
+| In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
+| In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
+| 31 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
 
 ## 5. Not changed
 
 - What is tracked, how replies are read, and every instruction written for the model.
-- The texts of both presets.
+- The texts of the three presets.
 - The trackers run only while a Radiance Within preset is in use, known by its name. A renamed copy is your own preset.
 - Swipes, edits, deleted messages, Continue and branches count as in the original. What you set by hand comes along to a branch.
 - Settings carry over to new chats, and can be shared by all chats.

@@ -69,3 +69,4 @@
 2026-12-26 00:24:01	orch	note	review list: T3-1, the workspace in one tab closes when another tab opens a different chat (cause open; suspect the account-wide persona)
 2026-12-26 00:24:34	2	verify	CONCERNS 1
 2026-12-26 00:24:56	2	done	870539e verified in round 2 (CONCERNS 1): Continue's name can move to a message posted meanwhile, fixed by orch at the merge
+2026-12-26 00:27:39	orch	note	batch 1 merged; orch fixed at the merge: Continue's target, the bound sentence and its use in index.ts (only when presetBound), 4 s wait as upstream (part of C-1), the listener after the recovery card; docs and version 0.2.0

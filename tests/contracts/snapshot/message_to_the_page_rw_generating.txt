@@ -3,3 +3,5 @@ chatId: string
 generating: boolean
 generationType: string
 type: string
+writing: null
+writing: string

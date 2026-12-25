@@ -90,5 +90,9 @@ describe('the message being written', () => {
     // Another message is the last one after all.
     const next = host.create(chat, { is_user: false, name: 'Mira', content: 'And then?' }); await host.settle(400);
     expect(view.core.snapshot.running).toEqual({ type: 'continue', writing: next.id });
+    // What is posted while it is written is not what it goes on with.
+    host.clock = Date.now() / 1000 + 60;
+    host.create(chat, { is_user: false, name: 'ImageGen', content: 'A picture.' }); await host.settle(400);
+    expect(view.core.snapshot.running).toEqual({ type: 'continue', writing: next.id });
   });
 });

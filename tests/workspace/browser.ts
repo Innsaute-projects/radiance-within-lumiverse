@@ -371,12 +371,12 @@ await check('a preset bound to the chat goes first', async ({ page, frame, open 
   await page.evaluate(() => { const { lab } = window; lab.presets.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
   await open('preset');
   await frame.getByRole('button', { name: 'Use the Radiance Within preset' }).click();
-  await frame.getByText('The Radiance Within preset is selected, but this chat still uses “Default”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.').waitFor();
+  await frame.getByText('The Radiance Within preset was selected, but this chat still uses “Default”, which is bound to the chat, the character, the persona or the connection. Change that binding in Lumiverse to use Radiance Within here.').waitFor();
   // One of ours is bound: that it runs is no sign that the chosen one does.
   await page.evaluate(() => { window.lab.usePreset('Radiance Within Holo Alpha 1'); });
   await frame.locator('.dm-version.active', { hasText: 'Radiance Within Holo Alpha 1' }).waitFor();
   await frame.locator('.dm-version', { hasText: 'Radiant Rays' }).getByRole('button').click();
-  await frame.getByText('The “Radiant Rays V3.4” preset is selected, but this chat still uses “Radiance Within Holo Alpha 1”, which is bound').waitFor();
+  await frame.getByText('The “Radiant Rays V3.4” preset was selected, but this chat still uses “Radiance Within Holo Alpha 1”, which is bound').waitFor();
   // Nothing is bound any more, and Lumiverse does not use the chosen one in time.
   await page.evaluate(() => { Object.assign(window.lab.presets, { bound: false, unheard: true }); window.lab.usePreset('Radiance Within Holo Alpha 1'); });
   await frame.locator('.dm-version', { hasText: 'Experimental' }).getByRole('button').click();
@@ -575,6 +575,10 @@ await check('a save that cannot be read', async ({ page, frame, open, shot }) =>
   await frame.locator('[data-recovery="start"]').click();
   await frame.locator('.app-shell').waitFor();
   assert.equal((await saves(page)).length, 1);
+  // The page goes on as any other: it hears of another preset.
+  await frame.locator('.rail-button[data-nav="preset"]').click();
+  await page.evaluate(() => { window.lab.usePreset('Radiant Rays V3.4'); });
+  await frame.locator('.dm-version.active', { hasText: 'Radiant Rays' }).waitFor();
   void open;
 });
 

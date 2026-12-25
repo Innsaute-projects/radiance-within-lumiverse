@@ -294,11 +294,14 @@ export class UserSession {
       if (moved) void this.sendSnapshot(page, chat); else this.send(page, { type: 'rw:context', chatId: chat.chatId, context: chat.context });
     }
   }
-  /** The message a reply is written into. Lumiverse does not name the one it goes on with, which is the last. */
-  private writing({ chatId, type, targetMessageId, background }: Told): string | null {
+  /**
+   * The message a reply is written into. Lumiverse does not name the one it goes on with: the last that was there when it
+   * began, and not a picture or a line that an extension posts meanwhile.
+   */
+  private writing({ chatId, type, targetMessageId, background, startedAt }: Told): string | null {
     if (background) return null;
     if (type !== 'continue') return targetMessageId ?? null;
-    const last = this.chats.get(chatId)?.mirror.chat.at(-1);
+    const last = this.chats.get(chatId)?.mirror.chat.findLast(message => !(Date.parse(message.send_date) > startedAt));
     return last && !last.is_user ? last.lumiId : null;
   }
   private sendGenerating(info: Told, generating: boolean): void {

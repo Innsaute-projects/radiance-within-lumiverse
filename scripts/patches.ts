@@ -109,9 +109,9 @@ export const patches: readonly Patch[] = [
   },
   {
     file: 'ui/main.js',
-    find: `  if (nativeMode) void checkRelease().then(news => { if (news && !closed) render(); });`,
-    replace: `  if (nativeMode) void checkRelease().then(news => { if (news && !closed) render(); });
-  window.addEventListener('radiance-preset-changed', () => { void checkRelease().then(storyUpdated); });`,
+    find: `window.addEventListener('radiance-story-updated', () => {`,
+    replace: `window.addEventListener('radiance-preset-changed', () => { void checkRelease().then(storyUpdated); });
+window.addEventListener('radiance-story-updated', () => {`,
     why: 'src/workspace/boot.ts says when another preset is in use',
   },
   {

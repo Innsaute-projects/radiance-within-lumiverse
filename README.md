@@ -1,6 +1,6 @@
 # Radiance Within for Lumiverse
 
-A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.4.2 to
+A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.3 to
 Lumiverse's extension system (Spindle). It keeps track of a roleplay story in the background: World State, Body State,
 Building Layout, Bonds, Quests, Inventory, Abilities, Fame & Infamy, Rivals, The Notebook, Planted Seeds, Family Tree,
 NPC Relationships, Blocks, Dialogue Colors and Writing Check.
@@ -63,10 +63,12 @@ server's `git` needs to still have access.
 
 ## First run
 
-1. Add the preset: open Radiance Within from the drawer and use the workspace's **Preset** page. There are two:
-   **Radiance Within Holo Alpha 1** (full writing style) and **… Experimental** (shorter writing style).
-2. Make sure it is the selected preset. If it is not, pick it in Lumiverse's preset list. A preset bound to a chat,
-   character or persona takes priority over the selected one.
+1. Add the preset: open Radiance Within from the drawer, go to the workspace's **Preset** page and press **Use this
+   preset** at one of them. It is added to Lumiverse and selected.
+   - **Radiance Within Holo Alpha 1**: the full writing style, and the default.
+   - **Radiant Rays V3.4**: lighter, aimed at weaker models such as GLM.
+   - **Radiance Within Holo Alpha 1 Experimental**: Holo Alpha 1 with a shorter writing style.
+2. A preset bound to a chat, character, persona or connection takes priority over the selected one.
 3. Open a chat and write. The trackers run only while a Radiance Within preset is in use, and they know it by its name,
    as the original does: a copy you rename is your own preset, and nothing is tracked with it.
 

@@ -8,6 +8,7 @@ snapshot.context.chatId: string
 snapshot.context.groupId: null
 snapshot.context.personaId: string
 snapshot.context.presetActive: boolean
+snapshot.context.presetBound: boolean
 snapshot.context.presetName: string
 snapshot.context.userName: string
 snapshot.generating: boolean

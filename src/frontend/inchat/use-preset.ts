@@ -37,9 +37,9 @@ export async function useRadiancePreset(ctx: SpindleFrontendContext, client: Rad
 /** Upstream's words for the outcome (RELEASE_MESSAGES), with this app's name in them. */
 export const presetOutcome = (state: string): string => ((RELEASE_MESSAGES as Record<string, string>)[state] ?? RELEASE_MESSAGES.unavailable)
   .replaceAll('SillyTavern', 'Lumiverse').replace('in the Chat Completion presets', 'in Lumiverse’s presets');
-/** Selected, and still another one in use, because it is bound (ChatContext.presetBound). `chosen`: the name, where one was picked by name. */
+/** Selected, and still another one in use, because it is bound (ChatContext.presetBound): Lumiverse goes back to that one by itself. `chosen`: the name, where one was picked by name. */
 export const boundPresetGoesFirst = (inUse: string | null | undefined, chosen?: string): string => {
   const it = chosen ? `“${chosen}”` : 'Radiance Within';
-  return `The ${it} preset is selected, but this chat still uses “${inUse ?? 'another preset'}”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use ${it} here.`;
+  return `The ${it} preset was selected, but this chat still uses “${inUse ?? 'another preset'}”, which is bound to the chat, the character, the persona or the connection. Change that binding in Lumiverse to use ${it} here.`;
 };
 export const presetWorked = (state: string): boolean => ['added', 'selected', 'changed'].includes(state);

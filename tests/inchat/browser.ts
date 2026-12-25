@@ -871,6 +871,7 @@ await check('the preset button', async ({ page, start, shot, drawer, pause }) =>
   await tab.getByText('Pick “Radiance Within Holo Alpha 1” in Lumiverse’s presets.').waitFor();
   await page.evaluate(() => { window.rwLab.host.presetSwitch = true; });
   // Selected, but the chat is bound to another one.
+  await page.evaluate(() => { window.rwLab.back.context({ presetBound: true }); });
   await tab.locator('[data-do="preset"]').click();
   await tab.getByText('this chat still uses “Default”').waitFor();
   await page.evaluate(() => window.rwLab.back.open({ chatId: null }, []));
