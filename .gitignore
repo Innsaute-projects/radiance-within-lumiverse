@@ -6,3 +6,4 @@ lab/.run/
 .check/
 .claude/worktrees/
 tasks/shots/
+.claude/settings.local.json

@@ -1,10 +1,13 @@
-# Handoff
-- **Where:** `main`, 0.2.0 (upstream 0.6.3), tasks 1 to 5 merged. Not pushed: the user pushes, or says so.
-- **In flight:** nothing once the last gate is done (its result is in `tasks/log.tsv`). The user restarts WSL (8 GB limit); /tmp is lost with it.
-- **Next:** the fix waves, `/wave` on `tasks/review-list.md` (D-13, D-15). Designs and failing tests: `tasks/bugs/W1.md` to `W6.md`, `tasks/bugs/repro/`. W3's A-4 first; W1 and W2 both live in `client.ts`, best by one owner; then W4, W5; W6 last. Every group changes `tests/engine/fake-spindle.ts`: do its changes first, as scaffold.
-- **Waiting for the user's yes (contracts):** W1, `RadianceClient.core` null again while a chat loads; W6, removing `PROTOCOL`, `Snapshot.protocol`, `Snapshot.version` and `removeItem`, `key`, `length` of `SyncStore`. Told, not asked: "Use this preset" also updates an unedited older copy (W4).
-- **Waiting too:** `tasks/keepalive-proposal.md` (script fix, and `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`), `worktree.baseRef: head` for this project.
-- **New upstream:** 0.6.4 (`41be75b`): 36 files, of the rewritten ones only `index.js` (24 lines); "Continue in a new chat" (`next-chat.js`), Abilities; its Summaryception rule has no counterpart here. The user decides (D-1 holds the port at 0.6.3).
-- **To do with the fixes:** remind the user to grant `regex_scripts` and to use Recompile Memories in old chats; T3-1's tab case to be seen in the lab ("This tab is inactive").
-- **New worktrees** start on origin/main: fast-forward them to `main` at launch.
-- **Read first:** `~/.claude/skills/dispatch/run-loop.md`, `~/.claude/skills/wave/SKILL.md`, `tasks/bugs/PREP.md`. Reviewers' scripts and trial copies: `~/.cache/radiance-within-lumiverse/review-scripts`.
+# Handoff (2026-12-26)
+- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 5 merged and checked, tag `baseline` on it. Clean, no worktrees, nothing running. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6).
+- **Next, 1:** the fix waves (`/wave`), agreed in full: `tasks/review-list.md`, decisions D-13 to D-20. For each group a design in `tasks/bugs/W1.md` to `W6.md`, failing tests in `tasks/bugs/repro/`, rules in `tasks/bugs/PREP.md`.
+  - First, by the orchestrator: contracts of D-16, D-17 and D-20 into `plan.md` (next version), and the changes all groups need in `tests/engine/fake-spindle.ts` (the host's real events).
+  - Order: W3 (A-4 before the rest of it), then W1 with W2 by one owner (both live in `client.ts`), then W4 and W5, W6 last. Files overlap: each design says where.
+  - Most fixes are designs only. W3 and the core part of W2 were tried in copies.
+  - The most important for the player: B-3 (hidden text back on the page), B-2 (edit in the wrong story), C-4, C-3, C-5.
+- **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
+- **With the fixes:** see T3-1 in the lab ("This tab is inactive", two tabs of one browser) and write its rows into `CHANGES.md` (W2.md). Tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
+- **The user's own list:** issue texts to post, `tasks/outside-bugs.md`; ten minutes on a real phone.
+- **Machine:** WSL gets 8 GB (the gate needs about 5.5). `/tmp` is lost at a restart. Never more than three labs. `check.sh --e2e` can fail on the drawer tab alone (D-9): run that part again.
+- **Tools:** new worktrees start on local `main` now (`.claude/settings.local.json`; check it at the first launch). Keepalive was fixed today (backup: `~/.claude/backups/keepalive-before-2026-12-26`): ask agents for a `Keepalive:` section again, the hook has not run inside Claude Code since.
+- **Read first:** `~/.claude/skills/dispatch/run-loop.md`, `~/.claude/skills/wave/SKILL.md`. Reviewers' scripts and trial copies: `~/.cache/radiance-within-lumiverse/review-scripts`.

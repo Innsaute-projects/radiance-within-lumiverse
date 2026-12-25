@@ -15,3 +15,8 @@
 2026-12-26  D-13: the review list goes by the orchestrator's advice: groups A and B (1 to 11) fixed first, then macros in custom blocks (13), a card's post-history instructions right after the chat (14) and the simplifications (17). The prompt preview stays (15), the World State window is not rebuilt (16) (user)
 2026-12-26  D-14: secrets out of Lumiverse's memory (12): the advice was "yes, if vectorize chat messages is used". Whether it is used is still open: ask before building it
 2026-12-26  D-15: build 12 (OS-1): a regex script of the extension keeps hidden blocks out of Lumiverse's memory, with a tenth permission, `regex_scripts`; the user uses "vectorize chat messages" at times (user)
+2026-12-26  D-16: `RadianceClient.core` may be null again from a chat switch until the new chat's snapshot is in, so that no edit lands in the old story (user; contract change for W1)
+2026-12-26  D-17: `PROTOCOL`, `Snapshot.protocol`, `Snapshot.version` and `removeItem`, `key`, `length` of `SyncStore` are removed (user; contract change for W6)
+2026-12-26  D-18: "Use this preset" also updates an older copy that was not edited (user; W4, C-9)
+2026-12-26  D-19: after the fix waves the port moves to the original's 0.6.4 (`41be75b`), "Continue in a new chat" included (user; until then D-1 holds)
+2026-12-26  D-20: optional additions the designs need: W1 `rw:context-changed`, `ask` on `rw:snapshot`; W2 `ViewCore.take`, `ViewCore.waiting`, `RadianceClient.waiting`, `RadianceClient.onRefused`; W3 `Snapshot.fresh`, `rw:hello.opening`, `rw:updated`; W5 `RadianceSettings.memoryScript` and the permission `regex_scripts` (D-15) (orchestrator)

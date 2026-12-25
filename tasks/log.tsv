@@ -84,3 +84,4 @@
 2026-12-26 01:25:03	5	verify	CONCERNS 3
 2026-12-26 01:25:24	5	done	6bff29b verified (CONCERNS 3): 1 docs, 3 fixed by orch at the merge; 2 no problem, Chrome and Firefox compare with spaces
 2026-12-26 01:39:05	orch	note	last gate on 13f15cf: all browsers, unit, upstream, seams PASS; e2e: 3 of 4 groups, the fourth hit D-9 at its first step and passed when run again alone. 4 areas changed since batch 1's base, all explained (D-11, D-12, the Presets card)
+2026-12-26 01:43:38	orch	note	user's answers D-16 to D-20 recorded; keepalive fixed; worktrees of batches 1 and 2 removed; next: fix waves
