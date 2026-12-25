@@ -40,7 +40,7 @@ async function visit(options: object) {
     edge: page.locator('#radiance-dock-tab'),
     /** What has the focus: its text, or its title. */
     focused: (): Promise<string> => page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; return node?.innerText?.trim() || node?.title || node?.tagName || ''; }),
-    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), bars: page.locator('.radiance-cstate'),
+    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), bars: page.locator('.radiance-cstate:not(.is-tab)'),
   };
 }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
@@ -370,6 +370,95 @@ await check('in the bubble style', async ({ go, page, shot, pause, bars }) => {
     const again = await bars.last().boundingBox(), row = await page.locator('[data-component$="Message"]').last().boundingBox();
     assert.ok(again.y >= row.y + row.height - 1, JSON.stringify([again, row]));
   } finally { await lab.request('PUT', '/settings/chatDisplayMode', { value: 'minimal' }); }
+});
+await check('Character State in the window', async ({ go, page, shot, pause, world, hud, bars }) => {
+  const id = await lab.newChat('In the window');
+  await play(id);
+  await go(id);
+  const frame = page.frameLocator('iframe[title="Radiance Within workspace"]'), text = () => hud.locator('[data-rw-panel="people"]').innerText();
+  // Chosen on the page of the workspace that upstream has for it.
+  const choose = async (place: string, background?: boolean) => {
+    if (!await hud.count()) await world();
+    await hud.locator('.radiance-hud-page').click();
+    await frame.locator('[data-nav="blocks"]').first().click();
+    await frame.locator(`[data-action="dock:people"][data-place="${place}"]`).click();
+    if (background !== undefined) {
+      await frame.locator('[data-nav="world"]').first().click();
+      const toggle = frame.locator('[data-action="dock:toggle"]');
+      await toggle.waitFor();
+      if (await toggle.getAttribute('aria-checked') !== String(background)) await toggle.click();
+    }
+    await pause(500);
+    await page.locator('#radiance-within-dialog > header .menu_button').click();
+    await pause(500);
+  };
+  const turn = (trust: string) => ({ text: `${'She waits, and the rain goes on. '.repeat(12)}\n\n${hidden({ Bonds_Update: [`Mira.Trust: ${trust}`] })}`, delayMs: 60, chunkSize: 6 });
+  await choose('window');
+  try {
+    assert.equal(await bars.count(), 0);
+    await world();
+    await hud.locator('[data-rw-tab="people"]').click();
+    assert.match(await text(), /you came back to her first/);
+    await shot('window-people');
+    // Each reply is shown when it is finished. Until then, the one before it: Lumiverse empties a reply before it writes it anew.
+    const written = async (now: RegExp, then: RegExp, what: string, says = /^Live$/i) => {
+      await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
+      for (let n = 0; n < 4; n++) {
+        await pause(200);
+        const [sign, shown] = [await hud.locator('.radiance-hud-where').innerText(), await text()];
+        assert.ok(says.test(sign) && now.test(shown), `${what}, while it is written: ${sign}\n${shown}`);
+      }
+      await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
+      await pause(1200);
+      const shown = await text();
+      assert.ok(then.test(shown), `${what}, finished: ${shown}`);
+      assert.equal(await bars.count(), 0, what);
+    };
+    await lab.script([turn('+1 (you listened)')]);
+    // The window lies over the send button.
+    void lab.send('I listen.', { chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you listened/, 'a new reply');
+    await lab.script([turn('-1 (you looked away)')]);
+    void lab.regenerate({ chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you looked away/, 'written anew');
+    await lab.deleteMessage((await lab.lastReply(id)).id, id);
+    await pause(1000);
+    assert.match(await text(), /came back to her first/, 'deleted');
+    // "Open in the Background" too: the window says that it holds what the reply was told.
+    await choose('window', true);
+    await world();
+    await hud.locator('[data-rw-tab="people"]').click();
+    await lab.script([turn('+1 (you came closer)')]);
+    void lab.send('I come closer.', { chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you came closer/, 'in the background', /Reply in progress/i);
+    await lab.script([turn('-1 (you turned away)')]);
+    void lab.regenerate({ chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you turned away/, 'written anew, in the background', /Reply in progress/i);
+  } finally { await choose('reply', false); }
+  assert.ok(await bars.count() >= 1);
+});
+await check('stream: the reply before keeps its bar', async ({ go, page, shot, pause, bars }) => {
+  const id = await lab.newChat('The bar stays');
+  await play(id);
+  await go(id);
+  await pause();
+  const last = async () => { await page.locator('[data-chat-scroll]').evaluate((list: HTMLElement) => { list.scrollTop = list.scrollHeight; }); await pause(300); return bars.last().innerText(); };
+  assert.match(await last(), /you came back to her first/);
+  // Nothing was sent, so the finished reply is the last message the extension knows.
+  await lab.script([{ text: `${'She sews, and says nothing. '.repeat(30)}\n\n${hidden({ Bonds_Update: ['Mira.Trust: +1 (you held still)'] })}`, delayMs: 60, chunkSize: 6 }]);
+  void lab.generate({ chatId: id }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
+  assert.match(await last(), /you came back to her first/);
+  await shot('stream-bar-before');
+  // The same on a page that is loaded meanwhile.
+  await page.reload();
+  await page.locator('[data-component$="Message"]').first().waitFor();
+  await pause(1500);
+  assert.match(await last(), /you came back to her first/);
+  assert.ok(await page.evaluate(() => !!document.querySelector('[data-message-streaming]')), 'still being written');
+  await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
+  await pause(1500);
+  assert.match(await last(), /you held still/);
 });
 await check('dock', async ({ go, tab, page, shot, pause, dock, edge, hud, world }) => {
   const chat = await theChat(), width = (value: string) => lab.request('PUT', '/settings/chatWidthMode', { value });

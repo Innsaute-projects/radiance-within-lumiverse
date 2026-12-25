@@ -16,7 +16,7 @@ import own from './inchat.css' with { type: 'text' };
 import buttons from './buttons.css' with { type: 'text' };
 import drawer from './drawer.css' with { type: 'text' };
 
-const PANELS = [host, worldState, bonds, questState, bodyDiagram, bodyState, buildingDiagram, buildingLayout, livePanels, worldLive, hostDock];
+const PANELS = [host, worldState, bonds, questState, bodyDiagram, bodyState, buildingDiagram, buildingLayout, livePanels, worldLive, hostDock, characterState];
 const TEXTS = {
   panels: [...PANELS, own],
   layer: [host, buttons],

@@ -1,6 +1,6 @@
 // The extension's page side, wired as upstream's index.js does it: the buttons at the message box, the World State
-// window and dock, the bar under each reply, dialogue colors, the drawer tab, and what keeps hidden updates out of
-// sight. Everything reads from one client; setup() returns what takes all of it away again.
+// window and dock, Character State under each reply or in that window, dialogue colors, the drawer tab, and what keeps
+// hidden updates out of sight. Everything reads from one client; setup() returns what takes all of it away again.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { createClient } from './client.ts';
 import { openWorkspace, workspaceOpen } from './workspace-window.ts';
@@ -12,7 +12,7 @@ import { createDock } from './inchat/dock.ts';
 import { createDrawer } from './inchat/drawer.ts';
 import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
-import { createReaders } from './inchat/readers.ts';
+import { createReaders, type Readers } from './inchat/readers.ts';
 import { presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
 import { attachVeil } from './inchat/veil.ts';
 import type { FrameServices } from './inchat/world-frame.ts';
@@ -36,7 +36,8 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     // First: a chat may be on the page already.
     cleanups.push(attachVeil(ctx, client, list));
     const dialogue = later(attachDialogueColors(ctx, client, list));
-    const memory = browserMemory(), readers = later(createReaders(client)), layer = later(createLayer(ctx));
+    const memory = browserMemory(), layer = later(createLayer(ctx));
+    const readers: Readers = later(createReaders(client, { people: starting => bars.panel(starting) }));
 
     let workspace: { close(): void } | null = null;
     cleanups.push(() => workspace?.close());
@@ -70,7 +71,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     }));
     const dock = later(createDock(ctx, client, layer, services, world));
     const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
-    const bars = later(attachCharacterBars({ ctx, client, readers, memory, list, openPage }));
+    const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
     const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
 
     // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
@@ -98,7 +99,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
       }
       // The first snapshot, and every settings change, may bring the dock.
       if (what !== 'messages' && what !== 'generating') { dock.place(); drawer.refresh(); }
-      dialogue.refresh(); world.refresh(); dock.refresh(); bars.refresh();
+      dialogue.refresh(); world.refresh(what === 'settings'); dock.refresh(); bars.refresh();
     }));
     dock.place();
     return teardown;

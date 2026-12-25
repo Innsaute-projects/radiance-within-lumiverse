@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { HIDDEN_BLOCK_TAGS } from '#up/ui/reply-blocks.js';
 import { RELEASE_MESSAGES } from '#up/host-buttons.js';
 import type { StMessage } from '../../src/shared/contract.ts';
-import { createMarks, writingIndex } from '../../src/frontend/inchat/character-bar.ts';
+import { createMarks } from '../../src/frontend/inchat/character-bar.ts';
 import { PERMISSIONS } from '../../src/frontend/inchat/drawer.ts';
 import { browserMemory } from '../../src/frontend/inchat/local.ts';
 import { besideDrawer, isSheet, windowRect } from '../../src/frontend/inchat/place.ts';
@@ -102,35 +102,51 @@ describe('the Character State bar', () => {
     const swiped = [...chat.slice(0, -1), { ...chat.at(-1)!, swipe_id: 1 }] as StMessage[];
     expect(marks.of(swiped).at(-1)).not.toBe(first.at(-1));
   });
-  test('only the last reply is being written', () => {
-    const chat = story();
-    expect(writingIndex(chat, false)).toBe(-1);
-    expect(writingIndex(chat, true)).toBe(6);
-    expect(writingIndex([...chat, message(true, 'Hm.')], true)).toBe(-1);
-  });
 });
 
 describe('what the window reads', () => {
-  test('while a story reply is written, what it was told', async () => {
-    const back = backend(), readers = createReaders(back.client), clock = () => readers.world().view.scene.clock;
+  const open = (dock: Record<string, unknown>) => {
+    const back = backend({ settings: { dock } }), readers = createReaders(back.client);
     expect(readers.world()).toBeNull();
     back.connect();
+    return { back, readers, clock: () => readers.world().view.scene.clock };
+  };
+  test('in the background: while a story reply is written, what it was told', () => {
+    const { back, readers, clock } = open({ on: true }), next = reply('Morning.', { World_Update: ['Clock: 08:10'] });
     expect(clock()).toBe('23:05');
-    const next = reply('Morning.', { World_Update: ['Clock: 08:10'] });
-    back.generating(true, 'normal');
-    await Bun.sleep(1);
-    back.messages(7, [message(true, 'I sleep.'), next]);
+    back.messages(7, [message(true, 'I sleep.')]);
+    back.generating(true, 'normal', next.lumiId);
+    back.messages(8, [next]);
     expect(readers.writing()).toBe(true);
     expect(clock()).toBe('23:05');
-    back.generating(false);
-    await Bun.sleep(1);
+    // Another reply begins before anybody said that this one has ended: it was told of it.
+    const other = reply('Noon.', { World_Update: ['Clock: 12:00'] });
+    back.generating(true, 'normal', other.lumiId);
+    back.messages(9, [other]);
     expect(clock()).toBe('08:10');
+    back.generating(false);
+    expect(clock()).toBe('12:00');
     // A line written for you, or a question of another extension, holds nothing.
     back.generating(true, 'impersonate');
-    await Bun.sleep(1);
     expect(readers.writing()).toBe(false);
-    back.messages(8, [reply('Noon.', { World_Update: ['Clock: 12:00'] })]);
-    expect(clock()).toBe('12:00');
+    back.messages(10, [reply('Dusk.', { World_Update: ['Clock: 18:00'] })]);
+    expect(clock()).toBe('18:00');
+    readers.dispose();
+  });
+  test('nothing is held for a window that is not in the background, or not any more', () => {
+    const { back, readers, clock } = open({ on: false });
+    back.generating(true, 'continue');
+    expect([readers.generating(), readers.writing()]).toEqual([true, false]);
+    // Switched on meanwhile, it begins with the next reply.
+    back.settings({ dock: { on: true } });
+    expect(readers.writing()).toBe(false);
+    back.generating(false); back.generating(true, 'continue');
+    expect(readers.writing()).toBe(true);
+    back.messages(6, [{ ...back.chat()[6]!, mes: reply('Late.', { World_Update: ['Clock: 23:50'] }).mes }]);
+    expect(clock()).toBe('23:05');
+    back.settings({ dock: { on: false } });
+    expect(readers.writing()).toBe(false);
+    expect(clock()).toBe('23:50');
     readers.dispose();
   });
 });

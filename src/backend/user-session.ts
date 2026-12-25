@@ -35,6 +35,9 @@ type Outgoing = Unnumbered<Numbered> | Exclude<BackendMessage, Numbered>;
 /** What a snapshot already holds, or replaces. */
 const inSnapshot = ({ type }: BackendMessage) => type === 'rw:snapshot' || type === 'rw:messages' || type === 'rw:context' || type === 'rw:store' || type === 'rw:settings' || type === 'rw:generating';
 
+/** background: the player goes on reading the version there is. told: the message the pages were told is being written. */
+interface Told extends Running { background?: boolean; told?: string | null }
+
 export class UserSession {
   settings: RadianceSettings = {};
   readonly store: MemoryStore;
@@ -44,7 +47,7 @@ export class UserSession {
   private asks = new Map<string, Ask>();
   private outboxes = new Map<string, PartSender<BackendMessage>>();
   private inboxes = new Map<string, PartReceiver<FrontendMessage>>();
-  private running = new Map<string, Running>();
+  private running = new Map<string, Told>();
   /** Who wrote a key last, and the revision before the first of that writer's writes in a row. */
   private writers = new Map<string, { client: string; since: number }>();
   /** Keys that are not on disk yet because writing failed, with the revision the pages were told about. */
@@ -221,7 +224,7 @@ export class UserSession {
     unused.forEach((chat, index) => { if (index >= MAX_IDLE_CHATS || Date.now() - chat.usedAt > IDLE) { chat.dispose(); this.chats.delete(chat.chatId); } });
   }
   runningIn(chatId: string): Running | undefined { return this.running.get(chatId); }
-  started(info: Running): void {
+  started(info: Told): void {
     this.running.set(info.chatId, info);
     this.sendGenerating(info, true);
   }
@@ -277,6 +280,8 @@ export class UserSession {
     if (!pages.length) return;
     const messages = chat.mirror.chat.slice(from).map(toWire);
     for (const page of pages) this.send(page, { type: 'rw:messages', chatId: chat.chatId, from, messages });
+    const info = this.running.get(chat.chatId);
+    if (info && this.writing(info) !== info.told) this.sendGenerating(info, true);
   }
   /** moved: another workspace belongs to it now, so its saved text goes along. */
   sendContext(chat: ChatSession, moved: boolean): void {
@@ -284,8 +289,16 @@ export class UserSession {
       if (moved) void this.sendSnapshot(page, chat); else this.send(page, { type: 'rw:context', chatId: chat.chatId, context: chat.context });
     }
   }
-  private sendGenerating({ chatId, type }: Running, generating: boolean): void {
-    for (const page of this.showing(chatId)) this.send(page, { type: 'rw:generating', chatId, generating, generationType: type });
+  /** The message a reply is written into. Lumiverse does not name the one it goes on with, which is the last. */
+  private writing({ chatId, type, targetMessageId, background }: Told): string | null {
+    if (background) return null;
+    if (type !== 'continue') return targetMessageId ?? null;
+    const last = this.chats.get(chatId)?.mirror.chat.at(-1);
+    return last && !last.is_user ? last.lumiId : null;
+  }
+  private sendGenerating(info: Told, generating: boolean): void {
+    const { chatId, type } = info, writing = info.told = this.writing(info);
+    for (const page of this.showing(chatId)) this.send(page, { type: 'rw:generating', chatId, generating, generationType: type, ...(generating ? { writing } : {}) });
   }
   private concerns(key: string, chatId: string | null): boolean {
     const parts = scopeParts(key) ?? receiptScope(key);
@@ -304,11 +317,12 @@ export class UserSession {
     const context = chat?.context ?? await this.contextOf(null);
     if (!context || this.pages.get(page.session ?? '') !== page) return;
     page.chatId = context.chatId;
+    const info = chat ? this.running.get(chat.chatId) : undefined;
     const snapshot: Snapshot = {
       protocol: PROTOCOL, version: String(this.spindle.manifest.version ?? ''), seq: ++page.seq, context,
       messages: chat ? chat.mirror.chat.map(toWire) : [],
       store: this.store.entries().filter(entry => this.concerns(entry.key, context.chatId)),
-      settings: this.settings, generating: !!chat && this.running.has(chat.chatId),
+      settings: this.settings, generating: !!info, ...(info ? { running: { type: info.type, writing: info.told = this.writing(info) } } : {}),
       unsaved: [...this.unsaved.keys()].filter(key => this.concerns(key, context.chatId)),
     };
     this.post({ type: 'rw:snapshot', snapshot }, page.session);

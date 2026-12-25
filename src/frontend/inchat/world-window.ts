@@ -17,7 +17,8 @@ export interface WorldWindow {
   toggle(from?: OpenedFrom): void;
   close(options?: { focus?: boolean }): void;
   readonly isOpen: boolean;
-  refresh(): void;
+  /** `always`: also while a reply is being written. */
+  refresh(always?: boolean): void;
   dispose(): void;
 }
 
@@ -148,7 +149,7 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     open, close,
     get isOpen() { return !!now; },
     toggle(from) { if (now?.root.isConnected) close(); else open(from); },
-    refresh() { now?.frame.refresh(); },
+    refresh(always) { now?.frame.refresh(always); },
     dispose: () => close({ focus: false }),
   };
 }

@@ -132,14 +132,13 @@ await check('bars follow the story', async ({ page, start, bar, bars, pause }) =
 
 await check('no bar while a reply is written', async ({ page, start, bars, pause }) => {
   await start();
-  const add = (mes: string) => page.evaluate((text: string) => { const { put, back, story } = window.rwLab, at = back.chat().length; put(at, [story.message(false, text)]); }, mes);
-  await page.evaluate(() => { const { put, back, story } = window.rwLab; put(7, [story.message(true, 'I sleep.')]); back.generating(true); });
-  await add('');
+  // The new reply's message is left out of the chat until it has text, so until then the one before it is the newest.
+  const id = await page.evaluate(() => { const { put, back, story } = window.rwLab, sent = story.message(true, 'I sleep.'), next = story.reply('Morning.', { World_Update: ['Mira.Mood: Calm'], NPC_Inner_Chatter: ['Mira: He snores.'] }); (window as any).next = next; put(7, [sent]); back.generating(true, 'normal', next.lumiId); return next.lumiId; });
   await pause();
-  assert.equal(await bars(), '--c-c-O--'.replace('O', 'c'), 'the one before it closes');
-  const id = await page.evaluate(() => { const { back, put, story } = window.rwLab, last = back.chat().at(-1)!; put(8, [{ ...last, mes: `Morning.\n\n${story.hidden({ World_Update: ['Mira.Mood: Calm'], NPC_Inner_Chatter: ['Mira: He snores.'] })}` }]); return last.lumiId; });
+  assert.equal(await bars(), '--c-c-O-');
+  await page.evaluate(() => { const { put } = window.rwLab; put(8, [(window as any).next]); });
   await pause();
-  assert.equal(await bars(), '--c-c-c--', 'not before it is finished');
+  assert.equal(await bars(), '--c-c-c--', 'the one before it closes, and it has none before it is finished');
   await page.evaluate(() => window.rwLab.back.generating(false));
   await pause();
   assert.equal(await bars(), '--c-c-c-O');
@@ -148,6 +147,281 @@ await check('no bar while a reply is written', async ({ page, start, bars, pause
   await page.evaluate(() => window.rwLab.back.generating(true, 'impersonate'));
   await pause();
   assert.equal(await bars(), '--c-c-c-O');
+});
+
+await check('only the message being written has no bar', async ({ page, start, bars, pause }) => {
+  await start();
+  const bar = async (want: string, why: string) => { await pause(); assert.equal(await bars(), want, why); };
+  // You sent nothing, or another member of the group answers.
+  await page.evaluate(() => { const { back, put, story } = window.rwLab, one = story.message(false, 'She yawns.'), two = story.message(false, 'Tomas laughs.'); (window as any).two = two; back.generating(true, 'normal', one.lumiId); put(7, [one]); });
+  await bar('--c-c-c-', 'the first one has its text and not its end');
+  // The second one begins, and nobody said that the first one has ended.
+  await page.evaluate(() => { const { back } = window.rwLab; back.generating(true, 'normal', (window as any).two.lumiId); });
+  await bar('--c-c-cO', 'the first one is finished');
+  await page.evaluate(() => { const { back, put } = window.rwLab; put(8, [(window as any).two]); back.generating(false); });
+  await bar('--c-c-ccO', 'and the second one');
+  // Written anew, gone on with, and another version in the background, which leaves the one you read alone.
+  await page.evaluate(() => { const { put, back } = window.rwLab, last = back.chat().at(-1)!; (window as any).last = { ...last }; put(8, [{ ...last, mes: '', swipe_id: 1 }]); back.generating(true, 'swipe'); });
+  await bar('--c-c-cc-', 'written anew');
+  await page.evaluate(() => { const { put, back } = window.rwLab; back.generating(false); put(8, [(window as any).last]); });
+  await bar('--c-c-ccO', 'stopped');
+  await page.evaluate(() => window.rwLab.back.generating(true, 'continue'));
+  await bar('--c-c-cc-', 'gone on with');
+  await page.evaluate(() => { const { back } = window.rwLab; back.generating(false); back.generating(true, 'swipe', null); });
+  await bar('--c-c-ccO', 'in the background');
+});
+
+await check('a page that comes while a reply is written', async ({ page, start, bars, hud, dock, world, pause }) => {
+  // The page is loaded again, or is a second one: the snapshot names the message, with its text there or not yet.
+  const begin = (written: boolean, dock: object) => page.evaluate(([written, dock]: any) => { const { story } = window.rwLab, next = story.reply('Morning.', { NPC_Inner_Chatter: ['Mira: He snores.'] }); return { messages: [...story.story(), ...(written ? [{ ...next, lumiId: 'next' }] : [])], generating: true, running: { type: 'normal', writing: 'next' }, settings: { dock } }; }, [written, dock]);
+  await start(await begin(false, {}));
+  assert.equal(await bars(), '--c-c-O');
+  await page.evaluate(() => window.rwLab.stop());
+  await start(await begin(true, {}));
+  assert.equal(await bars(), '--c-c-c-');
+  await page.evaluate(() => window.rwLab.stop());
+  // The window and the dock show the reply before it.
+  await start(await begin(true, { people: 'window' }));
+  await world();
+  await hud.locator('[data-rw-tab="people"]').click();
+  assert.match(await hud.locator('[data-rw-panel="people"]').innerText(), /hand higher/);
+  await page.evaluate(() => window.rwLab.stop());
+  await start(await begin(true, { people: 'window', on: true, size: 100, side: 'right' }));
+  await dock.locator('[data-rw-tab="people"]').click();
+  assert.match(await dock.locator('[data-rw-panel="people"]').innerText(), /hand higher/);
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause();
+  assert.match(await dock.locator('[data-rw-panel="people"]').innerText(), /He snores/);
+});
+
+// ------------------------------------------- Character State as a tab of the window --
+const WINDOW = { settings: { dock: { people: 'window' } } };
+const COLORS = { 'addons.color': true, 'dialogueColors.assignments': [{ id: 'mira', name: 'Mira', color: '#12ab9f', traits: '', avoid: '' }] };
+const words = (text: string) => text.replace(/\s+/g, ' ').trim();
+const setDock = (page: any, patch: object) => page.evaluate((patch: object) => { window.rwLab.back.core.setDock(patch); }, patch);
+
+await check('Character State moves to the window and back', async ({ page, start, shot, bar, bars, hud, world, pause, focused }) => {
+  await start();
+  await world();
+  const tabs = () => hud.locator('[data-rw-tab]').evaluateAll((nodes: HTMLElement[]) => nodes.map(node => node.dataset.rwTab)), under = words(await bar('m7').locator('.radiance-cstate-body').innerText());
+  assert.deepEqual(await tabs(), ['world', 'layout', 'inventory', 'quests', 'body', 'abilities']);
+  // With the window open: the bars go and the tab comes at once.
+  await setDock(page, { people: 'window' });
+  await pause();
+  assert.equal(await bars(), '-------');
+  assert.deepEqual(await tabs(), ['world', 'people', 'layout', 'inventory', 'quests', 'body', 'abilities']);
+  const tab = hud.locator('[data-rw-tab="people"]'), panel = hud.locator('[data-rw-panel="people"]');
+  assert.equal(words(await tab.innerText()), 'Character State');
+  await tab.click();
+  assert.equal(words(await panel.innerText()), under, 'what the bar of the newest reply showed');
+  await shot('window-people');
+  // Its own switch keeps the focus, and is the one the bars have.
+  const all = hud.locator('[data-rp-bonds="all"]'), here = hud.locator('[data-rp-bonds="here"]');
+  assert.doesNotMatch(await panel.innerText(), /Tomas/);
+  await all.focus(); await page.keyboard.press('Enter');
+  await pause(80);
+  assert.match(await panel.innerText(), /Tomas[\s\S]*Not here/i);
+  assert.deepEqual([await all.getAttribute('aria-pressed'), await here.getAttribute('aria-pressed')], ['true', 'false']);
+  assert.match(await focused(), /^All characters/);
+  assert.equal((await memory(page)).bondsAll, true);
+  await shot('window-people-all');
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter');
+  await pause(80);
+  assert.match(await focused(), /^In this scene/);
+  assert.equal((await memory(page)).bondsAll, false);
+  await all.click();
+  // Back under the replies: the open tab is gone, and World State stands there instead.
+  await setDock(page, { people: 'reply' });
+  await pause(300);
+  assert.equal(await bars(), '--c-c-O');
+  assert.equal(await tab.count(), 0);
+  assert.equal(await hud.locator('[data-rw-panel]').getAttribute('data-rw-panel'), 'world');
+  assert.match(await bar('m7').innerText(), /Tomas/, 'everyone, as chosen in the window');
+  // Both Edit buttons open its page.
+  await setDock(page, { people: 'window' });
+  await pause();
+  await tab.click();
+  await panel.locator('[data-nav="bonds"]').click();
+  await world();
+  await tab.click();
+  await hud.locator('.radiance-hud-page').click();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['bonds', 'bonds']);
+});
+
+await check('the tab follows the newest reply', async ({ page, start, bars, hud, world, pause }) => {
+  await start(WINDOW);
+  await world();
+  const text = () => hud.locator('[data-rw-panel="people"]').innerText();
+  await hud.locator('[data-rw-tab="people"]').click();
+  // A new reply counts when it is finished.
+  await page.evaluate(() => { const { put, back, story } = window.rwLab, next = story.reply('Morning.', { World_Update: ['Mira.Mood: Calm'], NPC_Inner_Chatter: ['Mira: He snores.'] }); put(7, [story.message(true, 'I sleep.')]); back.generating(true, 'normal', next.lumiId); put(8, [next]); });
+  await pause();
+  assert.match(await text(), /hand higher/);
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause();
+  assert.match(await text(), /Calm[\s\S]*He snores/);
+  // Written anew: Lumiverse puts an empty version in its place first, so the replaced one is gone.
+  for (const type of ['swipe', 'regenerate']) {
+    await page.evaluate((type: string) => { const { put, back } = window.rwLab, last = back.chat().at(-1)!; put(8, [{ ...last, mes: '', swipe_id: last.swipe_id + 1 }]); back.generating(true, type); }, type);
+    await pause();
+    assert.match(await text(), /hand higher/, type);
+    await page.evaluate((type: string) => { const { put, back, story } = window.rwLab, last = back.chat().at(-1)!; put(8, [{ ...last, mes: story.reply('Noon.', { NPC_Inner_Chatter: [`Mira: By ${type}.`] }).mes }]); }, type);
+    await pause();
+    assert.match(await text(), /hand higher/, type);
+    await page.evaluate(() => window.rwLab.back.generating(false));
+    await pause();
+    assert.match(await text(), new RegExp(`By ${type}\\.`));
+  }
+  // The open window is not drawn while a reply goes on, as upstream's.
+  await page.evaluate(() => window.rwLab.back.generating(true, 'continue'));
+  await pause();
+  assert.match(await text(), /By regenerate\./);
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  // Deleted: the one before it.
+  await page.evaluate(() => { window.rwLab.put(7, []); });
+  await pause();
+  assert.match(await text(), /hand higher/);
+  assert.equal(await bars(), '-------');
+  // No reply yet, and one that says nothing of anybody.
+  await page.evaluate(() => { window.rwLab.put(1, []); });
+  await pause();
+  assert.match(await text(), /Nothing to show yet\./);
+  // Both blocks out of the stack: no tab.
+  await page.evaluate(() => { const { back, story } = window.rwLab, [entry] = story.saved('chat-1', { 'blockStack.order': ['world', 'inventory'] }); back.store([{ ...entry!, rev: 2 }]); });
+  await pause();
+  assert.equal(await hud.locator('[data-rw-tab="people"]').count(), 0);
+});
+
+await check('Character State in the dock', async ({ page, start, shot, bars, dock, pause }) => {
+  await start({ settings: { dock: { on: true, side: 'right', size: 100, people: 'window' } } });
+  assert.equal(await bars(), '-------');
+  const panel = dock.locator('[data-rw-panel="people"]');
+  await page.locator('.composer textarea').focus();
+  await dock.locator('[data-rw-tab="people"]').click();
+  await pause();
+  await shot('dock-people');
+  await dock.locator('[data-rp-bonds="all"]').click();
+  await pause();
+  assert.match(await panel.innerText(), /Tomas/);
+  assert.equal(await page.evaluate(() => document.activeElement!.tagName), 'TEXTAREA', 'you go on typing');
+  assert.ok(await panel.evaluate((node: HTMLElement) => node.scrollWidth <= node.clientWidth + 1));
+  await shot('dock-people-all');
+  await setDock(page, { people: 'reply' });
+  await pause(300);
+  assert.equal(await bars(), '--c-c-O');
+  assert.equal(await dock.locator('[data-rw-tab="people"]').count(), 0);
+  await setDock(page, { people: 'window' });
+  await pause(300);
+  assert.equal(await bars(), '-------');
+  assert.equal(await dock.locator('[data-rw-tab="people"]').count(), 1);
+  // While a reply is written it shows what that reply was told: written anew, the story without it; gone on with, all of it.
+  await dock.locator('[data-rw-tab="people"]').click();
+  const during = async (type: string, blank: boolean, want: RegExp) => {
+    await page.evaluate(([type, blank]: any) => { const { put, back } = window.rwLab, last = back.chat().at(-1)!; (window as any).last = { ...last }; if (blank) put(6, [{ ...last, mes: '', swipe_id: 1 }]); back.generating(true, type); }, [type, blank]);
+    await pause();
+    assert.match(await panel.innerText(), want, type);
+    assert.match(await dock.locator('.radiance-hud-where').innerText(), /Reply in progress/i);
+    await page.evaluate(() => { const { put, back } = window.rwLab; put(6, [(window as any).last]); back.generating(false); });
+    await pause();
+    assert.match(await panel.innerText(), /hand higher/, type);
+  };
+  await during('swipe', true, /One step to the left/);
+  await during('continue', false, /hand higher/);
+});
+
+await check('the place of Character State, changed while a reply is written', async ({ page, start, bars, hud, dock, world, pause }) => {
+  const begin = () => page.evaluate(() => { const { put, back, story } = window.rwLab, next = story.reply('Morning.', { NPC_Inner_Chatter: ['Mira: He snores.'] }); (window as any).next = next; put(7, [story.message(true, 'I sleep.')]); back.generating(true, 'normal', next.lumiId); });
+  const end = async () => { await page.evaluate(() => { const { put, back } = window.rwLab; put(8, [(window as any).next]); back.generating(false); }); await pause(300); };
+  const seen = async (at: any) => [(await bars()).slice(0, 7), await at.locator('[data-rw-tab="people"]').count()];
+  // Not in the background: there at once, in an open window and in one that is opened then.
+  await start();
+  await world();
+  await begin();
+  await setDock(page, { people: 'window' });
+  await pause(300);
+  assert.deepEqual(await seen(hud), ['-------', 1]);
+  assert.match(await hud.locator('.radiance-hud-where').innerText(), /^Live$/i, 'nothing is held here');
+  await hud.locator('.radiance-hud-close').click();
+  await setDock(page, { people: 'reply' });
+  await pause(300);
+  await world();
+  assert.deepEqual(await seen(hud), ['--c-c-O', 0]);
+  await setDock(page, { people: 'window' });
+  await pause(300);
+  await hud.locator('[data-rw-tab="people"]').click();
+  assert.match(await hud.locator('[data-rw-panel="people"]').innerText(), /hand higher/);
+  await end();
+  assert.match(await hud.locator('[data-rw-panel="people"]').innerText(), /He snores/);
+  await page.evaluate(() => window.rwLab.stop());
+  // In the background it shows what the reply was told, as upstream: the bars follow at once and the tab at the end.
+  await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
+  await begin();
+  await setDock(page, { people: 'window' });
+  await pause(300);
+  assert.deepEqual(await seen(dock), ['-------', 0]);
+  await end();
+  assert.deepEqual(await seen(dock), ['-------', 1]);
+});
+
+await check('dialogue colors on the people', async ({ page, start, shot, bar, hud, world, pause }) => {
+  await page.evaluate((values: any) => { const lab = window.rwLab; lab.start({ store: lab.story.saved('chat-1', values) }); }, COLORS);
+  await pause(300);
+  /** Who wears which color, by the class of what shows them. */
+  const worn = (at: any, selector: string) => at.locator(selector).evaluateAll((nodes: HTMLElement[]) => nodes.map(node => `${node.querySelector('h3, h4, strong')!.textContent} ${node.classList.contains('has-color') ? node.style.getPropertyValue('--who') : '-'}`));
+  await bar('m3').locator('.radiance-cstate-head').click();
+  await pause();
+  assert.deepEqual(await worn(bar('m3'), '.rp-thought'), ['Mira #12AB9F', 'Tomas #5FA8FF'], 'yours, and the story’s own for whoever has none');
+  assert.deepEqual(await worn(bar('m7'), '.rp-bond-row'), ['Mira #12AB9F']);
+  const frame = (node: any) => node.evaluate((node: HTMLElement) => { const { borderTopColor, backgroundImage } = getComputedStyle(node); return `${borderTopColor} ${backgroundImage} ${getComputedStyle(node.querySelector('h4')!).color}`; });
+  const colored = await frame(bar('m7').locator('.rp-thought'));
+  await shot('bar-colors');
+  await world();
+  assert.deepEqual(await worn(hud, '.rp-character:not(.rp-you)'), ['Mira #12AB9F']);
+  await shot('window-colors');
+  // Another color, given in the workspace, is in older bars too; and off, nobody has one.
+  const save = (values: object, rev: number) => page.evaluate(([values, rev]: any) => { const { back, story } = window.rwLab, [entry] = story.saved('chat-1', values); back.store([{ ...entry!, rev }]); }, [values, rev]);
+  await save({ ...COLORS, 'dialogueColors.assignments': [{ ...COLORS['dialogueColors.assignments'][0], color: '#c0392b' }] }, 2);
+  await pause();
+  assert.deepEqual(await worn(bar('m3'), '.rp-thought'), ['Mira #C0392B', 'Tomas #5FA8FF']);
+  assert.deepEqual(await worn(hud, '.rp-character:not(.rp-you)'), ['Mira #C0392B']);
+  // A color the story picks later reaches the bars above it.
+  await page.evaluate(() => { const { put, story } = window.rwLab; put(7, [story.reply('Tomas comes up.', { World_Update: ['Tomas.Mood: Sheepish'] }), story.message(true, 'Hm.'), story.reply('“You.”', { Colors_Update: ['Dorian = #7fd18b'], World_Update: ['Offscreen: Tomas = down in the cellar'] })]); });
+  await pause();
+  // The window stands over it.
+  await bar('m5').locator('.radiance-cstate-head').evaluate((node: HTMLElement) => node.click());
+  await pause();
+  assert.deepEqual(await worn(bar('m5'), '.rp-thought'), ['Dorian #7FD18B']);
+  assert.deepEqual(await worn(hud, '.rp-away > li'), ['Tomas #5FA8FF'], 'also of somebody who stepped away');
+  await save({ ...COLORS, 'addons.color': false }, 3);
+  await pause();
+  assert.deepEqual([await worn(bar('m5'), '.rp-thought'), await worn(bar('m3'), '.rp-thought'), await worn(hud, '.rp-character:not(.rp-you)')], [['Dorian -'], ['Mira -', 'Tomas -'], ['Mira -']]);
+  assert.notEqual(await frame(bar('m3').locator('.rp-thought').first()), colored);
+});
+
+await check('Standing, the sender’s own thoughts, and people met in passing', async ({ page, start, shot, bar, bars, pause }) => {
+  await start();
+  await page.evaluate(() => { const { put, story } = window.rwLab; put(7, [story.message(true, 'Hm.'), story.reply('She nods.', { Bonds_Update: ['Mira.Standing: +3 (you kept your word)', 'Otto.Start: Affection 3, Trust 4, Standing 2 (sold you a pipe)'], NPC_Inner_Chatter: ['He means it.'] })]); });
+  await pause(300);
+  const standing = bar('m9').locator('.rp-bond-row.has-standing .rw-standing');
+  assert.ok(await standing.count() >= 1);
+  assert.match(await bar('m9').innerText(), /Mira[\s\S]*He means it\.[\s\S]*Bonds/, 'a line without a name is the sender’s');
+  const look = await standing.first().evaluate((node: HTMLElement) => { const track = node.querySelector('.rw-standing-track')!, dot = node.querySelector('.rw-standing-dot')!; return [track.getBoundingClientRect().height, dot.getBoundingClientRect().width, getComputedStyle(track, '::before').backgroundImage.startsWith('linear-gradient')]; });
+  assert.deepEqual(look, [8, 14, true], 'the slider is drawn');
+  await bar('m9').scrollIntoViewIfNeeded();
+  await shot('bar-standing');
+  const listed = async (at: any) => (await at.locator('.rp-bond-row h4').allInnerTexts()).sort();
+  await bar('m9').locator('[data-rp-bonds="all"]').click();
+  assert.deepEqual(await listed(bar('m9')), ['Mira', 'Otto', 'Tomas']);
+  // Thirty messages later the others are left out, unless somebody gave a quest that is still open.
+  const add = () => page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, Array.from({ length: 34 }, (_, n) => n % 2 ? story.message(false, `The rain goes on, ${n}.`) : story.message(true, `I wait, ${n}.`))); });
+  await add();
+  await pause(300);
+  const last = page.locator('.row').last().locator('.radiance-cstate');
+  assert.match(await bars(), /O$/);
+  assert.deepEqual(await listed(last), ['Mira']);
+  await page.evaluate(() => { const { back, put, story } = window.rwLab, bonds = back.core.services.bonds, history = bonds.history; bonds.history = () => ({ ...history(), askers: () => ['Otto'] }); put(back.chat().length, [story.message(true, 'Hm.'), story.message(false, 'She yawns.')]); });
+  await pause(300);
+  assert.deepEqual(await listed(page.locator('.radiance-cstate.is-open').last()), ['Mira', 'Otto']);
 });
 
 // ----------------------------------------------------------- World State window --
@@ -387,7 +661,7 @@ await check('Open in the Background', async ({ page, start, shot, hud, dock, edg
   assert.equal(await page.evaluate(() => document.activeElement!.tagName), 'TEXTAREA');
   await dock.locator('[data-rw-tab="world"]').click();
   // While a reply is written it shows what that reply was told.
-  await page.evaluate(() => { const { back, put, story } = window.rwLab; put(7, [story.message(true, 'I sleep.')]); back.generating(true); put(8, [story.reply('Morning.', { World_Update: ['Clock: 08:10', 'Wx: Clear'] })]); });
+  await page.evaluate(() => { const { back, put, story } = window.rwLab; const next = story.reply('Morning.', { World_Update: ['Clock: 08:10', 'Wx: Clear'] }); put(7, [story.message(true, 'I sleep.')]); back.generating(true, 'normal', next.lumiId); put(8, [next]); });
   await pause();
   assert.match(await dock.innerText(), /Reply in progress[\s\S]*23:05/i);
   await shot('dock-writing');
@@ -458,9 +732,10 @@ await check('hidden blocks are never on the page while they come in', async ({ p
     // Token by token, as it streams in; each state is looked at when it would be painted.
     const seen = await page.evaluate(async ({ text, secret }: any) => {
       const { chatView, back, put, story } = window.rwLab, at = back.chat().length;
-      back.generating(true);
-      put(at, [story.message(false, '')]);
-      const message = back.chat().at(-1)!;
+      // The page has the new message at once, and the backend leaves it out until it has text.
+      const message = story.message(false, '');
+      back.generating(true, 'normal', message.lumiId);
+      chatView.mount(message, '', true);
       const shown = () => (chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement).innerText, bad: string[] = [];
       const words = secret.split(' ').slice(0, 2).join(' ');
       for (let end = 3; end <= text.length + 2; end += 3) {
@@ -635,6 +910,21 @@ await check('on a phone', async ({ page, start, shot, bar, hud, dock, edge, worl
   await hud.locator('.radiance-hud-close').tap();
   await drawer();
   await shot('phone-drawer');
+}, PHONE);
+
+await check('Character State in the window on a phone', async ({ page, start, shot, bars, hud, world, pause }) => {
+  await start({ ...WINDOW, store: await page.evaluate((values: any) => window.rwLab.story.saved('chat-1', values), COLORS) });
+  assert.equal(await bars(), '-------');
+  await world();
+  await hud.locator('[data-rw-tab="people"]').tap();
+  await pause(80);
+  await shot('phone-people');
+  await hud.locator('[data-rp-bonds="all"]').tap();
+  await pause(80);
+  assert.match(await hud.locator('[data-rw-panel="people"]').innerText(), /Tomas/);
+  await shot('phone-people-all');
+  const wide = await hud.evaluate((node: HTMLElement) => { const host = (node.getRootNode() as ShadowRoot).host; return host.scrollWidth - host.clientWidth; });
+  assert.ok(wide <= 1, `${wide}px too wide`);
 }, PHONE);
 
 await check('teardown leaves nothing', async ({ page, start, world, pause }) => {

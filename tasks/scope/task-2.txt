@@ -1,0 +1,17 @@
+# task-2: 4dc269f and uncommitted changes against baseline (ede4f06)
+# source  src/backend/backend.ts               |  2 +-
+# source  src/backend/user-session.ts          | 24 ++++++++++++++++-----
+# source  src/core/view-core.ts                | 10 +++++----
+# source  src/frontend/inchat/character-bar.ts | 88 ++++++++++++++++++++++++++++++++++++++++++++++------------------------------
+# source  src/frontend/inchat/inchat.css       |  5 ++---
+# source  src/frontend/inchat/local.ts         |  2 +-
+# source  src/frontend/inchat/readers.ts       | 55 +++++++++++++++++++++++++++++------------------
+# source  src/frontend/inchat/styles.ts        |  2 +-
+# source  src/frontend/inchat/veil.ts          |  2 +-
+# source  src/frontend/inchat/world-frame.ts   | 16 +++++++++-----
+# source  src/frontend/inchat/world-panel.ts   |  9 +++++---
+# source  src/frontend/inchat/world-window.ts  |  5 +++--
+# source  src/frontend/index.ts                | 13 ++++++------
+# source  src/shared/contract.ts               |  9 +++++++-
+message_to_the_page_rw_generating: 2 lines came, 0 went   tasks/scope/task-2/message_to_the_page_rw_generating.diff
+CHANGED 1 areas

@@ -46,7 +46,6 @@
 #radiance-hud-window.is-narrow .rp-inv-boxes > .is-hands { grid-column: 1 / -1; }
 #radiance-hud-window.is-narrow .rp-phase-dock { position: static; margin: 16px -12px -20px; padding: 12px; }
 #radiance-hud-window.is-narrow .rp-drawer-preview { display: none; }
-#radiance-hud-window.is-narrow .rp-you.is-compact { margin-bottom: 0; }
 
 /* In Lumiverse's own pop-up its header names the window and closes it. */
 #radiance-hud-window.is-modal { border-radius: 10px; }
@@ -60,6 +59,6 @@
 #radiance-hud-window.is-docked .rp-tab-bar { top: calc(var(--rw-head) / var(--dock-size, 1)); }
 #radiance-hud-window.is-docked .radiance-hud-head { cursor: default; padding: 0 .5rem; }
 
-/* The Character State bar stands under the reply, across the message's width. */
-.radiance-cstate { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
+/* The Character State bar stands under the reply, across the message's width. As a tab it reads like the others. */
+.radiance-cstate:not(.is-tab) { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
 @container radiance-cstate (max-width: 420px) { .radiance-cstate .radiance-cstate-head { padding: 8px 14px; } }

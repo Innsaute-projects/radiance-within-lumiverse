@@ -36,8 +36,11 @@ export interface WorldFrame {
   setPlace(place: FramePlace): void;
   setBig(big: boolean): void;
   setDock(side: 'left' | 'right', size: number): void;
-  /** Draws soon, once for many changes at the same moment. */
-  refresh(): void;
+  /**
+   * Draws soon, once for many changes at the same moment. The window waits for the end of a reply that is being written,
+   * as upstream's does; `always`: for what you chose yourself.
+   */
+  refresh(always?: boolean): void;
   reset(): void;
   focus(): void;
   dispose(): void;
@@ -96,7 +99,7 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
   }, true);
   frame.addEventListener('click', () => { typing?.focus({ preventScroll: true }); typing = null; });
 
-  // "Live", or that a reply is being written: until it is finished, the window shows what it was told.
+  // "Live", or that a reply is being written and the window shows what it was told.
   function sayLive() {
     const writing = readers.writing(), text = writing ? 'Reply in progress' : 'Live';
     frame.classList.toggle('is-writing', writing);
@@ -104,8 +107,11 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
   }
   function draw() { sayLive(); panel.draw(); }
   let timer: ReturnType<typeof setTimeout> | undefined;
-  function refresh() { timer ??= setTimeout(() => { timer = undefined; draw(); }, SETTLE); }
-  const stop = readers.onWriting(() => { sayLive(); refresh(); });
+  function refresh(always = false) {
+    if (current !== 'dock' && !always && readers.generating()) return;
+    timer ??= setTimeout(() => { timer = undefined; draw(); }, SETTLE);
+  }
+  const stop = readers.onWriting(() => { sayLive(); refresh(readers.writing()); });
 
   let current = place;
   const label = (button: HTMLElement, text: string) => { button.title = text; button.setAttribute('aria-label', text); };

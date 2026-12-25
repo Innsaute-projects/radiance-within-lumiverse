@@ -71,6 +71,12 @@ export interface Snapshot {
   store: StoreEntry[];
   settings: RadianceSettings;
   generating: boolean;
+  /**
+   * There while `generating` is true. `writing`: the lumiId of the message the reply is written into; null when that is
+   * none a page shows as unfinished (a swipe made in the background). A new reply's message is left out of the chat until
+   * it has text.
+   */
+  running?: { type: string; writing: string | null };
   /** Keys whose newest text could not be written to disk yet. The backend goes on trying. */
   unsaved?: string[];
 }
@@ -99,7 +105,8 @@ export type BackendMessage =
    */
   | { type: 'rw:store-failed'; origin: string; key: string; error: string }
   | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
-  | { type: 'rw:generating'; chatId: string; generating: boolean; generationType: string }
+  /** `writing`: as in Snapshot.running. It comes again, still generating, when another reply begins or the message is known only then. */
+  | { type: 'rw:generating'; chatId: string; generating: boolean; generationType: string; writing?: string | null }
   | { type: 'rw:reply'; id: string; ok: true; value: unknown }
   | { type: 'rw:reply'; id: string; ok: false; error: string }
   /** The question arrived; its snapshot follows. This one and the parts stay between the client and the backend. */
