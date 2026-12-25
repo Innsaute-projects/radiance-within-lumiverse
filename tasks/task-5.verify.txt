@@ -1,0 +1,22 @@
+CONCERNS 3
+Reviewed b0d1b2d..6bff29b
+
+What each change is for: lab/config.ts launch()/BROWSER picks the browser; both browser.ts files use it; setup.sh installs Firefox and WebKit; check.sh adds --browsers, groups/two-users in --e2e with at most three labs, and shows known/exception/note lines; WebKit exceptions, one test race fix, drawer retry and SIGTERM filter make the new runs pass.
+
+Concerns:
+1. scripts/check.sh --e2e length: there is now a fourth lab job and the last inchat shard waits for a free lab, so a plain --e2e run takes longer than before. CLAUDE.md says to run the check in the foreground (about 5 minutes); the report gives only the job's own time and says --browsers --e2e passes the 10-minute foreground limit, so whether plain --e2e still fits is worth a look.
+2. tests/workspace/browser.ts: the race fix (all browsers, Chrome included) and the WebKit space-stripped page comparison go beyond the "launch part" the task owns, and I find no decision or orchestrator note for them (the logged note covers only the drawer retry and SIGTERM). Space-stripping also hides any real missing-space difference from the original in WebKit, on every compared page.
+3. lab/config.ts launch() against scripts/setup.sh: setup always installs into $RW_TOOLS/browsers, but launch() keeps a PLAYWRIGHT_BROWSERS_PATH already in the environment. On such a machine check.sh --browsers passes its folder test and the browsers are then looked for elsewhere.
+
+Design choices:
+- setup.sh always installs Firefox and WebKit, before bun install (plan: installed through setup.sh; "always, and fatal on failure" is the owner's). Doubtful: an offline or failed download now stops setup of any fresh worktree, also for work that needs only Chrome.
+- BROWSER is the variable name, and an unknown value throws at launch (plan names it; the throw is the owner's). Doubtful: BROWSER is commonly set by the system (WSL, for one), and then running a browser.ts by hand fails instead of using Chrome. check.sh sets it itself, so the gate is not affected.
+- --browsers runs chrome, firefox, webkit one kind after the other, and can be combined with paths and --e2e (owner).
+- groups and two-users share one lab, run one after the other, both run even if the first fails, 1500 s limit against 600 s for the rest (plan and owner).
+- A PASS also prints known:, exception: and drawer note lines (plan for known:, owner for the others).
+- groups.ts and two-users.ts try the drawer tab a second time with a note; real.ts does not (orchestrator note 2026-12-26 01:00, D-9).
+- two-users.ts "Lumiverse restarts under both" drops the extension's SIGTERM "Runtime exited" message, from the stop until 12 s after it is back (orchestrator note).
+- WebKit exceptions: page text compared without spaces, download names with _ for spaces, each pause waits for a frame (owner). The first is the broad one, see concern 2.
+- Docs (README, lab/README, docs/NEXT.md) left to the orchestrator; CLAUDE.md's "about 5 minutes" for --e2e may be out of date too (owner).
+
+Approvals: no frozen item changed; no approved-changes file needed for snapshots. Uncommitted changes: none.

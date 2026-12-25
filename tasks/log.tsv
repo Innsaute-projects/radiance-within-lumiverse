@@ -73,3 +73,13 @@
 2026-12-26 00:27:57	orch	note	task 5 launched on 5901a4f, worktree fast-forwarded
 2026-12-26 00:28:13	5	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aefecb8730240fe59, branch worktree-agent-aefecb8730240fe59
 2026-12-26 00:41:30	orch	note	merge of batch 1: gate with e2e PASS but for the version in the presets' mark (pin no longer holds it); seams PASS; 7 areas changed, all explained: D-11, D-12, version, the Presets card
+2026-12-26 00:54:07	orch	note	task 5's worktree fast-forwarded to b0d1b2d, its base from now on
+2026-12-26 00:54:13	5	parked	check --e2e with the two new scripts, id 6b2ec2d0065a44c7, log /tmp/claude-1000/s/175805990614/scratchpad/e2e.log
+2026-12-26 00:59:57	5	question	two-users.ts and groups.ts (task 4's) fail beside other labs: D-9 needs full.ts's second try, and Lumiverse's own SIGTERM notice at its restart must not count; may I edit both?
+2026-12-26 01:00:05	orch	note	task 5 question answered: one retry with a note for the drawer tab in groups.ts and two-users.ts (setup there), and our runtime's SIGTERM message ignored in 'Lumiverse restarts under both' only; real.ts keeps the known failure (D-9)
+2026-12-26 01:00:39	5	parked	check --browsers --e2e, id 6b2ec45e2d8b411d, log /tmp/claude-1000/s/175805990614/scratchpad/full.log
+2026-12-26 01:15:33	5	parked	check --browsers after a fix of a race in the workspace test, id 6b2ec7dc206d25f4, log /tmp/claude-1000/s/175805990614/scratchpad/full2.log
+2026-12-26 01:17:08	orch	note	preparing the fix waves while task 5 runs: six read-only agents write tasks/bugs/W1..W6.md with repro tests (rules in tasks/bugs/PREP.md); one looks at keepalive, one at the bugs that are not ours
+2026-12-26 01:24:05	5	built	6bff29b: check --browsers PASS, --e2e groups all passed, scope UNCHANGED against b0d1b2d; no bug of the port in Firefox or WebKit; report tasks/task-5.report.md
+2026-12-26 01:25:03	5	verify	CONCERNS 3
+2026-12-26 01:25:24	5	done	6bff29b verified (CONCERNS 3): 1 docs, 3 fixed by orch at the merge; 2 no problem, Chrome and Firefox compare with spaces

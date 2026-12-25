@@ -12,3 +12,6 @@
 2026-12-25  D-10: prompts, saved fields and presets were pinned again at 0.6.3; what changed there is the original's own (follows D-1)
 2026-12-25  D-11: optional fields `rw:generating.writing` and `Snapshot.running`, so that a page knows which message is being written (orchestrator, an addition; contract v2)
 2026-12-25  D-12: optional field `ChatContext.presetBound`, so that a page can say that a bound preset goes first (orchestrator, an addition; contract v3)
+2026-12-26  D-13: the review list goes by the orchestrator's advice: groups A and B (1 to 11) fixed first, then macros in custom blocks (13), a card's post-history instructions right after the chat (14) and the simplifications (17). The prompt preview stays (15), the World State window is not rebuilt (16) (user)
+2026-12-26  D-14: secrets out of Lumiverse's memory (12): the advice was "yes, if vectorize chat messages is used". Whether it is used is still open: ask before building it
+2026-12-26  D-15: build 12 (OS-1): a regex script of the extension keeps hidden blocks out of Lumiverse's memory, with a tenth permission, `regex_scripts`; the user uses "vectorize chat messages" at times (user)
