@@ -7,7 +7,7 @@ export function backend(change: Partial<Snapshot> = {}) {
   const sent: FrontendMessage[] = [], calls: { method: string; args: unknown[] }[] = [];
   const listeners = new Set<(what: any) => void>(), relays = new Set<(message: BackendMessage) => void>();
   const snapshot: Snapshot = { protocol: 1, version: 'test', seq: 1, context: { ...chat }, messages: story(), store: saved(), settings: {}, generating: false, ...change };
-  const answers: Record<string, unknown> = { useRelease: { state: 'selected', presetId: 'preset-rw' }, missingPermissions: [] };
+  const answers: Record<string, unknown> = { useRelease: { state: 'selected', presetId: 'preset-rw' }, missingPermissions: [], toast: true };
   let core: ViewCore | null = null, seq = 1;
   const send = (message: FrontendMessage) => {
     sent.push(message);

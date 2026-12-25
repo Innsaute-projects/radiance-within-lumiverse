@@ -1,11 +1,7 @@
-// Lumiverse messages in the shape the upstream trackers read, with the hidden blocks from the vault back in place.
-import { IDENTIFIER, type StMessage } from '../shared/contract';
-import { entryFor, joinReply, readVault, type VaultData } from '../core/vault';
+// Lumiverse messages in the shape the upstream trackers read.
+import type { StMessage } from '../shared/contract';
 
-/**
- * A message as an event carries it (extra.spindle_metadata) or as chat.getMessages gives it (metadata beside
- * extra). Both hold the same fields otherwise.
- */
+/** A message as an event carries it or as chat.getMessages gives it. What is read here is the same in both. */
 export interface LumiMessage {
   id: string;
   index_in_chat: number;
@@ -17,7 +13,6 @@ export interface LumiMessage {
   swipes: (string | null)[];
   swipe_dates: number[];
   extra?: Record<string, any>;
-  metadata?: Record<string, any>;
   hidden?: boolean;
 }
 
@@ -28,19 +23,11 @@ export function isoDate(value: unknown): string {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
 
-export const vaultOf = (message: LumiMessage): VaultData | null =>
-  readVault((message.metadata ?? message.extra?.spindle_metadata)?.[IDENTIFIER]);
-
-export const activeSwipe = (message: LumiMessage): number =>
+const activeSwipe = (message: LumiMessage): number =>
   Number.isSafeInteger(message.swipe_id) && message.swipe_id >= 0 ? message.swipe_id : 0;
 
 /** The date a swipe is known by. Only an old import has none of its own. */
 const dateOf = (message: LumiMessage, swipe: number) => message.swipe_dates?.[swipe] ?? message.send_date;
-
-function textOf(message: LumiMessage, swipe: number, text: string, vault: VaultData | null): string {
-  if (message.is_user || !vault) return text;
-  return joinReply(text, entryFor(vault, message.swipes ?? [], message.swipe_dates ?? [], swipe));
-}
 
 export interface ConvertOptions {
   /** Also the other swipes: only a branch asks for them (chat-branch.js). */
@@ -48,7 +35,7 @@ export interface ConvertOptions {
 }
 
 export function toStMessage(message: LumiMessage, { swipes = false }: ConvertOptions = {}): StMessage {
-  const swipe = activeSwipe(message), extra = message.extra ?? {}, vault = vaultOf(message);
+  const swipe = activeSwipe(message), extra = message.extra ?? {};
   const note = !message.is_user && extra.spindle_role === 'system';
   const stamps = (index: number) => { const date = isoDate(dateOf(message, index)); return { send_date: date, gen_started: date, gen_finished: date }; };
   // Upstream only asks which kind of message this is and whether something is attached.
@@ -61,14 +48,14 @@ export function toStMessage(message: LumiMessage, { swipes = false }: ConvertOpt
     is_user: !!message.is_user,
     is_system: message.hidden === true || extra.hidden === true || note,
     name: message.name ?? '',
-    mes: textOf(message, swipe, message.content ?? '', vault),
+    mes: message.content ?? '',
     ...stamps(swipe),
     swipe_id: swipe,
     extra: kept,
   };
   if (typeof speaker === 'string' && speaker) result.original_avatar = speaker;
   if (swipes && !message.is_user && (message.swipes?.length ?? 0) > 1) {
-    result.swipes = message.swipes.map((text, index) => index === swipe ? result.mes : textOf(message, index, text ?? '', vault));
+    result.swipes = message.swipes.map((text, index) => index === swipe ? result.mes : text ?? '');
     result.swipe_info = message.swipes.map((_, index) => ({ ...stamps(index), extra: kept }));
   }
   return result;

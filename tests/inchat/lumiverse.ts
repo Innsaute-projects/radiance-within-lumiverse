@@ -1,4 +1,4 @@
-// A make-believe Lumiverse page: a chat whose rows come and go, a drawer, floating widgets, dock panels and pop-ups,
+// A make-believe Lumiverse page: a chat whose rows come and go, a drawer, floating widgets, mounts and pop-ups,
 // with the parts of `ctx` that the in-chat code uses. It behaves as Lumiverse's documentation and page do, in little.
 import type { StMessage } from '../../src/shared/contract.ts';
 
@@ -9,18 +9,19 @@ const make = (tag: string, className = '', parent?: Element) => { const node = d
 // ------------------------------------------------------------ how a message is drawn --
 // As Lumiverse 1.3 does it: tag interceptors first, then Markdown, then a sanitizer that drops unknown tags and
 // keeps their text. Only what matters to hidden blocks and dialogue colours is here.
-interface Interceptor { tagName: string; removeFromMessage?: boolean }
+interface Interceptor { tagName: string; removeFromMessage?: boolean; displaySlot?(payload: { content: string }): { key: string } | null }
 export const interceptors = new Set<Interceptor>();
+const EXTENSION = 'rw-test';
 export function strip(text: string, streaming: boolean): string {
-  for (const { tagName, removeFromMessage } of interceptors) {
+  for (const { tagName, removeFromMessage, displaySlot } of interceptors) {
     if (removeFromMessage === false) continue;
-    text = text.replace(new RegExp(`<${tagName}\\b([^>]*)>([\\s\\S]*?)</${tagName}>`, 'gi'), '');
-    if (streaming) text = text.replace(new RegExp(`<${tagName}\\b([^>]*)>[\\s\\S]*$`, 'i'), '<div class="pending">Radiance Within is processing this part of the message...</div>');
+    text = text.replace(new RegExp(`<${tagName}\\b([^>]*)>([\\s\\S]*?)</${tagName}>`, 'gi'), (_all, _attributes, content) => { const slot = displaySlot?.({ content }); return slot ? `<span data-spindle-tag-display="${EXTENSION}" data-spindle-tag-display-key="${slot.key}" style="display:block;width:100%;aspect-ratio:10;"></span>` : ''; });
+    if (streaming) text = text.replace(new RegExp(`<${tagName}\\b([^>]*)>[\\s\\S]*$`, 'i'), `<div class="spindle-message-tag-pending" data-spindle-extension-id="${EXTENSION}">Radiance Within is processing this part of the message...</div>`);
   }
   return text;
 }
 export function draw(text: string, streaming: boolean): string {
-  const lines = strip(text, streaming).split('\n'), blocks: string[] = [];
+  const lines = strip(text, streaming).replace(/[“”]/g, '"').replace(/[‘’]/g, "'").split('\n'), blocks: string[] = [];
   let open: string[] = [];
   const close = () => { if (open.length) blocks.push(`<p>${inline(open.join('\n'))}</p>`); open = []; };
   for (let i = 0; i < lines.length; i++) {
@@ -42,7 +43,7 @@ const inline = (text: string) => text
   // Inside a paragraph only a whole comment is one; another is text.
   .replace(/<!--(?![\s\S]*?-->)/g, '&lt;!--')
   .replace(/<font color="([^"]*)">/g, '<span style="color:$1">').replace(/<\/font>/g, '</span>')
-  .replace(/(?<![=\w])"([^"<>\n]+)"/g, '<span class="dialogue">&quot;$1&quot;</span>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\n/g, '<br>');
+  .replace(/(?<![=\w])"([^"<>\n]+)"/g, '<span class="_proseDialogue_x">&quot;$1&quot;</span>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\n/g, '<br>');
 
 // ------------------------------------------------------------------ the chat --
 const rows = new Map<string, { row: HTMLElement; content: HTMLElement; text: string }>();
@@ -65,6 +66,9 @@ export const chatView = {
       rows.set(message.lumiId, known = { row, content, text: '' });
       setTimeout(() => { for (const record of records) if (record.id === message.lumiId && row.isConnected && !row.contains(record.wrapper)) row.append(record.wrapper); }, 30);
     }
+    // What React keeps with an element of what it was drawn from; `react: false` is a page that has none.
+    if (host.react) (known.content as any).__reactFiber$test = { memoizedProps: { content: text, isUser: message.is_user, isStreaming: streaming }, return: null, alternate: null };
+    known.content.toggleAttribute('data-message-streaming', streaming);
     const html = draw(text, streaming);
     // React writes the message again only when it is another one.
     if (known.text !== html) { known.text = html; known.content.innerHTML = html; }
@@ -85,7 +89,7 @@ const events = new Map<string, Set<Handler>>();
 export const emit = (name: string, payload: unknown) => { for (const handler of events.get(name) ?? []) handler(payload); };
 export const host = {
   granted: new Set(['ui_panels', 'presets']), selected: [] as string[], presetSwitch: true as boolean | 'refuses',
-  widgets: 0, actions: new Map<string, () => void>(), touch: [] as string[],
+  widgets: 0, react: true, drawer: new Set<(state: { open: boolean }) => void>(),
 };
 const denied = (permission: string) => { if (!host.granted.has(permission)) throw new Error(`PERMISSION_DENIED:${permission}`); };
 const size = () => ({ width: innerWidth, height: innerHeight });
@@ -121,15 +125,6 @@ function floatWidget(options: any = {}) {
     destroy() { outer.remove(); root.remove(); }, onDragEnd(handler: Handler) { ends.add(handler); return () => ends.delete(handler); },
   };
 }
-function dockPanel(options: any) {
-  denied('ui_panels');
-  const outer = make('div', `dock ${options.edge}`, $('#app')), content = make('div', 'dock-content', outer), root = make('div');
-  outer.style.width = `${options.size}px`;
-  document.documentElement.style.setProperty(`--dock-${options.edge}`, `${options.size}px`);
-  requestAnimationFrame(() => content.append(root));
-  return { root, panelId: 'dock-1', collapse() {}, expand() {}, isCollapsed: () => false, setTitle() {}, setSize(width: number) { outer.style.width = `${width}px`; }, setMinSize() {}, setMaxSize() {}, onVisibilityChange: () => () => {},
-    destroy() { outer.remove(); root.remove(); document.documentElement.style.removeProperty(`--dock-${options.edge}`); } };
-}
 function modal(options: any) {
   const back = make('div', 'backdrop', $('#app')), box = make('div', 'modal', back), head = make('div', 'modal-head', box), body = make('div', 'modal-body', box), root = make('div', '', body);
   make('strong', '', head).textContent = options.title;
@@ -157,18 +152,21 @@ export const ctx: any = {
     getMessageId: (target: Element) => target.closest<HTMLElement>('[data-message-id]')?.dataset.messageId ?? null,
     findMessageElement: (id: string) => document.querySelector(`[data-message-id="${CSS.escape(id)}"]`),
     listMessageElements: () => [...document.querySelectorAll<HTMLElement>('[data-message-id]')].map(element => ({ messageId: element.dataset.messageId!, element })),
+    addStyle(css: string) { const style = make('style', 'extension', document.head); style.textContent = css; return () => style.remove(); },
     cleanup() { for (const { wrapper } of records.splice(0)) wrapper.remove(); },
   },
   events: { on(name: string, handler: Handler) { if (!events.has(name)) events.set(name, new Set()); events.get(name)!.add(handler); return () => events.get(name)!.delete(handler); }, emit },
   messages: { registerTagInterceptor(options: Interceptor) { interceptors.add(options); return () => interceptors.delete(options); } },
   permissions: { request: async (names: string[]) => { for (const name of names) host.granted.add(name); return [...host.granted]; }, getGranted: async () => [...host.granted] },
-  host: { capabilities: {}, surfaces: {
+  state: { get: () => ({ open: $('.drawer').classList.contains('open') }), subscribe(_id: string, handler: (state: { open: boolean }) => void) { host.drawer.add(handler); return () => host.drawer.delete(handler); } },
+  host: { capabilities: { 'message-tag-display-slot-v1': 1 }, extensionInstallationId: EXTENSION, surfaces: {
     list: () => host.presetSwitch ? [{ kind: 'entity_action', id: 'switch_preset', label: 'Switch preset' }] : [],
     invoke: async (_ref: unknown, params: any) => { denied('presets'); if (host.presetSwitch === 'refuses') throw new Error('HOST_ACTION_UNAVAILABLE:entity_action:switch_preset'); host.selected.push(params.presetId); },
   } },
   ui: {
     geometry: { layoutViewportSize: size, getUiScale: () => 1 },
-    createFloatWidget: floatWidget, requestDockPanel: dockPanel, showModal: modal,
+    createFloatWidget: floatWidget, showModal: modal,
+    mount(point: string) { const target = $(`[data-spindle-mount="${point}"]`); return target.querySelector<HTMLElement>(':scope > div') ?? make('div', '', target); },
     registerDrawerTab(options: any) {
       const root = make('div', '', $('.drawer-body')), opened = new Set<() => void>();
       $('.drawer-title').textContent = options.headerTitle ?? options.title;
@@ -178,7 +176,8 @@ export const ctx: any = {
       const button = make('button', 'action', $('.extras'));
       button.innerHTML = `${options.iconSvg ?? ''}<span></span>`;
       button.querySelector('span')!.textContent = options.label;
-      return { actionId: options.id, setLabel() {}, setSubtitle() {}, setEnabled() {}, onClick(handler: () => void) { button.addEventListener('click', handler); return () => button.removeEventListener('click', handler); }, destroy() { button.remove(); } };
+      button.hidden = options.enabled === false;
+      return { actionId: options.id, setLabel() {}, setSubtitle() {}, setEnabled(on: boolean) { button.hidden = !on; }, onClick(handler: () => void) { button.addEventListener('click', handler); return () => button.removeEventListener('click', handler); }, destroy() { button.remove(); } };
     },
   },
 };

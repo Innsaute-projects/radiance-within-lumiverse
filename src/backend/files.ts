@@ -5,10 +5,19 @@
 // only what is saved again while a write is on its way is put together.
 import type { SpindleAPI } from 'lumiverse-spindle-types';
 import { scopeParts } from '#up/host-state.js';
-import { hashText } from '../core/vault';
 
 const RECEIPT_PREFIX = 'radiance-within:hud-receipt:v1:';
 export const SETTINGS_KEY = 'radiance-within:port-settings';
+
+/** A short name for any text. */
+function hashText(text: string): string {
+  const pass = (seed: number) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(16).padStart(8, '0');
+  };
+  return pass(2166136261) + pass(0x9747b28c);
+}
 
 /** An id as a part of a path. One that could trouble a file system is known by its hash. */
 const safe = (id: string) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ? id : `x${hashText(id)}${id.length}`;
@@ -31,7 +40,10 @@ export function pathOf(key: string): string {
 }
 
 export interface Saved { key: string; value: string; rev: number }
-interface Job { text: string | null; done: Promise<void> }
+/** wake: ends the pause before the next try. */
+interface Job { text: string | null; done: Promise<void>; wake(): void }
+/** The longest pause between two tries, in ms. Short: until one succeeds, a restart loses the text. */
+const SLOWEST = 3_000;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export class UserFiles {
@@ -39,7 +51,8 @@ export class UserFiles {
   private unreadable = new Set<string>();
   private jobs = new Map<string, Job>();
 
-  constructor(private spindle: SpindleAPI, private userId: string) {}
+  /** told: hears each time a text could not be saved, and with null once it is saved after all. */
+  constructor(private spindle: SpindleAPI, private userId: string, private told: (key: string, error: string | null) => void = () => {}) {}
 
   private get disk() { return this.spindle.userStorage; }
 
@@ -56,8 +69,9 @@ export class UserFiles {
    * upstream sees a damaged workspace in it, stops tracking, and offers it for download.
    */
   async read(key: string): Promise<Saved | null> {
-    const path = pathOf(key);
-    await this.settled(path);
+    const path = pathOf(key), job = this.jobs.get(path);
+    // What waits to be written is newer than the file.
+    if (job) return job.text === null ? null : this.parse(job.text, key);
     let text: string;
     try {
       if (await this.disk.exists(path, this.userId)) text = await this.disk.read(path, this.userId);
@@ -93,17 +107,17 @@ export class UserFiles {
     catch (error) { this.spindle.log.warn(`Could not list ${folder}: ${messageOf(error)}`); return []; }
   }
 
-  /** Saves a text, or with null removes it. Does not wait. */
+  /** Saves a text, or with null removes it. Does not wait. A text that cannot be saved is tried again for as long as it takes. */
   write(key: string, value: string | null, rev: number): void {
     const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
-    if (job) { job.text = text; return; }
-    const next: Job = { text, done: Promise.resolve() };
+    if (job) { job.text = text; job.wake(); return; }
+    const next: Job = { text, done: Promise.resolve(), wake() {} };
     this.jobs.set(path, next);
-    next.done = this.run(path, next);
+    next.done = this.run(key, path, next);
   }
-  private async run(path: string, job: Job): Promise<void> {
+  private async run(key: string, path: string, job: Job): Promise<void> {
     await null; // writes of the same moment go together
-    for (let tries = 0; ;) {
+    for (let failures = 0; ;) {
       const text = job.text;
       try {
         if (this.unreadable.has(path)) {
@@ -117,29 +131,40 @@ export class UserFiles {
           await this.disk.write(`${path}.new`, text, this.userId);
           await this.disk.move(`${path}.new`, path, this.userId);
         }
-        tries = 0;
       } catch (error) {
-        this.spindle.log.error(`Could not save ${path}: ${messageOf(error)}`);
-        if (++tries < 5) { await new Promise(resolve => setTimeout(resolve, 200 * tries * tries)); continue; }
+        if (++failures <= 5 || failures % 100 === 0) this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
+        if (job.text !== null) this.told(key, messageOf(error));
+        // Quickly at first, then every few seconds, and at once when there is something newer to save.
+        if (job.text !== text) continue;
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, Math.min(200 * failures * failures, SLOWEST));
+          job.wake = () => { clearTimeout(timer); resolve(); };
+        });
+        job.wake = () => {};
+        continue;
       }
-      if (job.text === text) break;
+      if (job.text !== text) continue;
+      if (failures) { this.spindle.log.info(`${path} is saved after all.`); this.told(key, null); }
+      break;
     }
     this.jobs.delete(path);
   }
-  private settled(path: string): Promise<void> { return this.jobs.get(path)?.done ?? Promise.resolve(); }
   /** Waits until everything handed over is on disk. */
   async flush(): Promise<void> { while (this.jobs.size) await Promise.all([...this.jobs.values()].map(job => job.done)); }
 
   /** Removes the saved workspaces and receipts of a deleted chat, or of a deleted character. */
   async forget({ chat, character }: { chat?: string; character?: string }): Promise<void> {
-    await this.flush();
+    const folderOf = (kind: string, [owner, folder]: string[]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}`
+      : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
+    // Nothing that still waits to be written may bring a file back.
+    const waiting = [...this.jobs].filter(([path]) => { const [kind, ...rest] = path.split('/'); return folderOf(kind!, rest) !== null; }).map(([, job]) => job);
+    for (const job of waiting) { job.text = null; job.wake(); }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (waiting.length) await Promise.race([Promise.all(waiting.map(job => job.done)), new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
+    clearTimeout(timer);
     for (const kind of ['workspaces', 'receipts']) {
       const folders = new Set<string>();
-      for (const name of await this.list(kind)) {
-        const [owner, folder] = name.split('/');
-        if (character && owner === `character-${safe(character)}`) folders.add(`${kind}/${owner}`);
-        else if (chat && folder === safe(chat)) folders.add(`${kind}/${owner}/${folder}`);
-      }
+      for (const name of await this.list(kind)) { const folder = folderOf(kind, name.split('/')); if (folder) folders.add(folder); }
       for (const folder of folders) try { await this.disk.delete(folder, this.userId); } catch (error) { this.spindle.log.warn(`Could not remove ${folder}: ${messageOf(error)}`); }
     }
   }

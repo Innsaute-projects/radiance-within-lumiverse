@@ -44,6 +44,12 @@ export function createChatList(ctx: SpindleFrontendContext): ChatList {
     }
     tell(touched, moved);
   });
+  // HTML with styles of its own is drawn in a shadow root, which no observer from outside sees; Lumiverse says when.
+  const DRAWN = 'lumiverse:message-content-layout';
+  function drawn(event: Event) {
+    const row = event.target instanceof Element && event.target.shadowRoot ? rowOf(event.target) : null;
+    if (row) tell(new Set([row]), false);
+  }
   // The child of the list that a node belongs to.
   function rowOf(node: Node): Element | null {
     if (!list || node === list || !list.contains(node)) return null;
@@ -60,12 +66,13 @@ export function createChatList(ctx: SpindleFrontendContext): ChatList {
     if (disposed) return;
     const first = rows()[0]?.row.parentElement ?? null;
     if (first === list && (first || watching)) return;
-    contents.disconnect(); gone.disconnect();
+    contents.disconnect(); gone.disconnect(); list?.removeEventListener(DRAWN, drawn);
     list = first;
     if (first) {
       page.disconnect(); watching = false;
       contents.observe(first, { childList: true, subtree: true, characterData: true });
       gone.observe(first);
+      first.addEventListener(DRAWN, drawn);
       tell(new Set(rows().map(item => item.row)), true);
     } else if (!watching) { watching = true; page.observe(document.body, { childList: true, subtree: true }); }
   }
@@ -76,6 +83,6 @@ export function createChatList(ctx: SpindleFrontendContext): ChatList {
     rows,
     onChange(listener) { listeners.add(listener); const now = new Set(rows().map(item => item.row)); if (now.size) listener(now, true); return () => listeners.delete(listener); },
     find,
-    dispose() { disposed = true; contents.disconnect(); gone.disconnect(); page.disconnect(); listeners.clear(); },
+    dispose() { disposed = true; list?.removeEventListener(DRAWN, drawn); contents.disconnect(); gone.disconnect(); page.disconnect(); listeners.clear(); },
   };
 }

@@ -1,23 +1,26 @@
-// What happens to the assembled messages of a story reply. Pure: no host access.
+// What happens to the assembled messages of a request. Pure: no host access.
 import type { LlmMessageDTO, LlmMessagePartDTO } from 'lumiverse-spindle-types';
-import { stripHiddenHistory } from '#up/history-filter.js';
+import { attachSecretFilter, stripHiddenHistory } from '#up/history-filter.js';
+import { EventSource, eventTypes } from '../compat/context';
 
 /** Fields the host adds for interceptors; the published type does not name them all. */
 export type PromptMessage = LlmMessageDTO & { __isChatHistory?: boolean; sourceMessageId?: string };
 export type StoryType = 'normal' | 'swipe' | 'regenerate' | 'continue';
 export const STORY_TYPES: readonly string[] = ['normal', 'swipe', 'regenerate', 'continue'];
 
-/**
- * Takes hidden blocks out of the replies in the history, as upstream's history filter does. Replies from the
- * vault have none; this is for the ones that were left as they are. keep: the reply being continued.
- */
+/** One reply as upstream's history filter leaves it. */
+export function strip(text: string, tags: string[]): string {
+  const chat = [{ is_user: false, mes: text }];
+  return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text;
+}
+
+/** Takes hidden blocks out of the replies in the history, as upstream's history filter does. keep: the reply being continued. */
 export function stripHistory(messages: PromptMessage[], tags: string[], keep?: string): PromptMessage[] {
-  const strip = (text: string) => { const chat = [{ is_user: false, mes: text }]; return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text; };
   const out: PromptMessage[] = [];
   for (const message of messages) {
     if (!message.__isChatHistory || message.role === 'user' || (keep !== undefined && message.sourceMessageId === keep)) { out.push(message); continue; }
     if (typeof message.content === 'string') {
-      const content = strip(message.content);
+      const content = strip(message.content, tags);
       if (content === message.content) out.push(message);
       // Nothing else was in it, and some providers refuse an empty message.
       else if (content) out.push({ ...message, content });
@@ -25,7 +28,7 @@ export function stripHistory(messages: PromptMessage[], tags: string[], keep?: s
       let changed = false;
       const content = message.content.flatMap((part): LlmMessagePartDTO[] => {
         if (part.type !== 'text') return [part];
-        const text = strip(part.text);
+        const text = strip(part.text, tags);
         if (text === part.text) return [part];
         changed = true;
         return text ? [{ ...part, text }] : [];
@@ -34,6 +37,18 @@ export function stripHistory(messages: PromptMessage[], tags: string[], keep?: s
     }
   }
   return out;
+}
+
+/**
+ * Upstream's attachSecretFilter for one request: what the Notebook, Planted Seeds, NPC Relationships and the
+ * character thoughts keep from the player stays out of a request that does not explain those blocks itself.
+ * It is upstream's own code, told of this one generation. active: a Radiance Within preset is in use.
+ */
+export async function hideSecrets(messages: PromptMessage[], type: string, active: boolean): Promise<void> {
+  const eventSource = new EventSource(), host = { eventSource, eventTypes };
+  attachSecretFilter({ getContext: () => host, isActive: async () => active });
+  await eventSource.emit(eventTypes.GENERATION_STARTED, type, {}, false);
+  await eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun: false });
 }
 
 /**

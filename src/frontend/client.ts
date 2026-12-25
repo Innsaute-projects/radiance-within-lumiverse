@@ -1,12 +1,20 @@
 // The page's side of the protocol: says which chat is open, keeps the view of it up to date, asks the backend
 // for what only it can do, and passes every message on to the workspace frame.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
-import type { BackendCalls, BackendMessage, FrontendMessage, RadianceClient, ViewCore } from '../shared/contract';
+import type { BackendCalls, BackendMessage, FrontendMessage, RadianceClient, Snapshot, ViewCore } from '../shared/contract';
+import { PartReceiver, PartSender } from '../shared/parts';
 import { createViewCore, type ViewChange } from '../core/view-core';
 
 const CALL_TIMEOUT = 20_000, SLOW_CALL_TIMEOUT = 60_000;
 /** A hello is said again when nothing comes back: the backend may still be starting. */
 const HELLO_AGAIN = [2_000, 4_000, 8_000, 15_000, 30_000];
+/** Once the backend has heard it, a long chat may take its time on a slow line. Every part that comes starts this anew. */
+const SNAPSHOT_PATIENCE = 60_000;
+/** A save the backend has not confirmed by then counts as failed until it does. */
+const SAVE_PATIENCE = 30_000;
+/** A long message begins again when not one of its parts is answered for this long: the backend was restarted. */
+const PART_PATIENCE = 120_000;
+type Save = Extract<FrontendMessage, { type: 'rw:store-set' }>;
 /** Settings a snapshot depends on. Lumiverse tells extensions' backends about none of them. */
 const WATCHED = ['activeChatId', 'activePersonaId', 'activeLoomPresetId'];
 
@@ -28,24 +36,91 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   const calls = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   let core: ViewCore | null = null, disposed = false, sent = 0;
   let soon: ReturnType<typeof setTimeout> | null = null, again: ReturnType<typeof setTimeout> | null = null, tries = 0, waiting = false;
+  /** The question that is open, and the chat it is about. */
+  let ask = { id: '', chatId: null as string | null }, asks = 0;
   let toldLight: boolean | null = null;
 
   const each = <T>(listeners: Set<(value: T) => void>, value: T) => { for (const listener of [...listeners]) try { listener(value); } catch (error) { console.error('[Radiance Within]', error); } };
-  const post = (message: FrontendMessage) => { if (!disposed) try { ctx.sendToBackend(message); } catch (error) { console.warn('[Radiance Within] Could not reach the backend.', error); } };
+  const put = (message: FrontendMessage) => { if (!disposed) try { ctx.sendToBackend(message); } catch (error) { console.warn('[Radiance Within] Could not reach the backend.', error); } };
+  const sender = new PartSender<FrontendMessage>(put, clientId, PART_PATIENCE), receiver = new PartReceiver<BackendMessage>(put);
+  /** Everything to the backend goes through here, the frame's messages too. */
+  function post(message: FrontendMessage): void {
+    if (disposed) return;
+    if (message.type === 'rw:store-set') {
+      expect(message);
+      // Of several saves that wait for a slow line only the last one counts.
+      sender.send(message, { replaces: older => older.type === 'rw:store-set' && older.key === message.key && older.clientId === message.clientId });
+    } else if (message.type === 'rw:hello') sender.send(message, { replaces: older => older.type === 'rw:hello' && older.clientId === message.clientId });
+    else sender.send(message);
+  }
+
+  // Saves the backend has not answered yet. A page that shows "saved" while nothing answers would lose the edit.
+  const saves = new Map<string, { message: Save; timer: ReturnType<typeof setTimeout> | null; failed: boolean }>();
+  const saveId = (origin: string, key: string) => `${origin}\n${key}`;
+  function expect(message: Save): void {
+    const { clientId: origin, key } = message, id = saveId(origin, key), save = saves.get(id) ?? { message, timer: null, failed: false };
+    save.message = message;
+    saves.set(id, save);
+    if (save.timer) clearTimeout(save.timer);
+    save.timer = setTimeout(() => {
+      save.timer = null; save.failed = true;
+      deliver({ type: 'rw:store-failed', origin, key, error: 'Lumiverse does not answer.' });
+    }, SAVE_PATIENCE);
+  }
+  /** True when that save had been called failed before. */
+  function answered(origin: string, key: string): boolean {
+    const id = saveId(origin, key), save = saves.get(id);
+    if (save?.timer) clearTimeout(save.timer);
+    saves.delete(id);
+    return save?.failed === true;
+  }
+  /** A snapshot shows which saves arrived. One that got lost is sent again; this page's own core sees to its own. */
+  function settleSaves({ store, seq }: Snapshot): void {
+    for (const { message } of [...saves.values()]) {
+      const { clientId: origin, key, value } = message, entry = store.find(item => item.key === key);
+      if ((entry?.value ?? null) !== value) { if (origin !== clientId) post(message); }
+      else if (answered(origin, key) && entry) deliver({ type: 'rw:store', seq, entries: [entry], origin, saved: true });
+    }
+  }
   const openChat = () => { try { return ctx.getActiveChat().chatId || null; } catch { return null; } };
 
-  function hello(): void {
+  /** repeat: the same question once more, for a backend that may not have heard it. */
+  function hello(repeat = false): void {
     if (disposed) return;
     if (soon) { clearTimeout(soon); soon = null; }
     waiting = true;
-    post({ type: 'rw:hello', clientId, chatId: openChat() });
-    if (again) clearTimeout(again);
-    again = setTimeout(() => { again = null; tries++; hello(); }, HELLO_AGAIN[Math.min(tries, HELLO_AGAIN.length - 1)]);
+    const chatId = openChat();
+    if (!repeat || !ask.id || ask.chatId !== chatId) ask = { id: `${clientId}:${++asks}`, chatId };
+    post({ type: 'rw:hello', clientId, chatId, ask: ask.id });
+    wait(HELLO_AGAIN[Math.min(tries, HELLO_AGAIN.length - 1)]!, () => { tries++; hello(true); });
   }
+  function wait(delay: number, then: () => void): void {
+    if (again) clearTimeout(again);
+    again = setTimeout(() => { again = null; then(); }, delay);
+  }
+  /** The answer is on its way: asking again would only put a second copy behind the first. */
+  const patient = () => { if (waiting && !soon) wait(SNAPSHOT_PATIENCE, () => { tries = 0; hello(); }); };
   /** Several reasons at once make one hello. */
   function helloSoon(delay = 40): void { if (!disposed && !soon) { waiting = true; soon = setTimeout(() => { soon = null; tries = 0; hello(); }, delay); } }
 
   function received(message: BackendMessage): void {
+    if (message.type === 'rw:hello-ok') { if (message.ask === ask.id) patient(); return; }
+    if (message.type === 'rw:part-ok') {
+      sender.answer(message);
+      // The line is slow, not dead.
+      for (const { message: save, timer } of saves.values()) if (timer) expect(save);
+      return;
+    }
+    if (message.type === 'rw:part') { patient(); const whole = receiver.take(message); if (whole) received(whole); return; }
+    if (message.type === 'rw:store' && message.origin !== undefined) {
+      const late = message.entries.filter(({ key }) => answered(message.origin!, key));
+      if (late.length) { deliver({ ...message, saved: true }); return; }
+    } else if (message.type === 'rw:store-conflict') answered(message.origin, message.entry.key);
+    else if (message.type === 'rw:store-failed') answered(message.origin, message.key);
+    deliver(message);
+    if (message.type === 'rw:snapshot') settleSaves(message.snapshot);
+  }
+  function deliver(message: BackendMessage): void {
     if (message.type === 'rw:snapshot') {
       waiting = false; tries = 0;
       if (again) { clearTimeout(again); again = null; }
@@ -82,7 +157,8 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   }));
   const on = (event: string, handler: (payload: any) => void) => { try { cleanup.push(ctx.events.on(event, handler)); } catch { /* This host does not have it. */ } };
   const moved = () => { askedFor = undefined; helloSoon(); };
-  on('CONNECTED', moved);
+  // What was on its way when the connection broke is lost.
+  on('CONNECTED', () => { sender.restart(); moved(); });
   on('CHAT_SWITCHED', moved);
   // Said once the choice is saved, so the backend reads the new one.
   on('SETTINGS_UPDATED', payload => { if (WATCHED.includes(payload?.key) || Array.isArray(payload?.keys) && payload.keys.some((key: string) => WATCHED.includes(key))) moved(); });
@@ -115,6 +191,9 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
       for (const stop of cleanup.splice(0)) try { stop(); } catch { /* The page is going away. */ }
       if (soon) clearTimeout(soon);
       if (again) clearTimeout(again);
+      sender.clear();
+      for (const { timer } of saves.values()) if (timer) clearTimeout(timer);
+      saves.clear();
       for (const { reject, timer } of calls.values()) { clearTimeout(timer); reject(new Error('Radiance Within is closed.')); }
       calls.clear(); changes.clear(); relays.clear();
       core?.dispose();

@@ -1,0 +1,29 @@
+/* What stands in the chat view itself: the two buttons at the message box, the Quick access menu, the World State dock
+   and its small tab. The dock's own look is upstream's (host.css); this places it in Lumiverse. */
+:host { font-family: var(--lumiverse-font-family, system-ui, sans-serif); --mainFontFamily: var(--lumiverse-font-family, system-ui, sans-serif); }
+.icon { flex: none; }
+
+/* As Lumiverse's own buttons beside them. */
+.rw-buttons { display: flex; }
+.radiance-send-button {
+  display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--lcs-radius, 14px);
+  background: none; color: var(--lumiverse-text-dim, #e6e6f066); cursor: pointer; transition: color 120ms ease, background 120ms ease;
+}
+.radiance-send-button:is(:hover, .is-open) { color: var(--lumiverse-text, #e6e6f0eb); background: var(--lumiverse-fill, #ffffff0f); }
+.radiance-send-button:focus-visible { outline: 2px solid var(--lumiverse-primary, #9370db); outline-offset: -2px; }
+.radiance-send-button .icon { width: 17px; height: 17px; }
+
+.rw-dock { position: absolute; box-sizing: border-box; overflow: hidden; pointer-events: auto; border: 1px solid #8c79609c; border-radius: 10px; background: #0d1d2f; }
+
+#radiance-dock-tab { position: absolute; box-sizing: border-box; pointer-events: auto; }
+#radiance-dock-tab .icon { width: 13px; height: 13px; color: #f1cc83; }
+
+/* SillyTavern's theme colors by Lumiverse's names. */
+#radiance-quick-menu {
+  --SmartThemeBodyColor: var(--lumiverse-text, #e8e3d8); --SmartThemeBlurTintColor: var(--lumiverse-bg-elevated, #14161dee); --SmartThemeBorderColor: var(--lumiverse-border, #ffffff30);
+  --SmartThemeQuoteColor: var(--lumiverse-warning, #e18a24); --white20a: var(--lumiverse-fill, #ffffff1f);
+  position: absolute; z-index: 5; box-sizing: border-box; pointer-events: auto; max-height: calc(100% - 20px); overflow-y: auto; font-size: 15px; line-height: 1.4;
+}
+#radiance-quick-menu .radiance-quick-item { box-sizing: border-box; }
+#radiance-quick-menu .radiance-quick-item .icon { width: 18px; height: 18px; opacity: .8; }
+#radiance-quick-menu p { padding: 0; }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { SpindleAPI, UserPresetDTO } from 'lumiverse-spindle-types';
 import { releaseNames } from '#up/release/contract.js';
-import { convertPreset, installPreset, isRadiancePreset, presetEdited, shippedPresets } from '../../src/backend/preset';
+import { carriesMark, checkRequest, convertPreset, installPreset, isRadiancePreset, presetEdited, shippedPresets } from '../../src/backend/preset';
 
 const [FULL, SHORT] = releaseNames as [string, string];
 const DIALOGUE = 'radiance-within-holo-dialogueColor';
@@ -91,9 +91,10 @@ describe.each([FULL, SHORT])('conversion of %s', name => {
 test('detection', () => {
   expect(isRadiancePreset(null)).toBe(false);
   expect(isRadiancePreset({ name: 'Mine' })).toBe(false);
-  expect(isRadiancePreset({ name: 'Mine', metadata: { radiance_within: {} } })).toBe(false);
-  expect(isRadiancePreset({ name: 'Renamed', metadata: { radiance_within: { release: FULL, version: '0' } } })).toBe(true);
-  for (const name of [FULL, SHORT, 'Radiance Within v3.2.1']) expect(isRadiancePreset({ name, metadata: {} })).toBe(true);
+  // By its name alone, as upstream: a renamed copy of ours is somebody's own preset.
+  expect(isRadiancePreset(Object.assign({ name: 'Renamed' }, { metadata: { radiance_within: { release: FULL, version: '0' } } }))).toBe(false);
+  for (const name of [FULL, SHORT, 'Radiance Within v3.2.1']) expect(isRadiancePreset({ name })).toBe(true);
+  expect(carriesMark({ release: FULL })).toBe(true); expect(carriesMark({})).toBe(false); expect(carriesMark(undefined)).toBe(false);
 });
 
 describe('install', () => {
@@ -107,12 +108,11 @@ describe('install', () => {
     expect(host.rows.map(row => [row.owner, row.name])).toEqual([['a', FULL], ['b', FULL], ['a', SHORT]]);
   });
 
-  test('an edited copy is only rewritten on restore, and keeps samplers and name', async () => {
+  test('an edited copy is only rewritten on restore, and keeps samplers', async () => {
     const host = fakeHost();
     const { presetId } = await installPreset(host.spindle, 'a');
     const row = host.rows[0]!;
     const marker = row.prompt_order.find(block => block.marker === 'chat_history')!.id;
-    row.name = 'My Radiance';
     row.prompt_order[1]!.content = 'changed';
     row.prompt_order.push({ ...row.prompt_order[1]!, id: 'extra' });
     (row.parameters as any).samplerOverrides.temperature = 0.3;
@@ -127,7 +127,6 @@ describe('install', () => {
     expect(await installPreset(host.spindle, 'a', { restore: true })).toEqual({ state: 'added', presetId: presetId! });
     expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(false);
     expect(host.rows).toHaveLength(1);
-    expect(row.name).toBe('My Radiance');
     expect((row.parameters as any).samplerOverrides.temperature).toBe(0.3);
     expect((row.prompts as any).completionSettings.useSystemPrompt).toBe(false);
     expect(row.metadata.modelProfiles).toEqual({ x: 1 });
@@ -173,9 +172,8 @@ describe('edited check', () => {
   const first = (row: UserPresetDTO) => row.prompt_order[1]!;
 
   test('the shipped one is not edited', async () => expect(await edited(() => {})).toBe(false));
-  test('host fields, names, line endings and optional cards do not count', async () => {
+  test('host fields, line endings and optional cards do not count', async () => {
     expect(await edited(row => {
-      row.name = 'Other name';
       for (const block of row.prompt_order as any[]) Object.assign(block, { id: block.marker ? 'new' : block.id, color: 'red', name: 'x', group: 'g', stashId: 's' });
       first(row).content = first(row).content.replaceAll('\n', '\r\n');
       (row.prompt_order as any[]).find(block => block.id === DIALOGUE).enabled = true;
@@ -199,5 +197,20 @@ describe('edited check', () => {
     expect(await presetEdited(host.spindle, 'a', 'preset-1')).toBe(false);
     expect(await presetEdited(host.spindle, 'a', 'preset-2')).toBe(false);
     expect(await presetEdited(host.spindle, 'a', 'gone')).toBe(false);
+  });
+});
+
+describe('the check of a story request', () => {
+  const preset = (change: (blocks: any[]) => void = () => {}) => { const made = convertPreset(shippedPresets[FULL], FULL) as unknown as UserPresetDTO; change(made.prompt_order); return made; };
+  const request = (from: UserPresetDTO) => (from.prompt_order as any[]).filter(block => block.enabled && block.content).map(block => ({ role: block.role, content: block.content.replaceAll('{{user}}', 'Ari').replaceAll('{{char}}', 'Mira').trim() })); // as the host sends them
+
+  test('complete, incomplete, and nothing to compare with', () => {
+    const shipped = preset();
+    expect(checkRequest(shipped, request(shipped), 'Ari', 'Mira')).toMatchObject({ state: 'complete', ok: true, failed: [], mode: 'release' });
+    const colors = preset(blocks => { blocks.find(block => block.id === DIALOGUE).enabled = true; });
+    expect(checkRequest(colors, request(colors), 'Ari', 'Mira')!.state).toBe('complete');
+    expect(checkRequest(colors, request(shipped), 'Ari', 'Mira')).toMatchObject({ state: 'incomplete', failed: ['dialogueColor'] });
+    expect(checkRequest(shipped, request(shipped).slice(1), 'Ari', 'Mira')!.state).toBe('incomplete');
+    expect(checkRequest({ ...shipped, name: 'Radiance Within v3.2.1' }, [], 'Ari', 'Mira')).toBeNull();
   });
 });

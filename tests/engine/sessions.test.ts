@@ -310,12 +310,12 @@ describe('what only the backend can do', () => {
     expect(view.core.snapshot.context).toMatchObject({ presetName: PRESET, presetActive: true });
     expect(await view.client.call('releaseStatus')).toEqual({ state: 'selected-awaiting-request' });
     await table.play(chat, 'One.', `A.${scene('North Gate')}`);
-    expect(await view.client.call('releaseStatus')).toEqual({ state: 'unverified' });
+    expect(await view.client.call('releaseStatus')).toMatchObject({ state: 'incomplete' }); // this host leaves the sections out
     expect(await view.client.call('presetEdited')).toBe(false);
-    // Edited and renamed, it still runs the trackers, and says so.
-    const preset = host.presets.get(added.presetId!); preset.name = 'My own'; preset.prompt_order[0].content = 'Changed.';
+    // Edited, it still runs the trackers, and says so.
+    const preset = host.presets.get(added.presetId!); preset.prompt_order[1].content = 'Changed.';
     host.emit('PRESET_CHANGED', { id: preset.id, preset }, 'u1'); await host.settle(350);
-    expect(view.core.snapshot.context).toMatchObject({ presetName: 'My own', presetActive: true });
+    expect(view.core.snapshot.context).toMatchObject({ presetName: PRESET, presetActive: true });
     expect(await view.client.call('presetEdited')).toBe(true);
     expect((await view.client.call('useRelease', { restore: true })).presetId).toBe(added.presetId);
     expect(await table.peek(chat)).toContain('North Gate');

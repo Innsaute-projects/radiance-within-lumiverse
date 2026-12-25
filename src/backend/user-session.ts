@@ -1,7 +1,8 @@
 // Everything the backend holds for one user: the saved texts, the settings, the open chats and the pages that
 // show them. Nothing here is shared between users.
 import type { SpindleAPI, UserPresetDTO } from 'lumiverse-spindle-types';
-import { IDENTIFIER, PROTOCOL, type BackendCalls, type BackendMessage, type CharacterInfo, type ChatContext, type FrontendMessage, type RadianceSettings, type Snapshot } from '../shared/contract';
+import { MAX_VALUE, PROTOCOL, TOO_LARGE, type BackendCalls, type BackendMessage, type CharacterInfo, type ChatContext, type FrontendMessage, type RadianceSettings, type Snapshot } from '../shared/contract';
+import { PartReceiver, PartSender } from '../shared/parts';
 import { toWire } from '../compat/messages';
 import { createStore, type MemoryStore } from '../compat/store';
 import { keyFromParts, scopeParts } from '#up/host-state.js';
@@ -9,37 +10,45 @@ import { preferencesKey } from '#up/preferences.js';
 import { ChatSession, type Running } from './chat-session';
 import { SETTINGS_KEY, UserFiles, receiptFolder, receiptScope } from './files';
 import { readActiveLore } from './lore';
-import { installPreset, isRadiancePreset, presetEdited } from './preset';
+import { carriesMark, checkRequest, differs, installPreset, isRadiancePreset, presetEdited } from './preset';
 
 /** Groups have no id of their own in Lumiverse. One name for all keeps a branch beside the chat it came from. */
 const GROUP = 'group';
-const MAX_VALUE = 5_000_000;
+/** Characters in the longest message a page may send: the longest text, at its worst as JSON. */
+const MAX_MESSAGE = 6 * MAX_VALUE + 100_000;
 const IDLE = 10 * 60_000, MAX_IDLE_CHATS = 6;
 
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
-interface PresetInfo { id: string; name: string; ours: boolean }
+interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO }
 
 /**
  * One loaded page. The client and the workspace frame in it hear the same messages, so they share the count.
  * asked: the chat it said is open, which is not always one that could be read.
  */
 interface Page { session: string | undefined; chatId: string | null; asked: string | null; seq: number }
+/** The question of a page that was heard last. reading: its snapshot is still being put together. */
+interface Ask { id: string | undefined; chatId: string | null; reading: boolean }
 type Numbered = Extract<BackendMessage, { seq: number }>;
 type Unnumbered<T> = T extends Numbered ? Omit<T, 'seq'> : never;
 type Outgoing = Unnumbered<Numbered> | Exclude<BackendMessage, Numbered>;
+/** What a snapshot already holds, or replaces. */
+const inSnapshot = ({ type }: BackendMessage) => type === 'rw:snapshot' || type === 'rw:messages' || type === 'rw:context' || type === 'rw:store' || type === 'rw:settings' || type === 'rw:generating';
 
 export class UserSession {
   settings: RadianceSettings = {};
-  /** False once this host turned out not to keep the vault. */
-  vaultWorks: boolean;
   readonly store: MemoryStore;
   readonly files: UserFiles;
   private chats = new Map<string, ChatSession>();
   private pages = new Map<string, Page>();
+  private asks = new Map<string, Ask>();
+  private outboxes = new Map<string, PartSender<BackendMessage>>();
+  private inboxes = new Map<string, PartReceiver<FrontendMessage>>();
   private running = new Map<string, Running>();
   /** Who wrote a key last, and the revision before the first of that writer's writes in a row. */
   private writers = new Map<string, { client: string; since: number }>();
+  /** Keys that are not on disk yet because writing failed, with the revision the pages were told about. */
+  private unsaved = new Map<string, number>();
   /** Keys that were looked up on disk. Any other may hold something nobody has seen yet. */
   private known = new Map<string, Promise<void>>();
   private presets = new Map<string, Promise<PresetInfo | null>>();
@@ -48,8 +57,7 @@ export class UserSession {
   private settingsRev = 0;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: string) {
-    this.files = new UserFiles(spindle, userId);
-    this.vaultWorks = (spindle.host?.capabilities?.['chat-lean-messages-v1'] ?? 0) >= 1;
+    this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
     // Writes of the trackers themselves. A view's writes come through storeSet().
     this.store = createStore([], ({ key, value }) => {
       if (!this.known.has(key) && !receiptScope(key)) throw new Error('This workspace is not loaded yet.');
@@ -104,6 +112,18 @@ export class UserSession {
     this.store.adopt(key, value, rev);
     this.files.write(key, value, rev);
   }
+  /** A text could not be written to disk, or with null was after all. The pages that work with it say so. */
+  private saving(key: string, error: string | null): void {
+    if (key === SETTINGS_KEY) return;
+    const origin = this.writers.get(key)?.client ?? '', rev = this.store.revOf(key);
+    const pages = [...this.pages.values()].filter(page => this.concerns(key, page.chatId));
+    if (error === null) {
+      if (this.unsaved.delete(key)) for (const page of pages) this.send(page, { type: 'rw:store', entries: this.entriesOf([key]), origin, saved: true });
+    } else if (this.unsaved.get(key) !== rev) {
+      this.unsaved.set(key, rev);
+      for (const page of pages) this.send(page, { type: 'rw:store-failed', origin, key, error });
+    }
+  }
   settingsChanged(): void {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
     for (const page of this.pages.values()) this.send(page, { type: 'rw:settings', settings: this.settings });
@@ -113,7 +133,7 @@ export class UserSession {
   private async preset(id: string): Promise<PresetInfo | null> {
     let found = this.presets.get(id);
     if (!found) {
-      found = this.spindle.presets.get(id, this.userId).then((preset: UserPresetDTO | null) => preset && { id, name: preset.name, ours: isRadiancePreset(preset) });
+      found = this.spindle.presets.get(id, this.userId).then((preset: UserPresetDTO | null) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false }));
       this.presets.set(id, found);
       found.catch(() => this.presets.delete(id));
     }
@@ -126,10 +146,25 @@ export class UserSession {
       return id ? await this.preset(id) : null;
     } catch (error) {
       // Without the permission, a generation still says whether its preset carries our mark.
-      if (choice.presetId && choice.presetMetadata !== undefined) return { id: choice.presetId, name: '', ours: isRadiancePreset({ name: '', metadata: { [IDENTIFIER]: choice.presetMetadata } }) };
+      if (choice.presetId && choice.presetMetadata !== undefined) return { id: choice.presetId, name: '', ours: carriesMark(choice.presetMetadata) };
       this.warn('Could not read the preset in use', error);
       return null;
     }
+  }
+  /** Presets the pages were warned about since the last one was loaded (upstream's radianceActive). */
+  private warned = new Set<string>();
+  /** Says once that the preset in use is not the shipped one any more. */
+  warnIfEdited({ name, preset }: PresetInfo): void {
+    if (!preset || this.warned.has(name) || !differs(preset)) return;
+    this.warned.add(name);
+    this.toast(`The “${name}” preset has been edited, so it no longer matches the one Radiance Within ships. The trackers keep running. If replies look wrong, restore it from the banner in the workspace.`, 12_000);
+  }
+  private toast(text: string, duration?: number, kind: 'success' | 'warning' = 'warning'): void { this.spindle.toast[kind](text, { userId: this.userId, ...(duration ? { duration } : {}) }); }
+  /** Whether a story request carries the preset's sections, as upstream checks and says it. */
+  checkRequest({ preset }: PresetInfo, messages: readonly unknown[], user: string, char: string): { state: string } {
+    const result = preset ? checkRequest(preset, messages, user, char) : null;
+    if (result?.state === 'incomplete') this.toast('Radiance Within found a missing, repeated, unexpected, or reordered release section. Check the context budget and imported preset.');
+    return result ?? { state: 'unverified' };
   }
   presetChanged(id: unknown): void {
     if (typeof id === 'string') this.presets.delete(id); else this.presets.clear();
@@ -212,13 +247,13 @@ export class UserSession {
   private dropKeys(match: (parts: string[]) => boolean): void {
     for (const { key } of this.store.entries()) {
       const parts = scopeParts(key) ?? receiptScope(key);
-      if (parts && match(parts)) { this.store.adopt(key, null, this.store.revOf(key) + 1); this.writers.delete(key); }
+      if (parts && match(parts)) { this.store.adopt(key, null, this.store.revOf(key) + 1); this.writers.delete(key); this.unsaved.delete(key); }
     }
   }
   /** A name, a persona or a preset changed somewhere: every open chat looks again. */
   contextChanged(): void {
     for (const chat of this.chats.values()) chat.refreshSoon();
-    for (const page of this.pages.values()) if (page.chatId === null) void this.hello(page.asked, page.session).catch(error => this.warn('Could not look again', error));
+    for (const page of this.pages.values()) if (page.chatId === null) void this.show(page.asked, page.session, undefined).catch(error => this.warn('Could not look again', error));
   }
 
   // ---------------------------------------------------------------- pages --
@@ -226,7 +261,14 @@ export class UserSession {
     const numbered = message.type === 'rw:messages' || message.type === 'rw:context' || message.type === 'rw:store' || message.type === 'rw:settings';
     this.post(numbered ? { ...message, seq: ++page.seq } as BackendMessage : message as BackendMessage, page.session);
   }
+  /** In order, and a long one in parts. A snapshot takes the place of whatever is still waiting that it holds itself. */
   private post(message: BackendMessage, session: string | undefined): void {
+    const id = session ?? '';
+    let outbox = this.outboxes.get(id);
+    if (!outbox) this.outboxes.set(id, outbox = new PartSender(part => this.postNow(part, session), `backend-${Date.now().toString(36)}`));
+    outbox.send(message, message.type === 'rw:snapshot' ? { replaces: inSnapshot, evenNow: true } : {});
+  }
+  private postNow(message: BackendMessage, session: string | undefined): void {
     this.spindle.sendToFrontend(message, this.userId, session === undefined ? undefined : { frontendSessionId: session });
   }
   private showing(chatId: string): Page[] { return [...this.pages.values()].filter(page => page.chatId === chatId); }
@@ -249,14 +291,14 @@ export class UserSession {
     const parts = scopeParts(key) ?? receiptScope(key);
     return !parts || parts[3] === chatId;
   }
+  private entriesOf(keys: string[]) { return keys.map(key => ({ key, value: this.store.getItem(key), rev: this.store.revOf(key) })); }
   private sendStore(keys: string[], origin?: string, from?: Page): void {
-    const entries = (list: string[]) => list.map(key => ({ key, value: this.store.getItem(key), rev: this.store.revOf(key) }));
     for (const page of this.pages.values()) {
       const list = page === from ? keys : keys.filter(key => this.concerns(key, page.chatId));
-      if (list.length) this.send(page, { type: 'rw:store', entries: entries(list), ...(origin ? { origin } : {}) });
+      if (list.length) this.send(page, { type: 'rw:store', entries: this.entriesOf(list), ...(origin ? { origin } : {}) });
     }
     // A page this backend does not know, from before a restart. The number makes it ask for everything.
-    if (from && !this.pages.has(from.session ?? '')) this.post({ type: 'rw:store', seq: 0, entries: entries(keys), ...(origin ? { origin } : {}) }, from.session);
+    if (from && !this.pages.has(from.session ?? '')) this.post({ type: 'rw:store', seq: 0, entries: this.entriesOf(keys), ...(origin ? { origin } : {}) }, from.session);
   }
   private async sendSnapshot(page: Page, chat: ChatSession | null): Promise<void> {
     const context = chat?.context ?? await this.contextOf(null);
@@ -267,14 +309,36 @@ export class UserSession {
       messages: chat ? chat.mirror.chat.map(toWire) : [],
       store: this.store.entries().filter(entry => this.concerns(entry.key, context.chatId)),
       settings: this.settings, generating: !!chat && this.running.has(chat.chatId),
+      unsaved: [...this.unsaved.keys()].filter(key => this.concerns(key, context.chatId)),
     };
     this.post({ type: 'rw:snapshot', snapshot }, page.session);
   }
-  pageClosed(session: string): void { this.pages.delete(session); }
+  pageClosed(session: string): void {
+    this.pages.delete(session); this.asks.delete(session); this.inboxes.delete(session);
+    this.outboxes.get(session)?.clear();
+    this.outboxes.delete(session);
+  }
   /** Permissions changed: what could not be read before may be readable now, and the other way round. */
   startAgain(): void { this.presets.clear(); this.contextChanged(); }
 
-  private async hello(chatId: string | null, session: string | undefined): Promise<void> {
+  /** A page asks what is there. While the answer is on its way, the same question is not answered again. */
+  private hello(message: Extract<FrontendMessage, { type: 'rw:hello' }>, session: string | undefined): void {
+    const id = session ?? '', chatId = typeof message.chatId === 'string' && message.chatId ? message.chatId : null, open = this.asks.get(id);
+    const ask = typeof message.ask === 'string' ? message.ask : undefined;
+    if (ask) this.postNow({ type: 'rw:hello-ok', ask }, session);
+    if (!open) this.warned.clear(); // a page that was just loaded
+    if (open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === 'rw:snapshot')))) return;
+    void this.show(chatId, session, ask).catch(error => this.warn('Could not answer a page', error));
+  }
+  private async show(chatId: string | null, session: string | undefined, ask: string | undefined): Promise<void> {
+    const id = session ?? '', mine: Ask = { id: ask, chatId, reading: true };
+    this.asks.set(id, mine);
+    try { await this.read(chatId, session, () => this.asks.get(id) === mine); }
+    catch (error) { if (this.asks.get(id) === mine) this.asks.delete(id); throw error; }
+    finally { mine.reading = false; }
+  }
+  /** wanted: false once the page has asked something else, or is gone. */
+  private async read(chatId: string | null, session: string | undefined, wanted: () => boolean): Promise<void> {
     // What the page wrote before it asked is part of the answer.
     await this.inbox;
     await this.start();
@@ -283,6 +347,7 @@ export class UserSession {
       const opened = await this.openChat(chatId);
       if (opened) { await opened.run(() => opened.refresh()); chat = opened; }
     } catch (error) { this.warn('Could not open the chat', error); }
+    if (!wanted()) return;
     // A branch settles, and a chat that was never saved shows its defaults, before anybody looks.
     chat?.core.values();
     const id = session ?? '', page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
@@ -293,7 +358,8 @@ export class UserSession {
 
   private async storeSet(message: Extract<FrontendMessage, { type: 'rw:store-set' }>, session: string | undefined): Promise<void> {
     const { key, value, clientId, id, baseRev } = message;
-    if (typeof key !== 'string' || !key.startsWith('radiance-within:') || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === 'string' && value.length <= MAX_VALUE)) return;
+    if (typeof key !== 'string' || !key.startsWith('radiance-within:') || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === 'string')) return;
+    if (value !== null && value.length > MAX_VALUE) { this.post({ type: 'rw:store-failed', origin: clientId, key, error: TOO_LARGE }, session); return; }
     await this.start();
     await this.load([key]);
     const now = this.store.getItem(key), rev = this.store.revOf(key), writer = this.writers.get(key);
@@ -317,8 +383,14 @@ export class UserSession {
   }
 
   receive(message: FrontendMessage, session: string | undefined): void {
-    const fail = (error: unknown) => this.warn(`Could not handle ${message.type}`, error);
-    if (message.type === 'rw:hello') void this.hello(typeof message.chatId === 'string' && message.chatId ? message.chatId : null, session).catch(fail);
+    const fail = (error: unknown) => this.warn(`Could not handle ${message.type}`, error), id = session ?? '';
+    if (message.type === 'rw:part-ok') this.outboxes.get(id)?.answer(message);
+    else if (message.type === 'rw:part') {
+      let inbox = this.inboxes.get(id);
+      if (!inbox) this.inboxes.set(id, inbox = new PartReceiver(answer => this.postNow(answer, session), MAX_MESSAGE));
+      const whole = inbox.take(message);
+      if (whole && whole.type !== 'rw:part') this.receive(whole, session);
+    } else if (message.type === 'rw:hello') this.hello(message, session);
     // Writes keep their order.
     else if (message.type === 'rw:store-set') this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
     else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message.patch)).catch(fail);
@@ -345,12 +417,24 @@ export class UserSession {
     presetEdited: async chat => { const active = await this.presetOf(chat?.chatId ?? null); return active?.ours === true && await presetEdited(this.spindle, this.userId, active.id); },
     releaseStatus: async chat => {
       const active = chat ? chat.context.presetActive : (await this.presetOf(null))?.ours === true;
-      // Upstream compares the sections of a sent request with its preset file. Lumiverse assembles them its own way.
-      return { state: !active ? 'not-selected' : chat?.wrote ? 'unverified' : 'selected-awaiting-request' };
+      return !active ? { state: 'not-selected' } : chat?.request ?? { state: 'selected-awaiting-request' };
     },
     requestStoryUpdate: async (chat, kind) => await chat?.core.services.requests.queue(kind) === true,
     queuePublicContext: async (chat, selection) => await chat?.core.services.publicContext.queue(selection) === true,
     publicContextStatus: async chat => chat?.core.services.publicContext.status() ?? null,
+    cards: async () => {
+      const cards: CharacterInfo[] = [];
+      for (;;) {
+        const { data, total } = await this.spindle.characters.list({ limit: 200, offset: cards.length, userId: this.userId });
+        cards.push(...data.map(({ id, name }) => ({ id, name })));
+        if (!data.length || cards.length >= total) return cards;
+      }
+    },
+    toast: async (_, notice) => {
+      if (typeof notice?.text !== 'string' || !notice.text.trim()) return false;
+      this.toast(notice.text.slice(0, 1000), undefined, notice.kind === 'success' ? 'success' : 'warning');
+      return true;
+    },
     missingPermissions: async () => (this.spindle.manifest.permissions ?? []).filter(permission => !this.spindle.permissions.has(permission)),
   };
 }

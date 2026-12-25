@@ -1,160 +1,155 @@
-// The workspace window: Lumiverse's modal around the sandboxed frame that runs upstream's page (src/workspace).
-// This side passes messages between that frame and the backend, and does what the frame may not do itself:
-// save files, open links and close the window.
-//
-// The host's modal knows no Escape key, no focus handling and no way to refuse a close. So it is opened as
-// `persistent`, which leaves out its own close button, and all three are done here.
+// The workspace window. This is upstream index.js (openEditor, addFrame, dismiss, changedOwner): the same dialog
+// with the same words, focus and tab lock. Different is what Lumiverse forces:
+//  - The page runs in a sandboxed frame that cannot be called, so what upstream does by a function call goes by
+//    message: starting it, asking whether it may close, reading and saving. The frame has its own core
+//    (src/workspace), and this side passes the backend's messages on and does what a sandbox may not: save files,
+//    open links, select a preset.
+//  - An extension gets a place on the page from Lumiverse, here a modal. The dialog stands in it and covers it.
 import type { SpindleFrontendContext, SpindleSandboxFrameHandle } from 'lumiverse-spindle-types';
+import hostCss from '#up/host.css' with { type: 'text' };
 import type { BackendMessage, RadianceClient } from '../shared/contract';
-import type { FromFrame, ToFrame } from '../workspace/messages';
+import type { ChatPage, FromFrame, ToFrame } from '../workspace/messages';
+import { inspectDialogue } from './inchat/dialogue';
+import { dockRoom } from './inchat/dock-room';
 import { useRadiancePreset } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
-/** How long the backend or the page may take before the window says that something is wrong. */
+const UNABLE = 'Unable to open the workspace. Check the host version, active chat, and browser storage.';
+/** How long the backend may take for the first snapshot before the window says that it cannot open. */
 const START_LIMIT = 20_000;
 /** How long the page may take to answer whether it can be closed. */
 const CLOSE_LIMIT = 3_000;
-/** How long Lumiverse may take to use a preset it was told to select, as upstream waits for SillyTavern. */
+/** How long a chat change waits for saves that are on their way out of the frame. */
+const LEAVE_LIMIT = 1_000;
+/** How long Lumiverse may take to use the preset it was told to select: `settle` of upstream's useRelease. */
 const PRESET_LIMIT = 4_000;
 /** How long a save may go unconfirmed before the window says so. */
 const SAVE_LIMIT = 10_000;
 
+// Upstream's own rules for the dialog stand in host.css. What follows is what SillyTavern's page gives it, and
+// Lumiverse's "UI scale", which also zooms lengths that are measured from the screen.
+const CSS = `${hostCss}
+*, ::before, ::after { box-sizing: border-box; }
+.menu_button { cursor: pointer; }
+#radiance-within-dialog { width: min(96vw / var(--lumiverse-ui-scale, 1), 1580px); height: min(94dvh / var(--lumiverse-ui-scale, 1), 1200px); }
+#radiance-within-dialog iframe { height: auto !important; background: #101e30 !important; }
+@media (max-width: 700px) {
+  /* Lumiverse draws under a phone's status bar. */
+  #radiance-within-dialog { width: 100%; height: calc(100dvh / var(--lumiverse-ui-scale, 1)); padding-top: env(safe-area-inset-top); }
+}`;
+
 export interface WorkspaceWindow { close(): void }
 
-/** Only one window at a time. */
-let current: (WorkspaceWindow & { focus(): void }) | null = null;
+let current: WorkspaceWindow | null = null;
+/** Whether the workspace is on the page now, for what only a closed one leaves unsaid. */
+export const workspaceOpen = (): boolean => current !== null;
 let windows = 0;
 
-/** Opens the workspace on `page` (a page id of upstream's, such as "bonds"), or on the page last used. */
-export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClient, page?: string): WorkspaceWindow {
-  if (current) { current.focus(); return current; }
+/**
+ * Opens the workspace on `page` (a page id of upstream's, such as "bonds"), or on the page last used. Does
+ * nothing while it is open. On close the focus goes back to `from`, or to what has it now.
+ */
+export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClient, page?: string, from?: HTMLElement | null): WorkspaceWindow {
+  if (current) return current;
 
-  const returnTo = document.activeElement;
+  const returnTo = from ?? focused();
   const clientId = `${client.clientId}:workspace-${++windows}`;
-  const modal = ctx.ui.showModal({ title: TITLE, width: 1580, maxHeight: 1200, persistent: true });
-  const root = modal.root;
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', TITLE);
-  root.style.cssText = 'display:flex;flex-direction:column;overflow:hidden;background:#101e30';
+  // `persistent` leaves out the modal's own close button and backdrop click, which ask nobody.
+  const modal = ctx.ui.showModal({ title: TITLE, persistent: true });
+  // Neither Lumiverse's styles nor a theme's reach into this.
+  const inside = modal.root.attachShadow({ mode: 'open' });
 
-  const status = element('span', 'font-size:13px;color:var(--lumiverse-text-dim)');
+  const dialog = document.createElement('dialog');
+  dialog.id = 'radiance-within-dialog';
+  dialog.setAttribute('aria-label', TITLE);
+  const header = document.createElement('header');
+  const status = document.createElement('span');
+  status.id = 'radiance-within-status';
   status.setAttribute('role', 'status');
-  const closeButton = element('button', 'padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;color:var(--lumiverse-text);'
-    + 'background:var(--lumiverse-fill-subtle);border:1px solid var(--lumiverse-border);border-radius:7px');
-  closeButton.type = 'button';
-  closeButton.textContent = 'Close';
-  const controls = element('div', 'display:flex;align-items:center;gap:12px;margin-left:auto');
-  controls.append(status, closeButton);
-  // Beside the title when the modal is built as it is today, else in a row of their own.
-  const header = root.parentElement?.previousElementSibling;
-  if (header?.textContent === TITLE) header.append(controls);
-  else {
-    controls.style.padding = '8px 12px';
-    root.append(controls);
-  }
-
-  const stage = element('div', 'position:relative;flex:1;min-height:0');
-  const notice = element('div', 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;'
-    + 'gap:14px;padding:24px;text-align:center;color:#f2e8ce;background:#101e30');
-  notice.setAttribute('role', 'status');
-  // Tab from the last control comes here, and goes on to the first one instead of to the page behind.
-  const fence = element('span', 'position:absolute;width:0;height:0');
-  fence.tabIndex = 0;
-  fence.addEventListener('focus', () => closeButton.focus());
-  stage.append(notice);
-  root.append(stage, fence);
+  status.textContent = 'Opening workspace…';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'menu_button';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => dismiss());
+  header.append(status, close);
+  dialog.append(header);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  // During a reply Lumiverse takes Esc for itself, to stop the reply, and the dialog would never hear of it.
+  dialog.addEventListener('keydown', event => { if (event.key === 'Escape') event.stopPropagation(); });
+  // Chrome can close a modal dialog on a repeated Esc without a cancel event; tidy up then.
+  dialog.addEventListener('close', () => dismiss(true));
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  inside.append(style, dialog);
 
   let frame: SpindleSandboxFrameHandle | null = null;
-  /** The key of the workspace on screen. Null while it is still opening. */
-  let scope: string | null = null;
-  /** The page's script has its snapshot, so what comes from the backend goes to it as well. */
+  /** The key of the workspace on screen. Undefined while the first snapshot is on its way. */
+  let scope: string | null | undefined;
+  /** The page has its snapshot, so what comes from the backend goes to it as well. */
   let relaying = false;
   /** The page is drawn and can be asked whether it may close. */
   let running = false;
-  let leaving = false;
-  let closed = false;
-  let unanswered = false;
-  let startTimer = 0, closeTimer = 0, saveTimer = 0;
+  let leaving = false, closed = false, unanswered = false;
+  let told = '';
+  let releaseLock: (() => void) | null = null;
+  let closeTimer = 0, saveTimer = 0, looking = 0;
   const abort = new AbortController();
   const unsaved = new Set<string>();
   const cleanups: (() => void)[] = [];
 
   const toFrame = (message: ToFrame) => frame?.postMessage(message);
+  const scopeNow = () => client.core?.workspaceScope() ?? null;
 
-  function say(text: string, retry = false): void {
-    notice.replaceChildren(element('p', 'margin:0;max-width:34em;line-height:1.6', text));
-    if (retry) {
-      const again = element('button', closeButton.style.cssText, 'Try again');
-      again.type = 'button';
-      again.style.color = 'inherit';
-      again.addEventListener('click', start);
-      notice.append(again);
-    }
-    notice.hidden = false;
-    notice.style.display = 'flex';
+  function firstSnapshot(): Promise<void> {
+    if (client.core) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = window.setTimeout(() => { status.textContent = UNABLE; }, START_LIMIT);
+      const stop = client.onChange(() => { if (client.core) { done(); resolve(); } });
+      const done = () => { clearTimeout(timer); stop(); };
+      cleanups.push(done);
+    });
   }
 
-  function fail(text: string): void {
-    clearTimeout(startTimer);
-    frame?.destroy();
-    frame = null;
-    relaying = running = false;
-    say(text, true);
+  async function open(): Promise<void> {
+    await firstSnapshot();
+    if (closed) return;
+    scope = scopeNow();
+    if (!scope) { status.textContent = 'Open a Lumiverse chat with an active persona to use this workspace.'; return; }
+    if (!navigator.locks?.request) { await addFrame(); return; }
+    await navigator.locks.request(scope, { ifAvailable: true }, async lock => {
+      if (closed || scope !== scopeNow()) return;
+      if (!lock) {
+        status.textContent = 'This workspace is open in another tab. Close it there and reopen here.';
+        return;
+      }
+      const held = new Promise<void>(resolve => { releaseLock = resolve; });
+      await addFrame();
+      await held;
+    });
   }
 
-  function start(): void {
-    clearTimeout(startTimer);
-    say('Opening workspace…');
-    startTimer = window.setTimeout(() => fail(client.core
-      ? 'The workspace did not start.'
-      : 'Radiance Within’s backend does not answer. Check in the Extensions panel that it is running.'), START_LIMIT);
-    void begin();
-  }
-
-  async function begin(): Promise<void> {
-    if (frame || leaving) return;
-    const core = client.core;
-    // Called again once the first snapshot is here.
-    if (!core) return;
-    scope = core.workspaceScope();
-    if (!scope) { clearTimeout(startTimer); say('Open a chat with an active persona to use this workspace.'); return; }
-    if (!ctx.assets) { clearTimeout(startTimer); say('This version of Lumiverse cannot show the workspace. Update Lumiverse, then open it again.'); return; }
-    let html: string;
-    try {
-      const response = await fetch(ctx.assets.url('workspace.html'), { signal: abort.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      html = await response.text();
-      if (!html.includes('<div id="app">')) throw new Error('not the workspace page');
-    } catch (error) {
-      if (!closed) { console.error('[Radiance Within] The workspace page did not load.', error); fail('The workspace page could not be loaded. Check the connection to Lumiverse.'); }
-      return;
-    }
-    if (closed || frame) return;
-    frame = ctx.dom.createSandboxFrame({ html, autoResize: false, minHeight: 200, initialHeight: Math.max(200, stage.clientHeight) });
+  async function addFrame(): Promise<void> {
+    const response = await fetch(ctx.assets!.url('workspace.html'), { signal: abort.signal });
+    if (!response.ok) throw new Error(`The workspace page did not load (HTTP ${response.status}).`);
+    const html = await response.text();
+    if (closed) return;
+    frame = ctx.dom.createSandboxFrame({ html, autoResize: false });
     frame.onMessage(payload => fromFrame(payload as FromFrame));
     frame.element.title = 'Radiance Within workspace';
-    frame.element.style.height = '100%';
-    frame.element.style.background = '#0b1b2d';
-    stage.prepend(frame.element);
+    status.textContent = TITLE;
+    dialog.append(frame.element);
   }
 
   function fromFrame(message: FromFrame): void {
     switch (message?.type) {
       case 'ws:ready':
         if (!client.core) return;
-        toFrame({ type: 'ws:init', clientId, snapshot: client.core.snapshot, page: page ?? null });
+        toFrame({ type: 'ws:init', clientId, snapshot: client.core.snapshot, page: page ?? null, chatPage: lookAtChat() });
         relaying = true;
         return;
-      case 'ws:open':
-        clearTimeout(startTimer);
-        running = true;
-        notice.style.display = 'none';
-        if (document.activeElement === closeButton || document.activeElement === document.body) frame?.element.focus();
-        return;
-      case 'ws:failed':
-        fail(`The workspace could not open. ${message.error}`);
-        return;
+      case 'ws:open': running = true; return;
+      case 'ws:failed': status.textContent = UNABLE; return;
       case 'ws:send':
         if (message.message.type === 'rw:store-set') watchSave(message.message.key);
         client.send(message.message);
@@ -174,131 +169,114 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
       case 'ws:close': finish(); return;
       case 'ws:stay':
         clearTimeout(closeTimer);
-        frame?.element.focus();
+        if (unanswered) { unanswered = false; status.textContent = TITLE; }
     }
   }
 
-  // The backend can add the preset, but only this side can select it.
+  // The backend can add the preset, but only this side can select it. As upstream, 'not-selected' is the answer
+  // when Lumiverse does not use it in time, for example because another one is bound to the chat.
   async function useRelease(options: { restore?: boolean } = {}): Promise<{ state: string }> {
     const result = await useRadiancePreset(ctx, client, options);
-    if (!['added', 'selected', 'changed'].includes(result.state) || !client.core?.snapshot.context.chatId) return result;
-    // A preset bound to the chat, the character or the persona goes before the selected one.
+    if (!['added', 'selected', 'changed'].includes(result.state)) return result;
     const until = Date.now() + PRESET_LIMIT;
-    while (!closed && !client.core.snapshot.context.presetActive) {
+    while (!closed && !client.core?.snapshot.context.presetActive) {
       if (Date.now() > until) return { state: 'not-selected' };
       await new Promise(done => setTimeout(done, 100));
     }
     return result;
   }
 
-  // The page says "Saved" as soon as it has handed a save over. When the backend does not confirm it, this does.
+  // Upstream knows at once whether a save worked. Here the page has shown it as saved by the time the backend
+  // hears of it. A failure is told to the page (src/workspace/boot.ts); this is for when nothing comes back.
   function watchSave(key: string): void {
     unsaved.add(key);
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => { if (unsaved.size) status.textContent = 'Lumiverse has not confirmed your latest changes yet'; }, SAVE_LIMIT);
   }
-  function confirmSaves(message: BackendMessage): void {
-    if ((message.type !== 'rw:store' && message.type !== 'rw:store-conflict') || message.origin !== clientId) return;
-    for (const { key } of message.type === 'rw:store' ? message.entries : [message.entry]) unsaved.delete(key);
+  function settleSaves(message: BackendMessage): void {
+    const keys = message.type === 'rw:store' ? message.entries.map(entry => entry.key)
+      : message.type === 'rw:store-conflict' ? [message.entry.key] : message.type === 'rw:store-failed' ? [message.key] : null;
+    if (!keys || !('origin' in message) || message.origin !== clientId || !unsaved.size) return;
+    for (const key of keys) unsaved.delete(key);
     if (unsaved.size) return;
     clearTimeout(saveTimer);
-    status.textContent = '';
+    status.textContent = TITLE;
   }
 
-  /** The person's own close: the page asks first when an editor holds unsaved changes. */
-  function requestClose(): void {
-    if (!running || unanswered) { finish(); return; }
-    toFrame({ type: 'ws:close-request', force: false });
+  function dismiss(force = false): void {
+    if (closed || leaving) return;
+    if (!running || (unanswered && !force)) { finish(); return; }
+    // The page asks first when an editor holds unsaved changes or its last save failed.
+    toFrame({ type: 'ws:close-request', force });
     clearTimeout(closeTimer);
-    closeTimer = window.setTimeout(() => {
+    if (force) {
+      leaving = true;
+      closeTimer = window.setTimeout(finish, LEAVE_LIMIT);
+    } else closeTimer = window.setTimeout(() => {
       unanswered = true;
-      status.textContent = 'The workspace does not answer. Press Close again to close it anyway';
+      status.textContent = 'The workspace does not answer. Press Close again to close it anyway.';
     }, CLOSE_LIMIT);
   }
-
-  /** Without asking, as upstream when the chat changes. Saves the page has just made still get through. */
-  function forceClose(): void {
-    if (leaving) return;
-    leaving = true;
-    if (!running) { finish(); return; }
-    toFrame({ type: 'ws:close-request', force: true });
-    clearTimeout(closeTimer);
-    closeTimer = window.setTimeout(finish, 1_000);
-  }
-
   function finish(): void { if (!closed) modal.dismiss(); }
 
-  // The frame fills the modal, whose body has a padding and as much height as its content asks for.
-  function fit(): void {
-    const body = root.parentElement;
-    if (!body) return;
-    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(body);
-    root.style.margin = [paddingTop, paddingRight, paddingBottom, paddingLeft].map(value => `-${value}`).join(' ');
-    root.style.height = '9999px';
-    // Should the modal ever stop limiting its height, the frame still ends inside the screen.
-    root.style.height = `${body.clientHeight < 9999 ? body.clientHeight : window.innerHeight - 100}px`;
+  function lookAtChat(): ChatPage {
+    const chatPage: ChatPage = { room: dockRoom(client), dialogue: inspectDialogue() };
+    told = JSON.stringify(chatPage);
+    return chatPage;
   }
-
-  function onKey(event: KeyboardEvent): void {
-    const at = document.activeElement;
-    // Something else may lie over this window, such as a question of Lumiverse's.
-    if (at && at !== document.body && at !== closeButton && !root.contains(at)) return;
-    if (event.key === 'Escape' && !event.isComposing) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!event.repeat) requestClose();
-    } else if (event.key === 'Tab' && event.shiftKey && at === closeButton && frame) {
-      event.preventDefault();
-      frame.element.focus();
-    }
+  // Upstream reads these from the page around it whenever it draws. The frame is told when they change: the dock
+  // is placed and dialogue is colored within a frame of what caused it.
+  function tellFrame(): void {
+    cancelAnimationFrame(looking);
+    looking = requestAnimationFrame(() => { looking = requestAnimationFrame(() => {
+      if (!relaying || closed) return;
+      const before = told, chatPage = lookAtChat();
+      if (told !== before) toFrame({ type: 'ws:chat-page', chatPage });
+    }); });
   }
-
-  function listen(target: EventTarget | null, type: string, handler: any, capture = false): void {
-    target?.addEventListener(type, handler, capture);
-    cleanups.push(() => target?.removeEventListener(type, handler, capture));
-  }
-
-  closeButton.addEventListener('click', requestClose);
-  listen(document, 'keydown', onKey, true);
-  // After the modal's own listeners for the same things, so it has its new size by then.
-  listen(window, 'resize', fit);
-  listen(window.visualViewport, 'resize', fit);
-  const scale = new MutationObserver(fit);
-  scale.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-  cleanups.push(() => scale.disconnect());
 
   cleanups.push(client.onBackendMessage(message => {
-    confirmSaves(message);
+    settleSaves(message);
     if (relaying && message.type !== 'rw:reply') toFrame({ type: 'ws:backend', message });
-    // The client takes the first snapshot in at the same moment, before or after this.
-    if (!scope && !leaving) queueMicrotask(() => { void begin(); });
   }));
   cleanups.push(client.onChange(() => {
-    if (scope && client.core?.workspaceScope() !== scope) forceClose();
+    // Another chat or persona has a workspace of its own.
+    if (scope !== undefined && scopeNow() !== scope) dismiss(true);
+    else tellFrame();
   }));
+  window.addEventListener('resize', tellFrame);
+  cleanups.push(() => window.removeEventListener('resize', tellFrame));
 
+  // Also when Lumiverse takes the modal away, with the extension.
   modal.onDismiss(() => {
-    closed = leaving = true;
+    closed = true;
     current = null;
     abort.abort();
-    for (const timer of [startTimer, closeTimer, saveTimer]) clearTimeout(timer);
+    clearTimeout(closeTimer);
+    clearTimeout(saveTimer);
+    cancelAnimationFrame(looking);
     for (const cleanup of cleanups) cleanup();
+    releaseLock?.();
+    if (dialog.open) dialog.close();
     frame?.destroy();
-    if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+    if (returnTo?.isConnected) returnTo.focus();
   });
 
-  current = { close: forceClose, focus: () => (running && frame ? frame.element : closeButton).focus() };
-  fit();
-  closeButton.focus();
-  start();
+  current = { close: () => dismiss(true) };
+  dialog.showModal();
+  open().catch((error: unknown) => {
+    if (closed) return;
+    console.error('[Radiance Within] The workspace did not open.', error);
+    status.textContent = UNABLE;
+  });
   return current;
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text = ''): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.style.cssText = css;
-  if (text) node.textContent = text;
-  return node;
+/** What has the focus, also inside the shadow roots this extension draws in. */
+function focused(): HTMLElement | null {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return at instanceof HTMLElement && at !== document.body ? at : null;
 }
 
 function saveFile(name: string, mime: string, bytes: ArrayBuffer): void {

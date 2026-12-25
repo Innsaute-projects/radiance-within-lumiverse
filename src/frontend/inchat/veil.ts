@@ -1,76 +1,116 @@
-// What a reply writes for the trackers is not for the player to read, also while it streams in and when it was cut off.
+// What a reply writes for the trackers is not for the player to read: not while it streams in, and not in a finished
+// reply either, whether it is whole, was cut off, or left the HTML comment out. A port of upstream's ui/reply-veil.js.
+// Only what is shown changes; the reply itself stays as it was written, and its editor shows all of it.
 //
 // What Lumiverse does with it (checked against its MessageContent):
-// - `<!--` at the start of a line hides everything up to `-->`, also before the `-->` has come.
-// - `<!--` after other text on its line is shown as text when the comment has an empty line in it, or no end yet.
-//   The block tags are dropped, their lines stay. So does a finished reply.
+// - `<!--` at the start of a line hides everything up to `-->`, also when there is no `-->`.
+// - `<!--` after other text on its line is shown as text when the comment has an empty line in it, or no end.
 // - A block outside a comment loses its tags and shows its lines.
-// Tag interceptors take the blocks themselves out, before anything is drawn. What is left, comments that became text
-// and a last block without its end, is taken out of the drawn message before it is painted. Only what is shown
-// changes; the reply itself stays as it was written.
+// So two things work together. Tag interceptors take whole blocks out before Lumiverse draws them. What is left,
+// comments that became text and a last block without its end, is taken out of the drawn message before it is painted.
+// Such a block ends where its paragraph does, as in SillyTavern: what follows an empty line is shown.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { HIDDEN_BLOCK_TAGS } from '#up/ui/reply-blocks.js';
 import { endsHidden } from '#up/ui/reply-veil.js';
 import type { RadianceClient, StMessage } from '../../shared/contract.ts';
 import type { ChatList } from './chat-list.ts';
+import { drawnFrom } from './drawn-from.ts';
 
-// Upstream's UPDATE_TAG, and the thoughts, which the bar under the reply shows. Choices, a character sheet and a
-// World_State outside a comment can be a character card's own panel and stay, as in upstream. So does <Blocks>:
-// Lumiverse drops the tag, and what the story was asked to show in it can be read.
-const UPDATE = /^(?:[a-z]+_update|notebook|author_notebook|npc_inner_chatter)$/i;
-export const VEILED_TAGS: string[] = [...(HIDDEN_BLOCK_TAGS as string[]), 'Author_Notebook'].filter(tag => UPDATE.test(tag));
+// Upstream's UPDATE_TAG. Everything else outside a comment can be a character card's own panel (choices, a character
+// sheet, a World_State) or the <Blocks> envelope, and stays.
+const UPDATE = '[a-z]+_update|notebook|author_notebook';
+const IS_UPDATE = new RegExp(`^(?:${UPDATE})$`, 'i');
+export const VEILED_TAGS: string[] = [...(HIDDEN_BLOCK_TAGS as string[]), 'Author_Notebook'].filter(tag => IS_UPDATE.test(tag));
+const markup = /<!--[\s\S]*?-->|<[^<>]*>/g;
+/** A one-turn update, whose body is JSON, is for the reader. */
+const isReadable = (body: string) => /^\s*\[/.test(body.replace(markup, ''));
+const WHOLE = new RegExp(`<(${UPDATE})\\b[^<>]*>([\\s\\S]*?)</\\1>`, 'gi');
+const OPENER = new RegExp(`<(?:${UPDATE})\\b[^<>]*>`, 'gi');
+// The beginning of a tag or a comment at the end of a text. SillyTavern's page never shows one.
+const HALF_TAG = /<(?:!-?|\/?[a-z_]\w*)$/i;
 
-const OPENER = new RegExp(`<(${VEILED_TAGS.join('|')})>`, 'gi');
-/** What a reply holds of a hidden block that was opened outside a comment and never closed, or null. */
-export function openBlock(source: string): string | null {
+/** The names of the update blocks in a reply, also of one that has only begun. */
+export const updateNames = (source: string): string[] => source.includes('<') ? [...new Set([...source.matchAll(OPENER)].map(({ 0: tag }) => /\w+/.exec(tag)![0].toLowerCase()))] : [];
+/** What the whole blocks with one of these names hold, outside comments. */
+export const wholeBlocks = (source: string, names: string[]): string[] => [...source.replace(/<!--[\s\S]*?-->/g, '').matchAll(WHOLE)].filter(({ 1: name, 2: body }) => names.includes(name!.toLowerCase()) && !isReadable(body!)).map(match => match[2]!);
+export interface OpenBlock { before: string; body: string; readable: boolean }
+/** The last block of a reply when it has no end and stands outside a comment: what is before it, and what it holds. */
+export function openBlock(source: string): OpenBlock | null {
   if (!source.includes('<')) return null;
-  const lower = source.toLowerCase();
-  for (const { 0: tag, 1: name, index } of source.matchAll(OPENER)) {
-    if (!lower.includes(`</${name!.toLowerCase()}>`, index)) return source.slice(index + tag.length);
+  const rest = source.replace(/<!--[\s\S]*?-->/g, '').replace(WHOLE, (all, _name, body) => isReadable(body) ? all : '');
+  for (const { 0: tag, index } of rest.matchAll(OPENER)) {
+    const name = /\w+/.exec(tag)![0], body = rest.slice(index + tag.length);
+    if (!body.toLowerCase().includes(`</${name.toLowerCase()}>`)) return { before: rest.slice(0, index), body, readable: isReadable(body) };
   }
   return null;
 }
 
+/** What a block without its end takes with it: SillyTavern's page closes it with the paragraph it began in. */
+export const firstParagraph = (body: string): string => body.split(/\r?\n[ \t]*\r?\n/, 1)[0]!;
+
 // Letters and digits only: drawing a text changes its marks, spaces and quotes, never these.
 export const plain = (text: string): string => text.replace(/<[^<>]*>|<!--|-->/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-/** Where the hidden end of a drawn reply starts, as a place in `shown`, or -1 when it is not there. Both as plain(). */
-export function tailStart(shown: string, hidden: string): number {
-  if (!hidden) return -1;
-  if (shown.endsWith(hidden)) return shown.length - hidden.length;
-  // A display regex or a macro changed some of it: its first words are enough, when there are enough of them.
-  for (const size of [48, 24]) if (hidden.length >= size) { const at = shown.lastIndexOf(hidden.slice(0, size)); if (at >= 0) return at; }
-  return -1;
+// How much must be the same before a place is taken for the right one.
+const SURE = 12;
+/**
+ * Where the open block at the end of a drawn reply starts, as a place in `shown`, or -1 when nothing of it is there.
+ * All three as plain() gives them. `behind`: the page can lack the last of the text, as while a reply streams in.
+ */
+export function tailStart(shown: string, before: string, body: string, behind = false): number {
+  if (!body) return -1;
+  if (!behind && shown.endsWith(body)) return shown.length - body.length;
+  for (let size = Math.min(shown.length, body.length); size > 0; size--) {
+    const at = shown.length - size;
+    if (!shown.endsWith(body.slice(0, size))) continue;
+    // A few letters can also be the end of the story itself: then what is before them says which it is.
+    if (size >= SURE || (at < SURE ? before.endsWith(shown.slice(0, at)) : before.endsWith(shown.slice(at - SURE, at)))) return at;
+  }
+  // A display regex or a macro changed some of it: its first words, or the last words before it, are enough.
+  for (const size of [48, 24, SURE]) if (body.length >= size) { const at = shown.lastIndexOf(body.slice(0, size)); if (at >= 0) return at; }
+  for (const size of [48, 24, SURE]) if (before.length >= size) { const at = shown.lastIndexOf(before.slice(-size)); if (at >= 0) return at + size < shown.length ? at + size : -1; }
+  return before ? -1 : 0;
 }
 
 interface Covered { texts: { node: Text; was: string; left: string }[]; boxes: { box: HTMLElement; was: string }[] }
+type Piece = { at: number; text: Text } | { at: number; box: HTMLElement };
+
+// The anchor Lumiverse leaves in place of a readable block has a size of its own; its text has the reply's.
+const ANCHOR = ':host { display: block !important; aspect-ratio: auto !important; width: auto !important; } p { margin: 1em 0 0; } span { color: var(--lumiverse-prose-dialogue); }';
 
 export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, list: ChatList): () => void {
   const undo: (() => void)[] = [];
-  for (const tagName of VEILED_TAGS) try { undo.push(ctx.messages.registerTagInterceptor({ tagName, removeFromMessage: true }, () => {})); } catch (error) { console.warn('[Radiance Within] A hidden block may show while a reply is written.', error); }
 
-  // ------------------------------------------------ the text of each reply --
-  // From Lumiverse's own events first: they come together with the drawn text, and the core hears of it later.
-  const fresh = new Map<string, string>();
-  const known = (id: string): { text: string | null; own: boolean } => {
-    const message = (client.core?.getContext().chat as StMessage[] | undefined)?.find(item => item.lumiId === id);
-    return { text: fresh.get(id) ?? message?.mes ?? null, own: message?.is_user === true };
-  };
-  // A reply that is about to be written is announced with an empty text.
-  const keep = (id: unknown, text: unknown) => { if (typeof id !== 'string' || typeof text !== 'string' || !text) return; fresh.delete(id); fresh.set(id, text); if (fresh.size > 50) fresh.delete(fresh.keys().next().value!); };
-  // Which message is being written into, for as long as it is; what is known of its text is older than what is shown.
-  const writing = new Map<string, string | null>();
-  for (const event of ['GENERATION_STARTED', 'GENERATION_IN_PROGRESS']) undo.push(ctx.events.on(event, (payload: any) => { if (typeof payload?.generationId === 'string') writing.set(payload.generationId, payload.targetMessageId ?? null); }));
-  for (const event of ['GENERATION_ENDED', 'GENERATION_STOPPED']) undo.push(ctx.events.on(event, (payload: any) => {
-    // A stop names no message.
-    keep(payload?.messageId ?? writing.get(payload?.generationId), payload?.content);
-    writing.delete(payload?.generationId);
-  }));
-  const isWritten = (id: string) => [...writing.values()].includes(id) || client.core?.snapshot.generating === true && client.core.snapshot.messages.at(-1)?.lumiId === id;
-  for (const event of ['MESSAGE_SENT', 'MESSAGE_EDITED', 'MESSAGE_SWIPED']) undo.push(ctx.events.on(event, (payload: any) => keep(payload?.message?.id, payload?.message?.content)));
+  // --------------------------------------------------------- whole blocks --
+  // Lumiverse calls displaySlot with each block it takes out, while it draws. For a readable one an anchor is asked
+  // for, and the text goes back in there: a tag interceptor cannot leave a block where it is by what it says.
+  const slots = (ctx.host?.capabilities?.['message-tag-display-slot-v1'] ?? 0) >= 1, readable = new Map<string, string>(), taken = new Set<string>();
+  function displaySlot({ content }: { content: string }) {
+    if (!isReadable(content)) return null;
+    const key = `rw-readable-${hash(content)}`;
+    readable.set(key, content);
+    // An anchor needs some shape. It is given its text's own before it is painted.
+    return { key, aspectRatio: 10 };
+  }
+  function take(tagName: string): boolean {
+    if (taken.has(tagName.toLowerCase())) return false;
+    taken.add(tagName.toLowerCase());
+    const options = { tagName, removeFromMessage: true, ...(slots ? { displaySlot } : {}) };
+    try { undo.push(ctx.messages.registerTagInterceptor(options, () => {})); } catch (error) { console.warn('[Radiance Within] A hidden block may show while a reply is written.', error); }
+    return true;
+  }
+  VEILED_TAGS.forEach(take);
+  function fill(anchor: HTMLElement, text: string) {
+    const root = anchor.shadowRoot ?? anchor.attachShadow({ mode: 'open' }), escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // As Lumiverse draws it by itself: one text up to an empty line, then paragraphs, with the dialogue color.
+    const html = `<style>${ANCHOR}</style>${text.replace(markup, '').trim().split(/\n\s*\n/).map((part, index) => { const inner = escape(part).replace(/"[^"]*"/g, '<span>$&</span>'); return index ? `<p>${inner}</p>` : inner; }).join('')}`;
+    if (root.innerHTML !== html) root.innerHTML = html;
+  }
+  // While a block comes in, Lumiverse says in its place that this extension is at work. SillyTavern shows nothing.
+  const id = ctx.host?.extensionInstallationId, PENDING = `.spindle-message-tag-pending[data-spindle-extension-id="${id ?? ''}"]`;
+  if (id) undo.push(ctx.dom.addStyle(`${PENDING} { display: none; }`));
 
   // ------------------------------------------------------------- covering --
   const covered = new WeakMap<Element, Covered>();
-  const areaOf = (row: Element) => row.querySelector('[data-component="MessageContent"]') ?? row;
   function uncover(area: Element) {
     const now = covered.get(area);
     if (!now) return;
@@ -78,32 +118,41 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
     for (const { node, was, left } of now.texts) if (node.isConnected && node.data === left) node.data = was;
     for (const { box, was } of now.boxes) box.style.display = was;
   }
+  /** The text Lumiverse draws in this place, or else what the backend last said of the reply. */
+  function told(area: Element, messageId: string | null): { source: string | null; own: boolean; writing: boolean } {
+    const given = drawnFrom(area);
+    if (given) return { source: given.content, own: given.isUser, writing: given.isStreaming };
+    const chat: StMessage[] = client.core?.getContext().chat ?? [], message = chat.find(item => item.lumiId === messageId);
+    const writing = client.core?.snapshot.generating === true && chat.at(-1) === message;
+    // What the backend said of a reply that is being written is behind what is shown of it.
+    return { source: writing ? null : message?.mes ?? null, own: message?.is_user === true, writing };
+  }
   function cover(row: Element) {
-    const area = areaOf(row), id = ctx.dom.getMessageId(row);
-    if (!id) return;
+    // There is none while the reply is being edited: its editor shows everything.
+    const area = row.querySelector('[data-component="MessageContent"]');
+    if (!area) return;
     uncover(area);
-    const { text: source, own } = known(id);
-    if (own) return;
-    const hidden = source ? openBlock(source) : null;
-    if (hidden === null && !(area.textContent ?? '').includes('<!--')) return;
-    // The text as it stands on the page, without code, buttons and what extensions put there.
-    const nodes: { at: number; node: Text }[] = [], walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
-    let shown = '';
-    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-      if (node.parentElement?.closest('pre, code, button, textarea, [data-spindle-inj-id]')) continue;
-      nodes.push({ at: shown.length, node });
-      shown += node.data;
-    }
-    const spans: [number, number][] = [];
+    const { source, own, writing } = told(area, ctx.dom.getMessageId(row));
+    if (source !== null && !source.includes('<')) return;
+    for (const anchor of area.querySelectorAll<HTMLElement>('[data-spindle-tag-display-key^="rw-readable-"]')) { const text = readable.get(anchor.dataset.spindleTagDisplayKey!); if (text) fill(anchor, text); }
+    // A kind of update block that no list names: Lumiverse takes it out from the next drawing on.
+    const news = source === null ? [] : updateNames(source).filter(take), late = news.length ? wholeBlocks(source!, news) : [];
+
+    const last = source === null ? null : openBlock(source), open = last?.readable ? null : last;
+    // The anchor of a block that is still coming in is Lumiverse's note, which says nothing otherwise.
+    if (writing && id) for (const note of area.querySelectorAll<HTMLElement>(PENDING)) { if (last?.readable) fill(note, last.body); else note.shadowRoot?.replaceChildren(); }
+    if (!open && !late.length && !(area.textContent ?? '').includes('<')) return;
+    const { pieces, shown } = read(area), spans: [number, number][] = [];
     // Comments that became text, whatever is in them.
-    for (let at = shown.indexOf('<!--'); at >= 0;) {
+    if (source === null || source.includes('<!--')) for (let at = shown.indexOf('<!--'); at >= 0;) {
       const end = shown.indexOf('-->', at);
       if (end >= 0) { spans.push([at, end + 3]); at = shown.indexOf('<!--', end); continue; }
-      // Without an end, unless the finished reply is known to go on with something else (it writes about "<!--").
-      if (source === null || isWritten(id) || endsHidden(source)) spans.push([at, shown.length]);
+      // Without an end, upstream's rule: it holds nothing but blocks. Or the text has the end and the page not yet: what
+      // is drawn can be behind it for some frames, also after the last word has come.
+      if (source === null || source.indexOf('-->', source.lastIndexOf('<!--')) >= 0 || !own && endsHidden(source)) spans.push([at, shown.length]);
       break;
     }
-    if (hidden !== null) {
+    if (open || late.length) {
       // Each plain letter's place in the shown text.
       const places: number[] = [];
       let letters = '';
@@ -112,15 +161,43 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
         for (let n = 0; n < one.length; n++) places.push(i);
         letters += one; i += size;
       }
-      const at = tailStart(letters, plain(hidden));
-      if (at >= 0) spans.push([places[at]!, shown.length]);
+      for (const body of late.map(plain)) { const at = body ? letters.indexOf(body) : -1; if (at >= 0) spans.push([places[at]!, places[at + body.length - 1]! + 1]); }
+      const at = open ? tailStart(letters, plain(open.before), plain(open.body), writing) : -1;
+      if (at >= 0) {
+        const paragraph = firstParagraph(open!.body), size = plain(paragraph).length, to = at + size;
+        // All of it, or up to the first letter of the next paragraph. An empty first paragraph hides nothing.
+        if (paragraph === open!.body || size && to >= places.length) spans.push([places[at]!, shown.length]);
+        else if (size) spans.push([places[at]!, places[to - 1]! + 1]);
+      }
     }
-    if (spans.length) hide(area, nodes, spans);
+    const half = HALF_TAG.exec(shown.trimEnd());
+    if (half) spans.push([half.index, shown.length]);
+    if (spans.length) hide(area, pieces, spans);
   }
-  function hide(area: Element, nodes: { at: number; node: Text }[], spans: [number, number][]) {
-    const now: Covered = { texts: [], boxes: [] };
-    for (const { at, node } of nodes) {
-      const was = node.data;
+  // The text as it stands on the page, without code, buttons and what extensions put there; and what takes room in it.
+  function read(area: Element): { pieces: Piece[]; shown: string } {
+    const pieces: Piece[] = [];
+    let shown = '';
+    const walk = (root: Element | ShadowRoot) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, node => node instanceof Element && node.matches('pre, code, button, textarea, style, [data-spindle-inj-id], .spindle-message-tag-pending') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node instanceof Text) { pieces.push({ at: shown.length, text: node }); shown += node.data; } else if (node instanceof HTMLElement) {
+          if (node.matches('br, hr, img, video, audio, [data-spindle-tag-display]')) pieces.push({ at: shown.length, box: node });
+          // Lumiverse draws HTML with styles of its own in a shadow root.
+          if (node.shadowRoot && node.matches('[data-lumiverse-html-island]')) walk(node.shadowRoot);
+        }
+      }
+    };
+    walk(area);
+    return { pieces, shown };
+  }
+  function hide(area: Element, pieces: Piece[], spans: [number, number][]) {
+    const now: Covered = { texts: [], boxes: [] }, end = pieces.reduce((most, piece) => 'text' in piece ? Math.max(most, piece.at + piece.text.length) : most, 0);
+    const hidden = (at: number) => spans.some(([from, to]) => at >= from && at < to || at > from && to === end);
+    const away = (box: HTMLElement) => { now.boxes.push({ box, was: box.style.display }); box.style.display = 'none'; };
+    for (const piece of pieces) {
+      if ('box' in piece) { if (hidden(piece.at)) away(piece.box); continue; }
+      const { at, text: node } = piece, was = node.data;
       let left = '';
       for (let i = 0; i < was.length; i++) if (!spans.some(([from, to]) => at + i >= from && at + i < to)) left += was[i];
       if (left === was) continue;
@@ -128,16 +205,18 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
       node.data = left;
       // What held only that takes no room either.
       for (let box = node.parentElement; box && box !== area && area.contains(box); box = box.parentElement) {
-        if (box.textContent?.trim() || box.querySelector('img, video, audio, button')) break;
-        now.boxes.push({ box, was: box.style.display });
-        box.style.display = 'none';
+        if (box.textContent?.trim() || box.querySelector('img, video, audio, button, [data-spindle-tag-display]')) break;
+        away(box);
       }
     }
     covered.set(area, now);
   }
+
   undo.push(list.onChange(touched => { for (const row of touched) cover(row); }));
   return () => {
-    for (const stop of undo) stop();
-    for (const { row } of list.rows()) uncover(areaOf(row));
+    for (const stop of undo.splice(0).reverse()) stop();
+    for (const { row } of list.rows()) { const area = row.querySelector('[data-component="MessageContent"]'); if (area) uncover(area); }
   };
 }
+
+const hash = (text: string): string => { let value = 2166136261; for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 16777619) >>> 0; return `${value.toString(36)}-${text.length}`; };

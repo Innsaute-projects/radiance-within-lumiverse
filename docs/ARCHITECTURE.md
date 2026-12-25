@@ -26,12 +26,15 @@ applied locally at once and sent to the backend with the revision it was based o
 
 ## Rules
 
+0. **The port behaves exactly like the original.** Where Lumiverse makes that impossible, CHANGES.md lists the difference and
+   the reason. **No saved message is ever written to**: nothing in `src/` may call `spindle.chat.updateMessage` or anything like it.
 1. **`upstream/` is never edited.** Import it as `#up/native-world.js`. Different behaviour comes from a different host object,
    a module of our own in place of an upstream one, or a build-time patch in `scripts/patches.ts` that must match exactly once.
 2. The trackers run **only while a Radiance Within preset is in use**, as upstream.
 3. Nothing may be lost: a reply that cannot be processed stays exactly as it was written. A store value that cannot be read is
    kept, never overwritten with defaults.
-4. An interceptor error never breaks a generation: log it, return the messages as they came.
+4. An interceptor error never breaks a generation: log it, and return the messages without the instruction. Their history is
+   cleaned first, so secrets stay out of it even then.
 5. The extension can be installed for several users at once (operator scope): backend state is per `userId`, and every
    `sendToFrontend` names its user.
 6. No `eval`, `new Function`, `Buffer.from(x, 'base64')`, `fs`, `process.env` and the like in the backend bundle: Lumiverse's
@@ -42,13 +45,14 @@ applied locally at once and sent to the backend with the revision it was based o
 | Path | What |
 |---|---|
 | `src/shared/contract.ts` | Types that cross a boundary |
+| `src/shared/parts.ts` | Long messages between page and backend, in parts |
 | `src/compat/messages.ts` | Lumiverse message → SillyTavern-shaped message |
 | `src/compat/context.ts` | The SillyTavern-shaped context: event source, extension prompt slots, settings |
 | `src/compat/store.ts` | `SyncStore` in memory, with revisions |
 | `src/core/core.ts` | `createCore`: upstream's trackers and the settings logic of upstream `index.js` |
 | `src/core/view-core.ts` | `createViewCore(snapshot, options)`: a core fed by backend messages |
-| `src/core/vault.ts` | Splitting hidden blocks from a reply, and joining them again |
 | `src/backend/*` | Sessions, chat mirror, persistence, interceptor, calls |
+| `src/backend/world-info.ts` | Which lorebook entries only hidden blocks would wake |
 | `src/backend/preset.ts` | Installing, finding and checking the preset |
 | `src/frontend/client.ts` | `createClient(ctx)`: the frontend's side of the protocol |
 | `src/frontend/index.ts` | `setup(ctx)` |
@@ -73,26 +77,46 @@ The port does the same: one system message right after the last chat-history mes
 post-history blocks. On `continue`, where the last history message is the reply being continued, it goes before that message.
 
 The chat a prompt is written from is not always the stored one. While Lumiverse generates, it has already staged an empty
-assistant message (`normal`) or an empty swipe (`swipe`, `regenerate`), named by `context.excludeMessageId`. Upstream expects: for `normal`, the
+assistant message (`normal`) or an empty swipe (`swipe`, `regenerate`). `GENERATION_STARTED` names it (`targetMessageId`); the interceptor's
+context does not, although its type has `excludeMessageId`. Upstream expects: for `normal`, the
 chat without it; for `swipe`/`regenerate`, the chat ending with the reply being replaced, which its code then skips.
 
-## The vault
+SillyTavern announces a reply *before* it adds the message the player just sent, so upstream's trackers write their
+instruction without having seen it. `ChatSession.write` hides that message while `GENERATION_STARTED` runs, except in a group, where
+SillyTavern has added it by then.
 
-The story model reports changes in hidden blocks at the end of each reply (`<!-- <World_Update>…</World_Update> -->`). In
-SillyTavern they stay in the reply, and a filter strips them from the history before the lorebook scan. In Lumiverse the
-interceptor runs **after** the lorebook scan, and the long-term memory index drops tags but keeps their text, so blocks left in the
-reply would wake lorebook entries for people off screen and leak Notebook secrets into memory.
+Every other request the host shows an interceptor (Impersonate; quiet and raw generations never get there) receives no events and no
+instruction. Its history is cleaned, and upstream's `attachSecretFilter` runs over it (`hideSecrets`).
 
-So once a reply is complete the backend moves its hidden blocks into this extension's own metadata on that message
-(`updateMessage(..., { ownMetadata })`), keyed by the swipe's own date so that deleting another swipe never mixes them up, and
-stores the reply without them. `src/compat/messages.ts` joins them again when it builds `mes`, so the trackers read the reply as it was
-written. Requirements:
+After each story request upstream's `inspectMessages` checks that the preset's sections are all in it. Lumiverse trims every block, so the
+sections are compared trimmed. `releaseStatus` tells the result.
 
-- Joining what was split must parse the same in every upstream tracker as the original did.
-- If anything is unusual (two swipes with one date, the message changed meanwhile, no permission, an old host), the reply is left alone. Replies
-  with blocks inside, such as imported SillyTavern chats, are read just as well; the interceptor strips those from the history.
-- A Continue adds its blocks to the ones already kept for that swipe.
-- `settings.vault === false` switches it off.
+## Hidden blocks
+
+The story model reports changes in hidden blocks at the end of each reply (`<!-- <World_Update>…</World_Update> -->`). They stay in the
+stored reply, and `mes` is simply the stored text of the active swipe. Three places leave them out:
+
+- **The page**: `src/frontend/inchat/veil.ts`.
+- **The history of a prompt**: `stripHistory` in `src/backend/prompt.ts`, upstream's own filter message by message, for every generation
+  type. The reply being continued keeps its text.
+- **The lorebook scan**: `src/backend/world-info.ts`. Upstream's filter runs before SillyTavern's scan. Lumiverse scans before the prompt
+  interceptor, but `registerWorldInfoInterceptor` lets an extension vote entries off for one prompt. So the scan is worked out twice, with
+  the messages as they are and as upstream's filter leaves them, and only the difference is voted off. The host keeps some settings to
+  itself; whatever is unknown makes an entry count as awake in the second reading, so nothing that visible text wakes is ever voted off.
+  Constant, sticky and vectorized entries, and those that cannot be looked up, are left alone. `lab/lore-fuzz.ts` compares this with the
+  host's own code on made-up lorebooks; run it after any change there and for every new Lumiverse version.
+
+## Page and backend: slow lines and failed saves
+
+- **Parts.** Lumiverse drops a message above 4 MiB and closes a socket with more than 8 MiB waiting. `src/shared/parts.ts` cuts anything
+  above 128 K characters into parts and keeps at most three on the way; each is answered. Order is kept, and a new snapshot takes the place
+  of an old one still on its way. Only `client.ts` and `user-session.ts` see parts: everything else gets whole messages.
+- **Asking.** A page's `rw:hello` carries an `ask` id and is confirmed at once. Said again under the same id it is not answered twice. A new
+  connection or another chat makes a new id.
+- **Saves.** `rw:store` with an `origin` means the backend has the text in memory. If writing it to disk fails, every page that shows the
+  chat gets `rw:store-failed`, `files.ts` goes on trying for as long as the backend lives, and a `rw:store` with `saved` ends it. The client
+  also calls a save failed when nothing answers for 30 seconds. `Snapshot.unsaved` tells a page that opens later.
+- **Too long.** `storage.setItem` of a view throws above `MAX_VALUE`, as a full localStorage does, and nothing is sent.
 
 ## Scope keys and identity
 
@@ -106,5 +130,5 @@ therefore built only from `swipe_dates[swipe_id]`, which Lumiverse keeps through
 
 ## Left out
 
-- Dev mode's imported engines and the Live frame, and filling Megumin Suite's `[[tags]]` presets.
+- Dev mode's imported engines and the Live frame, and filling Megumin Suite's `[[tags]]` presets (agreed with the owner).
 - Moving saved workspaces over from SillyTavern.

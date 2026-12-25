@@ -1,6 +1,8 @@
 // What a sandboxed frame may not do by itself: save a file or open a link. Both are handed to the window around it.
 
 export interface Outside {
+  /** A file upstream's page links to by a relative address, or null. */
+  fileAt(address: string): Promise<ArrayBuffer> | null;
   download(name: string, mime: string, bytes: ArrayBuffer): void;
   link(url: string): void;
 }
@@ -22,10 +24,13 @@ export function installSandboxHelpers(outside: Outside): void {
   function follow(link: HTMLAnchorElement): boolean {
     const href = link.getAttribute('href') ?? '';
     if (!href || link.dataset.nav || link.dataset.action) return false;
-    const blob = blobs.get(href);
+    const blob = blobs.get(href), file = blob ? null : outside.fileAt(href);
     if (blob) {
       const name = link.download;
       void blob.arrayBuffer().then(bytes => outside.download(name, blob.type, bytes));
+    } else if (file) {
+      const name = decodeURIComponent(href.slice(href.lastIndexOf('/') + 1));
+      void file.then(bytes => outside.download(name, 'application/json', bytes));
     } else if (href.startsWith('#')) {
       // This document's address is the page around it, so "#page-content" would leave the workspace.
       const target = document.getElementById(href.slice(1));

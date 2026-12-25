@@ -3,7 +3,7 @@
 import { createViewCore } from '../core/view-core';
 import type { BackendMessage, ViewCore } from '../shared/contract';
 import { createBridge, type WorkspaceBridge } from './bridge';
-import type { CallMethod, FromFrame, ToFrame } from './messages';
+import type { CallMethod, ChatPage, FromFrame, ToFrame } from './messages';
 import { installSandboxHelpers } from './sandbox';
 
 declare global {
@@ -15,10 +15,15 @@ declare global {
   }
 }
 
-/** The sidebar's picture as a data: address, put into the page by scripts/build-workspace.ts. */
+// Put into the page by scripts/build-workspace.ts.
+/** The sidebar's picture as a data: address. */
 declare const RADIANCE_CAT: string;
+/** Files upstream's page links to, by address: gzip, in base64. */
+declare const RADIANCE_FILES: Record<string, string>;
 
 const CALL_TIMEOUT = 60_000;
+/** Upstream story-runtime-requests.js: where it notes what became of a requested update. */
+const RECEIPTS = 'radiance-within:hud-receipt:';
 
 const post = (message: FromFrame) => window.spindleSandbox.postMessage(message);
 const waiting = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: number }>();
@@ -40,10 +45,14 @@ let running = false;
 const early: BackendMessage[] = [];
 /** A message was missed and a new snapshot is asked for. */
 let resyncing = false;
+let chatPage: ChatPage = { room: 'none', dialogue: [] };
 
-// The card that offers to rescue an unreadable save stands in the same place as the pages, and drawing a page
-// would wipe it away with its buttons.
-const storyUpdated = () => { if (running && document.querySelector('#app > .app-shell')) window.dispatchEvent(new Event('radiance-story-updated')); };
+const redraw = () => { window.dispatchEvent(new Event('radiance-story-updated')); };
+/** notifyFrame of upstream index.js, which tells a page without a chat nothing. */
+const storyUpdated = () => { if (running && !workspace?.home) redraw(); };
+// Upstream has these answers before it draws. Its card about an unreadable save stands where the pages do, and
+// drawing a page because one of them comes late would wipe it away.
+const statusChanged = () => { if (running && document.querySelector('#app > .app-shell')) redraw(); };
 
 function requestClose(force = false): void {
   // Upstream's page asks first when an editor holds unsaved changes or the last save failed.
@@ -51,7 +60,7 @@ function requestClose(force = false): void {
   else post({ type: 'ws:close' });
 }
 
-/** Presses the page's own Save button, wherever the page is. */
+/** Presses the page's own Save button, wherever the page is, so that upstream's code finds out for itself. */
 function pressSave(): void {
   const button = document.createElement('button');
   button.dataset.action = 'save';
@@ -71,33 +80,50 @@ function receive(message: BackendMessage): void {
     resyncing = true;
     return;
   }
-  // A save made here was refused because another window saved first. The page takes it for saved, so it is made
-  // to save again: that fails as upstream's own check does, and it says that a newer workspace exists, keeps
-  // what was typed and offers the export.
-  if (message.type === 'rw:store-conflict' && message.origin === clientId && workspace.outdated()) pressSave();
-  const own = message.type === 'rw:store' && message.origin === clientId;
-  if (!own && message.type !== 'rw:store-conflict') storyUpdated();
-  if (message.type === 'rw:context' || message.type === 'rw:snapshot' || (message.type === 'rw:generating' && !message.generating)) void workspace.refreshStatus();
+  switch (message.type) {
+    // What index.js calls notifyFrame for: the chat's messages, the end of a reply, and the receipts of what the
+    // workspace asked for.
+    case 'rw:messages': storyUpdated(); break;
+    case 'rw:generating': if (!message.generating) { storyUpdated(); void workspace.refreshStatus(); } break;
+    case 'rw:snapshot': storyUpdated(); void workspace.refreshStatus(); break;
+    case 'rw:context': void workspace.refreshStatus(); break;
+    case 'rw:store':
+      if (message.origin !== clientId && message.entries.some(entry => entry.key.startsWith(RECEIPTS))) storyUpdated();
+      // It can be written again. What this page could not save meanwhile is saved now.
+      if (message.saved && message.entries.some(entry => workspace!.storeWorks(entry.key)) && document.querySelector('.save-state.dirty')) pressSave();
+      break;
+    // In SillyTavern a save works or fails at once. Here the page has taken it for saved by the time the answer
+    // comes, so it is made to save again, which fails in upstream's own way: it says why, keeps what was typed
+    // and offers the export. First: another window saved before this one.
+    case 'rw:store-conflict': if (message.origin === clientId && workspace.outdated()) pressSave(); break;
+    // Second: the backend could not write it. Somebody else's failed save only makes the next one here fail.
+    case 'rw:store-failed': if (workspace.storeFailed(message.key) && message.origin === clientId) pressSave(); break;
+  }
 }
 
 let clientId = '';
 async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<void> {
   clientId = message.clientId;
   core = createViewCore(message.snapshot, { clientId, send: sent => post({ type: 'ws:send', message: sent }) });
-  workspace = createBridge(core, { call: call as any, close: () => requestClose(), storyUpdated });
+  chatPage = message.chatPage;
+  // Without a bridge the page says itself that the workspace could not be opened.
+  try { workspace = createBridge(core, { call: call as any, close: () => requestClose(), chatPage: () => chatPage, storyUpdated, statusChanged }); }
+  catch (error) { console.error('[Radiance Within] The workspace has no chat to work on.', error); }
   // The page draws its sidebar anew all the time; a blob keeps the long address out of its text.
-  const cat = URL.createObjectURL(dataBlob(RADIANCE_CAT));
-  window.radianceWorkspace = { bridge: workspace.bridge, page: message.page, cat };
+  const cat = URL.createObjectURL(new Blob([fromBase64(RADIANCE_CAT.split(',')[1]!)], { type: 'image/webp' }));
+  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat };
   await import('#up/ui/main.js');
   running = true;
   post({ type: 'ws:open' });
   for (const missed of early.splice(0)) receive(missed);
-  void workspace.refreshStatus();
+  void workspace?.refreshStatus();
 }
 
-function dataBlob(address: string): Blob {
-  const [head = '', body = ''] = address.split(',');
-  return new Blob([Uint8Array.from(atob(body), letter => letter.charCodeAt(0))], { type: /^data:([^;]+)/.exec(head)?.[1] });
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), letter => letter.charCodeAt(0));
+/** A file that lies beside upstream's page and travels inside this one. */
+function fileAt(address: string): Promise<ArrayBuffer> | null {
+  const packed = RADIANCE_FILES[address];
+  return packed ? new Response(new Blob([fromBase64(packed)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : null;
 }
 
 window.spindleSandbox.onMessage(payload => {
@@ -105,7 +131,7 @@ window.spindleSandbox.onMessage(payload => {
   // Lumiverse swallows what is thrown in here, so it is said now.
   try {
     if (message?.type === 'ws:init') {
-      if (!core) start(message).catch(failed);
+      if (!core) start(message).catch(cannotStart);
     } else if (message?.type === 'ws:backend') {
       if (running) receive(message.message); else early.push(message.message);
     } else if (message?.type === 'ws:reply') {
@@ -114,27 +140,25 @@ window.spindleSandbox.onMessage(payload => {
       waiting.delete(message.id);
       clearTimeout(call.timer);
       if (message.ok) call.resolve(message.value); else call.reject(new Error(message.error));
+    } else if (message?.type === 'ws:chat-page') {
+      const before = chatPage;
+      chatPage = message.chatPage;
+      // Upstream's page looks for the room again when its window changes size, and draws itself if it is another one.
+      if (chatPage.room !== before.room) window.dispatchEvent(new Event('resize'));
+      if (JSON.stringify(chatPage.dialogue) !== JSON.stringify(before.dialogue)) statusChanged();
     } else if (message?.type === 'ws:close-request') requestClose(message.force);
   } catch (error) { console.error('[Radiance Within] The workspace could not take in a message.', error); }
 });
 
-function failed(error: unknown): void {
+function cannotStart(error: unknown): void {
   console.error('[Radiance Within] The workspace could not open.', error);
   post({ type: 'ws:failed', error: error instanceof Error ? error.message : String(error) });
 }
 
 installSandboxHelpers({
+  fileAt,
   download: (name, mime, bytes) => post({ type: 'ws:download', name, mime, bytes }),
   link: url => post({ type: 'ws:link', url }),
-});
-
-// Keys pressed in here never reach the page around the frame, so Escape is passed on when nothing in the
-// workspace has a use for it. In a field it only means "stop typing".
-window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
-  if (document.querySelector('dialog[open]')) return;
-  if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-  requestClose();
 });
 
 post({ type: 'ws:ready' });

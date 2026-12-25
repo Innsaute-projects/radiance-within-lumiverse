@@ -3,11 +3,19 @@
 import type { BackendCalls, BackendMessage, FrontendMessage, Snapshot } from '../shared/contract';
 
 export type CallMethod = keyof BackendCalls;
+/** What only the chat page knows. Upstream's workspace reads both from it whenever it draws. */
+export interface ChatPage {
+  /** What the World State window finds beside the chat (host-buttons.js, dockRoom). */
+  room: 'panel' | 'tab' | 'none' | 'covered';
+  /** Which lines of dialogue were colored (native-dialogue.js, inspect). */
+  dialogue: { assignment: string; index: number; color: string; before: string | null }[];
+}
 
 export type ToFrame =
   /** Answers ws:ready. `page` is the page to open on, `clientId` marks the store writes made in this frame. */
-  | { type: 'ws:init'; clientId: string; snapshot: Snapshot; page: string | null }
+  | { type: 'ws:init'; clientId: string; snapshot: Snapshot; page: string | null; chatPage: ChatPage }
   | { type: 'ws:backend'; message: BackendMessage }
+  | { type: 'ws:chat-page'; chatPage: ChatPage }
   | { type: 'ws:reply'; id: string; ok: true; value: unknown }
   | { type: 'ws:reply'; id: string; ok: false; error: string }
   /** Answered by ws:close or ws:stay. `force`: the chat is gone, so the page is not asked. */
@@ -16,7 +24,7 @@ export type ToFrame =
 export type FromFrame =
   /** The page's script runs and waits for ws:init. */
   | { type: 'ws:ready' }
-  /** The workspace is on screen. */
+  /** The page is drawn. */
   | { type: 'ws:open' }
   | { type: 'ws:failed'; error: string }
   | { type: 'ws:send'; message: FrontendMessage }

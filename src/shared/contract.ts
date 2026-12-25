@@ -3,6 +3,10 @@
 
 export const PROTOCOL = 1;
 export const IDENTIFIER = 'radiance_within';
+/** The longest saved text, in characters: about what a browser's localStorage takes. Upstream saves no workspace above 4,000,000. */
+export const MAX_VALUE = 5_000_000;
+/** Upstream's words for a save that is too long (host-state.js). */
+export const TOO_LARGE = 'Workspace too large for this browser. Export a copy.';
 
 /** A chat message in the shape the upstream trackers read (SillyTavern's), built by src/compat/messages.ts. */
 export interface StMessage {
@@ -12,7 +16,7 @@ export interface StMessage {
   /** Upstream's flag for a hidden message or a host note. A Lumiverse hidden message sets it. */
   is_system: boolean;
   name: string;
-  /** The full reply as the trackers must see it: visible text plus the hidden blocks kept in the vault. */
+  /** The stored text of the active swipe exactly as Lumiverse keeps it, hidden blocks included. */
   mes: string;
   /** ISO time of the ACTIVE swipe. Upstream keys reply updates on it, so it must never change for a swipe. */
   send_date: string;
@@ -55,8 +59,6 @@ export interface StoreEntry { key: string; value: string; rev: number }
 export interface RadianceSettings {
   sharedSettings?: boolean;
   dock?: Record<string, unknown>;
-  /** Keep hidden update blocks out of the stored reply text (default true). See docs/ARCHITECTURE.md, "The vault". */
-  vault?: boolean;
   [key: string]: unknown;
 }
 
@@ -69,7 +71,14 @@ export interface Snapshot {
   store: StoreEntry[];
   settings: RadianceSettings;
   generating: boolean;
+  /** Keys whose newest text could not be written to disk yet. The backend goes on trying. */
+  unsaved?: string[];
 }
+
+/** One slice of a message that is too long to go as one (src/shared/parts.ts). Both directions. */
+export interface PartMessage { type: 'rw:part'; id: string; index: number; count: number; text: string }
+/** This part arrived. -1: its beginning is not here, send it all again. */
+export interface PartAnswer { type: 'rw:part-ok'; id: string; index: number }
 
 /** Backend to frontend, and relayed unchanged from the frontend to the workspace frame. */
 export type BackendMessage =
@@ -77,14 +86,25 @@ export type BackendMessage =
   /** Replaces the chat from index `from` on: chat = [...chat.slice(0, from), ...messages]. */
   | { type: 'rw:messages'; chatId: string; seq: number; from: number; messages: StMessage[] }
   | { type: 'rw:context'; chatId: string | null; seq: number; context: ChatContext }
-  /** `value: null` removes the key. `origin` is the clientId whose write this confirms. */
-  | { type: 'rw:store'; seq: number; entries: { key: string; value: string | null; rev: number }[]; origin?: string }
+  /**
+   * `value: null` removes the key. `origin` is the clientId whose write this confirms: the backend has it, but it
+   * is not on disk yet. `saved`: it is on disk now, after a rw:store-failed.
+   */
+  | { type: 'rw:store'; seq: number; entries: { key: string; value: string | null; rev: number }[]; origin?: string; saved?: true }
   /** A write whose baseRev was stale. The receiver takes `entry` as the truth and tells the person. */
   | { type: 'rw:store-conflict'; id: string; origin: string; entry: { key: string; value: string | null; rev: number } }
+  /**
+   * A write by `origin` was refused, or could not be written to disk yet. In the second case the backend goes on
+   * trying, and a rw:store with `saved` follows once it is done. Sent to every page that shows the chat, once per write.
+   */
+  | { type: 'rw:store-failed'; origin: string; key: string; error: string }
   | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
   | { type: 'rw:generating'; chatId: string; generating: boolean; generationType: string }
   | { type: 'rw:reply'; id: string; ok: true; value: unknown }
-  | { type: 'rw:reply'; id: string; ok: false; error: string };
+  | { type: 'rw:reply'; id: string; ok: false; error: string }
+  /** The question arrived; its snapshot follows. This one and the parts stay between the client and the backend. */
+  | { type: 'rw:hello-ok'; ask: string }
+  | PartMessage | PartAnswer;
 
 /** Things only the backend can do. Args and results are JSON. */
 export interface BackendCalls {
@@ -100,16 +120,24 @@ export interface BackendCalls {
   requestStoryUpdate: { args: [string]; result: boolean };
   queuePublicContext: { args: [unknown]; result: boolean };
   publicContextStatus: { args: []; result: unknown };
+  /** Every card of the library, which upstream's lookupFamilyCards looks through. The context holds only this chat's. */
+  cards: { args: []; result: CharacterInfo[] };
+  /** A Lumiverse toast, titled "Radiance Within": upstream's toastr, which only a backend can raise here. */
+  toast: { args: [{ kind: 'success' | 'warning'; text: string }]; result: boolean };
   /** Which declared permissions are missing, for the drawer tab to say so. */
   missingPermissions: { args: []; result: string[] };
 }
 
 export type FrontendMessage =
-  /** Sent on start, on every chat or persona change, and to resync after a gap in `seq`. */
-  | { type: 'rw:hello'; clientId: string; chatId: string | null }
+  /**
+   * Sent on start, on every chat or persona change, and to resync after a gap in `seq`. `ask` names the question:
+   * one that is said again under the same name is not answered twice.
+   */
+  | { type: 'rw:hello'; clientId: string; chatId: string | null; ask?: string }
   | { type: 'rw:store-set'; clientId: string; id: string; key: string; value: string | null; baseRev: number }
   | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings> }
-  | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] };
+  | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] }
+  | PartMessage | PartAnswer;
 
 /** A synchronous, localStorage-shaped store. The upstream code reads and writes it as if it were localStorage. */
 export interface SyncStore {
@@ -172,7 +200,7 @@ export interface RadianceClient {
   readonly core: ViewCore | null;
   onChange: ViewCore['onChange'];
   call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
-  /** Every raw backend message, for relaying to the workspace frame. */
+  /** Every backend message in one piece, for relaying to the workspace frame. */
   onBackendMessage(listener: (message: BackendMessage) => void): () => void;
   /** Sends a message as is; the frame's own messages go through here. */
   send(message: FrontendMessage): void;

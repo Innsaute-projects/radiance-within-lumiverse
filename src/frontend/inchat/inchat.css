@@ -1,7 +1,7 @@
 /* The port's own rules for the World State window, the dock and the Character State bar.
    They come after the upstream sheets and only undo what was SillyTavern's page around them. */
 :host {
-  all: initial; display: block; box-sizing: border-box; color-scheme: dark;
+  all: initial; display: block; visibility: inherit; box-sizing: border-box; color-scheme: dark;
   --mainFontFamily: var(--lumiverse-font-family, system-ui, sans-serif);
   font-family: var(--mainFontFamily); color: #f2e8ce;
 }
@@ -27,9 +27,6 @@
 #radiance-hud-window .radiance-hud-title { white-space: nowrap; }
 #radiance-hud-window .radiance-hud-where { min-width: 0; white-space: nowrap; }
 #radiance-hud-window .rw-hud-button .icon { width: 15px; height: 15px; }
-/* What a button in the window answered. */
-#radiance-hud-window .rw-said { margin: 12px 14px 0; padding: 10px 14px; border: 1px solid #f4d29140; border-radius: 9px; background: #f1d3900a; color: #e8dcc0; font: 400 .875rem/1.6 var(--mainFontFamily); }
-#radiance-hud-window .rw-said[hidden] { display: none; }
 
 /* Full screen on a phone: nothing to drag or resize, and controls a finger can hit. */
 #radiance-hud-window.is-sheet { --rw-head: calc(54px + env(safe-area-inset-top, 0px)); }
@@ -57,12 +54,11 @@
 #radiance-hud-window.is-modal .rp-phase-dock { position: static; }
 #radiance-hud-window.is-modal .radiance-hud-head { cursor: default; border-radius: 10px 10px 0 0; }
 
-/* The dock: upstream hides Close there, because it had no other way in. Here it switches the dock off. */
+/* The dock. */
 #radiance-hud-window.is-docked { background: #0d1d2f; }
 /* "Size" enlarges the panels and not the header they stick under. */
 #radiance-hud-window.is-docked .rp-tab-bar { top: calc(var(--rw-head) / var(--dock-size, 1)); }
 #radiance-hud-window.is-docked .radiance-hud-head { cursor: default; padding: 0 .5rem; }
-#radiance-hud-window.is-docked .radiance-hud-close { display: inline-flex; }
 
 /* The Character State bar stands under the reply, across the message's width. */
 .radiance-cstate { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }

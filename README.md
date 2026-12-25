@@ -49,14 +49,14 @@ server's `git` needs to still have access.
 | Permission | Why |
 |---|---|
 | `chats` | Know which chat is open and notice when chats change or are deleted |
-| `chat_mutation` | Read the messages, and move the hidden tracker blocks out of reply text |
-| `generation` | Be told when a reply starts, ends or is stopped |
-| `interceptor` | Add the trackers' instructions to the prompt |
+| `chat_mutation` | Read the messages. Lumiverse has no smaller permission for that; the extension never changes one |
+| `generation` | Be told when a reply starts, ends or is stopped, and look at a lorebook scan before it happens |
+| `interceptor` | Add the trackers' instructions to the prompt, and take old hidden blocks out of its history |
 | `presets` | Add, check, restore and select the Radiance Within preset |
-| `characters` | Character names, to keep each story separate |
+| `characters` | Character names, to keep each story separate and to find a card for the Family Tree |
 | `personas` | Your persona's name and id, for the same |
-| `world_books` | Read the active lorebook entries for Abilities and story currencies |
-| `ui_panels` | The floating and docked windows |
+| `world_books` | Read lorebook entries, for Abilities and story currencies and for the lorebook scan |
+| `ui_panels` | The World State window. Without it that window opens as a pop-up |
 
 ## First run
 
@@ -64,25 +64,29 @@ server's `git` needs to still have access.
    **Radiance Within Holo Alpha 1** (full writing style) and **… Experimental** (shorter writing style).
 2. Make sure it is the selected preset. If it is not, pick it in Lumiverse's preset list. A preset bound to a chat,
    character or persona takes priority over the selected one.
-3. Open a chat and write. The trackers run only while a Radiance Within preset is in use.
+3. Open a chat and write. The trackers run only while a Radiance Within preset is in use, and they know it by its name,
+   as the original does: a copy you rename is your own preset, and nothing is tracked with it.
 
 The preset holds prompts only. Your model, connection and samplers are your own.
 
+## How it treats your chats
+
+Like the original, it never changes a saved message. A reply keeps its hidden tracker blocks, and is stored as the model
+wrote it. They are taken out only where they are used: they are hidden on the page, left out of the history that later
+prompts carry (Impersonate too), and do not wake lorebook entries.
+
+**Multiplayer guests** do not run this extension's page. The full text of each reply reaches them, secrets included:
+Lumiverse does not draw most of it, but it does show a block the model wrote without its hidden comment.
+
 ## Differences from the SillyTavern version
 
-- The presets are Lumiverse (Loom) presets, converted the way Lumiverse imports a SillyTavern preset.
-- Tracked stories are kept by the Lumiverse server, not in one browser.
-- When a reply is finished, its hidden tracker blocks are moved out of the message text into this extension's data on
-  that message. This keeps them out of lorebook matching and long-term memory. The `vault` setting switches this off.
-  If you remove the extension, those blocks do not return to the message text.
-- The trackers' instructions are added by a prompt interceptor, as one system message after the chat history.
+It is meant to behave exactly like the original. `CHANGES.md` lists every difference, with the reason. The ones most worth
+knowing:
 
-## Not ported
-
-- Dev mode's imported engine versions and the Radiance Within Live frame.
-- Filling the `[[tags]]` of Megumin Suite presets.
-- Moving saved stories over from SillyTavern.
-- Following renames: Lumiverse chat ids do not change, so there is nothing to follow.
+- "Open in the Background" shows nothing until you set Lumiverse's chat width to "compact" or "comfortable". It only takes
+  room that is free beside the chat, as in the original.
+- Lumiverse's own memory, summaries, Council and vector search read replies with their hidden blocks, Notebook secrets too.
+- Dev mode, Megumin Suite's `[[tags]]` presets and stories saved in SillyTavern are not included.
 
 ## Privacy
 

@@ -24,8 +24,9 @@ commercial use is not allowed. The bundled DM Sans and Manrope fonts are under t
 
 - Runs as a Lumiverse (Spindle) extension with a backend and a frontend, instead of in one SillyTavern page.
 - Replaces SillyTavern's chat, settings, storage, events and prompt slots with adapters for Lumiverse.
-- Keeps tracked stories on the server, and moves a finished reply's hidden tracker blocks into the message's extension
-  data.
+- Keeps tracked stories on the server instead of in the browser.
+- Works out with code of its own which lorebook entries only hidden blocks would wake, because Lumiverse scans before an
+  extension can clean the history.
 - Converts the two shipped SillyTavern presets to Lumiverse presets. Their prompt texts are unchanged.
 - Patches some upstream files when building (`scripts/patches.ts`).
 - Leaves out Dev mode's imported engines, the Live frame, filling Megumin Suite presets, and moving stories over from

@@ -16,9 +16,13 @@ export async function readActiveLore(spindle: SpindleAPI, userId: string, contex
     const ids = context.chatId ? (await spindle.chats.get(context.chatId, userId))?.metadata.chat_world_book_ids : null;
     if (Array.isArray(ids)) for (const id of ids) add(id, 'chat');
   });
-  for (const { id } of context.characters) await from(async () => { for (const book of (await spindle.characters.get(id, userId))?.world_book_ids ?? []) add(book, 'character'); });
+  // In a group no card is the open one, so upstream adds none of their books.
+  const own = context.groupId === null ? context.characterId : null;
+  if (own) await from(async () => { for (const book of (await spindle.characters.get(own, userId))?.world_book_ids ?? []) add(book, 'character'); });
   await from(async () => { for (const id of await spindle.world_books.getGlobal(userId)) add(id, 'global'); });
 
+  // Upstream knows a pattern by its slashes, and does not try to match one.
+  const keys = (entry: WorldBookEntryDTO, list: string[]) => entry.use_regex ? list.map(key => /^\/.*\/[a-z]*$/i.test(key) ? key : `/${key}/`) : list;
   const recent = chat.slice(-LIMITS.recent).map(message => message.mes).join('\n');
   const result: unknown[] = [];
   let left = LIMITS.entries;
@@ -33,7 +37,7 @@ export async function readActiveLore(spindle: SpindleAPI, userId: string, contex
         entries.push(...data);
         if (!data.length || entries.length >= total) break;
       }
-      const picked = pickEntries(book.name, entries.map(entry => ({ ...entry, disable: entry.disabled })), recent, { scope, limit: left });
+      const picked = pickEntries(book.name, entries.map(entry => ({ ...entry, disable: entry.disabled, key: keys(entry, entry.key), keysecondary: keys(entry, entry.keysecondary) })), recent, { scope, limit: left });
       left -= picked.length;
       if (picked.length) result.push({ id: `lv-${scope}-${id}`.slice(0, 100), name: `${book.name} (Lumiverse, ${scope})`, scope, mode: 'included', active: true, entries: picked });
     });

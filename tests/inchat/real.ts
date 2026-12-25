@@ -2,8 +2,8 @@
 //
 //   bun lab/lab.ts up && bun lab/lab.ts seed && bun lab/lab.ts install . && bun tests/inchat/real.ts [screenshots]
 //
-// What only a real page can tell: how it draws hidden blocks while they stream in, where a bar stands, how the chat
-// scrolls, and what its floating widgets, dock panels and drawer make of the windows.
+// What only a real page can tell: how it draws hidden blocks, while they stream in and in finished replies, where a bar
+// stands, how the chat scrolls, what room there is beside it, and what its floating widgets and drawer make of the windows.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -27,7 +27,7 @@ async function visit(options: object) {
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (error: Error) => problems.push(error.stack ?? error.message));
-  page.on('console', (message: any) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text()); });
+  page.on('console', (message: any) => { if (message.type() === 'error' && !/Failed to load resource|frame-ancestors|navigate-to/.test(message.text())) problems.push(message.text()); });
   return {
     page, context, pause: (ms = 300) => page.waitForTimeout(ms),
     shot: (name: string) => page.screenshot({ path: join(shots, `${name}.png`) }),
@@ -35,6 +35,10 @@ async function visit(options: object) {
     async say(text: string) { await page.locator('[data-component="InputArea"] textarea').fill(text); await page.locator('[data-component="InputArea"] button[title*="end" i][title*="message" i], [data-component="InputArea"] button[aria-label*="send" i]').first().click(); },
     async tab() { await page.locator('button[class*="_drawerTab_"]').click(); await page.locator('button[title="Radiance Within"]').click(); await page.locator('.tab [data-do="world"]').waitFor(); await page.waitForTimeout(500); },
     async extras(label: string) { await page.locator('button[title="Extras"], button[aria-label="Extras"]').first().click(); await page.getByText(label, { exact: true }).first().click(); },
+    world: () => page.locator('#radiance-within-hud-button').click(),
+    edge: page.locator('#radiance-dock-tab'),
+    /** What has the focus: its text, or its title. */
+    focused: (): Promise<string> => page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; return node?.innerText?.trim() || node?.title || node?.tagName || ''; }),
     hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), bars: page.locator('.radiance-cstate'),
   };
 }
@@ -53,8 +57,11 @@ async function check(name: string, run: (at: Visit) => Promise<unknown>, options
 }
 /** Every reply of the story, played through the API. */
 async function play(chatId: string) {
+  // Lumiverse closes a socket that has been silent for two minutes, so this one is new.
+  const lab = await connectLab();
   await lab.script(told.filter((message, index) => index && !message.is_user).map(message => message.mes));
   for (const message of told) if (message.is_user) await lab.send(message.mes, { chatId });
+  lab.close();
 }
 
 let kettle = '';
@@ -67,13 +74,13 @@ await check(FIRST, async ({ go, tab, page, shot, pause }) => {
   if (await page.locator('.tab [data-do="preset"]').count()) {
     await shot('drawer-off');
     await page.locator('.tab [data-do="preset"]').click();
-    await page.getByText('The Radiance Within preset was added and selected.').waitFor();
+    await page.getByText(/Radiance Within is on: its preset (?:was added and|is) selected\./).first().waitFor();
   }
   await page.getByText('On in this chat').waitFor();
   await pause();
   await shot('drawer-on');
 });
-await check('bars and the window', async ({ go, page, shot, pause, extras, hud, bars }) => {
+await check('bars and the window', async ({ go, page, shot, pause, world, hud, bars, focused }) => {
   await go(await theChat());
   await shot('chat');
   assert.ok(await bars.count() >= 1);
@@ -86,7 +93,7 @@ await check('bars and the window', async ({ go, page, shot, pause, extras, hud, 
   await pause(800);
   await shot('chat-older-bar');
   assert.match(await bars.first().innerText(), /old friends/);
-  await extras('World State');
+  await world();
   await hud.locator('.rp-tab').first().waitFor();
   await pause();
   await shot('window');
@@ -98,6 +105,21 @@ await check('bars and the window', async ({ go, page, shot, pause, extras, hud, 
   const after = await box();
   assert.ok(Math.abs(after.x - before.x + 120) < 3, 'the header moves it');
   await page.keyboard.press('Escape');
+  assert.equal(await hud.count(), 0);
+  assert.equal(await focused(), 'World State', 'the focus is back on its button');
+});
+await check('Quick access', async ({ go, page, shot, pause, focused }) => {
+  await go(await theChat());
+  await page.locator('#radiance-within-quick-button').click();
+  await pause();
+  await shot('quick-menu');
+  const last = page.locator('.radiance-quick-item').last();
+  assert.equal((await last.innerText()).trim(), 'Open the whole workspace');
+  const box = await last.boundingBox();
+  assert.ok(await page.evaluate(([x, y]: number[]) => { let node = document.elementFromPoint(x!, y!); while (node?.shadowRoot) { const inner = node.shadowRoot.elementFromPoint(x!, y!); if (!inner || inner === node) break; node = inner; } return !!node?.closest('.radiance-quick-item'); }, [box.x + 20, box.y + box.height / 2]), 'nothing lies over it');
+  assert.equal(await focused(), 'Abilities');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'Quick access: Radiance Within systems');
 });
 
 // ----------------------------------------------------------- while a reply comes in --
@@ -123,76 +145,162 @@ async function tall({ go, page, say, shot, pause, bars }: Visit, name: string) {
   const next = await page.getByText('Next one.').boundingBox();
   assert.ok(next.y > area.y && next.y < area.y + area.height, 'the next reply is in view');
 }
-const SECRET = 'Tomas sold the route';
-const VARIANTS: Record<string, string> = {
-  'own-line': `She smiles.\n\n<!--\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Kai\n</Notebook_Update>\n<Bonds_Update>\nMira.Trust: +1 (you listened)\n</Bonds_Update>\n-->`,
-  'after-text': `She smiles. <!-- <Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Kai\n</Notebook_Update>\n\n<Travel_Log>\nNight: ${SECRET}\n\n</Travel_Log> -->\n\nThe rain goes on.`,
-  'bare': `She smiles.\n\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Kai\n</Notebook_Update>`,
-  'blocks': `She smiles.\n\n<Blocks>\n<Seeds_Update>\nPlanted: S1 | threat | ${SECRET}\n</Seeds_Update>\n</Blocks>`,
-};
-/** Looks at the chat in every frame, as it is painted, and keeps what should not have been readable. */
-const watch = (page: any) => page.evaluate(() => {
-  const w = window as any;
-  w.leaks = new Set<string>(); w.frames = 0; w.watching = true;
-  const look = () => {
-    if (!w.watching) return;
-    w.frames++;
-    for (const node of document.querySelectorAll<HTMLElement>('[data-component="MessageContent"]')) { const text = node.innerText; if (/Truth\+|Hidden from|Planted:|Night:|sold the route|<!--|-->/.test(text)) w.leaks.add(text); }
-    requestAnimationFrame(look);
-  };
-  requestAnimationFrame(look);
+await check('the chat goes on being followed', async ({ go, page, say, pause }) => {
+  // Short replies, each with a bar that opens under it and closes with the next one.
+  const id = await lab.newChat('Followed');
+  await go(id);
+  for (let n = 0; n < 7; n++) {
+    await lab.script([{ text: `She nods, ${n}.\n\n${hidden({ Bonds_Update: [`Mira.Trust: +1 (you stayed, ${n})`] })}`, delayMs: 25, chunkSize: 6 }]);
+    await say(`I stay, ${n}.`);
+    await page.getByText(`She nods, ${n}.`).waitFor();
+    await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
+    await pause(1800);
+    assert.ok(await page.locator('[data-chat-scroll]').evaluate((list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight) < 40, `at the end after reply ${n}`);
+  }
 });
-const seen = (page: any): Promise<{ leaks: string[]; frames: number }> => page.evaluate(() => { const w = window as any; w.watching = false; return { leaks: [...w.leaks], frames: w.frames }; });
+
+// --------------------------------------------------------------- hidden blocks --
+const SECRET = 'Tomas sold the route';
+const NOTE = `<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Kai\n</Notebook_Update>`;
+/** What a reply can hold, and what of it is for the player. */
+const VARIANTS: Record<string, [text: string, shown: RegExp]> = {
+  'own-line': [`She smiles.\n\n<!--\n${NOTE}\n<Bonds_Update>\nMira.Trust: +1 (you listened)\n</Bonds_Update>\n-->`, /^She smiles\.$/],
+  'after-text': [`She smiles. <!-- ${NOTE}\n\n<Travel_Log>\nNight: ${SECRET}\n\n</Travel_Log> -->\n\nThe rain goes on.`, /^She smiles\.\s+The rain goes on\.$/],
+  'bare': [`She smiles.\n\n${NOTE}`, /^She smiles\.$/],
+  'middle': [`She smiles.\n\n${NOTE}\n\nThe rain goes on.`, /^She smiles\.\s+The rain goes on\.$/],
+  'unlisted': [`She smiles.\n\n<Weather_Update>\nNight: ${SECRET}\n</Weather_Update>\n\nThe rain goes on.`, /^She smiles\.\s+The rain goes on\.$/],
+  'blocks': [`She smiles.\n\n<Blocks>\n<Seeds_Update>\nPlanted: S1 | threat | ${SECRET}\n</Seeds_Update>\n<Quest_Log>\nFind the cat 0/1\n</Quest_Log>\n</Blocks>`, /^She smiles\.\s+Find the cat 0\/1$/],
+  'list': [`She smiles.\n\n<Seeds_Update>\n1. Planted: ${SECRET}\n2. Planted: ${SECRET}\n\n---\n\n- Hidden from: {{user}}\n</Seeds_Update>`, /^She smiles\.$/],
+  // For the reader, as in upstream: a card's own panels, a one-turn update, and a sentence about comments.
+  'card': ['She smiles.\n\n<CYOA>\nGo left\nGo right\n</CYOA>\n\n<Character_Sheet>\nName: Kai the bold\n</Character_Sheet>', /^She smiles\.\s+Go left\s+Go right\s+Name: Kai the bold$/],
+  'one-turn': ['She smiles.\n\n<Blocks>\n<World_Update>\n[{"place":"Inn"}]\n</World_Update>\n</Blocks>', /^She smiles\.\s+\[\{"place":"Inn"\}\]$/],
+  'words': ['She types <!-- to open a comment.', /^She types <!-- to open a comment\.$/],
+};
+const HIDING = Object.entries(VARIANTS).filter(([, [text]]) => text.includes(SECRET));
+/** Up to the middle of the secret, and up to its end. */
+const cuts = (text: string) => [text.indexOf(SECRET) + SECRET.length, text.indexOf(SECRET) + 5].map(end => text.slice(0, end));
+/** Looks at the chat before and after each frame is painted, from the page's first moment on, and keeps what should not have been readable. */
+const watched = (page: any) => page.addInitScript(() => {
+  const w = window as any;
+  w.leaks = new Set<string>(); w.frames = 0;
+  const painted = new MessageChannel(), next = () => requestAnimationFrame(() => { w.frames++; look(); painted.port2.postMessage(0); });
+  painted.port1.onmessage = () => { look(); next(); };
+  const look = () => {
+    for (const node of document.querySelectorAll<HTMLElement>('[data-component="MessageContent"]')) { const text = node.innerText; if (/Truth|Hidden from|Planted:|Night:|Tomas|processing this|-->|<(?:!-?|[A-Za-z]\w*)$/.test(text)) w.leaks.add(text); }
+  };
+  next();
+});
+const seen = (page: any): Promise<{ leaks: string[]; frames: number }> => page.evaluate(() => { const w = window as any, now = { leaks: [...w.leaks], frames: w.frames }; w.leaks.clear(); w.frames = 0; return now; });
+async function clean(page: any, name: string) { const { leaks, frames } = await seen(page); assert.deepEqual(leaks, [], name); assert.ok(frames > 5, `${name}: ${frames} frames`); }
+/** What can be read in one message, with what stands in a block's anchor. Null while it is not on the page. */
+const read = (page: any, id: string): Promise<string | null> => page.evaluate((id: string) => {
+  const area = document.querySelector<HTMLElement>(`[data-message-id="${id}"] [data-component="MessageContent"]`), anchor = area?.querySelector<HTMLElement>('[data-spindle-tag-display]')?.shadowRoot;
+  return area ? `${area.innerText}\n${[...anchor?.childNodes ?? []].filter(node => node.nodeName !== 'STYLE').map(node => node.textContent).join('')}`.trim() : null;
+}, id);
+const stored = (chatId: string, content: string, is_user = false): Promise<{ id: string }> => lab.request('POST', `/chats/${chatId}/messages`, { is_user, name: is_user ? 'Kai' : 'Mira', content });
 const lastText = (page: any): Promise<string> => page.locator('[data-component="MessageContent"]').last().innerText();
+
+for (const style of ['minimal', 'bubble', 'immersive']) await check(`finished replies hide their blocks: ${style}`, async ({ page, go, shot, pause }) => {
+  // Whole and cut off, at the end, in the middle and far up in the chat, as they are stored.
+  const id = await lab.newChat(`Finished, ${style}`), replies: [id: string, name: string, shown: RegExp][] = [];
+  for (const [name, [text, shown]] of Object.entries(VARIANTS)) for (const [n, part] of [text, ...text.includes(SECRET) ? cuts(text) : []].entries()) {
+    await stored(id, `Go on, ${name}.`, true);
+    replies.push([(await stored(id, part)).id, `${name}, ${n ? `cut ${n}` : 'whole'}`, n ? /^She smiles\.$/ : shown]);
+  }
+  for (let n = 0; n < 40; n++) await stored(id, `${'The rain goes on. '.repeat(20)}`, n % 2 === 0);
+  await lab.request('PUT', '/settings/chatDisplayMode', { value: style });
+  try {
+    await watched(page);
+    await go(id);
+    await clean(page, 'opened');
+    const list = page.locator('[data-chat-scroll]'), found = new Map<string, string>();
+    const look = async () => { for (const [message] of replies) { const text = await read(page, message); if (text !== null) found.set(message, text); } };
+    for (let n = 0; n < 80 && (await list.evaluate((node: HTMLElement) => node.scrollTop)) > 0; n++) { await list.evaluate((node: HTMLElement) => { node.scrollTop -= 450; }); await pause(70); await look(); }
+    await shot(`finished-${style}`);
+    await clean(page, 'scrolled up');
+    for (const [message, name, shown] of replies) assert.match(found.get(message) ?? 'It was never on the page.', shown, name);
+    await page.reload();
+    await page.locator('[data-component$="Message"]').first().waitFor();
+    await pause(1500);
+    await clean(page, 'loaded again');
+    // The look itself works: the same words, on the page where they may be read.
+    await page.locator('[data-component="MessageContent"]').last().evaluate((node: HTMLElement) => { const line = document.createElement('p'); line.textContent = 'Truth+: T1'; node.append(line); });
+    await pause(100);
+    assert.equal((await seen(page)).leaks.length, 1);
+  } finally { await lab.request('PUT', '/settings/chatDisplayMode', { value: 'minimal' }); }
+});
+await check('other versions, an edit, another chat', async ({ page, go, shot, pause }) => {
+  const id = await lab.newChat('Versions'), other = await lab.newChat('Cut at the end');
+  await stored(id, 'I wait.', true);
+  const reply = await stored(id, 'She waits.'), texts = HIDING.flatMap(([, [text]]) => [text, cuts(text)[0]!]);
+  for (const content of texts) await lab.request('POST', `/chats/${id}/messages/${reply.id}/swipe`, { content });
+  await stored(other, cuts(VARIANTS.bare![0])[0]!);
+  await watched(page);
+  await go(id);
+  for (let n = 0; n < texts.length; n++) {
+    await lab.swipeTo(reply.id, 'left', id);
+    await pause(250);
+    assert.match((await read(page, reply.id))!, /^She (?:smiles|waits)\./);
+  }
+  await clean(page, 'other versions');
+  // The editor shows everything, and what is saved from it is hidden at once.
+  const row = page.locator('[data-component$="Message"]').last();
+  await row.hover();
+  await row.locator('button[title*="Edit" i], button[aria-label*="Edit" i]').first().click();
+  await row.locator('textarea').first().fill(cuts(VARIANTS.bare![0])[0]!);
+  assert.match(await row.locator('textarea').first().inputValue(), /<Notebook_Update>\nTruth\+: T1 Tomas/);
+  await shot('editing');
+  await row.locator('button', { hasText: /save/i }).first().click();
+  await pause(900);
+  assert.equal(await read(page, reply.id), 'She smiles.');
+  await clean(page, 'an edit');
+  for (const chat of [other, id, other]) { await page.evaluate((path: string) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, `/chat/${chat}`); await pause(1200); }
+  await clean(page, 'another chat');
+});
 await check('stream: hidden blocks are never on the page', async ({ go, page, say, shot, pause }) => {
   const id = await lab.newChat('Streaming');
+  await watched(page);
   await go(id);
-  for (const [name, text] of Object.entries(VARIANTS)) {
-    await lab.script([{ text, delayMs: 60, chunkSize: 5 }]);
-    await watch(page);
+  // Slowly and in small pieces, then fast, on a machine that cannot keep up.
+  const slow = await page.context().newCDPSession(page);
+  for (const chunkSize of [5, 40]) for (const [name, [text, shown]] of Object.entries(VARIANTS)) {
+    await slow.send('Emulation.setCPUThrottlingRate', { rate: chunkSize === 5 ? 1 : 4 });
+    await lab.script([{ text, delayMs: chunkSize === 5 ? 35 : 60, chunkSize }]);
     await say(`Go on, ${name}.`);
     await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
-    await pause(700);
-    await shot(`stream-${name}`);
+    if (chunkSize === 5) { await pause(500); await shot(`stream-${name}`); }
     await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
-    await pause(700);
-    const { leaks, frames } = await seen(page);
-    assert.deepEqual(leaks, [], name);
-    assert.ok(frames > 20);
-    assert.match((await lastText(page)).trim(), /^She smiles\.(?:\s+The rain goes on\.)?$/, name);
+    await pause(600);
+    await clean(page, name);
+    assert.match((await read(page, (await lab.lastReply(id)).id))!, shown, name);
   }
 });
 await check('stream: a reply that was cut off', async ({ go, page, say, shot, pause }) => {
   const id = await lab.newChat('Cut off');
+  await watched(page);
   await go(id);
-  for (const [name, text] of Object.entries(VARIANTS)) for (const mode of ['length', 'drop'] as const) {
+  for (const [name, [text]] of HIDING) for (const mode of ['length', 'drop'] as const) {
     await lab.script([{ text, delayMs: 40, chunkSize: 5, cut: { at: text.indexOf(SECRET) + SECRET.length, mode } }]);
-    await watch(page);
     await say(`Go on, ${name}, ${mode}.`);
     await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
     await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
     await pause(900);
-    const { leaks } = await seen(page);
-    assert.deepEqual(leaks, [], `${name} ${mode}`);
+    await clean(page, `${name} ${mode}`);
     assert.equal((await lastText(page)).trim(), 'She smiles.', `${name} ${mode}`);
   }
   // Stopped by hand: Lumiverse's event for that names no message.
-  for (const [name, text] of Object.entries(VARIANTS)) {
+  for (const [name, [text]] of HIDING) {
     await lab.script([{ text: text.replace(SECRET, `${SECRET}. ${'And more of it. '.repeat(40)}`), delayMs: 40, chunkSize: 5 }]);
-    await watch(page);
     await say(`Go on, ${name}, stop.`);
     await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
     await pause(1500);
     await lab.stop(undefined, id);
     await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
     await pause(900);
-    assert.deepEqual((await seen(page)).leaks, [], `${name} stopped`);
+    await clean(page, `${name} stopped`);
     assert.equal((await lastText(page)).trim(), 'She smiles.', `${name} stopped`);
   }
   await shot('cut-off');
-  // And when the chat is opened again.
-  await go(id);
-  assert.doesNotMatch(await page.locator('[data-chat-scroll]').innerText(), /Truth\+|sold the route|<!--/);
 });
 await check('stream: a finished reply and its bar', async ({ go, page, say, shot, pause, bars }) => {
   const id = await lab.newChat('The bar comes');
@@ -214,6 +322,37 @@ await check('stream: a finished reply and its bar', async ({ go, page, say, shot
 });
 await check('stream: a tall bar', at => tall(at, 'tall bar'));
 await check('stream: a tall bar on a phone', at => tall(at, 'phone tall bar'), PHONE);
+await check('Dialogue Colors', async ({ go, page, shot, pause }) => {
+  // One bare quotation by a card with a color of its own, chosen on the page that upstream has for it.
+  const id = await lab.newChat('Colors');
+  await stored(id, 'I look back.', true);
+  const said = await stored(id, '“Don’t wait for me.”');
+  await stored(id, 'I nod.', true);
+  const told = await stored(id, '"Go," she says.');
+  await go(id);
+  const color = (id: string) => page.evaluate((id: string) => getComputedStyle(document.querySelector(`[data-message-id="${id}"] [data-component="MessageContent"] [class*="proseDialogue"]`)!).color, id);
+  const before = await color(said.id);
+  await page.locator('#radiance-within-hud-button').click();
+  await page.locator('#radiance-hud-window .radiance-hud-page').click();
+  const frame = page.frameLocator('iframe[title="Radiance Within workspace"]');
+  await frame.locator('[data-nav="preset"]').first().click();
+  await frame.locator('[data-nav="addons"]').first().click();
+  await pause(400);
+  const on = frame.locator('.sys-row [role="switch"]').first();
+  if (await on.getAttribute('aria-checked') === 'false') await on.click();
+  await frame.getByText('Add character', { exact: false }).first().click();
+  await frame.locator('[name="color-name"]').fill('Mira');
+  await frame.locator('[name="color-card"]').check();
+  await frame.locator('[name="color-value"]').fill('#12ab9f');
+  await frame.locator('[data-action="colors:save"]').click();
+  await pause(700);
+  await shot('colors-page');
+  await page.locator('#radiance-within-dialog > header .menu_button').click();
+  await pause(500);
+  await shot('colors');
+  assert.equal(await color(said.id), 'rgb(18, 171, 159)');
+  assert.equal(await color(told.id), before, 'a reply with a narrator is left alone');
+});
 await check('in the bubble style', async ({ go, page, shot, pause, bars }) => {
   await lab.request('PUT', '/settings/chatDisplayMode', { value: 'bubble' });
   try {
@@ -231,33 +370,61 @@ await check('in the bubble style', async ({ go, page, shot, pause, bars }) => {
     assert.ok(again.y >= row.y + row.height - 1, JSON.stringify([again, row]));
   } finally { await lab.request('PUT', '/settings/chatDisplayMode', { value: 'minimal' }); }
 });
-await check('dock', async ({ go, tab, page, shot, pause, dock, hud }) => {
-  await go(await theChat());
-  await tab();
-  await page.locator('.tab [data-do="dock"]').click();
-  await dock.locator('.rp-tab').first().waitFor();
-  await page.locator('.tab [data-side="left"]').click();
-  await pause(800);
-  await shot('dock-left');
-  assert.equal(Math.round((await dock.boundingBox()).x), 0, 'on the side chosen here');
-  // From the drawer the window opens beside it.
-  await page.locator('.tab [data-do="world"]').click();
-  await hud.locator('.rp-tab').first().waitFor();
-  await pause();
-  await shot('window-beside-drawer');
-  const box = await hud.boundingBox(), drawer = await page.locator('[data-lumiverse-surface="viewport-drawer"]').boundingBox();
-  assert.ok(box.x + box.width <= drawer.x + 1, 'not under the drawer');
-  await hud.locator('.radiance-hud-close').click();
-  await page.locator('.tab [data-side="right"]').click();
-  await pause(800);
-  await page.locator('button[class*="_drawerTab_"]').click();
-  await pause(600);
-  await shot('dock-right');
-  await dock.locator('.radiance-hud-close').click();
-  await pause();
-  assert.equal(await dock.count(), 0);
+await check('dock', async ({ go, tab, page, shot, pause, dock, edge, hud, world }) => {
+  const chat = await theChat(), width = (value: string) => lab.request('PUT', '/settings/chatWidthMode', { value });
+  await go(chat);
+  // Switched on where upstream has it, on the World State page of the workspace.
+  await page.locator('#radiance-within-hud-button').click();
+  await hud.locator('.radiance-hud-page').click();
+  const frame = page.frameLocator('iframe[title="Radiance Within workspace"]'), toggle = frame.locator('[data-action="dock:toggle"]');
+  await toggle.waitFor();
+  if (await toggle.getAttribute('aria-checked') === 'false') await toggle.click();
+  const note = () => frame.locator('.dock-note').allInnerTexts();
+  try {
+    // The dock and what the workspace says of the room, with the workspace over both.
+    for (const [mode, side, screen, room] of [['full', 'right', 1440, 'none'], ['comfortable', 'right', 1440, 'tab'], ['comfortable', 'left', 1440, 'panel'], ['compact', 'right', 1440, 'panel'], ['comfortable', 'right', 1920, 'panel']] as const) {
+      await width(mode);
+      await page.setViewportSize({ width: screen, height: 900 });
+      // The page reads the room anew when it is drawn, as upstream's does.
+      for (const choice of [side === 'left' ? 'right' : 'left', side]) { await frame.locator(`[data-action="dock:side"][data-side="${choice}"]`).click(); await pause(500); }
+      const said = await note(), at = `${mode} ${side} ${screen}`;
+      assert.equal(await dock.count(), room === 'panel' ? 1 : 0, at);
+      assert.equal(await edge.count(), room === 'tab' ? 1 : 0, at);
+      assert.equal(said.length, room === 'panel' ? 0 : 1, `${at}: ${said}`);
+      if (room !== 'panel') assert.match(said[0]!, room === 'none' ? /There is no room beside your chat/ : /There is too little room beside your chat/, at);
+    }
+    await page.locator('#radiance-within-dialog > header .menu_button').click();
+    await pause(600);
+    await shot('dock-right');
+    const column = await page.locator('[data-lumiverse-surface="chat-column-inner"]').boundingBox(), stands = await dock.boundingBox();
+    assert.ok(stands.x >= column.x + column.width && stands.x + stands.width <= 1920 - 48, `beside the chat, and clear of Lumiverse’s handles: ${JSON.stringify(stands)}`);
+    // From the drawer the window opens beside it.
+    await tab();
+    await page.locator('.tab [data-do="world"]').click();
+    await hud.locator('.rp-tab').first().waitFor();
+    await pause();
+    await shot('window-beside-drawer');
+    const large = await hud.boundingBox(), drawer = await page.locator('[data-lumiverse-surface="viewport-drawer"]').boundingBox();
+    assert.ok(large.x + large.width <= drawer.x + 1, 'not under the drawer');
+    await hud.locator('.radiance-hud-close').click();
+    await page.locator('button[class*="_drawerTab_"]').click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pause(600);
+    await shot('dock-tab');
+    // Lumiverse's heads of other chats that are being written can float over it.
+    await edge.evaluate((node: HTMLElement) => node.click());
+    await hud.locator('.rp-tab').first().waitFor();
+    assert.equal(await edge.count(), 0);
+    await hud.locator('.radiance-hud-page').click();
+    await toggle.click();
+    await pause(500);
+    await page.locator('#radiance-within-dialog > header .menu_button').click();
+    await pause(500);
+    assert.deepEqual([await dock.count(), await edge.count()], [0, 0]);
+  } finally { await width('full'); }
+  void world;
 });
-await check('phone', async ({ go, tab, page, shot, pause, extras, hud, bars }) => {
+await check('phone', async ({ go, tab, page, shot, pause, extras, hud, bars, focused }) => {
   await go(await theChat());
   await shot('phone-chat');
   await bars.last().scrollIntoViewIfNeeded();
@@ -276,6 +443,12 @@ await check('phone', async ({ go, tab, page, shot, pause, extras, hud, bars }) =
   await pause();
   assert.ok(await host() > 200);
   await hud.locator('.radiance-hud-close').tap();
+  assert.equal(await focused(), 'Extras', 'the focus goes to what is still there');
+  await extras('Quick access: Radiance Within systems');
+  await page.locator('.radiance-quick-item').first().waitFor();
+  await shot('phone-quick-menu');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'Extras');
   await tab();
   await shot('phone-drawer');
   await page.locator('.tab [data-do="world"]').tap();

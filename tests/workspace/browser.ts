@@ -1,4 +1,5 @@
-// Opens every page of the workspace in a real Chrome, inside a copy of Lumiverse's modal and sandbox frame.
+// The workspace in a real Chrome, inside a copy of Lumiverse's modal and sandbox frame. Where the port has to be like
+// the original, the same steps run in both: upstream's own index.js over the same story, and the port.
 //
 //   bun tests/workspace/browser.ts [folder for screenshots]
 //
@@ -21,28 +22,42 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/
 const problems: string[] = [];
 let failed = 0;
 
-async function visit(size = { width: 1440, height: 900 }) {
+type Side = 'port' | 'original';
+async function visit(side: Side = 'port', size = { width: 1440, height: 900 }, query = '') {
   const context = await browser.newContext({ viewport: size, acceptDownloads: true });
-  const page = await context.newPage();
-  // CSP violations are console errors too. Two directives of Lumiverse's own policy are unknown to Chrome in a meta element.
-  page.on('console', (message: any) => { if (message.type() === 'error' && !/Unrecognized Content-Security-Policy directive|directive 'frame-ancestors' is ignored/.test(message.text())) problems.push(message.text()); });
-  page.on('pageerror', (error: Error) => problems.push(`${error.message}\n${error.stack}`));
-  await page.goto(site.url);
-  await page.waitForFunction(() => 'lab' in window);
+  async function tab() {
+    const page = await context.newPage();
+    // CSP violations are console errors too. Two directives of Lumiverse's own policy are unknown to Chrome in a meta element.
+    page.on('console', (message: any) => { if (message.type() === 'error' && !/Unrecognized Content-Security-Policy directive|directive 'frame-ancestors' is ignored/.test(message.text())) problems.push(message.text()); });
+    page.on('pageerror', (error: Error) => problems.push(`${error.message}\n${error.stack}`));
+    await page.goto(side === 'port' ? site.url : `${site.url}original${query}`);
+    if (side === 'port') await page.waitForFunction(() => 'lab' in window); else await page.locator('#radiance-within-entry').waitFor();
+    return page;
+  }
+  const page = await tab();
   const frame = page.frameLocator('iframe');
-  return { page, frame, context,
-    async open(at?: string) {
-      await page.evaluate((id: string | undefined) => { document.getElementById('opener')!.focus(); window.lab.open(id); }, at);
-      await frame.locator('.app-shell').waitFor();
+  const at = { side, page, frame, context, tab,
+    /** Presses the button that opens the workspace. */
+    async press(id?: string, on = page) {
+      if (side === 'original') { await on.locator('#radiance-within-entry').click(); return; }
+      await on.evaluate((id: string | undefined) => { document.getElementById('opener')!.onclick = () => { window.lab.open(id); }; }, id);
+      await on.locator('#opener').click();
     },
+    async open(id?: string) { await at.press(id); await frame.locator('.app-shell').waitFor(); if (id && side === 'original') await at.go(id); },
     async go(id: string) {
       if (await frame.locator(`.nav-link[data-nav="${id}"]`).count() === 0) await frame.locator(`.rail-button[data-nav="${id === 'settings' ? 'settings' : ['preset', 'addons', 'writing'].includes(id) ? 'preset' : 'blocks'}"]`).click();
       await frame.locator(`.nav-link[data-nav="${id}"]`).click();
       await frame.locator(`body[data-view="${id}"]`).waitFor({ state: 'attached' });
     },
+    status: page.locator('#radiance-within-status'),
+    closeButton: page.locator('#radiance-within-dialog > header button'),
+    gone: () => page.locator('#radiance-within-dialog').waitFor({ state: 'detached' }),
+    /** What has the focus: the opener, the window's Close button, or the frame. */
+    focus: () => page.evaluate(() => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at?.tagName === 'IFRAME' ? 'frame' : at?.id || at?.textContent; }),
     // A sandboxed frame paints in its own time.
     async shot(name: string) { await page.waitForTimeout(400); await page.screenshot({ path: join(shots, `${name}.png`) }); },
   };
+  return at;
 }
 type Visit = Awaited<ReturnType<typeof visit>>;
 
@@ -60,20 +75,118 @@ async function check(name: string, run: (at: Visit) => Promise<unknown>, ...args
     await at.shot(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {});
   } finally { await at.context.close(); }
 }
+/** The same steps with the same outcome in the original and in the port. */
+async function both(name: string, run: (at: Visit) => Promise<unknown>) {
+  await check(`${name} (original)`, run, 'original');
+  await check(`${name} (port)`, run);
+}
 const saves = (page: any) => page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:store-set' && message.key === window.lab.scope));
 
 console.log(`${realCore ? 'The real core' : 'The stand-in core'}, ${(site.size / 1e6).toFixed(2)} MB`);
 
-await check('every page', async ({ frame, open, go, shot }) => {
-  await open();
+// Everything the port says differently on its pages, and nothing else (scripts/patches.ts has the reasons).
+const said = (text: string) => text
+  .replaceAll('SillyTavern’s Chat Completion preset menu', 'Lumiverse’s preset menu')
+  .replaceAll('card in Prompt Manager', 'card in the preset editor')
+  .replaceAll('Saved in this browser', 'Saved in Lumiverse')
+  .replaceAll('Select Radiance Within Live, a fixed Radiance Within preset or your own preset made of [[tags]].', 'Select a fixed Radiance Within preset.')
+  .replaceAll('SillyTavern', 'Lumiverse');
+// Dev mode's parts: its page, its button, and the writing styles for the preset it fills.
+const withoutDevMode = (text: string) => text.replace(/\nWriting styles\n[\s\S]*?(?=\nYour preset\n)/, '').split('\n').map(line => line.trim()).filter(line => line && !/^(?:Dev mode|Open Dev mode)$/.test(line)).join('\n');
+
+async function everything(at: Visit): Promise<Record<string, string>> {
+  await at.press();
+  await at.frame.locator('.app-shell').waitFor();
+  const seen: Record<string, string> = {};
+  seen.window = await at.page.locator('#radiance-within-dialog').evaluate((dialog: HTMLElement) => {
+    const parts = [dialog, ...dialog.querySelectorAll('header, header *, iframe')] as HTMLElement[];
+    const styles = ['background-color', 'color', 'border', 'border-radius', 'padding', 'font-size', 'cursor'];
+    return JSON.stringify(parts.map(part => { const { x, y, width, height } = part.getBoundingClientRect();
+      return [part.tagName, [x, y, width, height].map(Math.round), part.title, part.getAttribute('aria-label'), part.getAttribute('role'), part.tagName === 'IFRAME' ? '' : part.textContent, ...(part.tagName === 'IFRAME' ? styles.slice(0, 1) : styles).map(name => getComputedStyle(part).getPropertyValue(name))]; }), null, 1);
+  });
   for (const id of PAGES) {
-    await go(id);
-    await frame.locator('.sidebar-cat img').evaluate((image: HTMLImageElement) => image.decode());
-    await shot(`page-${id}`);
-    const text = await frame.locator('.content-wrap').innerText();
-    assert.doesNotMatch(text, /SillyTavern|Dev mode|undefined|\[object/, id);
+    await at.go(id);
+    await at.frame.locator('.sidebar-cat img').evaluate((image: HTMLImageElement) => image.decode());
+    await at.page.waitForTimeout(100);
+    if (at.side === 'port') await at.shot(`page-${id}`);
+    seen[id] = await at.frame.locator('#app').innerText();
   }
-  assert.equal(await frame.locator('[data-nav="devmode"], [data-action^="dev:"]').count(), 0);
+  await at.frame.locator('.brand-tokens').click();
+  seen.tokens = await at.frame.locator('#token-breakdown-popover').innerText();
+  return seen;
+}
+for (const [name, query, context] of [['', '', {}], [' without the preset', '?preset=Default', { presetName: 'Default', presetActive: false }],
+  [' without a chat', '?empty', { chatId: null, characterId: null, characters: [] }]] as const) {
+  await check(`every page reads as the original${name}`, async at => {
+    await at.page.evaluate((change: object) => { const { lab } = window; lab.answers.releaseStatus = { state: 'selected-awaiting-request' }; lab.start(lab.snapshot({ context: { ...lab.chat, ...change }, ...('chatId' in change ? { messages: [] } : {}) })); }, context);
+    const original = await visit('original', undefined, query);
+    const [theirs, ours] = [await everything(original), await everything(at)];
+    await original.context.close();
+    for (const id of Object.keys(theirs)) assert.equal(withoutDevMode(ours[id]!), withoutDevMode(said(theirs[id]!)), id);
+    assert.equal(await at.frame.locator('[data-nav="devmode"], [data-action^="dev:"]').count(), 0);
+  });
+}
+
+await both('the window opens on its Close button, and Escape there closes it', async at => {
+  await at.open();
+  assert.equal(await at.status.innerText(), 'Radiance Within');
+  assert.equal(await at.focus(), 'Close');
+  await at.page.keyboard.press('Escape');
+  await at.gone();
+  assert.match(String(await at.focus()), /^(?:opener|radiance-within-entry)$/, 'the focus is back');
+});
+
+await both('Escape inside the page never closes the window', async at => {
+  await at.open('world');
+  await at.frame.locator('#page-content').focus();
+  await at.page.keyboard.press('Escape');
+  await at.page.keyboard.press('Escape');
+  await at.page.waitForTimeout(300);
+  assert.equal(await at.page.locator('iframe').count(), 1);
+});
+
+await both('closing asks about unsaved edits', async at => {
+  const { frame, page } = at;
+  await at.open('addons');
+  await frame.getByRole('button', { name: 'Add character' }).click();
+  await frame.locator('#modal[open] input').first().fill('Sela');
+  if (at.side === 'port') await at.shot('dialog');
+  await at.closeButton.click();
+  await frame.getByText('Discard your changes?').waitFor();
+  if (at.side === 'port') await at.shot('discard');
+  assert.equal(await at.focus(), 'frame');
+  assert.equal(await frame.locator(':focus').innerText(), 'Keep editing');
+  await page.keyboard.press('Enter');
+  assert.equal(await frame.locator('#modal[open] input').first().inputValue(), 'Sela');
+  await frame.locator('#modal[open] input').first().press('Escape');
+  await frame.getByRole('button', { name: 'Discard changes' }).click();
+  await frame.locator('#modal[open]').waitFor({ state: 'detached' });
+  await at.closeButton.click();
+  await at.gone();
+});
+
+await both('Save & Close closes', async at => {
+  await at.open('world');
+  await at.frame.locator('[data-action="toolbar-more"]').click();
+  await at.frame.locator('[data-action="save-close"]').click();
+  await at.gone();
+});
+
+await both('open in another tab', async at => {
+  await at.open('world');
+  const second = await at.tab(), status = second.locator('#radiance-within-status');
+  await at.press(undefined, second);
+  await second.getByText('This workspace is open in another tab. Close it there and reopen here.').waitFor();
+  assert.equal(await second.locator('iframe').count(), 0);
+  if (at.side === 'port') await second.screenshot({ path: join(shots, 'other-tab.png') });
+  await second.keyboard.press('Escape');
+  await second.locator('#radiance-within-dialog').waitFor({ state: 'detached' });
+  await at.closeButton.click();
+  await at.gone();
+  // Closed there, it opens here.
+  await at.press(undefined, second);
+  await second.frameLocator('iframe').locator('.app-shell').waitFor();
+  assert.equal(await status.innerText(), 'Radiance Within');
 });
 
 await check('the story is on the pages', async ({ frame, open, go }) => {
@@ -122,36 +235,7 @@ await check('links leave through the window', async ({ page, frame, open, contex
   assert.equal(await page.locator('iframe').count(), 1);
 });
 
-await check('closing asks about unsaved edits', async ({ page, frame, open, go, shot }) => {
-  await open('world');
-  assert.equal(await page.evaluate(() => document.activeElement!.tagName), 'IFRAME');
-  await go('addons');
-  await frame.getByRole('button', { name: 'Add character' }).click();
-  await frame.locator('#modal[open] input').first().fill('Sela');
-  await shot('dialog');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await frame.getByText('Discard your changes?').waitFor();
-  await shot('discard');
-  await frame.getByRole('button', { name: 'Keep editing' }).click();
-  assert.equal(await frame.locator('#modal[open] input').first().inputValue(), 'Sela');
-  // Escape inside the frame closes what is open there, one thing at a time.
-  await frame.locator('#modal[open] input').first().press('Escape');
-  await frame.getByRole('button', { name: 'Discard changes' }).click();
-  await frame.locator('#modal[open]').waitFor({ state: 'detached' });
-  await frame.locator('#page-content').focus();
-  await page.keyboard.press('Escape');
-  await page.locator('iframe').waitFor({ state: 'detached' });
-  assert.equal(await page.evaluate(() => document.activeElement!.id), 'opener', 'the focus is back');
-});
-
-await check('Save & Close closes', async ({ page, frame, open }) => {
-  await open('world');
-  await frame.locator('[data-action="toolbar-more"]').click();
-  await frame.locator('[data-action="save-close"]').click();
-  await page.locator('iframe').waitFor({ state: 'detached' });
-});
-
-await check('a save another window overtook', async ({ page, frame, open, go, shot }) => {
+await check('a save another window overtook', async ({ page, frame, open, go, shot, closeButton, gone }) => {
   await open('body');
   await go('quests');
   await page.waitForTimeout(100);
@@ -167,11 +251,35 @@ await check('a save another window overtook', async ({ page, frame, open, go, sh
   assert.equal(await page.evaluate(() => JSON.parse(window.lab.store.get(window.lab.scope)!.value!).values['bodyState.enabled']), false, 'the other window’s save stands');
   const [download] = await Promise.all([page.waitForEvent('download'), (async () => { await go('settings'); await frame.locator('.content-wrap [data-action="export"]').click(); })()]);
   assert.equal(JSON.parse(await Bun.file(await download.path()).text()).state.values['questState.tracking'], false, 'what was changed here is in the export');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeButton.click();
   await frame.getByText('could not be saved').first().waitFor();
   assert.equal(await page.locator('iframe').count(), 1, 'the first Close only warns');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.locator('iframe').waitFor({ state: 'detached' });
+  await closeButton.click();
+  await gone();
+});
+
+await check('a save the backend could not write', async ({ page, frame, open, go, shot, closeButton }) => {
+  await open('world');
+  await go('body');
+  const fail = () => page.evaluate(() => { const { sent, tell, scope } = window.lab, last = sent.filter(message => message.type === 'rw:store-set').at(-1) as any; tell({ type: 'rw:store-failed', origin: last.clientId, key: scope, error: 'ENOSPC' }); });
+  await fail();
+  const failed = 'Your latest changes could not be saved. Export a copy in Settings to keep them.';
+  await frame.getByText(failed).waitFor();
+  await frame.getByText('Unsaved · export to keep your changes').waitFor();
+  // Every save fails now, as in the original when the browser's storage does.
+  const before = (await saves(page)).length;
+  await frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
+  await frame.getByText('Changed here, but not saved.').waitFor();
+  await shot('save-failed');
+  await closeButton.click();
+  await frame.getByText('press Close again to close without them.').waitFor();
+  assert.equal((await saves(page)).length, before);
+  // It got through after all.
+  await page.evaluate(() => { const { store, tell, scope, nextSeq, sent } = window.lab, now = store.get(scope)!, last = sent.filter(message => message.type === 'rw:store-set').at(-1) as any; tell({ type: 'rw:store', seq: nextSeq(), entries: [{ key: scope, value: now.value, rev: now.rev }], origin: last.clientId, saved: true }); });
+  await frame.getByText('Your changes are saved.').waitFor();
+  assert.equal(JSON.parse((await saves(page)).at(-1).value).values['bodyState.enabled'], false, 'with what was changed meanwhile');
+  await go('settings');
+  await frame.getByText('Saved in Lumiverse').waitFor();
 });
 
 await check('a save nobody confirms', async ({ page, frame, open }) => {
@@ -179,6 +287,38 @@ await check('a save nobody confirms', async ({ page, frame, open }) => {
   await page.evaluate(() => window.lab.mute(true));
   await frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
   await page.getByText('Lumiverse has not confirmed your latest changes yet').waitFor({ timeout: 15_000 });
+});
+
+await check('the room beside the chat', async ({ page, frame, open }) => {
+  await open('world');
+  await page.evaluate(() => { window.labRoom = 'none'; });
+  await frame.locator('[data-action="dock:toggle"]').click();
+  await frame.getByText('There is no room beside your chat now, so only the World State button at the message box opens the window.').waitFor();
+  await page.evaluate(() => { window.labRoom = 'tab'; window.dispatchEvent(new Event('resize')); });
+  await frame.getByText('There is too little room beside your chat now').waitFor();
+  await page.evaluate(() => { window.labRoom = 'panel'; window.dispatchEvent(new Event('resize')); });
+  await frame.locator('.dock-note').waitFor({ state: 'detached' });
+});
+
+await check('which reply was colored', async ({ page, frame, open }) => {
+  await open('addons');
+  await frame.getByRole('button', { name: 'Add character' }).click();
+  await frame.locator('#modal[open] input').first().fill('Mira');
+  await frame.getByRole('button', { name: 'Save assignment' }).click();
+  await frame.getByText('Assigned by you').waitFor();
+  const id = JSON.parse((await saves(page)).at(-1).value).values['dialogueColors.assignments'][0].id;
+  // The chat page has colored a line with it, and says so a moment later.
+  await page.evaluate((assignment: string) => { window.labDialogue = [{ assignment, index: 1, color: '#C8B5F1', before: null }]; window.dispatchEvent(new Event('resize')); }, id);
+  await frame.getByText('Last displayed on reply 2. Display color applied.').waitFor();
+});
+
+await check('the fixed presets can be downloaded', async ({ page, frame, open }) => {
+  await open('preset');
+  for (const name of ['Radiance Within Holo Alpha 1', 'Radiance Within Holo Alpha 1 Experimental']) {
+    const [download] = await Promise.all([page.waitForEvent('download'), frame.locator('.s-release-fallback').getByRole('link', { name, exact: true }).click()]);
+    assert.equal(download.suggestedFilename(), `${name}.json`);
+    assert.ok(Buffer.from(await Bun.file(await download.path()).arrayBuffer()).equals(Buffer.from(await Bun.file(join(import.meta.dir, `../../upstream/release/${name}.json`)).arrayBuffer())), 'byte for byte');
+  }
 });
 
 await check('the story goes on while the workspace is open', async ({ page, frame, open }) => {
@@ -192,10 +332,15 @@ await check('the story goes on while the workspace is open', async ({ page, fram
   assert.match(await frame.locator('.content-wrap').innerText(), /The north road/);
 });
 
-await check('another chat closes the window', async ({ page, open }) => {
-  await open('world');
-  await page.evaluate(() => { const { tell, chat, snapshot, nextSeq } = window.lab; tell({ type: 'rw:snapshot', snapshot: snapshot({ seq: nextSeq(), context: { ...chat, chatId: 'chat-2' } }) }); });
-  await page.locator('iframe').waitFor({ state: 'detached' });
+await both('another chat closes the window', async at => {
+  await at.open('addons');
+  await at.frame.getByRole('button', { name: 'Add character' }).click();
+  await at.frame.locator('#modal[open] input').first().fill('Sela');
+  // Without asking, also with an editor open.
+  if (at.side === 'original') await at.page.evaluate(() => { const { st, emit } = (window as any).original; st.chatId = 'chat-2'; void emit('CHAT_CHANGED'); });
+  else await at.page.evaluate(() => { const { tell, chat, snapshot, nextSeq } = window.lab; tell({ type: 'rw:snapshot', snapshot: snapshot({ seq: nextSeq(), context: { ...chat, chatId: 'chat-2' } }) }); });
+  await at.gone();
+  assert.match(String(await at.focus()), /^(?:opener|radiance-within-entry)$/);
 });
 
 await check('no chat open', async ({ page, frame, open, go, shot }) => {
@@ -227,25 +372,20 @@ await check('a preset bound to the chat goes first', async ({ page, frame, open 
   await frame.getByText('Lumiverse did not select the preset.').waitFor();
 });
 
-await check('a page that does not load can be tried again', async ({ page, frame, shot }) => {
+await check('a page that does not load', async ({ page, frame, press, status, closeButton, gone, shot }) => {
   let broken = true;
   await page.route('**/workspace.html', (route: any) => broken ? route.fulfill({ status: 502, body: '' }) : route.continue());
-  await page.evaluate(() => { window.lab.open(); });
-  await page.getByText('The workspace page could not be loaded.').waitFor();
+  await press();
+  await page.getByText('Unable to open the workspace. Check the host version, active chat, and browser storage.').waitFor();
   await shot('load-error');
-  broken = false;
   problems.length = 0;
-  await page.getByRole('button', { name: 'Try again' }).click();
+  await closeButton.click();
+  await gone();
+  // Nothing is held on to: it opens the next time.
+  broken = false;
+  await press();
   await frame.locator('.app-shell').waitFor();
-  // Only one window at a time.
-  await page.evaluate(() => { window.lab.open('bonds'); });
-  assert.equal(await page.locator('iframe').count(), 1);
-  // It keeps filling the modal, without a second scroll bar.
-  await page.setViewportSize({ width: 1000, height: 640 });
-  await page.waitForTimeout(200);
-  const [box, body] = await page.evaluate(() => { const frame = document.querySelector('iframe')!, body = document.querySelector('[data-spindle-modal]')!.parentElement!; return [frame.getBoundingClientRect(), { ...body.getBoundingClientRect().toJSON(), over: body.scrollHeight - body.clientHeight }]; });
-  assert.ok(Math.abs(box.height - body.height) < 1 && Math.abs(box.width - body.width) < 1 && body.over === 0, JSON.stringify([box, body]));
-  await shot('small-window');
+  assert.equal(await status.innerText(), 'Radiance Within');
 });
 
 await check('a save that cannot be read', async ({ page, frame, open, shot }) => {
@@ -272,7 +412,7 @@ await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   assert.match(JSON.stringify(last.values['familyTree.bots']), /data:image\//, 'the picture is saved');
 });
 
-await check('on a phone', async ({ page, frame, open, shot }) => {
+await check('on a phone', async ({ page, frame, open, shot, closeButton, gone }) => {
   await open('world');
   await shot('phone-world');
   await page.mouse.move(200, 500);
@@ -283,10 +423,10 @@ await check('on a phone', async ({ page, frame, open, shot }) => {
   await shot('phone-navigation');
   await frame.locator('.nav-link[data-nav="bonds"]').click();
   await shot('phone-bonds');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.locator('iframe').waitFor({ state: 'detached' });
+  await closeButton.click();
+  await gone();
 // No deviceScaleFactor: Playwright's pretended one does not reach sandboxed frames, and they come out half size.
-}, { width: 390, height: 780 });
+}, 'port', { width: 390, height: 780 });
 
 await browser.close();
 site.stop();

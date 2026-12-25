@@ -43,7 +43,7 @@ function write(key: string, value: string | null, origin?: string): void {
 const settings: Record<string, unknown> = {};
 const answers: Record<string, unknown> = {
   releaseStatus: { state: 'complete', ok: true, fieldsChecked: 9, failed: [], mode: 'release' }, presetEdited: false, publicContextStatus: null,
-  readActiveLore: { books: [] }, useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
+  readActiveLore: { books: [] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }], useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
 };
 const client: RadianceClient = {
   clientId,

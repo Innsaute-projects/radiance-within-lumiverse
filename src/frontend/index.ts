@@ -1,13 +1,16 @@
-// The extension's page side: the drawer tab, the World State window and dock, the bar under each reply, and what keeps
-// hidden updates out of sight. Everything reads from one client; setup() returns what takes all of it away again.
+// The extension's page side, wired as upstream's index.js does it: the buttons at the message box, the World State
+// window and dock, the bar under each reply, dialogue colors, the drawer tab, and what keeps hidden updates out of
+// sight. Everything reads from one client; setup() returns what takes all of it away again.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
-import { icon } from '#up/ui/ui.js';
 import { createClient } from './client.ts';
-import { openWorkspace } from './workspace-window.ts';
+import { openWorkspace, workspaceOpen } from './workspace-window.ts';
+import { createButtons } from './inchat/buttons.ts';
 import { attachCharacterBars } from './inchat/character-bar.ts';
 import { createChatList } from './inchat/chat-list.ts';
+import { attachDialogueColors } from './inchat/dialogue.ts';
 import { createDock } from './inchat/dock.ts';
 import { createDrawer } from './inchat/drawer.ts';
+import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
 import { createReaders } from './inchat/readers.ts';
 import { presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
@@ -32,49 +35,70 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     const list = later(createChatList(ctx));
     // First: a chat may be on the page already.
     cleanups.push(attachVeil(ctx, client, list));
-    const memory = browserMemory(), readers = later(createReaders(client));
+    const dialogue = later(attachDialogueColors(ctx, client, list));
+    const memory = browserMemory(), readers = later(createReaders(client)), layer = later(createLayer(ctx));
 
     let workspace: { close(): void } | null = null;
     cleanups.push(() => workspace?.close());
-    // The workspace opens over the chat, so the floating window makes way. The dock stays where it is.
-    const openPage = (page: string | null) => { world.close(); workspace = openWorkspace(ctx, client, page ?? undefined); };
+    // The workspace opens over the chat, so the menu and the large window make way. The dock stays where it is.
+    function openPage(page: string | null, from?: HTMLElement | null) {
+      buttons.closeMenu({ focus: false });
+      world.close({ focus: false });
+      workspace = openWorkspace(ctx, client, page ?? undefined, from);
+    }
 
-    async function turnOn(): Promise<string> {
-      const { state } = await useRadiancePreset(ctx, client);
-      if (!presetWorked(state)) return presetOutcome(state);
+    async function usePreset(): Promise<{ text: string; good: boolean }> {
+      const { state } = await useRadiancePreset(ctx, client), text = presetOutcome(state), good = state === 'added' || state === 'selected';
+      if (!presetWorked(state)) return { text, good };
       const until = Date.now() + PRESET_WAIT;
       while (!readers.active() && Date.now() < until) await new Promise(done => setTimeout(done, 150));
       // Selected, and still another one in use: a preset bound to the chat, the character or the persona goes first.
-      if (readers.hasChat() && !readers.active()) return `${presetOutcome(state)} This chat still uses “${readers.presetName() ?? 'another preset'}”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.`;
-      return presetOutcome(state);
+      if (readers.hasChat() && !readers.active()) return { good: false, text: `The Radiance Within preset is selected, but this chat still uses “${readers.presetName() ?? 'another preset'}”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.` };
+      return { text, good };
+    }
+    async function turnOn(): Promise<void> {
+      const { text, good } = await usePreset();
+      await client.call('toast', { kind: good ? 'success' : 'warning', text }).catch(() => console.info(`[Radiance Within] ${text}`));
     }
 
-    const services: FrameServices = { readers, memory, view: panelView(), openPage, turnOn };
-    const world = later(createWorldWindow(ctx, services, () => dock.place()));
-    const dock = later(createDock(ctx, client, services, world));
+    // From the window, the focus goes back to the World State button, as in upstream.
+    const services: FrameServices = { readers, memory, view: panelView(), openPage: page => openPage(page, buttons.world()), turnOn };
+    const world = later(createWorldWindow(ctx, services, {
+      toggled() { dock.place(); buttons.worldShown(world.isOpen); },
+      docked: () => client.core?.dock()?.on === true,
+      button: () => buttons.world(),
+    }));
+    const dock = later(createDock(ctx, client, layer, services, world));
+    const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
     const bars = later(attachCharacterBars({ ctx, client, readers, memory, list, openPage }));
-    const drawer = later(createDrawer({ ctx, client, dock, openWorld: at => world.open(at), openPage, turnOn }));
+    const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
 
-    const actions = [
-      { id: 'world-state', label: 'World State', iconSvg: icon('globe'), run: () => world.open() },
-      { id: 'workspace', label: 'Open Radiance Within workspace', iconSvg: icon('external'), run: () => openPage(null) },
-    ];
-    for (const { run, ...options } of actions) {
-      const action = ctx.ui.registerInputBarAction(options);
-      action.onClick(run);
-      cleanups.push(() => action.destroy());
-    }
+    // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
+    // everything is saved again. The words are upstream's.
+    let unsavedSaid = false;
+    cleanups.push(client.onBackendMessage(() => queueMicrotask(() => {
+      const unsaved = !!client.core?.snapshot.unsaved?.length;
+      if (unsaved && !unsavedSaid && !workspaceOpen()) void client.call('toast', { kind: 'warning', text: 'Your latest changes could not be saved. Export a copy in Settings to keep them.' }).catch(() => {});
+      unsavedSaid = unsaved;
+    })));
 
-    let chat = readers.chatId();
+    let chat = readers.chatId(), scope = client.core?.currentScope() ?? null;
     cleanups.push(client.onChange(what => {
       if (what === 'chat' || what === 'context') {
-        const now = readers.chatId();
+        const now = readers.chatId(), owner = client.core?.currentScope() ?? null;
         list.find();
-        if (now !== chat) { chat = now; bars.chatChanged(); world.chatChanged(); dock.chatChanged(); }
+        if (now !== chat) { chat = now; bars.chatChanged(); }
+        // Another chat, or another persona in it: the window and the menu close, and the dock shows the new one.
+        if (owner !== scope) {
+          scope = owner;
+          buttons.closeMenu({ focus: false });
+          world.close({ focus: false });
+          dock.chatChanged();
+        }
       }
       // The first snapshot, and every settings change, may bring the dock.
       if (what !== 'messages' && what !== 'generating') { dock.place(); drawer.refresh(); }
-      world.refresh(); dock.refresh(); bars.refresh();
+      dialogue.refresh(); world.refresh(); dock.refresh(); bars.refresh();
     }));
     dock.place();
     return teardown;

@@ -3,14 +3,17 @@
 import { openWorkspace } from '#up/host-state.js';
 import { lookupFamilyCards } from '#up/family-identity.js';
 import type { BackendCalls, BackendMessage, ViewCore } from '../shared/contract';
-import type { CallMethod } from './messages';
+import type { CallMethod, ChatPage } from './messages';
 
 export interface BridgeHost {
   call<M extends CallMethod>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
   /** Save & Close. The page's own question about unsaved edits has not been asked yet. */
   close(): void;
-  /** Something the open page may show has changed. */
+  chatPage(): ChatPage;
+  /** Upstream's notifyFrame. */
   storyUpdated(): void;
+  /** An answer came in that the page would have had at once in SillyTavern. */
+  statusChanged(): void;
 }
 
 export interface WorkspaceBridge {
@@ -18,12 +21,17 @@ export interface WorkspaceBridge {
   bridge: any;
   /** The key this workspace is saved under. */
   scope: string;
+  /** No chat is open: it holds the settings new chats start from. */
+  home: boolean;
   /** Reads what only the backend knows, and tells the page when that changed. */
   refreshStatus(): Promise<void>;
   /** Applies one backend message to the core. */
   receive(message: BackendMessage): 'applied' | 'gap' | 'ignored';
   /** Whether the workspace was changed elsewhere since this page last read or saved it. */
   outdated(): boolean;
+  /** The backend could not write this key to disk, or has now. Returns whether saving fails or works anew. */
+  storeFailed(key: string): boolean;
+  storeWorks(key: string): boolean;
 }
 
 // What the page asks of the open chat (index.js, CHAT_READERS). Without a chat they all answer null.
@@ -37,8 +45,14 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   const home = core.currentScope() === null;
   const { chatId, account, personaId } = core.snapshot.context;
   const context = () => core.snapshot.context;
+  const status = () => context().presetActive ? release ?? { state: 'selected-awaiting-request' } : { state: 'not-selected' };
   const { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, body, quests, palette, scene, rivals, family,
     relations, writing } = core.services;
+
+  // The whole library: the core's context holds only the characters of this chat. Until it is here, upstream's
+  // answer for a list it cannot read stands.
+  let cards: { name: string; avatar: string }[] | null = null;
+  if (!home) host.call('cards').then(list => { cards = list.map(card => ({ name: card.name, avatar: card.id })); }, () => {});
 
   // main.js reads these two while it draws, so the last answers are kept here.
   let release: unknown = null;
@@ -47,16 +61,22 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   // The workspace as this page last read or saved it.
   let mine = core.storage.getItem(scope);
   const adopt = () => { mine = core.storage.getItem(scope); };
+  /** What the backend could not write to disk. Until it can, every save fails, as when a browser's storage is full. */
+  const failing = new Set<string>();
+  // A chat is saved without the settings it hands on to new chats, unless they are everyone's or there is no chat
+  // (index.js, settled.setItem).
+  const matters = (key: string) => key === scope || home || core.sharing();
+  for (const key of core.snapshot.unsaved ?? []) if (matters(key)) failing.add(key);
 
   async function refreshStatus(): Promise<void> {
+    const before = JSON.stringify([status(), publicContext]);
     const [nextRelease, nextPublic] = await Promise.all([
       context().presetActive ? host.call('releaseStatus').catch(() => release) : null,
       home ? null : host.call('publicContextStatus').catch(() => publicContext),
     ]);
-    const news = JSON.stringify([nextRelease, nextPublic]) !== JSON.stringify([release, publicContext]);
     release = nextRelease;
     publicContext = nextPublic;
-    if (news) host.storyUpdated();
+    if (JSON.stringify([status(), publicContext]) !== before) host.statusChanged();
   }
 
   const readers: Record<string, unknown> = {
@@ -68,9 +88,9 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
       return accepted;
     },
     publicContextStatus: () => publicContext,
-    lookupFamilyCards: (name: string) => lookupFamilyCards(core.getContext(), name),
+    lookupFamilyCards: (name: string) => cards && lookupFamilyCards({ characters: cards }, name),
     currentSpeaker: () => dialogue?.currentSpeaker(),
-    inspectDialogue: () => dialogue?.inspect(),
+    inspectDialogue: () => host.chatPage().dialogue,
     readNotebook: () => notebook?.read(),
     readWorldState: () => worldState?.read(),
     readWorldChanges: () => worldState?.view()?.changes ?? null,
@@ -91,12 +111,19 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
 
   const bridge = openWorkspace({
     key: scope,
-    storage: core.storage,
+    storage: {
+      getItem: (key: string) => core.storage.getItem(key),
+      setItem(key: string, value: string) {
+        // Without words of its own, upstream says that the changes could not be saved and offers the export.
+        if (failing.size) throw new Error('');
+        core.storage.setItem(key, value);
+      },
+    },
     rawStorage: core.rawStorage,
     isCurrent: () => core.workspaceScope() === scope,
     readPresetName: () => context().presetName ?? undefined,
     readPresetMode: () => context().presetActive ? 'release' : null,
-    readReleaseStatus: () => context().presetActive ? release ?? { state: 'selected-awaiting-request' } : { state: 'not-selected' },
+    readReleaseStatus: status,
     ...readers,
     useRelease: async (options: { restore?: boolean }) => {
       const result = await host.call('useRelease', options);
@@ -108,8 +135,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     closeWorkspace: () => setTimeout(host.close, 0),
     didSave: () => { adopt(); core.refresh(); },
     hasChat: !home,
-    // Where the World State window fits beside the chat is for the page around this frame to know.
-    dock: () => core.dock(),
+    dock: () => ({ ...core.dock(), room: host.chatPage().room }),
     setDock: (patch: unknown) => core.setDock(patch),
     sharing: () => core.sharing(),
     setSharing: (on: boolean) => {
@@ -127,8 +153,15 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   return {
     bridge,
     scope,
+    home,
     refreshStatus,
     outdated: () => core.storage.getItem(scope) !== mine,
+    storeFailed(key) {
+      if (!matters(key) || failing.has(key)) return false;
+      failing.add(key);
+      return failing.size === 1;
+    },
+    storeWorks: key => failing.delete(key) && !failing.size,
     receive(message) {
       // Another chat or persona has a workspace of its own, and this window closes for it. Until then the page
       // keeps what it shows.

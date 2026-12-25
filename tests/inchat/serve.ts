@@ -23,15 +23,14 @@ const STYLE = `
 :root.light { --lumiverse-bg: #fff; --page: #f3f1f7; --card: #fff; --lumiverse-text: rgba(20,16,30,.92); --lumiverse-text-muted: rgba(20,16,30,.65); --lumiverse-text-dim: rgba(20,16,30,.45); --lumiverse-border: rgba(90,60,160,.18); --lumiverse-border-hover: rgba(90,60,160,.35); --lumiverse-fill-subtle: rgba(90,60,160,.05); --lumiverse-fill-hover: rgba(90,60,160,.1); --lumiverse-primary-text: #6d43c0; }
 * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
 body { background: var(--page); color: var(--lumiverse-text); font: 14px/1.6 var(--lumiverse-font-family); overflow: hidden; }
-#app { height: 100%; display: flex; flex-direction: column; padding: 0 var(--dock-right, 0px) 0 var(--dock-left, 0px); }
+#app { height: 100%; } .view { position: relative; display: flex; height: 100%; } .column { position: relative; flex: 1; display: flex; justify-content: center; min-width: 0; } .inner { display: flex; flex-direction: column; width: 100%; max-width: 884px; min-width: 0; }
 .scroller { flex: 1; min-height: 0; overflow: auto; padding: 16px 12px; } .virtual { max-width: 860px; margin: auto; } .row { padding-bottom: 8px; }
 .card { padding: 12px 16px; border: 1px solid var(--lumiverse-border); border-radius: 14px; background: var(--card); user-select: text; } .card.user { margin-left: 15%; }
-.name { font-weight: 600; } .content p { margin: 6px 0; } .dialogue { color: #d5b3ff; } [style*="color"] .dialogue { color: inherit; } .pending { padding: 6px 10px; font-size: 12px; opacity: .7; }
-.composer { display: flex; flex-wrap: wrap; gap: 8px; max-width: 884px; width: 100%; margin: auto; padding: 10px 12px; } .composer textarea { flex: 1 1 260px; min-width: 0; height: 40px; background: var(--card); color: inherit; border: 1px solid var(--lumiverse-border); border-radius: 10px; }
-.extras { display: flex; flex-wrap: wrap; gap: 6px; } .action { display: flex; align-items: center; gap: 6px; color: inherit; background: var(--card); border: 1px solid var(--lumiverse-border); border-radius: 8px; } .action svg { width: 14px; height: 14px; }
+.name { font-weight: 600; } .content p { margin: 6px 0; } ._proseDialogue_x { color: #d5b3ff; } [style*="color"] ._proseDialogue_x { color: inherit; } .spindle-message-tag-pending { padding: 6px 10px; font-size: 12px; opacity: .7; }
+.composer { position: relative; z-index: 34; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; } .composer textarea { flex: 1 1 260px; min-width: 0; height: 40px; background: var(--card); color: inherit; border: 1px solid var(--lumiverse-border); border-radius: 10px; }
+.extras { display: flex; flex-wrap: wrap; gap: 6px; } .action { display: flex; align-items: center; gap: 6px; color: inherit; background: var(--card); border: 1px solid var(--lumiverse-border); border-radius: 8px; } .action svg { width: 14px; height: 14px; } [hidden] { display: none !important; }
 .drawer { position: fixed; z-index: 9992; inset: 0 auto 0 0; width: min(420px, 100vw); display: none; flex-direction: column; background: var(--page); border-right: 1px solid var(--lumiverse-border); } .drawer.open { display: flex; } .drawer-title { padding: 12px 14px; font-weight: 600; } .drawer-body { flex: 1; overflow: auto; padding: 12px; }
 .widget { position: fixed; z-index: 9980; cursor: grab; touch-action: none; user-select: none; } .widget-content { width: 100%; height: 100%; }
-.dock { position: fixed; z-index: 9980; top: 0; bottom: 0; } .dock.right { right: 0; } .dock.left { left: 0; } .dock-content { height: 100%; overflow: auto; } .dock-content > div { height: 100%; }
 .backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0009; } .modal { display: flex; flex-direction: column; background: var(--page); border: 1px solid var(--lumiverse-border); border-radius: 12px; overflow: hidden; } .modal-head { display: flex; justify-content: space-between; padding: 10px 16px; } .modal-body { overflow: auto; padding: 16px; }
 button { text-transform: lowercase; letter-spacing: .3em; } #app header, #app strong { color: red; }`;
 
@@ -40,7 +39,9 @@ export async function serve() {
   if (!built.success) throw new Error(built.logs.map(String).join('\n'));
   const script = await built.outputs[0]!.text();
   const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumiverse stand-in</title><style>${STYLE}</style>
-    <div id="app"><div class="scroller"><div class="virtual"></div></div><div class="composer"><textarea placeholder="Message"></textarea><div class="extras"></div></div>
+    <div id="app"><div class="view" data-lumiverse-surface="chat-body"><div class="column" data-lumiverse-surface="chat-column"><div class="inner" data-lumiverse-surface="chat-column-inner">
+      <div class="scroller"><div class="virtual"></div></div><div class="composer" data-component="InputArea"><span data-spindle-mount="chat_input_tools_left"></span><textarea placeholder="Message"></textarea><div class="extras"></div></div></div></div>
+      <div data-spindle-mount="chat_sidebar_right" style="display:contents"></div></div>
     <aside class="drawer" data-lumiverse-surface="viewport-drawer"><div class="drawer-title"></div><div class="drawer-body"></div></aside></div><script type="module" src="/page.js"></script></html>`;
   const files: Record<string, [string, string]> = { '/': [page, 'text/html'], '/page.js': [script, 'text/javascript'], '/favicon.ico': ['', 'image/x-icon'] };
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {

@@ -5,10 +5,12 @@ import type { Remembered } from './local.ts';
 export interface Size { width: number; height: number }
 export interface Rect extends Size { x: number; y: number }
 
+/** Upstream's sizes (host.css and host-buttons.js), as parts of the screen: large, and the most a window can be. */
+const LARGE = { left: .02, top: .03, width: .96, height: .94 }, MOST = { width: .98, height: .96 };
 export const LEAST: Size = { width: 380, height: 260 };
 const USUAL: Size = { width: 1120, height: 820 };
 /** Lumiverse keeps floating widgets this far from the edges. */
-const EDGE = 12;
+export const EDGE = 12;
 /** Lumiverse's own breakpoint for phones. */
 export const PHONE_WIDTH = 600;
 
@@ -26,14 +28,18 @@ export const uiScale = (ctx: SpindleFrontendContext): number => innerWidth / vie
 export const isSheet = (screen: Size): boolean => screen.width <= PHONE_WIDTH;
 
 export function windowRect(saved: Remembered, screen: Size): Rect {
-  const wide = screen.width - 2 * EDGE, high = screen.height - 2 * EDGE;
-  if (saved.big) return { x: EDGE, y: EDGE, width: Math.round(wide), height: Math.round(high) };
-  const width = between(saved.width ?? USUAL.width, Math.min(LEAST.width, wide), wide);
-  const height = between(saved.height ?? USUAL.height, Math.min(LEAST.height, high), high);
-  // Never moved: at the right, a little down from the top, as upstream opens it.
-  const x = between(saved.left ?? screen.width * .97 - width, EDGE, screen.width - width - EDGE);
-  const y = between(saved.top ?? screen.height * .08, EDGE, screen.height - height - EDGE);
-  return { x, y, width, height };
+  if (saved.big) return { x: Math.round(screen.width * LARGE.left), y: Math.round(screen.height * LARGE.top), width: Math.round(screen.width * LARGE.width), height: Math.round(screen.height * LARGE.height) };
+  const wide = Math.min(screen.width * MOST.width, screen.width - 2 * EDGE), high = Math.min(screen.height * MOST.height, screen.height - 2 * EDGE);
+  // A saved size below these was never one of the window's own.
+  const kept = { width: (saved.width ?? 0) >= 340 ? saved.width! : USUAL.width, height: (saved.height ?? 0) >= 200 ? saved.height! : USUAL.height };
+  const width = between(kept.width, Math.min(LEAST.width, wide), wide), height = between(kept.height, Math.min(LEAST.height, high), high);
+  let x = saved.left, y = saved.top;
+  if (x === undefined || y === undefined) {
+    // Never moved: at the right, a little down from the top, or in the middle when that does not fit.
+    x = screen.width * .97 - width; y = screen.height * .08;
+    if (y + height > screen.height || x < 0) { x = (screen.width - width) / 2; y = Math.max(8, (screen.height - height) / 2); }
+  }
+  return { x: between(x, EDGE, screen.width - width - EDGE), y: between(y, EDGE, screen.height - height - EDGE), width, height };
 }
 
 /** Fits a window into the part of the screen that Lumiverse's drawer leaves free, or null when that is too narrow. */
@@ -43,13 +49,3 @@ export function besideDrawer(rect: Rect, screen: Size, drawer: { left: number; r
   const width = Math.min(rect.width, Math.round(to - from) - 2 * EDGE);
   return { ...rect, width, x: between(rect.x, from + EDGE, to - EDGE - width) };
 }
-
-export const DOCK = { least: 240, most: 720, usual: 380 } as const;
-export const dockWidth = (saved: Remembered): number => between(saved.dockWidth ?? DOCK.usual, DOCK.least, DOCK.most);
-
-/** Whether a panel fits beside the chat. Lumiverse turns side panels into sheets over the chat on touch screens. */
-export function dockFits(screen: Size, touch: boolean, size = 100): boolean {
-  // Upstream's least width for reading, with room left for a chat column.
-  return !touch && screen.width > PHONE_WIDTH && screen.width - Math.max(DOCK.least, 2.15 * size) >= 480;
-}
-export const touchScreen = (): boolean => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };

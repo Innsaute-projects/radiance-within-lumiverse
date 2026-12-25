@@ -1,12 +1,13 @@
 // Connects the host's events, generations and page messages with the users' sessions.
-import type { SpindleAPI } from 'lumiverse-spindle-types';
+import type { SpindleAPI, WorldInfoInterceptorCtxDTO, WorldInfoInterceptorResultDTO } from 'lumiverse-spindle-types';
 import type { FrontendMessage } from '../shared/contract';
 import type { LumiMessage } from '../compat/messages';
 import engine from '#up/release/sources/Radiance Within Holo Alpha 1 - Core Engine and CoT.json';
 import { meguminCleanup } from '#up/release/engine-format.js';
 import { isStopped, type PromptContext } from './chat-session';
-import { STORY_TYPES, type PromptMessage } from './prompt';
+import { STORY_TYPES, hideSecrets, strip, stripHistory, type PromptMessage } from './prompt';
 import { UserSession } from './user-session';
+import { hiddenWakes } from './world-info';
 
 export interface Backend { users: ReadonlyMap<string, UserSession>; dispose(): void }
 
@@ -72,42 +73,85 @@ export function startBackend(spindle: SpindleAPI): Backend {
     }
   }
 
-  async function intercept(messages: PromptMessage[], context: PromptContext) {
+  /**
+   * Every request the host shows an extension. Upstream cleans the history of all of them, Impersonate too; only
+   * story replies get the trackers' instruction. What fails takes nothing else with it.
+   */
+  async function intercept(given: PromptMessage[], context: PromptContext) {
+    const user = userOf(context.userId), type = context.generationType || 'normal', story = STORY_TYPES.includes(type), dry = context.isDryRun === true || context.dryRun === true;
+    if (!user || typeof context.chatId !== 'string') return given;
+    let messages = given, active = false;
     try {
-      const user = userOf(context.userId);
-      if (!user || !STORY_TYPES.includes(context.generationType) || typeof context.chatId !== 'string') return messages;
       const preset = await user.presetOf(context.chatId, { presetId: context.presetId, presetMetadata: context.presetMetadata });
-      if (!preset?.ours) {
+      active = preset?.ours === true;
+      if (preset && active) {
+        if (!dry) user.warnIfEdited(preset);
+        const chat = await user.openChat(context.chatId).catch(error => { user.warn('Could not open the chat', error); return null; });
+        const { tags, last } = await chat?.run(() => chat.forHistory()).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? { tags: [], last: undefined };
+        // The reply being continued keeps its text, so that the next words fit on. Lumiverse does not name it.
+        messages = stripHistory(given, tags, type === 'continue' ? last : undefined);
+        if (story && chat) return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
+      } else if (story && !dry) {
         // The views may still believe otherwise: a preset is selected without a word to extensions.
         const chat = user.loadedChat(context.chatId);
-        if (chat?.context.presetActive && !context.isDryRun && !context.dryRun) chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false });
-        return messages;
+        if (chat?.context.presetActive) chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false });
       }
-      const chat = await user.openChat(context.chatId);
-      if (!chat) return messages;
-      return await chat.run(() => chat.prompt(messages, context));
     } catch (error) {
-      if (!isStopped(error)) spindle.log.error(`The prompt goes out without the trackers: ${text(error)}`);
-      return messages;
+      if (isStopped(error)) return messages;
+      spindle.log.error(`The prompt goes out without the trackers: ${text(error)}`);
     }
+    try { await hideSecrets(messages, type, active); } catch (error) { spindle.log.error(`Could not look for hidden blocks: ${text(error)}`); }
+    return messages;
+  }
+  /** Which lorebook entries sit this prompt out: those that only hidden blocks would wake (world-info.ts). */
+  async function scanLore(context: WorldInfoInterceptorCtxDTO): Promise<WorldInfoInterceptorResultDTO | void> {
+    try {
+      const user = userOf(context.userId), { entries, activationSettings } = context;
+      // A query is another extension reading the lore by itself, which upstream's filter never touches either.
+      if (!user || context.purpose === 'query' || !entries.length || !context.messages.some(message => !message.is_user && message.content.includes('</'))) return;
+      if (!(await user.presetOf(context.chatId))?.ours) return;
+      const chat = await user.openChat(context.chatId), { tags } = await chat?.run(() => chat.forHistory()) ?? { tags: [] };
+      const kept = user.runningIn(context.chatId)?.type === 'continue' ? context.messages.at(-1)?.id : undefined;
+      const states = (context.chatMetadata.wi_state ?? {}) as Record<string, { stickyLeft?: unknown; cooldownLeft?: unknown; delayCount?: unknown } | undefined>;
+      const count = (value: unknown) => typeof value === 'number' ? value : 0;
+      const disabled = await hiddenWakes({
+        entries, scanDepth: activationSettings.globalScanDepth, passes: activationSettings.maxRecursionPasses, cooling: Object.values(states).some(state => count(state?.cooldownLeft) > 0),
+        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : strip(content, tags) })),
+        // The host counts by a uid that it shows only on the entry itself.
+        async look(entry) {
+          const stored = await spindle.world_books.entries.get(entry.id, user.userId), state = stored ? states[stored.uid] : undefined;
+          if (!stored && (entry.sticky > 0 || entry.cooldown > 0 || entry.delay > 1)) return null;
+          return { vectorized: stored?.vectorized === true, stickyLeft: count(state?.stickyLeft), cooldownLeft: count(state?.cooldownLeft), delayCount: count(state?.delayCount) };
+        },
+      });
+      return disabled.length ? { disabled } : undefined;
+    } catch (error) { spindle.log.error(`The lorebooks are scanned with hidden blocks: ${text(error)}`); }
+  }
+  let scanning = false;
+  function registerLoreScan(): void {
+    if (scanning || !spindle.permissions.has('generation') || typeof spindle.registerWorldInfoInterceptor !== 'function') return;
+    scanning = true;
+    // Last, so that it sees what other extensions made of the entries.
+    spindle.registerWorldInfoInterceptor(scanLore, 1000);
   }
   let intercepting: (() => void) | null = null;
   function registerInterceptor(): void {
     if (intercepting || !spindle.permissions.has('interceptor')) return;
-    const stop = spindle.registerInterceptor((messages, context) => intercept(messages as PromptMessage[], context as unknown as PromptContext),
-      { priority: 100, match: { generationTypes: ['normal', 'swipe', 'regenerate', 'continue'] } });
+    const stop = spindle.registerInterceptor((messages, context) => intercept(messages as PromptMessage[], context as unknown as PromptContext), { priority: 100 });
     intercepting = () => { intercepting = null; if (typeof stop === 'function') stop(); };
   }
 
   subscribe();
   registerInterceptor();
+  registerLoreScan();
   cleanup.push(spindle.onFrontendMessage((payload, userId, session) => {
     if (!payload || typeof payload !== 'object' || typeof (payload as any).type !== 'string' || !(payload as any).type.startsWith('rw:')) return;
     userOf(userId)?.receive(payload as FrontendMessage, session);
   }));
   cleanup.push(spindle.permissions.onChanged(({ permission, granted }) => {
     if (permission === 'interceptor' && !granted) intercepting = null; // the host has taken it away already
-    if (granted) { subscribe(); registerInterceptor(); }
+    if (permission === 'generation' && !granted) scanning = false;
+    if (granted) { subscribe(); registerInterceptor(); registerLoreScan(); }
     for (const user of users.values()) user.startAgain();
   }));
 

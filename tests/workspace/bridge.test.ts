@@ -3,20 +3,22 @@ import { beforeEach, expect, test } from 'bun:test';
 import { normalizeState } from '#up/ui/workspace-state.js';
 import type { FrontendMessage, Snapshot, ViewCore } from '../../src/shared/contract';
 import { createBridge, type WorkspaceBridge } from '../../src/workspace/bridge';
+import type { ChatPage } from '../../src/workspace/messages';
 import { realCore } from './harness';
 import { chat, messages, noChat, scope, snapshot } from './story';
 
 const { createViewCore } = await import(realCore ? '../../src/core/view-core' : './stand-in-core') as { createViewCore: typeof import('./stand-in-core').createViewCore };
 
-let sent: FrontendMessage[], calls: [string, ...unknown[]][], updates: number, closes: number, answers: Record<string, unknown>;
+let sent: FrontendMessage[], calls: [string, ...unknown[]][], updates: number, news: number, closes: number, answers: Record<string, unknown>;
+const chatPage: ChatPage = { room: 'tab', dialogue: [{ assignment: 'a', index: 1, color: '#C8B5F1', before: null }] };
 let core: ViewCore, workspace: WorkspaceBridge;
 function open(change: Partial<Snapshot> = {}) {
-  sent = []; calls = []; updates = closes = 0;
-  answers = { releaseStatus: { state: 'complete' }, publicContextStatus: null, presetEdited: true, useRelease: { state: 'added' }, queuePublicContext: true, requestStoryUpdate: true, readActiveLore: { books: [{ id: 'b' }] } };
+  sent = []; calls = []; updates = news = closes = 0;
+  answers = { releaseStatus: { state: 'complete' }, publicContextStatus: null, presetEdited: true, useRelease: { state: 'added' }, queuePublicContext: true, requestStoryUpdate: true, readActiveLore: { books: [{ id: 'b' }] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }] };
   core = createViewCore(snapshot(change), { clientId: 'frame', send: message => sent.push(message) });
   workspace = createBridge(core, {
     call: (async (method: string, ...args: unknown[]) => { calls.push([method, ...args]); return answers[method]; }) as any,
-    close: () => { closes++; }, storyUpdated: () => { updates++; },
+    close: () => { closes++; }, storyUpdated: () => { updates++; }, statusChanged: () => { news++; }, chatPage: () => chatPage,
   });
   return workspace.bridge;
 }
@@ -46,9 +48,17 @@ test('reads the story at once', () => {
     expect([name, JSON.stringify(bridge[name]()).includes('"replies":[{')]).toEqual([name, true]);
   }
   expect(bridge.readColors().story.map((pick: any) => pick.name)).toEqual(['Mira', 'Tomas']);
-  expect(bridge.lookupFamilyCards('Mira')).toBeObject();
-  expect(bridge.dock.on).toBe(false);
+  expect(bridge.dock).toEqual({ on: false, side: 'right', size: 100, room: 'tab' });
+  expect(bridge.inspectDialogue()).toEqual(chatPage.dialogue);
   expect(bridge.readStoryUpdates([])).toBeObject();
+});
+
+test('family cards are looked up in the whole library', async () => {
+  const bridge = open();
+  expect(bridge.lookupFamilyCards('Bram')).toEqual({ complete: false, matches: [] });
+  await Bun.sleep(1);
+  expect(bridge.lookupFamilyCards('Bram')).toEqual({ complete: true, matches: [{ ref: 'card:char-bram', label: 'Character card · Bram · char-bram' }] });
+  expect(calls.filter(call => call[0] === 'cards')).toHaveLength(1);
 });
 
 test('a save is sent with the revision it stands on', () => {
@@ -72,14 +82,36 @@ test('a refused save leaves the page outdated, and saving again says why', () =>
   expect(core.storage.getItem(scope)).toBe(theirs);
 });
 
+test('while the backend cannot write, every save fails with upstream’s words for it', () => {
+  const { bridge } = workspace;
+  edit(bridge, {});
+  const state = JSON.parse(saves()[0]!.value!);
+  // The settings handed on to new chats may fail alone: upstream says nothing about that either.
+  expect(workspace.storeFailed('radiance-within:preferences')).toBe(false);
+  bridge.save(state);
+  expect(workspace.storeFailed(scope)).toBe(true);
+  expect(workspace.storeFailed(scope)).toBe(false);
+  const before = saves().length;
+  expect(() => bridge.save(state)).toThrow(/^$/);
+  expect(saves()).toHaveLength(before);
+  expect(workspace.storeWorks('radiance-within:preferences')).toBe(false);
+  expect(workspace.storeWorks(scope)).toBe(true);
+  expect(workspace.storeWorks(scope)).toBe(false);
+  bridge.save({ ...state, lastSaved: 'later' });
+  // Opened while an earlier save still waits for the disk.
+  const late = open({ store: [{ key: scope, value: JSON.stringify(state), rev: 3 }], unsaved: [scope] });
+  expect(late.load().values).toBeObject();
+  expect(() => late.save(state)).toThrow(/^$/);
+});
+
 test('the backend’s answers are kept for the page, which draws synchronously', async () => {
   const { bridge } = workspace;
   expect(bridge.readReleaseStatus()).toEqual({ state: 'selected-awaiting-request' });
   await workspace.refreshStatus();
   expect(bridge.readReleaseStatus()).toEqual({ state: 'complete' });
-  expect(updates).toBe(1);
+  expect(news).toBe(1);
   await workspace.refreshStatus();
-  expect(updates).toBe(1);
+  expect([news, updates]).toEqual([1, 0]);
   answers.publicContextStatus = { kind: 'world', state: 'queued' };
   expect(await bridge.queuePublicContext({ kind: 'world' })).toBe(true);
   await Bun.sleep(1);
@@ -97,7 +129,7 @@ test('without the preset nothing is asked, and the page hears that it is off', a
   expect(bridge.readReleaseStatus()).toEqual({ state: 'not-selected' });
   expect(bridge.presetMode).toBeNull();
   expect(await bridge.presetEdited()).toBe(false);
-  expect(calls.map(call => call[0])).toEqual(['publicContextStatus']);
+  expect(calls.map(call => call[0])).toEqual(['cards', 'publicContextStatus']);
 });
 
 test('without a chat it holds the settings of new chats', () => {

@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { buildWorkspace } from '../../scripts/build-workspace';
+import { createVersionStore, loadBuiltinSources } from '#up/release/version-store.js';
+import { sizeGroups } from '#up/release/engine-format.js';
+import { publicSectionSizes } from '#up/ui/token-breakdown.js';
 import { standIns } from './harness';
 
 test('the page is one file that loads nothing', async () => {
@@ -16,3 +19,11 @@ test('the page is one file that loads nothing', async () => {
   for (const [, name, css] of styles) expect([name, css!.match(/url\((?!\s*['"]?(?:data:|#))[^)]{0,80}/)?.[0]]).toEqual([name, undefined]);
   expect(html).toContain('<div id="app"></div>');
 }, 60_000);
+
+test('the token popover shows what upstream shows for its built-in version', async () => {
+  // Upstream measures the version Dev mode has in use, and shows fixed numbers until it is loaded. Here they stay.
+  const base = new URL('../../upstream/release/sources/', import.meta.url);
+  const store = createVersionStore({ read: () => null, write() {}, loadBuiltin: () => loadBuiltinSources(base, (url: URL) => fetch(url)) });
+  await store.ensureLoaded();
+  expect({ ...sizeGroups(store.active()) }).toEqual({ ...publicSectionSizes });
+});

@@ -32,8 +32,15 @@ async function visit(options: object = { viewport: { width: 1440, height: 900 } 
     async go(chatId: string) { await page.goto(`${URL_BASE}/chat/${chatId}`); await page.locator('[data-component="InputArea"] textarea').waitFor(); await page.locator('[data-component$="Message"]').first().waitFor(); await page.waitForTimeout(1200); },
     async workspace() {
       if (!await page.locator('.tab [data-key="workspace"]').isVisible().catch(() => false)) {
-        await page.locator('button[class*="_drawerTab_"]').click();
+        // Not a click by mouse: Lumiverse floats a head over the page for every chat with an unread reply.
+        await page.locator('button[class*="_drawerTab_"]').dispatchEvent('click');
+        await page.waitForTimeout(500); // the drawer slides in
         await page.locator('button[title="Radiance Within"]').click();
+        // Once in some fifty times the drawer stays on the tab it had. Not explained yet, so it is said and not hidden.
+        if (!await page.locator('.tab [data-key="workspace"]').waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+          console.log('note  the drawer tab did not open at the first click');
+          await page.locator('button[title="Radiance Within"]').click();
+        }
       }
       await page.locator('.tab [data-key="workspace"]').click();
       await frame.locator('.app-shell').waitFor();
@@ -66,18 +73,19 @@ async function told() {
 }
 
 let story = '';
-await check('a reply is tracked, and its hidden blocks leave the stored text', async () => {
+await check('a reply is tracked, and stays stored as it was written', async () => {
   story = await lab.newChat('End to end');
-  await lab.script([`Mira bars the door. The rain is louder now.${hide({
+  const text = `Mira bars the door. The rain is louder now.${hide({
     World_Update: 'Loc: The Copper Kettle, Harrow (common room)\nClock: 21:15\nWx: Heavy rain\nMira.Mood: Worried\nMira.Outfit: Green wool dress\nOffscreen: Tomas = stable, hiding a letter',
     Inventory_Update: 'Item+: iron lantern (in the pack)\nWealth: 34 silver',
     Bonds_Update: 'Mira.Known: Affection 38, Trust 52 (old friends)',
     Notebook_Update: 'Truth+: T1 The innkeeper sold the route to the bandits.\nHidden from: Kai',
-  })}`, `She pours two cups and says nothing.${hide({ World_Update: 'Clock: 21:30\nMira.Mood: Calmer' })}`]);
+  })}`;
+  await lab.script([text, `She pours two cups and says nothing.${hide({ World_Update: 'Clock: 21:30\nMira.Mood: Calmer' })}`]);
   const first = await lab.send('I close the shutters.', { chatId: story });
   assert.equal(first.error, undefined);
-  assert.equal(first.message!.content, 'Mira bars the door. The rain is louder now.');
-  assert.ok(!/World_Update|sold the route/.test(first.message!.swipes.join('')), 'no swipe holds a hidden block');
+  assert.equal(first.message!.content, text);
+  assert.deepEqual(first.message!.swipes, [text]);
   await lab.send('"Who else is here?"', { chatId: story });
   const { ours, all, texts } = await told();
   assert.match(ours, /Copper Kettle/); assert.match(ours, /21:15/); assert.match(ours, /Heavy rain/);
@@ -87,11 +95,45 @@ await check('a reply is tracked, and its hidden blocks leave the stored text', a
   assert.deepEqual(history, ['Mira bars the door. The rain is louder now.'], 'the history has the plain reply');
 });
 
-await check('somebody off screen does not wake the lorebook', async () => {
-  const entry = await lab.request('GET', `/world-books/${lab.seed.worldBookId}/entries`).catch(() => null);
-  const lore = JSON.stringify(entry), content = /"content":"((?:[^"\\]|\\.)*)"/.exec(lore)?.[1];
-  assert.ok(content, 'the lab has its Tomas entry');
-  assert.ok(!(await told()).all.includes(JSON.parse(`"${content}"`)), 'Tomas was only named in a hidden block');
+await check('somebody off screen does not wake the lorebook, and everybody else does', async () => {
+  const chat = await lab.newChat('Lorebook'), book = await lab.request('POST', '/world-books', { name: 'More lab lore' });
+  const entry = (comment: string, key: string[], content: string) => lab.request('POST', `/world-books/${book.id}/entries`, { comment, key, content });
+  await entry('Seen', ['copper kettle'], 'LORE-KETTLE: Brannoch owns the Copper Kettle.');
+  await entry('Reached from it', ['Brannoch'], 'LORE-BRANNOCH: Brannoch waters the beer.');
+  await entry('Reached from Tomas', ['ferryman'], 'LORE-FERRY: The ferryman takes copper only.');
+  await lab.request('PUT', `/chats/${chat}/world-books/${book.id}`, { attached: true });
+  await lab.script([`They reach the Copper Kettle.${hide({ World_Update: 'Loc: The Copper Kettle\nOffscreen: Tomas = north gate' })}`, 'She nods.', 'She waves at Tomas.', 'He waves back.', 'Kai says nothing.']);
+  await lab.send('I follow her.', { chatId: chat });
+  await lab.send('I go in.', { chatId: chat });
+  const quiet = (await told()).all;
+  assert.match(quiet, /LORE-KETTLE/); assert.match(quiet, /LORE-BRANNOCH/);
+  assert.ok(!/LORE-TOMAS|LORE-FERRY/.test(quiet), 'Tomas was only named in a hidden block');
+  // The same for Impersonate, and named in the open he is there, with what his entry leads to.
+  await lab.generate({ chatId: chat, body: { generation_type: 'impersonate', impersonate_draft: true } });
+  assert.ok(!/LORE-TOMAS/.test((await told()).all)); assert.ok(!/Offscreen: Tomas/.test((await told()).all), 'no hidden block in the history');
+  await lab.script(['She waves at Tomas.', 'He waves back.']);
+  await lab.send('I wait.', { chatId: chat }); await lab.send('I wait on.', { chatId: chat });
+  const loud = (await told()).all;
+  assert.match(loud, /LORE-TOMAS/); assert.match(loud, /LORE-FERRY/);
+  await lab.request('DELETE', `/world-books/${book.id}`); await lab.deleteChat(chat);
+});
+
+await check('no saved reply is ever changed: send, swipe, continue, regenerate, stop', async () => {
+  const chat = await lab.newChat('Byte for byte');
+  const text = (n: number) => `Reply ${n}.  She waits. \n\n\n"Well?"${hide({ World_Update: `Clock: 1${n}:00\nOffscreen: Tomas = away`, Notebook_Update: `Truth+: T1 Secret ${n}.` })}`;
+  const same = async (what: string, swipes: string[]) => { await lab.settle(800); const reply = await lab.lastReply(chat); assert.deepEqual(reply.swipes, swipes, what); assert.equal(reply.content, swipes[reply.swipe_id], what); assert.equal((reply.extra as any).spindle_metadata, undefined, what); };
+  await lab.script([text(1)]); await lab.send('One.', { chatId: chat }); await same('send', [text(1)]);
+  await lab.script([text(2)]); await lab.swipe({ chatId: chat }); await same('swipe', [text(1), text(2)]);
+  await lab.script([text(3)]); await lab.continue({ chatId: chat });
+  const [, continued] = (await lab.lastReply(chat)).swipes; assert.ok(continued!.startsWith(text(2)) && continued!.endsWith(text(3)), 'continue'); await same('continue', [text(1), continued!]);
+  await lab.script([text(4)]); await lab.regenerate({ chatId: chat }); await same('regenerate', [text(1), continued!, text(4)]);
+  await lab.swipeTo((await lab.lastReply(chat)).id, 'left', chat); await same('swipe back', [text(1), continued!, text(4)]);
+  // Stopped inside a hidden block: what was written by then stays, half a block and all.
+  await lab.script([{ text: text(5), delayMs: 40, chunkSize: 12 }]); await lab.addUserMessage('Two.', chat);
+  const turn = await lab.generate({ chatId: chat, wait: false }); await Bun.sleep(500); await lab.stop(turn.generationId, chat); const stopped = await lab.finish(turn, chat);
+  assert.equal(stopped.outcome, 'stopped'); assert.ok(stopped.message!.content.length > 20 && text(5).startsWith(stopped.message!.content), JSON.stringify(stopped.message!.content));
+  await same('stop', [stopped.message!.content]);
+  await lab.deleteChat(chat);
 });
 
 await check('a swipe is told the story without the reply it replaces', async () => {
@@ -183,8 +225,10 @@ await check('another preset, and nothing is added', async () => {
   const other = await lab.request('POST', '/presets', { name: `Plain ${Date.now()}`, provider: 'loom', engine: 'classic', parameters: {}, prompt_order: [{ id: 'h', name: 'Chat History', content: '', role: 'system', enabled: true, position: 'pre_history', depth: 0, marker: 'chat_history', isLocked: false, color: null, injectionTrigger: [], group: null }], prompts: {}, metadata: {} });
   await lab.script(['Plain.']);
   await lab.send('I wait.', { chatId: story, body: { preset_id: other.id, force_preset_id: true } });
-  const { all } = await told();
-  assert.ok(!/<World_Update>|<Current_World_State>/.test(all));
+  const { all, ours, texts } = await told();
+  assert.equal(ours, ''); assert.ok(!/<Current_World_State>/.test(all));
+  // Upstream leaves another preset's history alone: it may want the blocks.
+  assert.ok(texts.includes((await lab.messages(story)).find(m => /World_Update/.test(m.content))!.content));
   await lab.request('DELETE', `/presets/${other.id}`);
 });
 

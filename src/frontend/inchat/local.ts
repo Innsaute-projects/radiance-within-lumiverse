@@ -8,7 +8,6 @@ export interface Remembered {
   folds?: Record<string, boolean>;
   /** The Character State bar: everyone's bonds, and whether the newest is shown open. */
   bondsAll?: boolean; stateOpen?: boolean;
-  dockWidth?: number;
 }
 export interface BrowserMemory { get(): Remembered; patch(patch: Remembered): void }
 

@@ -1,14 +1,14 @@
-// One chat in the backend: its mirror, its trackers, the prompt they write, and the vault.
+// One chat in the backend: its mirror, its trackers and the prompt they write. It reads the chat and never
+// writes to it.
 import type { InterceptorResultDTO } from 'lumiverse-spindle-types';
 import type { ChatContext, StMessage } from '../shared/contract';
-import { ChatMirror, activeSwipe, vaultOf, type LumiMessage } from '../compat/messages';
+import { ChatMirror, type LumiMessage } from '../compat/messages';
 import { storyInstructions, type EventName } from '../compat/context';
 import { createStore } from '../compat/store';
 import { createCore, type HostCore } from '../core/core';
-import { entryFor, joinPieces, splitReply, withEntry } from '../core/vault';
 import { customBlockTags } from '#up/ui/reply-panels.js';
 import type { ContextChoice, UserSession } from './user-session';
-import { STORY_TYPES, storyPlace, stripHistory, type PromptMessage } from './prompt';
+import { STORY_TYPES, hideSecrets, storyPlace, type PromptMessage } from './prompt';
 
 /** A generation the host has told about. */
 export interface Running {
@@ -36,21 +36,20 @@ export interface PromptContext {
 }
 
 class Stopped extends Error {}
-const TAIL = 1000; // the most messages one partial read may ask for
 
 export class ChatSession {
   readonly mirror: ChatMirror;
   readonly core: HostCore;
   context: ChatContext;
   usedAt = Date.now();
-  /** A story reply was written with the trackers in this chat since it was opened. */
-  wrote = false;
+  /** What the check of the last story request found (upstream's getReleaseStatus). */
+  request: { state: string } | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private waiting = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  /** Replies to split once nothing is being written into them. */
-  private later = new Set<string>();
   private loaded = false;
+  /** The player's message that no generation has followed yet. */
+  private justSent: string | null = null;
   private disposed = false;
 
   constructor(private user: UserSession, readonly chatId: string, context: ChatContext) {
@@ -114,6 +113,7 @@ export class ChatSession {
   setContext(next: ChatContext): void {
     if (JSON.stringify(next) === JSON.stringify(this.context)) return;
     const scope = this.core.currentScope();
+    if (next.presetName !== this.context.presetName) this.request = null;
     this.context = next;
     this.core.changedOwner();
     const moved = scope !== this.core.currentScope();
@@ -132,6 +132,7 @@ export class ChatSession {
     return false;
   }
   onMessage(message: LumiMessage, inserted: boolean): void {
+    if (!inserted && message?.is_user) this.justSent = message.id;
     if (inserted) this.refreshSoon(); else this.put(message);
   }
   onEdited(message: LumiMessage): void {
@@ -146,16 +147,18 @@ export class ChatSession {
     if (action === 'deleted') this.tell('MESSAGE_SWIPE_DELETED', index);
     // Lumiverse tells of a finished swipe the same way as of an edited one; the first is told by settle().
     else if (action !== 'updated') this.tell('MESSAGE_SWIPED', index);
-    else if (!this.user.runningIn(this.chatId)) this.tell('MESSAGE_EDITED', index);
-    // A reply written in the background, or before the vault was on, is split once it is the one in use.
-    if (action === 'navigated') this.run(() => this.vault(message.id)).catch(error => this.user.warn('Could not split a reply', error));
-  }
+    else if (!this.user.runningIn(this.chatId)) this.tell('MESSAGE_EDITED', index);  }
   onDeleted(messageId: string): void {
     if (!this.loaded) return;
     const shown = this.mirror.indexOf(messageId) >= 0;
     this.mirror.remove(messageId);
-    this.later.delete(messageId);
     if (shown) this.tell('MESSAGE_DELETED', this.mirror.chat.length);
+  }
+
+  /** What cleaning its history needs: the tags of its own hidden blocks, and the reply a Continue would go on with. Only inside run(). */
+  async forHistory(): Promise<{ tags: string[]; last: string | undefined }> {
+    if (!this.loaded) await this.refresh();
+    return { tags: customBlockTags(this.core.values()), last: this.target('continue', undefined) };
   }
 
   // ---------------------------------------------------------------- prompt --
@@ -166,7 +169,7 @@ export class ChatSession {
     return type !== 'normal' && last && !last.is_user ? last.lumiId : undefined;
   }
 
-  /** Writes the trackers' instruction into the prompt of a story reply. Only inside run(). */
+  /** Writes the trackers' instruction into the prompt of a story reply, whose history is clean already. Only inside run(). */
   async prompt(messages: PromptMessage[], given: PromptContext): Promise<InterceptorResultDTO> {
     const { signal, generationType: type } = given, dry = given.isDryRun === true || given.dryRun === true;
     const check = () => { if (signal?.aborted) throw new Stopped(); };
@@ -188,18 +191,27 @@ export class ChatSession {
       try { return await this.write(core, messages, type, target, signal, check); } finally { core.dispose(); }
     }
     this.mirror.hold(length);
-    try { const result = await this.write(this.core, messages, type, target, signal, check); this.wrote = true; return result; }
+    try {
+      const result = await this.write(this.core, messages, type, target, signal, check), preset = await this.user.presetOf(this.chatId, choice);
+      const { name1, name2 } = this.core.getContext();
+      if (preset) this.request = this.user.checkRequest(preset, result.messages, name1, name2);
+      return result;
+    }
     catch (error) { await this.core.compat.emit('GENERATION_STOPPED'); throw error; }
     finally { this.mirror.release(); }
   }
   private async write(core: HostCore, messages: PromptMessage[], type: string, target: string | undefined, signal: AbortSignal | undefined, check: () => void): Promise<InterceptorResultDTO> {
-    const { compat } = core;
-    const out = stripHistory(messages, customBlockTags(core.values()), type === 'continue' ? target : undefined);
-    await compat.emit('GENERATION_STARTED', type, { signal }, false);
+    const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
+    // SillyTavern announces a reply before it adds the message that was just sent, so upstream writes its
+    // instruction without having seen that one. In a group the message is there first.
+    const unseen = type === 'normal' && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
+    if (unseen) chat.length--;
+    try { await compat.emit('GENERATION_STARTED', type, { signal }, false); } finally { if (unseen) chat.push(unseen); }
     check();
     const text = await storyInstructions(compat);
     check();
     if (text) out.splice(storyPlace(out, type, target), 0, { role: 'system', content: text });
+    await hideSecrets(out, type, true);
     // A queued public fact goes in beside the player's message, and a requested update sees that it was sent.
     await compat.emit('CHAT_COMPLETION_PROMPT_READY', { chat: out, dryRun: false });
     await compat.emit('CHAT_COMPLETION_SETTINGS_READY', { type, messages: out });
@@ -209,54 +221,19 @@ export class ChatSession {
     return { messages: out, breakdown };
   }
 
-  /** A generation is over: the trackers hear of its reply, and its hidden blocks go into the vault. */
+  /** A generation is over: the trackers hear of its reply. */
   async settle(info: Running, outcome: 'ended' | 'stopped' | 'failed', messageId?: string): Promise<void> {
     const story = STORY_TYPES.includes(info.type);
+    if (story) this.justSent = null;
     const id = messageId ?? info.targetMessageId ?? (info.type === 'continue' ? this.target('continue', undefined) : undefined);
     if (story && id && !this.mirror.find(id)) await this.refresh().catch(() => {});
     const index = this.mirror.indexOf(id), reply = this.mirror.chat[index];
-    if (outcome === 'stopped') await this.core.compat.emit('GENERATION_STOPPED');
+    if (outcome === 'stopped') { this.request = null; await this.core.compat.emit('GENERATION_STOPPED'); }
     if (story && reply?.mes) {
       this.core.keepPlayed();
       await this.core.compat.emit('MESSAGE_RECEIVED', index, info.type);
     }
     if (outcome !== 'stopped') await this.core.compat.emit('GENERATION_ENDED', this.mirror.chat.length);
-    if (story && reply && id) this.later.add(id);
-    for (const waiting of [...this.later]) await this.vault(waiting);
-  }
-
-  // ----------------------------------------------------------------- vault --
-  private busy(id: string): boolean {
-    const running = this.user.runningIn(this.chatId);
-    return !!running && this.target(running.type, running) === id;
-  }
-  /** Moves the hidden blocks of a reply's active swipe out of its stored text. Only inside run(). */
-  private async vault(id: string): Promise<void> {
-    const { user } = this, { spindle } = user;
-    if (!user.vaultWorks || user.settings.vault === false || !this.context.presetActive) { this.later.delete(id); return; }
-    // Writing on: a Continue saves the text it started from again, and would undo this.
-    if (this.busy(id)) { this.later.add(id); return; }
-    this.later.delete(id);
-    const seen = this.mirror.messages.findIndex(message => message.id === id);
-    if (seen < 0 || this.mirror.messages[seen]!.is_user) return;
-    // What stands there now decides, not what was heard last: nothing may come between this read and the write.
-    const tail = this.mirror.messages.length - seen + 5;
-    const read = async () => (await spindle.chat.getMessages(this.chatId, { ...(tail <= TAIL ? { tail } : {}), light: true, ownMetadataOnly: true }) as unknown as LumiMessage[]).find(message => message.id === id);
-    const found = await read();
-    if (!found || this.disposed || this.busy(id)) return;
-    const swipe = activeSwipe(found), dates = found.swipe_dates ?? [], date = dates[swipe];
-    if (date === undefined || dates.filter(other => other === date).length !== 1 || found.swipes?.[swipe] !== found.content) return;
-    const vault = vaultOf(found), full = joinPieces(found.content, entryFor(vault, found.swipes, dates, swipe));
-    const split = splitReply(full.text, customBlockTags(this.core.values()), full.pieces);
-    if (!split || split.text === found.content) return;
-    // Naming the swipe makes the text land there even when the person turns to another one this very moment.
-    await spindle.chat.updateMessage(this.chatId, id, { content: split.text, swipe_id: swipe, ownMetadata: withEntry(vault, dates, swipe, split.entry) });
-    const saved = await read();
-    if (!saved || saved.content !== split.text || vaultOf(saved)?.kept[String(date)]) return;
-    // The text was saved and the blocks were not: the text goes back, and this host is not trusted again.
-    user.vaultWorks = false;
-    user.warn('This Lumiverse does not keep a reply\'s hidden blocks beside it, so they stay in the reply', null);
-    await spindle.chat.updateMessage(this.chatId, id, { content: full.text, swipe_id: swipe });
   }
 }
 export const isStopped = (error: unknown): boolean => error instanceof Stopped;

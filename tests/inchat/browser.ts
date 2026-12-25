@@ -35,9 +35,14 @@ async function visit(options: object = WIDE) {
       const bar = [...window.rwLab.chatView.row(message.lumiId)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].map(host => host.shadowRoot?.querySelector('.radiance-cstate')).filter(Boolean);
       return bar.length > 1 ? '2' : !bar.length ? '-' : bar[0]!.classList.contains('is-open') ? 'O' : 'c';
     }).join('')),
-    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'),
-    async world() { await page.locator('.action', { hasText: 'World State' }).click(); await page.locator('#radiance-hud-window:not(.is-docked) .rp-tab').first().waitFor(); await pause(); },
-    async drawer() { await page.evaluate(() => document.querySelector('.drawer')!.classList.add('open')); await pause(60); },
+    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), edge: page.locator('#radiance-dock-tab'),
+    /** The World State button: at the message box, or on a phone in the Extras menu. */
+    async world() { await page.locator((page.viewportSize()?.width ?? 0) > 600 ? '#radiance-within-hud-button' : '.action:has-text("World State")').click(); await page.locator('#radiance-hud-window:not(.is-docked) .rp-tab').first().waitFor(); await pause(); },
+    /** Presses what something else may stand over. */
+    press: (selector: string) => page.locator(selector).evaluate((node: HTMLElement) => node.click()),
+    /** What has the focus: its text, or its id. */
+    focused: (): Promise<string> => page.evaluate(() => { let node = document.activeElement; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement; return node?.textContent || node?.id || node?.tagName || ''; }),
+    async drawer(on = true) { await page.evaluate((open: boolean) => { document.querySelector('.drawer')!.classList.toggle('open', open); for (const tell of window.rwLab.host.drawer) tell({ open }); }, on); await pause(60); },
   };
 }
 type Visit = Awaited<ReturnType<typeof visit>>;
@@ -233,7 +238,10 @@ await check('it moves, resizes and remembers', async ({ page, start, shot, hud, 
   assert.deepEqual(await box(), moved, 'it opens where it was left');
   await hud.locator('.radiance-hud-size').click();
   await pause(60);
-  assert.ok((await box()).width > 1400);
+  const large = await box();
+  assert.deepEqual([large.x, large.y, large.width, large.height], [29, 27, 1382, 846], 'upstream’s 96 by 94 percent');
+  await drag(large.x + 300, large.y + 20, -20, 60);
+  assert.deepEqual(await box(), large, 'and it stays where it is');
   await hud.locator('.radiance-hud-size').click();
   await pause(60);
   assert.deepEqual(await box(), moved);
@@ -270,20 +278,112 @@ await check('the preset is not in use', async ({ page, start, shot, hud, world, 
   await shot('window-off');
   await page.evaluate(() => { const { host, back, ctx } = window.rwLab, invoke = ctx.host.surfaces.invoke; ctx.host.surfaces.invoke = async (...args: any[]) => { await invoke(...args); setTimeout(() => back.context({ presetActive: true, presetName: 'Radiance Within Holo Alpha 1' }), 200); }; void host; });
   await hud.locator('[data-act="use-release"]').click();
-  await hud.getByText('The Radiance Within preset is selected.').waitFor();
+  await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'));
   assert.deepEqual(await page.evaluate(() => window.rwLab.host.selected), ['preset-rw']);
+  assert.deepEqual(await page.evaluate(() => window.rwLab.back.calls.at(-1)!.args), [{ kind: 'success', text: 'Radiance Within is on: its preset is selected.' }]);
   await pause();
   assert.doesNotMatch(await hud.innerText(), /is off\./);
 });
 
+await check('the window closes as upstream’s does', async ({ page, start, hud, world, pause, press, focused }) => {
+  await start();
+  await world();
+  // Something opened in it is closed again the next time, as long as there is no dock that shows it on.
+  const more = hud.locator('[data-rp-more]:not([hidden])');
+  await page.setViewportSize({ width: 700, height: 800 });
+  await pause(300);
+  if (await more.count()) { await more.first().click(); assert.equal(await hud.locator('.is-open[data-rp-person]').count(), 1); }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The window can stand over its button.
+  await press('#radiance-within-hud-button');
+  await pause(60);
+  assert.equal(await hud.count(), 0, 'its button closes it too');
+  assert.equal(await focused(), 'radiance-within-hud-button');
+  await world();
+  assert.equal(await hud.locator('.is-open[data-rp-person]').count(), 0);
+  // Another persona in the same chat, and another chat.
+  await page.evaluate(() => window.rwLab.back.context({ personaId: 'persona-2' }));
+  await pause(60);
+  assert.equal(await hud.count(), 0);
+  await world();
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-2' }, []); chatView.show([]); });
+  await pause(60);
+  assert.equal(await hud.count(), 0);
+});
+
+// ------------------------------------------------ the buttons at the message box --
+await check('World State and Quick access at the message box', async ({ page, start, shot, hud, pause, press, focused }) => {
+  await start();
+  const quick = page.locator('#radiance-within-quick-button'), menu = page.locator('#radiance-quick-menu'), items = menu.locator('.radiance-quick-item');
+  assert.deepEqual(await page.locator('.radiance-send-button').evaluateAll((nodes: HTMLElement[]) => nodes.map(node => [node.title, node.getAttribute('aria-label')])), [['World State', 'World State'], ['Quick access: Radiance Within systems', 'Quick access: Radiance Within systems']]);
+  assert.equal(await page.locator('.action:visible').count(), 0, 'not twice');
+  await quick.click();
+  assert.equal(await menu.locator('.radiance-quick-heading').innerText(), 'RADIANCE WITHIN');
+  assert.deepEqual(await items.allInnerTexts(), ['Abilities', 'Family Tree', 'Building Layout', 'Fame & Infamy', 'Rivals', 'NPC Relationships', 'The Notebook', 'Open the whole workspace']);
+  await pause(60);
+  await shot('quick-menu');
+  assert.equal(await focused(), 'Abilities');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(), 'Open the whole workspace');
+  await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(), 'Family Tree');
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.count(), 0);
+  assert.equal(await focused(), 'radiance-within-quick-button');
+  await quick.click();
+  await page.mouse.click(700, 100);
+  assert.equal(await menu.count(), 0, 'a press beside it closes it');
+  await quick.click();
+  await items.nth(4).click();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['rivals']);
+  // The World State button makes way for the menu's page and closes the window.
+  await page.locator('#radiance-within-hud-button').click();
+  await hud.locator('.rp-tab').first().waitFor();
+  assert.equal(await page.locator('#radiance-within-hud-button').getAttribute('aria-expanded'), 'true');
+  // Off: said first, and one press switches it on.
+  await page.evaluate(() => window.rwLab.back.context({ presetActive: false, presetName: 'Default' }));
+  await press('#radiance-within-quick-button');
+  assert.match(await menu.innerText(), /Off: the Radiance Within preset is not selected\.\s+Use the Radiance Within preset\s+Abilities/);
+  await page.evaluate(() => { window.rwLab.host.presetSwitch = 'refuses'; });
+  await press('#radiance-quick-menu [data-action="use-release"]');
+  await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'));
+  assert.deepEqual(await page.evaluate(() => window.rwLab.back.calls.at(-1)!.args), [{ kind: 'warning', text: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in Lumiverse’s presets.' }]);
+});
+
+await check('a save that failed is said once', async ({ page, start, pause }) => {
+  await start();
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).text));
+  const fail = () => page.evaluate(() => window.rwLab.back.tell({ type: 'rw:store-failed', origin: 'page', key: 'k', error: 'Disk full' }));
+  await fail(); await fail(); await pause(60);
+  assert.deepEqual(await said(), ['Your latest changes could not be saved. Export a copy in Settings to keep them.']);
+  await page.evaluate(() => window.rwLab.back.tell({ type: 'rw:store', seq: 2, entries: [{ key: 'k', value: null, rev: 1 }], origin: 'other', saved: true }));
+  await pause(60);
+  await fail(); await pause(60);
+  assert.equal((await said()).length, 2);
+  // The open workspace says it itself.
+  await page.evaluate(() => { window.rwLab.workspaceOpen = true; window.rwLab.back.tell({ type: 'rw:store', seq: 3, entries: [{ key: 'k', value: null, rev: 1 }], origin: 'other', saved: true }); });
+  await pause(60);
+  await fail(); await pause(60);
+  assert.equal((await said()).length, 2);
+});
+
 // ----------------------------------------------------------------- the dock --
-await check('Open in the Background', async ({ page, start, shot, hud, dock, world, pause }) => {
+await check('Open in the Background', async ({ page, start, shot, hud, dock, edge, pause, drawer }) => {
   await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
   await dock.locator('.rp-tab').first().waitFor();
   await pause();
   await shot('dock-right');
-  assert.equal(await page.locator('.dock.right').count(), 1);
+  const place = () => page.evaluate(() => { const box = [...document.querySelectorAll('[data-spindle-mount="chat_sidebar_right"] *')].find(node => node.shadowRoot)!.shadowRoot!.querySelector('.rw-dock')?.getBoundingClientRect(); return box ? [box.left, box.top, box.right, box.bottom].map(Math.round) : null; });
+  assert.deepEqual(await place(), [1165, 3, 1437, 897], 'in what is free beside the chat');
   assert.match(await dock.innerText(), /23:05/);
+  assert.equal(await dock.locator('.radiance-hud-close:visible').count(), 0, 'it has no Close, as in upstream');
+  // A click in it leaves you typing.
+  await page.locator('.composer textarea').focus();
+  await dock.locator('[data-rw-tab="inventory"]').click();
+  assert.equal(await page.evaluate(() => document.activeElement!.tagName), 'TEXTAREA');
+  await dock.locator('.rp-panel').click({ position: { x: 5, y: 5 } });
+  assert.equal(await page.evaluate(() => document.activeElement!.tagName), 'TEXTAREA');
+  await dock.locator('[data-rw-tab="world"]').click();
   // While a reply is written it shows what that reply was told.
   await page.evaluate(() => { const { back, put, story } = window.rwLab; put(7, [story.message(true, 'I sleep.')]); back.generating(true); put(8, [story.reply('Morning.', { World_Update: ['Clock: 08:10', 'Wx: Clear'] })]); });
   await pause();
@@ -292,36 +392,50 @@ await check('Open in the Background', async ({ page, start, shot, hud, dock, wor
   await page.evaluate(() => window.rwLab.back.generating(false));
   await pause();
   assert.match(await dock.innerText(), /Live[\s\S]*08:10/i);
-  // Larger contents, the other side, the large window beside it.
+  // Larger contents, the other side, and the large window in its place.
   await page.evaluate(() => { window.rwLab.back.settings({ dock: { on: true, side: 'left', size: 120 } }); });
   await pause(300);
-  assert.equal(await page.locator('.dock.left').count(), 1);
-  assert.equal(await page.locator('.dock').count(), 1);
-  await dock.locator('[data-rw-tab="inventory"]').click();
+  assert.deepEqual(await place(), [3, 3, 275, 897]);
+  await dock.locator('[data-rw-tab="body"]').click();
+  const scroll = (to?: number) => dock.evaluate((node: Element, top?: number) => { const host = (node.getRootNode() as ShadowRoot).host; if (top !== undefined) host.scrollTop = top; return host.scrollTop; }, to);
+  assert.equal(await scroll(140), 140);
   await shot('dock-left-120');
   await dock.locator('.radiance-hud-size').click();
   await hud.locator('.rp-tab').first().waitFor();
-  assert.equal(await hud.locator('.rp-tab.active').getAttribute('data-rw-tab'), 'inventory', 'enlarged, it shows the same');
+  assert.equal(await hud.locator('.rp-tab.active').getAttribute('data-rw-tab'), 'body', 'enlarged, it shows the same');
   assert.equal(await dock.count(), 0, 'and stands in for the dock');
   await hud.locator('.radiance-hud-close').click();
   await dock.locator('.rp-tab').first().waitFor();
-  // No room, no chat, and closed for good.
-  await page.setViewportSize({ width: 620, height: 800 });
+  await pause();
+  assert.equal(await scroll(), 140, 'where it was left');
+  // Lumiverse's drawer on its side takes its place.
+  await drawer();
+  assert.equal(await dock.isVisible(), false);
+  await drawer(false);
+  assert.equal(await dock.isVisible(), true);
+  // Little room: a small tab that opens the large window. None: nothing.
+  await page.setViewportSize({ width: 1200, height: 800 });
   await pause();
   assert.equal(await dock.count(), 0);
+  assert.equal(await edge.innerText(), 'World State');
+  await shot('dock-tab');
+  await edge.click();
+  await hud.locator('.rp-tab').first().waitFor();
+  assert.equal(await edge.count(), 0);
+  await hud.locator('.radiance-hud-close').click();
+  await page.setViewportSize({ width: 900, height: 800 });
+  await pause();
+  assert.deepEqual([await dock.count(), await edge.count()], [0, 0]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await pause(300);
   assert.equal(await dock.count(), 1);
-  await page.evaluate(() => window.rwLab.back.open({ chatId: null }, []));
-  await pause();
-  assert.equal(await dock.count(), 0);
-  await page.evaluate(() => window.rwLab.back.open({ chatId: 'chat-1' }, window.rwLab.story.story()));
+  // Another chat is shown from its beginning.
+  await page.evaluate(() => window.rwLab.back.open({ chatId: 'chat-2' }, window.rwLab.story.story()));
   await pause(300);
-  await dock.locator('.radiance-hud-close').click();
+  assert.equal(await scroll(), 0);
+  await page.evaluate(() => { window.rwLab.back.core.setDock({ on: false }); });
   await pause();
   assert.equal(await dock.count(), 0);
-  assert.equal(await page.evaluate(() => window.rwLab.back.core.dock().on), false);
-  void world;
 });
 
 // ----------------------------------------------------------------- the veil --
@@ -330,10 +444,13 @@ const VARIANTS: Record<string, string> = {
   'a comment on its own line': `She smiles.\n\n<!--\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Ari\n</Notebook_Update>\n<Seeds_Update>\nPlanted: S1 | threat | ${SECRET}\n</Seeds_Update>\n-->`,
   'a comment after the text': `She smiles. <!-- <Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Ari\n</Notebook_Update>\n\n<Travel_Log>\nNight: ${SECRET}\n\n</Travel_Log> -->\n\nThe rain goes on.`,
   'bare tags': `She smiles.\n\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Ari\n</Notebook_Update>\n<World_Update>\nMira.Mood: Calm\n</World_Update>`,
+  'bare tags in the middle': `She smiles.\n\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n\nHidden from: Ari\n</Notebook_Update>\n\nThe rain goes on.`,
+  'a kind of update nobody lists': `She smiles.\n\n<Weather_Update>\nNight: ${SECRET}\n</Weather_Update>\n\nThe rain goes on.`,
   'the Blocks envelope': `She smiles.\n\n<Blocks>\n<World_Update>\nMira.Agenda: ${SECRET}\n</World_Update>\n</Blocks>`,
   'no end to the comment': `She smiles. <!--\n<Notebook_Update>\nTruth+: T1 ${SECRET}.\n</Notebook_Update>\n\n<Seeds_Update>\nPlanted: ${SECRET}\n</Seeds_Update>`,
 };
-await check('hidden blocks are never on the page', async ({ page, start, shot, pause }) => {
+const LEFT = /^She smiles\.(?:\s+The rain goes on\.)?$/;
+await check('hidden blocks are never on the page while they come in', async ({ page, start }) => {
   await start();
   for (const [name, text] of Object.entries(VARIANTS)) {
     // Token by token, as it streams in; each state is looked at when it would be painted.
@@ -341,59 +458,100 @@ await check('hidden blocks are never on the page', async ({ page, start, shot, p
       const { chatView, back, put, story } = window.rwLab, at = back.chat().length;
       back.generating(true);
       put(at, [story.message(false, '')]);
-      const message = back.chat().at(-1)!, generationId = message.lumiId;
-      window.rwLab.emit('MESSAGE_SENT', { message: { id: message.lumiId, content: '' } });
-      window.rwLab.emit('GENERATION_STARTED', { generationId, targetMessageId: message.lumiId });
+      const message = back.chat().at(-1)!;
       const shown = () => (chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement).innerText, bad: string[] = [];
       const words = secret.split(' ').slice(0, 2).join(' ');
       for (let end = 3; end <= text.length + 2; end += 3) {
         chatView.mount(message, text.slice(0, end), true);
         await new Promise(requestAnimationFrame);
-        if (/Truth|Hidden from|Planted|Agenda|Night:/.test(shown()) || shown().includes(words)) bad.push(shown());
+        if (/Truth|Hidden from|Planted|Agenda|Night:|processing this|<[!A-Z]/.test(shown()) || shown().includes(words)) bad.push(shown());
       }
-      // The end of the generation: Lumiverse draws the finished reply, and its event and the backend's come along.
-      back.generating(false);
-      window.rwLab.emit('GENERATION_ENDED', { generationId, messageId: message.lumiId, content: text });
+      // The end of the generation: Lumiverse draws the finished reply, and the backend's message comes later.
       chatView.mount(message, text, false);
       await Promise.resolve();
       if (/Truth|Hidden from|Planted|Agenda|Night:/.test(shown())) bad.push(`finished: ${shown()}`);
+      back.generating(false);
       put(at, [{ ...message, mes: text }]);
       await new Promise(done => setTimeout(done, 80));
       return { bad, last: shown() };
     }, { text, secret: SECRET });
     assert.deepEqual(seen.bad, [], name);
-    assert.match(seen.last.trim(), /^She smiles\.(?:\s+The rain goes on\.)?$/, name);
-    assert.doesNotMatch(seen.last, /<!--|-->/, name);
+    assert.match(seen.last.trim(), LEFT, name);
   }
-  void shot; void pause;
 });
-await check('a reply that was cut off', async ({ page, start }) => {
+await check('nor in a finished reply, before anything else has come', async ({ page, start }) => {
   await start();
-  for (const [name, text] of Object.entries(VARIANTS)) for (const at of [text.indexOf(SECRET) + SECRET.length, text.indexOf(SECRET) + 5]) {
-    const shown = await page.evaluate(async (cut: string) => {
-      const { chatView, back, put, story } = window.rwLab, from = back.chat().length, message = story.message(false, cut);
-      window.rwLab.emit('GENERATION_STOPPED', { messageId: message.lumiId, content: cut });
-      put(from, [message]);
+  for (const [name, text] of Object.entries(VARIANTS)) for (const cut of [text.length, text.indexOf(SECRET) + SECRET.length, text.indexOf(SECRET) + 5]) {
+    const shown = await page.evaluate(async (text: string) => {
+      const { chatView, back, put, story } = window.rwLab, message = story.message(false, text);
+      const read = () => (chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement).innerText.trim();
+      // The page has it before the backend's message: an old one that scrolls in, or the whole chat after a reload.
+      chatView.show([...back.chat(), message]);
       await Promise.resolve();
-      const content = chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement, first = content.innerText;
-      // Drawn again after an edit, and the same text once more.
-      const whole = 'She smiles again.';
-      window.rwLab.emit('MESSAGE_EDITED', { message: { id: message.lumiId, content: whole } });
-      put(from, [{ ...message, mes: whole }]);
+      const first = read();
+      chatView.unmount(message.lumiId); chatView.mount(message);
       await Promise.resolve();
-      return { first, edited: content.innerText };
-    }, text.slice(0, at));
-    assert.equal(shown.first.trim(), 'She smiles.', name);
-    assert.equal(shown.edited.trim(), 'She smiles again.', name);
+      const again = read();
+      // Another swipe of it, an edit, and the text as it was: the backend still knows only the last one.
+      put(back.chat().length, [message]);
+      chatView.mount(message, 'She smiles again.');
+      await Promise.resolve();
+      const edited = read();
+      chatView.mount(message, text);
+      await Promise.resolve();
+      return { first, again, edited, back: read() };
+    }, text.slice(0, cut));
+    for (const text of [shown.first, shown.again, shown.back]) assert.match(text, LEFT, `${name}, ${cut}`);
+    assert.equal(shown.edited, 'She smiles again.', name);
+  }
+});
+await check('on a page that does not say what it draws', async ({ page, start, pause }) => {
+  await page.evaluate(() => { window.rwLab.host.react = false; });
+  await start();
+  for (const [name, text] of Object.entries(VARIANTS)) {
+    const cut = text.slice(0, text.indexOf(SECRET) + SECRET.length);
+    const id = await page.evaluate((mes: string) => { const { back, put, story } = window.rwLab, message = story.message(false, mes); put(back.chat().length, [message]); return message.lumiId; }, cut);
+    await pause(60);
+    assert.match((await page.locator(`.row[data-message-id="${id}"] .content`).innerText()).trim(), LEFT, name);
   }
 });
 await check('ordinary text stays', async ({ page, start }) => {
   await start();
-  const texts = ['Type <!-- to open a comment, she says.', 'He writes `<!-- x -->` on the slate.', 'A card draws its own panel:\n\n<World_State>\nPlace: the inn\n</World_State>', '<Blocks>\n<Quest_Log>\nFind the cat 0/1\n</Quest_Log>\n</Blocks>'];
-  for (const text of texts) {
-    const shown = await page.evaluate(async (mes: string) => { const { chatView, back, put, story } = window.rwLab; const message = story.message(false, mes); put(back.chat().length, [message]); await new Promise(done => setTimeout(done, 60)); return (chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement).innerText; }, text);
-    assert.match(shown, /she says\.|on the slate|the inn|the cat/, text);
+  const texts: [string, RegExp][] = [
+    ['Type <!-- to open a comment, she says.', /^Type <!-- to open a comment, she says\.$/],
+    ['He writes &lt;!-- x --&gt; on the slate.', /^He writes <!-- x --> on the slate\.$/],
+    ['A card draws its own panel:\n\n<World_State>\nPlace: the inn\n</World_State>', /Place: the inn$/],
+    ['Choose.\n\n<CYOA>\nGo left\n</CYOA>\n\n<Character_Sheet>\nName: Ari\n</Character_Sheet>', /Go left\s+Name: Ari$/],
+    ['<Blocks>\n<Quest_Log>\nFind the cat 0/1\n</Quest_Log>\n</Blocks>', /^Find the cat 0\/1$/],
+    ['Look.\n\n<NPC_Inner_Chatter>\nMira: Hm.\n</NPC_Inner_Chatter>', /Mira: Hm\.$/],
+    // An update without its end goes with its paragraph, as in SillyTavern, and the story after it stays.
+    ['She nods.\n\n<World_Update>\nLoc: The Copper Kettle\nClock: 21:15\n\nShe looks up at you.\n\nThen she smiles.', /^She nods\.\s+She looks up at you\.\s+Then she smiles\.$/],
+    // A one-turn update is for the reader, whole or cut off.
+    ['Look.\n\n<Blocks>\n<World_Update>\n[{"place":"the inn"}]\n</World_Update>\n</Blocks>', /^Look\.\s+\[\{"place":"the inn"\}\]$/],
+    ['Look.\n\n<World_Update>\n[{"place":"the', /^Look\.\s+\[\{"place":"the$/],
+  ];
+  for (const [text, want] of texts) {
+    const shown = await page.evaluate(async (mes: string) => { const { chatView, back, put, story } = window.rwLab; const message = story.message(false, mes); put(back.chat().length, [message]); await new Promise(done => setTimeout(done, 60));
+      const area = chatView.row(message.lumiId)!.querySelector('.content') as HTMLElement, anchor = area.querySelector<HTMLElement>('[data-spindle-tag-display]')?.shadowRoot;
+      return `${area.innerText}\n${[...anchor?.childNodes ?? []].filter(node => node.nodeName !== 'STYLE').map(node => node.textContent).join('')}`.trim(); }, text);
+    assert.match(shown, want, text);
   }
+});
+await check('Dialogue Colors', async ({ page, start, pause }) => {
+  const colors = { 'addons.color': true, 'dialogueColors.assignments': [{ id: 'mira', name: 'Mira', sourceAvatar: 'char-mira', color: '#12ab9f', traits: '', avoid: '' }] };
+  await page.evaluate((values: any) => { const lab = window.rwLab; lab.start({ store: lab.story.saved('chat-1', values) }); }, colors);
+  const add = (mes: string, own = false) => page.evaluate(({ mes, own }: any) => { const { back, put, story } = window.rwLab, message = story.message(own, mes); put(back.chat().length, [message]); return message.lumiId; }, { mes, own });
+  const color = (id: string) => page.evaluate((id: string) => getComputedStyle(document.querySelector(`.row[data-message-id="${id}"] [class*="proseDialogue"]`)!).color, id);
+  const said = await add('“Don’t wait for me.”'), told = await add('"Wait," she says.'), yours = await add('"I will."', true);
+  await pause();
+  assert.equal(await color(said), 'rgb(18, 171, 159)', 'one bare quotation by the card');
+  assert.equal(await color(told), 'rgb(213, 179, 255)', 'not one with a narrator');
+  assert.equal(await color(yours), 'rgb(213, 179, 255)');
+  assert.deepEqual(await page.evaluate(() => window.rwLab.painted()), [{ assignment: 'mira', index: 7, color: '#12AB9F', before: '#D5B3FF' }], 'what the workspace is told');
+  await page.evaluate(() => window.rwLab.back.context({ presetActive: false }));
+  await pause();
+  assert.equal(await color(said), 'rgb(213, 179, 255)', 'only while Radiance Within runs');
+  assert.deepEqual(await page.evaluate(() => window.rwLab.painted()), []);
 });
 
 // ---------------------------------------------------------------- the drawer --
@@ -416,17 +574,8 @@ await check('the drawer tab', async ({ page, start, shot, drawer, pause, hud }) 
   await tab.locator('[data-page="rivals"]').click();
   await tab.locator('[data-page=""]').click();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['rivals', null]);
-  // The switches.
-  await tab.locator('[data-do="vault"]').click();
-  assert.equal(await tab.locator('[data-do="vault"]').getAttribute('aria-checked'), 'false');
-  await pause(60);
-  assert.deepEqual(await page.evaluate(() => window.rwLab.back.sent.filter(message => message.type === 'rw:settings-patch').map(message => (message as any).patch)), [{ vault: false }]);
-  assert.equal(await page.evaluate(() => window.rwLab.back.core.snapshot.settings.vault), false);
-  await tab.locator('[data-do="dock"]').click();
-  await page.locator('.dock').waitFor();
-  await tab.locator('[data-side="left"]').click();
-  await page.locator('.dock.left').waitFor({ state: 'attached' });
-  await tab.locator('[data-do="dock"]').click();
+  // What upstream sets in its workspace is not here as well.
+  assert.equal(await tab.locator('[role="switch"]').count(), 0);
   await tab.locator('[data-do="world"]').click();
   await hud.locator('.rp-tab').first().waitFor();
   await pause();
@@ -442,11 +591,11 @@ await check('the preset button', async ({ page, start, shot, drawer, pause }) =>
   await shot('drawer-off');
   await page.evaluate(() => { window.rwLab.host.presetSwitch = 'refuses'; });
   await tab.locator('[data-do="preset"]').click();
-  await tab.getByText('Choose “Radiance Within Holo Alpha 1” in Lumiverse’s preset list yourself.').waitFor();
+  await tab.getByText('Pick “Radiance Within Holo Alpha 1” in Lumiverse’s presets.').waitFor();
   await page.evaluate(() => { window.rwLab.host.presetSwitch = true; });
   // Selected, but the chat is bound to another one.
   await tab.locator('[data-do="preset"]').click();
-  await tab.getByText('This chat still uses “Default”').waitFor();
+  await tab.getByText('this chat still uses “Default”').waitFor();
   await page.evaluate(() => window.rwLab.back.open({ chatId: null }, []));
   await pause();
   assert.match(await tab.innerText(), /No chat is open/);
@@ -454,9 +603,15 @@ await check('the preset button', async ({ page, start, shot, drawer, pause }) =>
 });
 
 // ------------------------------------------------------------------ a phone --
-await check('on a phone', async ({ page, start, shot, bar, hud, world, drawer, pause }) => {
+await check('on a phone', async ({ page, start, shot, bar, hud, dock, edge, world, drawer, pause }) => {
   await start({ settings: { dock: { on: true } } });
-  assert.equal(await page.locator('.dock').count(), 0, 'no panel over the chat');
+  assert.deepEqual([await dock.count(), await edge.count()], [0, 0], 'nothing over the chat');
+  assert.equal(await page.locator('.radiance-send-button:visible').count(), 0, 'the message box keeps its room');
+  await page.locator('.action', { hasText: 'Quick access: Radiance Within systems' }).tap();
+  await page.locator('#radiance-quick-menu .radiance-quick-item').first().waitFor();
+  await shot('phone-quick-menu');
+  await page.locator('#radiance-quick-menu .radiance-quick-item', { hasText: 'Rivals' }).tap();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['rivals']);
   await bar('m7').scrollIntoViewIfNeeded();
   await shot('phone-bar');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -484,10 +639,10 @@ await check('teardown leaves nothing', async ({ page, start, world, pause }) => 
   await start({ settings: { dock: { on: true } } });
   await world();
   const before = await page.evaluate(() => window.rwLab.interceptors.size);
-  assert.ok(before >= 14);
+  assert.ok(before >= 13);
   await page.evaluate(() => window.rwLab.stop());
   await pause();
-  assert.deepEqual(await page.evaluate(() => ({ interceptors: window.rwLab.interceptors.size, injected: document.querySelectorAll('[data-spindle-inj-id]').length, widgets: document.querySelectorAll('.widget, .dock, .modal, .action').length, drawer: document.querySelector('.drawer-body')!.childElementCount })),
+  assert.deepEqual(await page.evaluate(() => ({ interceptors: window.rwLab.interceptors.size, injected: document.querySelectorAll('[data-spindle-inj-id]').length, widgets: document.querySelectorAll('.widget, .modal, .action, style.extension, [data-spindle-mount] > div > *').length, drawer: document.querySelector('.drawer-body')!.childElementCount })),
     { interceptors: 0, injected: 0, widgets: 0, drawer: 0 });
   // Later events find nobody.
   await page.evaluate(() => { const { back, story } = window.rwLab; back.messages(7, [story.message(true, 'Hm.')]); window.rwLab.emit('GENERATION_ENDED', {}); });

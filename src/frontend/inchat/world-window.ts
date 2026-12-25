@@ -1,40 +1,60 @@
 // The World State window: a floating Lumiverse widget, full screen on a phone. Without the ui_panels permission it
 // opens in Lumiverse's own pop-up instead.
 import type { SpindleFloatWidgetHandle, SpindleFrontendContext } from 'lumiverse-spindle-types';
+import { resetBodySelection } from '#up/ui/body-state.js';
 import { createWorldFrame, type FrameServices, type WorldFrame } from './world-frame.ts';
-import { besideDrawer, isSheet, LEAST, uiScale, viewport, windowRect, type Rect } from './place.ts';
+import { besideDrawer, EDGE, isSheet, LEAST, uiScale, viewport, windowRect, type Rect } from './place.ts';
 
+export interface OpenedFrom {
+  /** What gets the focus back when the window is closed; the World State button when left out. */
+  button?: HTMLElement;
+  /** Lumiverse's drawer, when it is open. It lies over floating widgets, but not over a pop-up. */
+  drawer?: { left: number; right: number };
+}
 export interface WorldWindow {
-  /** `drawer`: Lumiverse's drawer, when it is open. It lies over floating widgets, but not over a pop-up. */
-  open(drawer?: { left: number; right: number }): void;
-  close(): void;
+  open(from?: OpenedFrom): void;
+  /** What upstream's World State button does: opens it, or closes the open one. */
+  toggle(from?: OpenedFrom): void;
+  close(options?: { focus?: boolean }): void;
   readonly isOpen: boolean;
   refresh(): void;
-  chatChanged(): void;
   dispose(): void;
 }
 
-/** `toggled` hears when the window opens or closes: the dock makes way for it. */
-export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameServices, toggled: () => void = () => {}): WorldWindow {
-  let now: { frame: WorldFrame; root: HTMLElement; close(): void } | null = null;
-  let back: Element | null = null;
+export interface WorldWindowOptions {
+  /** The window opened or closed: the dock makes way for it. */
+  toggled(): void;
+  /** Whether there is a dock. */
+  docked(): boolean;
+  /** The World State button. */
+  button(): HTMLElement | null;
+}
 
-  function close() {
+export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameServices, { toggled, docked, button }: WorldWindowOptions): WorldWindow {
+  let now: { frame: WorldFrame; root: HTMLElement; close(): void } | null = null;
+  let back: HTMLElement | null = null;
+
+  function gone() {
+    now = null;
+    // The dock comes back with what you had open in it.
+    if (!docked()) { services.view.open.clear(); resetBodySelection(); }
+    toggled();
+  }
+  function close({ focus = true } = {}) {
     const shown = now;
     if (!shown) return;
     now = null;
     shown.close();
-    toggled();
-    // Back to where you were, unless you have moved on.
-    if (back instanceof HTMLElement && back.isConnected && (document.activeElement === document.body || !document.activeElement)) back.focus({ preventScroll: true });
+    gone();
+    if (focus && back?.isConnected) back.focus({ preventScroll: true });
     back = null;
   }
-  function open(drawer?: { left: number; right: number }) {
+  function open({ button: from, drawer }: OpenedFrom = {}) {
     // Shown already: to the front. One that was hidden with Lumiverse's own menu is no longer on the page and opens
     // anew, and so does one that would stay behind the drawer.
     if (now?.root.isConnected && !drawer) { now.frame.focus(); return; }
-    close();
-    back = document.activeElement;
+    close({ focus: false });
+    back = from ?? button();
     let widget: SpindleFloatWidgetHandle | null = null;
     const screen = viewport(ctx), scale = uiScale(ctx), usual = windowRect(services.memory.get(), screen);
     const rect = drawer ? besideDrawer(usual, screen, { left: drawer.left / scale, right: drawer.right / scale }) : usual, sheet = isSheet(screen);
@@ -55,9 +75,9 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     const modal = ctx.ui.showModal({ title: 'World State', width: 1120, maxHeight: Math.round(viewport(ctx).height * .9) });
     const scroller = () => { for (let node = modal.root as HTMLElement | null; node; node = node.parentElement) if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node; return modal.root; };
     const frame = createWorldFrame({ root: modal.root, place: 'modal', services, scroller, onClose: close });
-    let gone = false;
-    modal.onDismiss(() => { if (gone) return; gone = true; frame.dispose(); if (now?.frame === frame) { now = null; back = null; toggled(); } });
-    return { frame, root: modal.root, close() { if (!gone) modal.dismiss(); } };
+    let dismissed = false;
+    modal.onDismiss(() => { if (dismissed) return; dismissed = true; frame.dispose(); if (now?.frame === frame) { back = null; gone(); } });
+    return { frame, root: modal.root, close() { if (!dismissed) modal.dismiss(); } };
   }
 
   function floating(widget: SpindleFloatWidgetHandle, start: Rect, asSheet: boolean) {
@@ -67,15 +87,14 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
       memory.patch({ big: memory.get().big !== true });
       fit();
     } });
-    const grips = [['ew-resize', 'top:46px;right:0;bottom:14px;width:7px', 1, 0], ['ns-resize', 'left:0;right:14px;bottom:0;height:7px', 0, 1], ['nwse-resize', 'right:0;bottom:0;width:18px;height:18px', 1, 1]] as const;
-    const handles = grips.map(([cursor, where, wide, high]) => {
-      const grip = document.createElement('div');
-      grip.dataset.spindleFloatResizeHandle = widget.widgetId;
-      grip.style.cssText = `position:absolute;z-index:2;touch-action:none;cursor:${cursor};${where}`;
-      root.append(grip);
-      resizeBy(grip, wide, high);
-      return grip;
-    });
+    // Upstream's window has the browser's own handle in its corner. Lumiverse sizes the widget, so this one stands in for it.
+    const grip = document.createElement('div');
+    grip.dataset.spindleFloatResizeHandle = widget.widgetId;
+    grip.style.cssText = 'position:absolute;right:1px;bottom:1px;z-index:2;width:16px;height:16px;touch-action:none;cursor:nwse-resize;background:linear-gradient(135deg, transparent 58%, #9fb3c2 58% 63%, transparent 63% 76%, #9fb3c2 76% 81%, transparent 81%);';
+    root.append(grip);
+    resizeBy(grip);
+    // Its header moves it, but not its buttons, and not while it is large.
+    frame.head.addEventListener('pointerdown', event => { if (memory.get().big === true || event.target instanceof Element && event.target.closest('button')) event.stopPropagation(); });
 
     const call = (run: () => void) => { try { run(); } catch { /* Lumiverse took the widget away (the permission was withdrawn). */ } };
     // Puts the window where it was left, inside the screen as it is now.
@@ -91,13 +110,12 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
       frame.setBig(saved.big === true);
       look(saved.big === true);
     }
-    // The handles stand on the frame's edges and not inside its rounded, clipped corners.
     function look(big: boolean) {
       root.style.cssText = 'position:relative;width:100%;height:100%;';
-      for (const grip of handles) grip.hidden = sheet || big;
+      grip.style.display = sheet || big ? 'none' : '';
     }
     // Lumiverse moves the widget; its size is ours to set.
-    function resizeBy(grip: HTMLElement, wide: number, high: number) {
+    function resizeBy(grip: HTMLElement) {
       grip.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
         event.preventDefault(); event.stopPropagation();
@@ -105,8 +123,8 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
         let frameId = 0;
         const move = (next: PointerEvent) => {
           rect = { ...rect,
-            width: Math.round(Math.max(LEAST.width, Math.min(from.width + wide * (next.clientX - from.x) / scale, screen.width - rect.x - 4))),
-            height: Math.round(Math.max(LEAST.height, Math.min(from.height + high * (next.clientY - from.y) / scale, screen.height - rect.y - 4))) };
+            width: Math.round(Math.max(LEAST.width, Math.min(from.width + (next.clientX - from.x) / scale, screen.width - rect.x - EDGE))),
+            height: Math.round(Math.max(LEAST.height, Math.min(from.height + (next.clientY - from.y) / scale, screen.height - rect.y - EDGE))) };
           frameId ||= requestAnimationFrame(() => { frameId = 0; call(() => widget.setSize(rect.width, rect.height)); });
         };
         const end = () => {
@@ -119,8 +137,7 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     }
     const undrag = widget.onDragEnd(({ x, y }) => {
       rect = { ...rect, x, y };
-      // A large window that is dragged keeps its size; its place is not the one to come back to.
-      if (memory.get().big !== true) memory.patch({ left: Math.round(x), top: Math.round(y) });
+      memory.patch({ left: Math.round(x), top: Math.round(y) });
     });
     window.addEventListener('resize', fit);
     look(memory.get().big === true);
@@ -130,9 +147,8 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
   return {
     open, close,
     get isOpen() { return !!now; },
+    toggle(from) { if (now?.root.isConnected) close(); else open(from); },
     refresh() { now?.frame.refresh(); },
-    // With no chat there is nothing to show; another chat is shown from its beginning.
-    chatChanged() { if (!services.readers.hasChat()) close(); else now?.frame.reset(); },
-    dispose: close,
+    dispose: () => close({ focus: false }),
   };
 }

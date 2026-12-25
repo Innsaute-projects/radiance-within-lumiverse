@@ -1,5 +1,6 @@
 // The test page's script: src/frontend/index.ts on the make-believe Lumiverse. browser.ts drives it through `lab`.
 import { setup } from '../../src/frontend/index.ts';
+import { inspectDialogue } from '../../src/frontend/inchat/dialogue.ts';
 import type { Snapshot } from '../../src/shared/contract.ts';
 import { chatView, ctx, emit, host, interceptors } from './lumiverse.ts';
 import { prepare, type TestBackend } from './stand-in-client.ts';
@@ -8,7 +9,7 @@ import * as story from './story.ts';
 const opened: (string | null)[] = [];
 let stop: (() => void) | null = null;
 const lab = {
-  ctx, host, chatView, emit, story, opened, interceptors,
+  ctx, host, chatView, emit, story, opened, interceptors, painted: inspectDialogue, workspaceOpen: false,
   back: null as unknown as TestBackend,
   start(change: Partial<Snapshot> = {}, connect = true) {
     lab.back = prepare(change);

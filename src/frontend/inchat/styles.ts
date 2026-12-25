@@ -13,11 +13,14 @@ import worldLive from '#up/ui/world-live.css' with { type: 'text' };
 import hostDock from '#up/host-dock.css' with { type: 'text' };
 import characterState from '#up/host-character-state.css' with { type: 'text' };
 import own from './inchat.css' with { type: 'text' };
+import buttons from './buttons.css' with { type: 'text' };
 import drawer from './drawer.css' with { type: 'text' };
 
 const PANELS = [host, worldState, bonds, questState, bodyDiagram, bodyState, buildingDiagram, buildingLayout, livePanels, worldLive, hostDock];
 const TEXTS = {
   panels: [...PANELS, own],
+  layer: [host, buttons],
+  buttons: [buttons],
   bar: [host, worldState, bonds, livePanels, worldLive, characterState, own],
   drawer: [drawer],
 } as const;

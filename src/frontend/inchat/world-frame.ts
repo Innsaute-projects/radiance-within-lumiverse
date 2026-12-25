@@ -14,15 +14,17 @@ export interface FrameServices {
   readers: Readers;
   memory: BrowserMemory;
   view: PanelView;
-  openPage(page: string | null): void;
-  /** Selects the Radiance Within preset and returns the outcome in plain words. */
-  turnOn(): Promise<string>;
+  /** `from`: what the focus goes back to when the workspace is closed. */
+  openPage(page: string | null, from?: HTMLElement): void;
+  /** Selects the Radiance Within preset and says how it went. */
+  turnOn(): Promise<void>;
 }
 export interface FrameOptions {
   root: HTMLElement;
   place: FramePlace;
   services: FrameServices;
-  onClose(): void;
+  /** The dock has no way to be closed, as in upstream: the World State page of the workspace switches it. */
+  onClose?(): void;
   /** The size button: make the window large or not, or open the dock's large window. */
   onSize?(): void;
   /** What scrolls, where that is not the frame itself (Lumiverse's pop-up). */
@@ -59,43 +61,44 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
       <span class="radiance-hud-tools">
         <button type="button" class="menu_button radiance-hud-page" aria-label="Open this tab's page in the workspace" title="Open this tab's page in the workspace">${icon('pen')}<span>Edit</span></button>
         <button type="button" class="menu_button radiance-hud-size"></button>
-        <button type="button" class="menu_button radiance-hud-close">${icon('close')}</button>
+        <button type="button" class="menu_button radiance-hud-close" aria-label="Close World State" title="Close">${icon('close')}</button>
       </span>
     </header>
-    <p class="rw-said" role="status" hidden></p>
     <div class="radiance-hud-body"></div>`;
   shadow.append(frame);
   const part = (selector: string) => frame.querySelector<HTMLElement>(selector)!;
-  const head = part('.radiance-hud-head'), where = part('.radiance-hud-where'), said = part('.rw-said'), content = part('.radiance-hud-body');
-  const pageButton = part('.radiance-hud-page'), sizeButton = part('.radiance-hud-size'), closeButton = part('.radiance-hud-close');
+  const head = part('.radiance-hud-head'), where = part('.radiance-hud-where'), content = part('.radiance-hud-body');
+  const pageButton = part('.radiance-hud-page'), sizeButton = part('.radiance-hud-size');
 
   const panel = createWorldPanel({
     content, scroller: scroller ?? (() => host), readers, memory: services.memory, view: services.view, openPage: services.openPage,
-    async turnOn() { said.hidden = false; said.textContent = 'Switching to the Radiance Within preset…'; said.textContent = await services.turnOn(); },
+    turnOn: services.turnOn,
   });
   pageButton.addEventListener('click', () => services.openPage(panel.page()));
   sizeButton.addEventListener('click', () => onSize?.());
-  closeButton.addEventListener('click', () => onClose());
+  part('.radiance-hud-close').addEventListener('click', () => onClose?.());
 
   // Lumiverse drags a floating widget from wherever it is pressed: only the header reaches it, so what is in the
   // window can be selected and scrolled.
   content.addEventListener('pointerdown', event => event.stopPropagation());
   content.addEventListener('contextmenu', event => event.stopPropagation());
   frame.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { if (current === 'dock' || current === 'modal') return; event.stopPropagation(); onClose(); return; }
+    if (event.key === 'Escape') { if (current === 'dock' || current === 'modal') return; event.stopPropagation(); onClose?.(); return; }
     // Lumiverse has shortcuts of its own on these.
     if (['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) event.stopPropagation();
   });
   // A click in the dock leaves you typing where you were.
+  let typing: HTMLElement | null = null;
   frame.addEventListener('mousedown', event => {
-    const typing = document.activeElement;
-    if (current !== 'dock' || !(typing instanceof HTMLTextAreaElement)) return;
-    if (event.target instanceof Element && event.target.closest('button, summary, a, [role="button"]')) event.preventDefault();
+    const active = document.activeElement;
+    typing = current === 'dock' && active instanceof HTMLTextAreaElement && active.closest('[data-component="InputArea"]') ? active : null;
+    if (typing && event.target instanceof Element && event.target.closest('button, summary, a, [role="button"]')) event.preventDefault();
   }, true);
+  frame.addEventListener('click', () => { typing?.focus({ preventScroll: true }); typing = null; });
 
   // "Live", or that a reply is being written: until it is finished, the window shows what it was told.
   function sayLive() {
-    const writing = readers.writing(), text = !readers.hasChat() ? '' : writing ? 'Reply in progress' : 'Live';
+    const writing = readers.writing(), text = writing ? 'Reply in progress' : 'Live';
     frame.classList.toggle('is-writing', writing);
     if (where.textContent !== text) where.textContent = text;
   }
@@ -110,6 +113,7 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
     if (current === 'dock') { sizeButton.innerHTML = EXPAND; sizeButton.removeAttribute('aria-pressed'); label(sizeButton, 'Open the large window'); return; }
     sizeButton.innerHTML = big ? COMPRESS : EXPAND;
     sizeButton.setAttribute('aria-pressed', String(big));
+    head.style.cursor = big ? 'default' : '';
     label(sizeButton, big ? 'Back to the size you set' : 'Make the window large');
   }
   function setPlace(next: FramePlace) {
@@ -121,7 +125,6 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
     frame.setAttribute('role', next === 'dock' ? 'complementary' : 'dialog');
     frame.setAttribute('aria-labelledby', 'radiance-hud-title');
     if (next === 'dock') frame.removeAttribute('aria-modal'); else frame.setAttribute('aria-modal', 'false');
-    label(closeButton, next === 'dock' ? 'Close, and switch “Open in the Background” off' : 'Close World State');
     host.style.cssText = next === 'modal' ? '' : 'width:100%;height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;user-select:text;-webkit-user-select:text;scrollbar-width:thin;scrollbar-color:#4b6177 transparent;background:#0d1d2f;'
       + (next === 'window' ? 'border:1px solid #8c79609c;border-radius:12px;box-shadow:0 18px 50px #000b,0 0 0 1px #00000040;' : '');
     // Only the header moves the window, so a finger on it must not scroll.
@@ -134,7 +137,7 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
   return {
     host, head, setPlace, setBig, refresh,
     setDock(side, size) { frame.dataset.side = side; frame.style.setProperty('--dock-size', String(size / 100)); },
-    reset() { said.hidden = true; panel.reset(); draw(); },
+    reset() { panel.reset(); draw(); },
     focus() { frame.focus({ preventScroll: true }); },
     dispose() { clearTimeout(timer); stop(); panel.dispose(); host.remove(); },
   };

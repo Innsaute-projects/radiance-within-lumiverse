@@ -48,6 +48,7 @@ export class FakeLumiverse {
   granted = new Set(['chats', 'chat_mutation', 'generation', 'interceptor', 'presets', 'characters', 'personas', 'world_books', 'ui_panels']);
   capabilities: Record<string, number> = { 'chat-lean-messages-v1': 1, 'frontend-session-routing-v1': 1 };
   logs: string[] = [];
+  toasts: string[] = [];
   /** Names of storage files whose reading fails. */
   broken = new Set<string>();
   updates = 0;
@@ -58,6 +59,7 @@ export class FakeLumiverse {
   private worker = 0;
   private handlers = new Map<string, Set<(payload: any, userId?: string) => void>>();
   private interceptor: ((messages: any[], context: any) => Promise<any>) | null = null;
+  private lore: ((context: any) => Promise<any>) | null = null;
   private frontend: ((payload: any, userId: string, session?: string) => void) | null = null;
   private changed: ((detail: any) => void)[] = [];
   private pages = new Map<string, { user: string; receive(payload: any): void; events: Map<string, Set<(payload: any) => void>> }>();
@@ -190,6 +192,14 @@ export class FakeLumiverse {
     }
     return out;
   }
+  /** Which entries of the chat's books an extension leaves out of the scan. It runs before the prompt is built. */
+  async scanLore(chatId: string, { exclude, purpose = 'prompt', ...settings }: { exclude?: string; purpose?: string; globalScanDepth?: number | null; maxRecursionPasses?: number } = {}): Promise<string[]> {
+    if (!this.lore) return [];
+    const chat = this.chats.get(chatId)!, entries = (chat.metadata.chat_world_book_ids ?? []).flatMap((id: string) => this.books.get(id).entries);
+    const messages = this.messages(chatId).filter(row => row.id !== exclude).map(({ id, is_user, content, swipe_id, index_in_chat }) => ({ id, role: is_user ? 'user' : 'assistant', content, is_user, is_greeting: false, swipe_id, index_in_chat }));
+    const context = { purpose, chatId, characterId: chat.character_id, userId: chat.user, entries, messages, chatTurn: messages.length, chatMetadata: chat.metadata, activationSettings: { globalScanDepth: null, maxRecursionPasses: 3, ...settings } };
+    return new Promise(resolve => this.post('toWorker', () => void this.lore!(copy(context)).then(result => this.post('toHost', () => resolve(result?.disabled ?? [])))));
+  }
   private async intercept(messages: any[], context: any, signal: AbortSignal): Promise<{ messages: any[]; breakdown?: any[] }> {
     if (!this.interceptor || !this.granted.has('interceptor')) return { messages };
     const worker = this.worker;
@@ -206,7 +216,7 @@ export class FakeLumiverse {
     });
   }
   /** One reply, from the button to the saved message. Gives the prompt that would go to the model. */
-  async generate(chatId: string, type: string = 'normal', options: GenerateOptions = {}): Promise<{ prompt: any[]; breakdown: any[]; messageId?: string }> {
+  async generate(chatId: string, type: string = 'normal', options: GenerateOptions = {}): Promise<{ prompt: any[]; breakdown: any[]; messageId?: string; left?: string[] }> {
     const chat = this.chats.get(chatId)!, { user } = chat, { dry = false } = options;
     let { text = 'She nods.' } = options;
     if (!dry && ['swipe', 'regenerate', 'continue'].includes(type) && !options.messageId && this.last(chatId)?.is_user !== false) type = 'normal';
@@ -235,10 +245,10 @@ export class FakeLumiverse {
     };
     try {
       if (options.stopAfter === 0) setImmediate(() => controller.abort(new Error('stopped')));
-      const messages = this.assemble(chatId, type, exclude, target?.id);
+      const left = await this.scanLore(chatId, { exclude }), messages = this.assemble(chatId, type, exclude, target?.id);
       const context = { chatId, connectionId: 'c1', personaId: options.personaId ?? this.settings.get(`${user} activePersonaId`), generationType: type, dryRun: dry, userId: user, presetId, presetMetadata: preset?.metadata?.[IDENTIFIER] };
       const { messages: prompt, breakdown = [] } = await this.intercept(messages, context, controller.signal);
-      if (dry) return { prompt, breakdown };
+      if (dry) return { prompt, breakdown, left };
       if (options.answer) text = options.answer(prompt.map(item => item.content).join('\n'));
       await options.meanwhile?.();
       await hop();
@@ -247,13 +257,13 @@ export class FakeLumiverse {
         const messageId = save(text.slice(0, options.stopAfter ?? Math.ceil(text.length / 2)));
         if (options.fail) this.emit('GENERATION_ENDED', { generationId, chatId, messageId, error: 'The provider failed.', generationType: type }, user);
         else this.emit('GENERATION_STOPPED', { generationId, chatId, content: '' }, user);
-        return { prompt, breakdown, messageId };
+        return { prompt, breakdown, messageId, left };
       }
       this.later();
       const messageId = save(text);
       this.running.delete(chatId);
       this.emit('GENERATION_ENDED', { generationId, chatId, messageId, content: text, generationType: type }, user);
-      return { prompt, breakdown, messageId };
+      return { prompt, breakdown, messageId, left };
     } catch (error) {
       if (type === 'normal' && targetMessageId) this.remove(targetMessageId);
       this.emit('GENERATION_STOPPED', { generationId, chatId, content: '' }, user);
@@ -267,7 +277,7 @@ export class FakeLumiverse {
 
   // ----------------------------------------------------------- extension --
   /** The extension stops at once, as Lumiverse stops it: whatever was under way is lost. */
-  crash(): void { this.worker++; this.handlers.clear(); this.interceptor = null; this.frontend = null; this.changed = []; this.toWorker = []; }
+  crash(): void { this.worker++; this.handlers.clear(); this.interceptor = null; this.lore = null; this.frontend = null; this.changed = []; this.toWorker = []; }
   permit(permission: string, granted: boolean): void {
     if (granted) this.granted.add(permission); else this.granted.delete(permission);
     if (permission === 'interceptor' && !granted) this.interceptor = null;
@@ -288,12 +298,14 @@ export class FakeLumiverse {
       host: { descriptorVersion: 1, lumiverseVersion: '1.3.0', capabilities: this.capabilities, extensionInstallationId: 'x' },
       manifest: { version: '0.1.0', identifier: IDENTIFIER, permissions: ['chats', 'chat_mutation', 'generation', 'interceptor', 'presets', 'characters', 'personas', 'world_books', 'ui_panels'] },
       log: { info: (text: string) => this.logs.push(`info: ${text}`), warn: (text: string) => this.logs.push(`warn: ${text}`), error: (text: string) => this.logs.push(`error: ${text}`) },
+      toast: Object.fromEntries(['success', 'warning'].map(kind => [kind, (text: string, options: any) => { if (!options?.userId) throw new Error('a toast for nobody'); this.toasts.push(kind === 'warning' ? text : `${kind}: ${text}`); }])),
       on: (event: string, handler: any) => {
         const permission = FakeLumiverse.needs[event];
         if (permission && !this.granted.has(permission)) throw new Error(`subscribed to ${event} without ${permission}`);
         (this.handlers.get(event) ?? this.handlers.set(event, new Set()).get(event)!).add(handler);
         return () => { this.handlers.get(event)?.delete(handler); };
       },
+      registerWorldInfoInterceptor: (handler: any) => { if (!this.granted.has('generation')) throw new Error('registered without generation'); this.lore = handler; },
       registerInterceptor: (handler: any) => { this.interceptor = handler; return () => { if (this.interceptor === handler) this.interceptor = null; }; },
       onFrontendMessage: (handler: any) => { this.frontend = handler; return () => { this.frontend = null; }; },
       sendToFrontend: (payload: any, user: string, options?: { frontendSessionId?: string }) => {
@@ -310,8 +322,7 @@ export class FakeLumiverse {
           if (row.chat_id !== chatId) throw new Error('Message not found');
           this.updates++;
           let extra: Record<string, any> | undefined;
-          // An older host drops the field without a word.
-          if (patch.ownMetadata !== undefined && !this.forgetful) {
+          if (patch.ownMetadata !== undefined) {
             const bag = { ...row.extra.spindle_metadata };
             if (patch.ownMetadata === null) delete bag[IDENTIFIER]; else bag[IDENTIFIER] = patch.ownMetadata;
             extra = { ...row.extra, spindle_metadata: bag };
@@ -319,7 +330,7 @@ export class FakeLumiverse {
           this.update(id, { content: patch.content, swipe_id: patch.swipe_id, swipes: patch.swipes, extra });
         }),
       },
-      characters: { get: (id: string) => this.ask('characters', () => this.characters.get(id) ?? null) },
+      characters: { get: (id: string) => this.ask('characters', () => this.characters.get(id) ?? null), list: (options: any) => this.ask('characters', () => page([...this.characters.values()], options)) },
       personas: {
         get: (id: string, user: string) => this.ask('personas', () => { const found = this.personas.get(id); return found?.user === user ? found : null; }),
         getActive: (user: string) => this.ask('personas', () => this.personas.get(this.settings.get(`${user} activePersonaId`)) ?? null),
@@ -335,7 +346,10 @@ export class FakeLumiverse {
       world_books: {
         get: (id: string) => this.ask('world_books', () => this.books.get(id) ?? null),
         getGlobal: (user: string) => this.ask('world_books', () => this.settings.get(`${user} globalWorldBooks`) ?? []),
-        entries: { list: (id: string, options: any) => this.ask('world_books', () => page(this.books.get(id)?.entries ?? [], options)) },
+        entries: {
+          list: (id: string, options: any) => this.ask('world_books', () => page(this.books.get(id)?.entries ?? [], options)),
+          get: (id: string) => this.ask('world_books', () => [...this.books.values()].flatMap(book => book.entries).find(entry => entry.id === id) ?? null),
+        },
       },
       userStorage: {
         exists: (path: string, user: string) => this.ask(null, () => this.files.has(this.file(path, user))),
@@ -348,15 +362,15 @@ export class FakeLumiverse {
     };
     return api as unknown as SpindleAPI;
   }
-  forgetful = false;
   fullDisk = false;
 
   // --------------------------------------------------------------- pages --
   /** One loaded page of a user, with as much of the frontend API as the client uses. */
   page(user: string, open: string | null, session = this.id('page')) {
     const events = new Map<string, Set<(payload: any) => void>>(), inbox = new Set<(payload: any) => void>(), seen: any[] = [], said: any[] = [];
-    const state = { open, online: true, drop: 0 };
-    this.pages.set(session, { user, events, receive: payload => { if (!state.online) return; if (state.drop > 0) { state.drop--; return; } seen.push(payload); for (const listener of [...inbox]) listener(payload); } });
+    const state = { open, online: true, drop: 0, held: null as ((payload: any) => void) | null };
+    const deliver = (payload: any) => { seen.push(payload); for (const listener of [...inbox]) listener(payload); };
+    this.pages.set(session, { user, events, receive: payload => { if (!state.online) return; if (state.held) { state.held(payload); return; } if (state.drop > 0) { state.drop--; return; } deliver(payload); } });
     const on = (event: string, listener: (payload: any) => void) => { const list = events.get(event) ?? events.set(event, new Set()).get(event)!; list.add(listener); return () => { list.delete(listener); }; };
     const tell = (event: string, payload: any = {}) => { for (const listener of [...(events.get(event) ?? [])]) listener(payload); };
     const ctx = {
@@ -366,7 +380,9 @@ export class FakeLumiverse {
       events: { on },
     };
     return {
-      ctx: ctx as any, seen, said, session, state,
+      ctx: ctx as any, seen, said, session, state, deliver,
+      /** What comes for the page goes elsewhere until the returned function is called. */
+      hold: (elsewhere: (payload: any) => void) => { state.held = elsewhere; return () => { state.held = null; }; },
       open: (chatId: string | null) => { state.open = chatId; this.settings.set(`${user} activeChatId`, chatId); tell('CHAT_SWITCHED', { chatId }); },
       reconnect: () => { state.online = true; tell('CONNECTED'); },
       lose: () => { state.online = false; this.post('toWorker', () => { for (const handler of this.handlers.get('FRONTEND_SESSION_CLOSED') ?? []) handler({ frontendSessionId: session }, user); }); },

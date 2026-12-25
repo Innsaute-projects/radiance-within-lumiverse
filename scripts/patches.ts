@@ -56,28 +56,29 @@ export const patches: readonly Patch[] = [
   {
     file: 'ui/story-panels.js',
     find: `
-   <div class="s-card-actions"><a class="btn primary" href="#devmode" data-nav="devmode">\${icon('code')}Open Dev mode</a></div>
-   <p class="s-release-fallback">Prefer a fixed preset? Download one, then import and select it in SillyTavern’s Chat Completion preset menu. It always sends its own text; switch on its Dialogue Colors card in Prompt Manager if you want colored dialogue. \${RELEASES.map(item => \`<a href="../release/\${encodeURIComponent(item.name)}.json" download>\${icon('download')}\${esc(item.name)}</a>\`).join(' ')}</p>\`)`,
-    replace: '`)',
-    why: 'Dev mode is not ported, and the preset files are SillyTavern’s; the extension installs its own',
+   <div class="s-card-actions"><a class="btn primary" href="#devmode" data-nav="devmode">\${icon('code')}Open Dev mode</a></div>`,
+    replace: '',
+    why: 'Dev mode is not ported: no button to it',
   },
   {
     file: 'ui/story-panels.js',
     find: `Select Radiance Within Live, a fixed Radiance Within preset or your own preset made of [[tags]].`,
-    replace: `Select the Radiance Within preset.`,
-    why: 'the live and [[tags]] presets need Dev mode',
+    replace: `Select a fixed Radiance Within preset.`,
+    why: 'the live and [[tags]] presets are filled by Dev mode',
   },
 
   // Saves go to the server.
-  { file: 'ui/main.js', find: `state.lastSaved ? 'Saved in this browser' : 'Ready'`, replace: `state.lastSaved ? 'Saved' : 'Ready'`, why: 'saves are kept by Lumiverse, not by the browser' },
-  { file: 'ui/main.js', find: `Changes save automatically in this browser.`, replace: `Changes save automatically.`, why: 'saves are kept by Lumiverse, not by the browser' },
+  { file: 'ui/main.js', find: `state.lastSaved ? 'Saved in this browser' : 'Ready'`, replace: `state.lastSaved ? 'Saved in Lumiverse' : 'Ready'`, why: 'saves are kept by Lumiverse, not by the browser' },
+  { file: 'ui/main.js', find: `Changes save automatically in this browser.`, replace: `Changes save automatically in Lumiverse.`, why: 'saves are kept by Lumiverse, not by the browser' },
 
   // Words.
-  say('ui/main.js', `and the SillyTavern preset that carries them.`, `and the preset that carries them.`),
-  say('ui/main.js', `'SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.'`, `'Lumiverse did not select the preset. Pick “'+releaseName+'” in its preset list.'`),
+  say('ui/main.js', `and the SillyTavern preset that carries them.`, `and the Lumiverse preset that carries them.`),
+  say('ui/main.js', `'SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.'`, `'Lumiverse did not select the preset. Pick “'+releaseName+'” in the presets.'`),
+  say('ui/story-panels.js', `import and select it in SillyTavern’s Chat Completion preset menu.`, `import and select it in Lumiverse’s preset menu.`),
+  say('ui/story-panels.js', `card in Prompt Manager if you want colored dialogue.`, `card in the preset editor if you want colored dialogue.`),
   say('ui/story-panels.js', `card('SillyTavern preset', '',`, `card('Lumiverse preset', '',`),
   say('ui/story-panels.js', `<dt>Selected in SillyTavern</dt>`, `<dt>Selected in Lumiverse</dt>`),
-  say('ui/story-panels.js', `Change it in SillyTavern’s own preset menu.`, `Change it in Lumiverse’s own preset list.`),
+  say('ui/story-panels.js', `Change it in SillyTavern’s own preset menu.`, `Change it in Lumiverse’s own preset menu.`),
   say('ui/story-panels.js', `selected in SillyTavern, so story replies do not receive it yet.`, `selected in Lumiverse, so story replies do not receive it yet.`),
   say('ui/story-panels.js', `selected in SillyTavern.</p>`, `selected in Lumiverse.</p>`),
   say('ui/abilities.js', `selected in SillyTavern`, `selected in Lumiverse`),
@@ -97,11 +98,11 @@ export const patches: readonly Patch[] = [
   say('ui/world-dock.js', `A smaller size here or a narrower chat in SillyTavern’s settings makes room.`, `A smaller size here or a narrower chat in Lumiverse’s settings makes room.`),
   say('ui/world-dock.js', `opens the window. A narrower chat in SillyTavern’s settings makes room.`, `opens the window. A narrower chat in Lumiverse’s settings makes room.`),
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
-  say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. Also switch on the Dialogue Colors block in the Radiance Within preset.`),
-  say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. Also switch on the Dialogue Colors block in the Radiance Within preset.`),
+  say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
+  say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   // Only in bundles that take upstream's host files.
-  say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in its preset list.'`),
-  say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in its preset list.'`),
+  say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
+  say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
 ];
 
 /** Applies the patches of one upstream file. Throws when one does not match exactly once. */

@@ -4,6 +4,7 @@
 //   bun run scripts/build-workspace.ts [file]     writes it, by default to dist/assets/workspace.html
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { RELEASES } from '#up/release/contract.js';
 import { patches, patchPlugin } from './patches';
 
 const root = join(import.meta.dir, '..');
@@ -24,6 +25,16 @@ export interface WorkspaceBuildOptions {
 
 async function dataUri(path: string, type: string): Promise<string> {
   return `data:${type};base64,${Buffer.from(await Bun.file(path).arrayBuffer()).toString('base64')}`;
+}
+
+/** The fixed presets the Preset page offers for download, by the address it links to (ui/story-panels.js). */
+async function presetFiles(): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const { name } of RELEASES) {
+    const bytes = await Bun.file(join(root, 'upstream', 'release', `${name}.json`)).arrayBuffer();
+    files[`../release/${encodeURIComponent(name)}.json`] = Buffer.from(Bun.gzipSync(new Uint8Array(bytes), { level: 9 })).toString('base64');
+  }
+  return files;
 }
 
 /** Replaces the one place `find` stands at. */
@@ -50,7 +61,7 @@ async function script({ external = ['/scripts/world-info.js'], minify = true, pl
     entrypoints: [join(root, 'src/workspace/boot.ts')], root, target: 'browser', format: 'esm', minify, external,
     // scripts/build.ts passes the patches too; this copy of them reports what it changed.
     plugins: [...plugins.filter(plugin => plugin.name !== patcher.name), patcher],
-    define: { RADIANCE_CAT: JSON.stringify(await dataUri(join(assets, 'cat.webp'), 'image/webp')) },
+    define: { RADIANCE_CAT: JSON.stringify(await dataUri(join(assets, 'cat.webp'), 'image/webp')), RADIANCE_FILES: JSON.stringify(await presetFiles()) },
     throw: false,
   });
   if (!result.success || result.outputs.length !== 1) throw new Error(`The workspace script did not build.\n${result.logs.map(String).join('\n')}`);

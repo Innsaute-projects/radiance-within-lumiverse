@@ -12,7 +12,7 @@ let bytes = 0;
 const t0 = performance.now();
 const view = await table.view(chat);
 const t1 = performance.now();
-bytes = JSON.stringify(view.page.seen.find((m: any) => m.type==='rw:snapshot')).length;
+bytes = JSON.stringify(view.core.snapshot).length;
 console.log({ N, openMs: Math.round(t1-t0), snapshotBytes: bytes });
 host.say(chat,'Next'); await host.settle();
 let max = 0, last = performance.now(); const tick = setInterval(()=>{ const n = performance.now(); max = Math.max(max, n-last-5); last = n; }, 5);

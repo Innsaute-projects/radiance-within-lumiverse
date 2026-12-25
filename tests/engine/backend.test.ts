@@ -1,6 +1,5 @@
 // The whole way: a reply with hidden blocks, the stored message, the next prompt, and what a page shows.
 import { describe, expect, test } from 'bun:test';
-import { IDENTIFIER } from '../../src/shared/contract';
 import { FakeLumiverse } from './fake-spindle';
 import { Table, change, hidden, world } from './harness';
 
@@ -8,19 +7,19 @@ const scene = (place: string, clock = '18:00') => world(`Loc: ${place}\nClock: $
 const place = (view: { core: any }) => view.core.services.worldState.view()?.view.scene.location;
 
 describe('a story', () => {
-  test('World State, Inventory and Bonds go from a reply into the vault and into the next prompt', async () => {
+  test('World State, Inventory and Bonds go from a reply into the next prompt, and the saved reply stays as it was written', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
-    const first = await table.play(chat, 'I follow Mira.', `Mira opens the archive.${hidden(['World_Update', 'Loc: The archive, Lantern Row\nClock: 17:49\nMira.Mood: relieved\nMira.Present: yes'],
-      ['Inventory_Update', 'Gained: Brass key | Why: Mira gave it to you'], ['Bonds_Update', 'Mira.Affection: +2 (you came back)'])}`);
+    const text = `Mira opens the archive.${hidden(['World_Update', 'Loc: The archive, Lantern Row\nClock: 17:49\nMira.Mood: relieved\nMira.Present: yes'],
+      ['Inventory_Update', 'Gained: Brass key | Why: Mira gave it to you'], ['Bonds_Update', 'Mira.Affection: +2 (you came back)'])}`;
+    const first = await table.play(chat, 'I follow Mira.', text);
     expect(first.told).toContain('<World_State>');
     expect(first.told).toContain('<Bonds_Update>');
-    // Stored without the blocks, which are kept beside it.
     const row = host.last(chat);
-    expect(row.content).toBe('Mira opens the archive.');
-    expect(row.swipes).toEqual(['Mira opens the archive.']);
-    expect(JSON.stringify(row.extra.spindle_metadata[IDENTIFIER])).toContain('Brass key');
-    // The page reads the reply as it was written.
-    expect(view.core.snapshot.messages.at(-1)!.mes).toContain('Gained: Brass key');
+    expect(row.content).toBe(text);
+    expect(row.swipes).toEqual([text]);
+    expect(row.extra.spindle_metadata).toBeUndefined();
+    expect(host.updates).toBe(0);
+    expect(view.core.snapshot.messages.at(-1)!.mes).toBe(text);
     expect(place(view)).toContain('The archive');
     expect(view.core.services.bonds.names()).toEqual(['Mira']);
 
@@ -50,7 +49,7 @@ describe('a story', () => {
       expect(place(view)).toBe(`Old Mill ${type}`);
     }
     const row = host.last(chat);
-    expect(row.swipes).toEqual(['The harbor.', 'The mill (swipe).', 'The mill (regenerate).']);
+    expect(row.swipes).toEqual([`The harbor.${scene('Salt Harbor')}`, ...['swipe', 'regenerate'].map(type => `The mill (${type}).${scene(`Old Mill ${type}`)}`)]);
     // Back to the first version: its own update counts again.
     host.swipeTo(row.id, 0); await host.settle();
     expect(place(view)).toBe('Salt Harbor');
@@ -62,7 +61,7 @@ describe('a story', () => {
     expect(place(view)).toBe('Old Mill regenerate');
   });
 
-  test('a swipe written in the background is split once it is chosen', async () => {
+  test('a swipe written in the background counts once it is chosen', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
     await table.play(chat, 'Go on.', `The gate.${scene('North Gate')}`);
     const redone = await table.redo(chat, 'swipe', `The mill.${scene('Old Mill')}`, { background: true });
@@ -70,10 +69,9 @@ describe('a story', () => {
     expect(place(view)).toBe('North Gate');
     const row = host.last(chat);
     expect(row.swipe_id).toBe(0);
-    expect(row.swipes[1]).toContain('<World_Update>');
     host.swipeTo(row.id, 1); await host.settle();
     expect(place(view)).toBe('Old Mill');
-    expect(row.swipes).toEqual(['The gate.', 'The mill.']);
+    expect(row.swipes).toEqual([`The gate.${scene('North Gate')}`, `The mill.${scene('Old Mill')}`]);
   });
 
   test('swiping an earlier reply tells the story up to it', async () => {
@@ -86,55 +84,49 @@ describe('a story', () => {
     expect(redone.told).not.toContain('Salt Harbor');
     expect(redone.told).not.toContain('Old Mill');
     expect(await table.peek(chat)).toContain('Old Mill');
-    expect(host.row(middle).swipes).toEqual(['B.', 'B2.']);
+    expect(host.row(middle).swipes).toEqual([`B.${scene('Salt Harbor')}`, `B2.${scene('Lantern Row')}`]);
   });
 
-  test('a Continue sees the reply it goes on with and adds to what it said', async () => {
+  test('a Continue sees the reply it goes on with, blocks and all, and adds to what it said', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
-    const { messageId } = await table.play(chat, 'Go on.', `She stops at the gate.${scene('North Gate')}`);
-    const before = view.core.services.worldState.read().replies.map((reply: any) => reply.key);
-    const more = await table.redo(chat, 'continue', ` Then she runs.${world('Loc: Salt Harbor')}`);
+    const text = `She stops at the gate.${scene('North Gate')}`, { messageId } = await table.play(chat, 'Go on.', text);
+    const keys = () => view.core.services.worldState.read().replies.map((reply: any) => reply.key), before = keys();
+    const then = ` Then she runs.${world('Loc: Salt Harbor')}`, more = await table.redo(chat, 'continue', then);
     expect(more.told).toContain('North Gate');
-    // The instruction stands before the reply that is continued, which Lumiverse puts last.
-    expect(more.prompt.findIndex((item: any) => item.content === 'She stops at the gate.')).toBeGreaterThan(more.prompt.findIndex((item: any) => item.content.includes('<World_Update>')));
-    expect(host.row(messageId!).content).toBe('She stops at the gate. Then she runs.');
+    // The instruction stands before the reply that is continued, which Lumiverse puts last. That one keeps its text.
+    expect(more.prompt.findIndex((item: any) => item.content === text)).toBeGreaterThan(more.prompt.findIndex((item: any) => item.role === 'system' && item.content.includes('<World_Update>')));
+    expect(host.row(messageId!).content).toBe(text + then);
     expect(place(view)).toBe('Salt Harbor');
-    const after = view.core.services.worldState.read().replies.map((reply: any) => reply.key);
+    const after = keys();
     expect(after.slice(0, before.length)).toEqual(before);
     expect(after).toHaveLength(before.length + 1);
-    // In the middle of a word, and with the very same update again.
-    await table.redo(chat, 'continue', `ning on.${world('Loc: Salt Harbor')}`);
-    expect(host.row(messageId!).content).toBe('She stops at the gate. Then she runs.ning on.');
-    host.edit(messageId!, 'She stops at the gate. Then she runs.'); await host.settle();
-    // And once more on top of both.
-    await table.redo(chat, 'continue', ` She waits.${world('Weather: fog')}`);
-    expect(host.row(messageId!).content).toBe('She stops at the gate. Then she runs. She waits.');
+    const last = ` She waits.${world('Weather: fog')}`; await table.redo(chat, 'continue', last);
+    expect(host.row(messageId!).content).toBe(text + then + last);
     const told = await table.peek(chat);
     expect(told).toContain('Salt Harbor'); expect(told).toContain('fog');
-    expect(view.core.services.worldState.read().replies.map((reply: any) => reply.key).slice(0, 2)).toEqual(after);
+    expect(keys().slice(0, 2)).toEqual(after);
+    expect(host.updates).toBe(0);
   });
 
-  test('a Continue that starts before the reply was split counts nothing twice', async () => {
-    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
-    host.say(chat, 'Go on.');
-    const { messageId } = await host.generate(chat, 'normal', { text: `The gate.${hidden(['Inventory_Update', 'Gained: Copper coin x3 | Why: found'])}` });
-    // No pause: the whole text is what is continued.
-    await host.generate(chat, 'continue', { text: ' A bell rings.' });
-    await host.settle();
-    expect(view.core.services.worldState.read().replies).toHaveLength(1);
-    expect(host.row(messageId!).content).not.toContain('Inventory_Update');
-    expect(host.row(messageId!).content).toContain('A bell rings.');
+  test('a Continue after two replies in a row keeps the text of the last one only', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(); await table.view(chat);
+    const first = `A.${hidden(['Notebook_Update', 'Truth+: T1 Tomas sold the route.'])}`, second = `B.${scene('North Gate')}`;
+    await table.play(chat, 'Go on.', first); await host.generate(chat, 'normal', { text: second }); await host.settle();
+    const { prompt } = await table.redo(chat, 'continue', ' And on.');
+    expect(prompt.filter((item: any) => item.role === 'assistant').map((item: any) => item.content)).toEqual(['*Mira waves.* "Hello."', 'A.', second]);
   });
 
   test('editing and deleting', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
     await table.play(chat, 'One.', `The gate stands open.${scene('North Gate')}`);
     const { messageId } = await table.play(chat, 'Two.', `The harbor lies still.${scene('Salt Harbor')}`);
-    // The person edits what they see; the update that belongs to it stays.
-    host.edit(messageId!, 'The harbor lies still, for once.'); await host.settle();
-    expect(place(view)).toBe('Salt Harbor');
+    // The update belongs to the text: changed there it changes, taken out there it is gone.
+    host.edit(messageId!, `The harbor lies still, for once.${scene('Quiet Harbor')}`); await host.settle();
+    expect(place(view)).toBe('Quiet Harbor');
+    host.edit(messageId!, 'The harbor lies still.'); await host.settle();
+    expect(place(view)).toBe('North Gate');
+    host.edit(messageId!, `The harbor lies still.${scene('Salt Harbor')}`); await host.settle();
     expect(await table.peek(chat)).toContain('Salt Harbor');
-    expect(host.row(messageId!).content).toBe('The harbor lies still, for once.');
     // Hidden from the model, it is still part of the story.
     host.hide(messageId!, true); await host.settle();
     expect(view.core.snapshot.messages.at(-1)!.is_system).toBe(true);
@@ -170,7 +162,7 @@ describe('a story', () => {
     await table.play(chat, 'Hello, both.', `Mira bows.${scene('North Gate')}`);
     const { prompt } = await host.generate(chat, 'normal', { text: `Tomas grunts.${scene('Salt Harbor')}`, speaker: 'tomas' }); await host.settle();
     expect(Table.told(prompt)).toContain('North Gate');
-    expect(host.last(chat).content).toBe('Tomas grunts.');
+    expect(host.last(chat).content).toBe(`Tomas grunts.${scene('Salt Harbor')}`);
     expect(view.core.snapshot.context.characterId).toBe('tomas');
     expect(view.core.services.dialogue.currentSpeaker()).toEqual({ avatar: 'tomas', name: 'Tomas' });
     expect(view.core.snapshot.messages.at(-1)!.original_avatar).toBe('tomas');
@@ -202,7 +194,7 @@ describe('what stops', () => {
     const back = await table.play(chat, 'Three.', 'C.');
     expect(back.told).toContain('Salt Harbor');
     const history = back.prompt.filter((item: any) => item.__isChatHistory);
-    expect(history.map((item: any) => item.content)).toEqual(['*Mira waves.* "Hello."', 'One.', 'A.', 'Two.', 'B.', 'Three.']);
+    expect(history.map((item: any) => item.content)).toEqual(['*Mira waves.* "Hello."', 'One.', 'A.', 'Two.', 'B.', 'Three.']); expect(host.messages(chat)[4]!.content).toBe(text);
     expect(history[4]).toMatchObject({ role: 'assistant', sourceMessageId: host.messages(chat)[4]!.id, sourceIndexInChat: 4 });
   });
 
@@ -212,14 +204,30 @@ describe('what stops', () => {
     host.say(chat, 'One.');
     const { prompt } = await host.generate(chat, 'normal', { presetId: 'p-ours', text: `A.${scene('North Gate')}` }); await host.settle();
     expect(Table.told(prompt)).toContain('<World_State>');
-    expect(host.last(chat).content).toBe('A.');
+    expect(host.last(chat).content).toBe(`A.${scene('North Gate')}`);
   });
 
-  test('impersonation and quiet generations get nothing, and take nothing away', async () => {
-    const table = new Table(), { host } = table, chat = host.newChat();
-    await table.play(chat, 'One.', `A.${scene('North Gate')}`);
-    for (const type of ['impersonate', 'quiet']) { const { prompt } = await host.generate(chat, type); await host.settle(); expect(prompt).toHaveLength(5); }
+  test('Impersonate gets a clean history and no instruction, and takes nothing away', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), secret = hidden(['Notebook_Update', 'Truth+: T1 Tomas sold the route.']);
+    const text = `A.${scene('North Gate')}${secret}`; await table.play(chat, 'One.', text);
+    for (const type of ['impersonate', 'quiet']) {
+      const { prompt } = await host.generate(chat, type); await host.settle();
+      expect(prompt.map((item: any) => item.content)).toEqual(['Core engine.', '*Mira waves.* "Hello."', 'One.', 'A.', 'Formatting rules.']);
+    }
+    expect(host.last(chat).content).toBe(text);
     expect(await table.peek(chat)).toContain('North Gate');
+  });
+
+  test('secrets stay out of a request that does not explain them, whatever preset it uses', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), text = `A.${scene('North Gate')}${hidden(['Notebook_Update', 'Truth+: T1 Tomas sold the route.'])}`;
+    await table.play(chat, 'One.', text);
+    host.set('u1', 'activeLoomPresetId', 'p-other'); await host.settle(60);
+    const { prompt } = await host.generate(chat, 'impersonate'); await host.settle();
+    // As upstream: the secret goes, and the rest of that preset's history is left to it.
+    expect(prompt[3].content).toContain('North Gate'); expect(prompt[3].content).not.toContain('Tomas sold');
+    host.say(chat, 'Two.');
+    const story = await host.generate(chat, 'normal'); await host.settle();
+    expect(story.prompt[3].content).toBe(text);
   });
 
   test('a dry run shows the prompt and changes nothing', async () => {
@@ -246,11 +254,11 @@ describe('what stops', () => {
     const { eventSource, eventTypes } = session.core.getContext();
     eventSource.makeFirst(eventTypes.GENERATION_STARTED, () => { throw new Error('broken tracker'); });
     expect((await table.play(chat, 'Two.', 'B.')).told).toContain('North Gate');
-    // And when nothing works at all, the prompt goes out as it came.
+    // And when nothing works at all, the prompt goes out without them, and its history is clean all the same.
     session.core.compat.emit = async () => { throw new Error('all is lost'); };
     host.say(chat, 'Three.');
     const { prompt, breakdown } = await host.generate(chat, 'normal'); await host.settle();
-    expect(prompt).toHaveLength(8); expect(breakdown).toEqual([]);
+    expect(prompt).toHaveLength(8); expect(breakdown).toEqual([]); expect(JSON.stringify(prompt)).not.toContain('North Gate');
     expect(host.logs.join('\n')).toContain('goes out without the trackers');
   });
 
@@ -269,7 +277,7 @@ describe('what stops', () => {
       host.permit(permission, true); await host.settle(350);
       const next = await table.play(chat, 'Two.', `B.${scene('Salt Harbor')}`);
       expect(next.told, permission).toContain('North Gate');
-      expect(host.last(chat).content, permission).toBe('B.');
+      expect(host.last(chat).content, permission).toBe(`B.${scene('Salt Harbor')}`);
       expect(place(view), permission).toBe('Salt Harbor');
       view.dispose();
     }
@@ -290,55 +298,14 @@ describe('what stops', () => {
     // A failure that had saved a whole block still counts.
     await host.generate(chat, 'swipe', { fail: true, stopAfter: text.length, text }); await host.settle();
     expect(place(view)).toBe('Salt Harbor');
-    expect(host.last(chat).content).toBe('B begins.');
+    expect(host.last(chat).content).toBe(text); expect(host.updates).toBe(0);
     expect(view.core.snapshot.generating).toBe(false);
     expect((await table.play(chat, 'Three.', 'C.')).told).toContain('Salt Harbor');
     expect(table.errors()).toEqual([]);
   });
 });
 
-describe('the vault and its host', () => {
-  test('switched off, replies stay as written and the history is still clean', async () => {
-    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
-    view.client.send({ type: 'rw:settings-patch', clientId: view.client.clientId, patch: { vault: false } }); await host.settle();
-    const text = `A.${scene('North Gate')}`;
-    await table.play(chat, 'One.', text);
-    expect(host.last(chat).content).toBe(text); expect(host.updates).toBe(0);
-    const { prompt, told } = await table.play(chat, 'Two.', 'B.');
-    expect(told).toContain('North Gate');
-    expect(prompt.find((item: any) => item.sourceIndexInChat === 2).content).toBe('A.');
-  });
-
-  test('a host that cannot keep the blocks is never given them', async () => {
-    const table = new Table(), { host } = table; table.backend.dispose();
-    delete host.capabilities['chat-lean-messages-v1'];
-    table.backend = (await import('../../src/backend/backend')).startBackend(host.spindle);
-    const chat = host.newChat(), text = `A.${scene('North Gate')}`;
-    await table.play(chat, 'One.', text);
-    expect(host.last(chat).content).toBe(text); expect(host.updates).toBe(0);
-  });
-
-  test('blocks that were not kept go back into the reply', async () => {
-    const table = new Table(), { host } = table, chat = host.newChat(), text = `A.${scene('North Gate')}`;
-    host.forgetful = true;
-    await table.play(chat, 'One.', text);
-    expect(host.last(chat).content).toBe(text);
-    await table.play(chat, 'Two.', `B.${scene('Salt Harbor')}`);
-    expect(host.last(chat).content).toContain('<World_Update>');
-    expect(await table.peek(chat)).toContain('Salt Harbor');
-  });
-
-  test('two versions of one second are left alone', async () => {
-    const table = new Table(), { host } = table, chat = host.newChat();
-    await table.play(chat, 'One.', 'A.');
-    const row = host.last(chat);
-    host.later = () => host.clock; // time stands still
-    host.clock = row.swipe_dates[0]!;
-    await table.redo(chat, 'swipe', `B.${scene('Old Mill')}`);
-    expect(host.last(chat).content).toContain('<World_Update>');
-    expect(await table.peek(chat)).toContain('Old Mill');
-  });
-
+describe('the history of a prompt', () => {
   test('a multipart message in the history loses its blocks and keeps its picture', async () => {
     const { stripHistory } = await import('../../src/backend/prompt');
     const picture = { type: 'image' as const, data: 'x', mime_type: 'image/png' };

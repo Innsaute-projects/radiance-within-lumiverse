@@ -1,7 +1,7 @@
 // Switches this person to the Radiance Within preset. The backend adds or restores it, but only Lumiverse's own page
 // can select one, so both steps stand here, for the in-chat buttons and for the workspace window alike.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
-import { releaseName } from '#up/release/contract.js';
+import { RELEASE_MESSAGES } from '#up/host-buttons.js';
 import type { RadianceClient } from '../../shared/contract.ts';
 
 export interface UsePresetOptions { restore?: boolean; name?: string }
@@ -32,17 +32,7 @@ export async function useRadiancePreset(ctx: SpindleFrontendContext, client: Rad
   return { state: result.state };
 }
 
-const PICK = `Lumiverse did not switch to the preset. Choose “${releaseName}” in Lumiverse’s preset list yourself.`;
-// Upstream's RELEASE_MESSAGES, where they named SillyTavern.
-const SAID: Record<string, string> = {
-  added: 'The Radiance Within preset was added and selected.',
-  selected: 'The Radiance Within preset is selected.',
-  changed: 'The Radiance Within preset is selected. It was edited: Radiance Within still runs with it. Restore the original on the workspace’s Preset page if replies look wrong.',
-  'not-selected': PICK,
-  'not-chat-completion': 'Radiance Within needs a chat model. Choose a connection in Lumiverse first.',
-  'file-missing': 'The preset is missing from the extension. Reinstall Radiance Within.',
-  unavailable: `The preset could not be added. Radiance Within needs the “presets” permission for that. If it is there already, choose “${releaseName}” in Lumiverse’s preset list yourself.`,
-};
-/** The outcome in plain words. */
-export const presetOutcome = (state: string): string => SAID[state] ?? SAID.unavailable!;
+/** Upstream's words for the outcome (RELEASE_MESSAGES), with this app's name in them. */
+export const presetOutcome = (state: string): string => ((RELEASE_MESSAGES as Record<string, string>)[state] ?? RELEASE_MESSAGES.unavailable)
+  .replaceAll('SillyTavern', 'Lumiverse').replace('in the Chat Completion presets', 'in Lumiverse’s presets');
 export const presetWorked = (state: string): boolean => ['added', 'selected', 'changed'].includes(state);

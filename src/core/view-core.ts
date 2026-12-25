@@ -1,6 +1,6 @@
 // A core fed by the backend's messages, for the page and for the workspace frame. It keeps everything in memory:
 // no storage, no network, so it also runs in a sandboxed frame.
-import type { BackendMessage, RadianceSettings, Snapshot, StMessage, ViewCore, ViewCoreOptions } from '../shared/contract';
+import { MAX_VALUE, TOO_LARGE, type BackendMessage, type RadianceSettings, type Snapshot, type StMessage, type ViewCore, type ViewCoreOptions } from '../shared/contract';
 import { createStore } from '../compat/store';
 import { sameMessage, updateMessage } from '../compat/messages';
 import { createCore } from './core';
@@ -25,7 +25,18 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   // than what stands here; if somebody else was first, a conflict says so.
   const pending = new Set<string>();
   const sendWrite = (key: string) => send({ type: 'rw:store-set', clientId, id: `${clientId}:${++writes}`, key, value: store.getItem(key), baseRev: store.revOf(key) });
-  const store = createStore(first.store, ({ key }) => { pending.add(key); sendWrite(key); queueMicrotask(() => { if (!disposed) tell('store'); }); });
+  const store = createStore(first.store, ({ key, value }) => {
+    // Refused at once, as a full localStorage refuses it: the caller shows it, and nothing of it is sent.
+    if (value !== null && value.length > MAX_VALUE) throw new Error(TOO_LARGE);
+    pending.add(key);
+    sendWrite(key);
+    queueMicrotask(() => { if (!disposed) tell('store'); });
+  });
+  function setUnsaved(key: string, on: boolean): void {
+    const keys = new Set(snapshot.unsaved);
+    if (on) keys.add(key); else keys.delete(key);
+    snapshot.unsaved = [...keys];
+  }
 
   let known: RadianceSettings = structuredClone(first.settings);
   function saveSettings() {
@@ -70,7 +81,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   function applySnapshot(next: Snapshot): void {
     const scope = core.workspaceScope(), before = snapshot.context, generating = snapshot.generating;
     snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
-    snapshot.context = next.context; snapshot.generating = next.generating;
+    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.unsaved = next.unsaved ?? [];
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
       // What was lost on the way is sent again; what had arrived is confirmed by standing here.
@@ -115,7 +126,9 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
         if (adopt([message.entry])) { core.changedOwner(); tell('store'); }
         return true;
       }
-      if (message.type === 'rw:reply') return true;
+      if (message.type === 'rw:store-failed') { setUnsaved(message.key, true); return true; }
+      if (message.type === 'rw:reply' || message.type === 'rw:hello-ok' || message.type === 'rw:part' || message.type === 'rw:part-ok') return true;
+      if (message.type === 'rw:store' && message.saved) for (const { key } of message.entries) setUnsaved(key, false);
       // Our own write came through. This counts also when the numbers do not fit, or it would wait forever.
       if (message.type === 'rw:store' && message.origin === clientId) for (const { key, value, rev } of message.entries) {
         const mine = store.getItem(key);

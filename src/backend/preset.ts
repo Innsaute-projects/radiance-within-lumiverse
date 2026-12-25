@@ -7,7 +7,7 @@
 // A backend cannot choose the active preset. installPreset returns the preset id and the frontend
 // selects it with the host action `switch_preset`.
 import type { PromptBlockDTO, SpindleAPI, UserPresetCreateDTO, UserPresetDTO } from 'lumiverse-spindle-types';
-import { olderReleaseNames, releaseName, releaseNames, releaseOptional } from '#up/release/contract.js';
+import { inspectMessages, olderReleaseNames, releaseName, releaseNames, releaseOptional, releaseSections } from '#up/release/contract.js';
 import fullPreset from '#up/release/Radiance Within Holo Alpha 1.json';
 import experimentalPreset from '#up/release/Radiance Within Holo Alpha 1 Experimental.json';
 import manifest from '../../spindle.json';
@@ -131,20 +131,15 @@ export function convertPreset(stPreset: any, name: string): UserPresetCreateDTO 
   };
 }
 
-function mark(preset: { metadata?: any }): { release: string } | null {
-  const value = preset.metadata?.[IDENTIFIER];
-  return value && typeof value.release === 'string' ? value : null;
+/** As upstream: a preset is one of ours by its name, whatever is in it. A renamed copy is not. */
+export function isRadiancePreset(preset: { name: string } | null): boolean {
+  return !!preset && (names.includes(preset.name) || olderNames.includes(preset.name));
 }
+/** What convertPreset leaves on a preset. It only counts where the name cannot be read. */
+export const carriesMark = (metadata: any): boolean => typeof metadata?.release === 'string';
 
-export function isRadiancePreset(preset: { name: string; metadata?: any } | null): boolean {
-  return !!preset && (mark(preset) !== null || names.includes(preset.name) || olderNames.includes(preset.name));
-}
-
-/** The shipped release a preset is a copy of, or null (not ours, or from an earlier version). */
-function releaseOf(preset: { name: string; metadata?: any }): string | null {
-  const release = mark(preset)?.release ?? preset.name;
-  return names.includes(release) ? release : null;
-}
+/** The shipped release a preset goes by, or null (not ours, or from an earlier version). */
+const releaseOf = ({ name }: { name: string }): string | null => names.includes(name) ? name : null;
 
 // What a request would be made of. Names, ids, colors, locks, groups and whatever else the host
 // adds are not text. An optional card may be switched on or off, as upstream allows.
@@ -170,7 +165,7 @@ function fingerprint(preset: { prompt_order?: any[]; prompts?: any }): string {
 }
 
 const shippedFingerprints = new Map<string, string>();
-function differs(preset: UserPresetDTO): boolean {
+export function differs(preset: UserPresetDTO): boolean {
   const release = releaseOf(preset);
   // There is no shipped copy of an earlier version to compare with.
   if (!release) return false;
@@ -185,6 +180,20 @@ function differs(preset: UserPresetDTO): boolean {
 export async function presetEdited(spindle: SpindleAPI, userId: string, presetId: string): Promise<boolean> {
   const preset = await spindle.presets.get(presetId, userId);
   return !!preset && isRadiancePreset(preset) && differs(preset);
+}
+
+/**
+ * Upstream's check of a story request (release-runtime.js): every section of the shipped preset has to be in it once
+ * and in order. Null when there is nothing to compare with.
+ */
+export function checkRequest(preset: UserPresetDTO, messages: readonly unknown[], user: string, char: string): { state: 'complete' | 'incomplete'; ok: boolean; fieldsChecked: number; failed: string[]; mode: 'release' } | null {
+  const release = releaseOf(preset);
+  if (!release) return null;
+  const order = (preset.prompt_order ?? []).map((block: any) => ({ identifier: block.id, enabled: block.enabled !== false }));
+  // Lumiverse sends every block without the empty lines around it (normalizePromptBlockText).
+  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section: any) => ({ ...section, content: section.content.trim() }));
+  const checked = inspectMessages(messages, sections, user, true, char);
+  return { state: checked.ok ? 'complete' : 'incomplete', ...checked, mode: 'release' };
 }
 
 async function listAll(spindle: SpindleAPI, userId: string): Promise<UserPresetDTO[]> {
@@ -214,7 +223,7 @@ async function install(spindle: SpindleAPI, userId: string, { restore, name, pre
   const release = name && names.includes(name) ? name : releaseName as string;
   const copies = (await listAll(spindle, userId))
     .filter(preset => releaseOf(preset) === release)
-    .sort((a, b) => Number(b.name === release) - Number(a.name === release) || b.updated_at - a.updated_at);
+    .sort((a, b) => b.updated_at - a.updated_at);
   const preferred = copies.find(preset => preset.id === presetId);
   const fresh = convertPreset(shippedPresets[release], release);
 
@@ -233,7 +242,7 @@ async function install(spindle: SpindleAPI, userId: string, { restore, name, pre
   const prompts = target.prompts as Record<string, any>;
   const completion = { ...COMPLETION, ...prompts.completionSettings };
   for (const key of PROMPT_COMPLETION) Object.assign(completion, { [key]: COMPLETION[key] });
-  // No `parameters` and no name: samplers and what the person called it stay.
+  // No `parameters`: samplers stay.
   await spindle.presets.update(target.id, {
     expected_cache_revision: target.cache_revision,
     prompt_order: fresh.prompt_order!.map(block => ({ ...block, id: (block.marker && markerIds.get(block.marker)) || block.id })),

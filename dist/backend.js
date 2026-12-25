@@ -649,570 +649,6 @@ function meguminCleanup(text) {
 }
 var WORD_COUNTS = Object.freeze({ "[[v9_lean_min]]": "300", "[[v9_lean_max]]": "400", "[[v9_full_min]]": "700", "[[v9_full_max]]": "1200" });
 
-// src/shared/contract.ts
-var PROTOCOL = 1;
-var IDENTIFIER = "radiance_within";
-
-// upstream/ui/reply-blocks.js
-var HIDDEN_BLOCK_TAGS = Object.freeze(["Notebook_Update", "Notebook", "World_Update", "Inventory_Update", "Bonds_Update", "Abilities_Update", "Seeds_Update", "Body_Update", "Quests_Update", "Fame_Update", "Rivals_Update", "Family_Update", "Relations_Update", "Colors_Update", "CYOA", "NPC_Inner_Chatter", "Character_Sheet"]);
-var COMMENT_ONLY_TAGS = Object.freeze(["World_State"]);
-var ALL_HIDDEN_TAGS = Object.freeze([...HIDDEN_BLOCK_TAGS, ...COMMENT_ONLY_TAGS]);
-var RESERVED_BLOCK_TAGS = Object.freeze([...new Set([
-  "Blocks",
-  "CYOA",
-  "World_State",
-  "World_Update",
-  "Quest_Log",
-  "Body_State",
-  "NPC_Inner_Chatter",
-  "Bonds",
-  "Character_Sheet",
-  "Notebook",
-  "Notebook_Update",
-  "Author_Notebook",
-  "Inventory",
-  "Inventory_Update",
-  "Current_World_State",
-  "Current_Inventory",
-  "Bonds_Update",
-  "Current_Bonds",
-  "Abilities_Update",
-  "Player_Abilities",
-  "Seeds_Update",
-  "Planted_Seeds",
-  "Current_Body",
-  "Current_Quests",
-  "Player_Reputation",
-  "Current_Rivals",
-  "Current_Family",
-  "Current_Relations",
-  "Dialogue_Colors",
-  "Colors_Update",
-  ...ALL_HIDDEN_TAGS,
-  ..."a b i u s q p br hr em strong span div font img table thead tbody tr td th ul ol li dl dt dd h1 h2 h3 h4 h5 h6 pre code blockquote center small big sub sup mark style script details summary think thinking thought thoughts reasoning analysis".split(" ")
-])]);
-var reservedBlockTag = (tag) => RESERVED_BLOCK_TAGS.some((item) => item.toLowerCase() === String(tag).toLowerCase());
-function fittingBlockTag(tag, taken) {
-  if (typeof tag !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(tag))
-    return null;
-  let own = tag;
-  if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(own)) {
-    const base = (/^[A-Za-z]/.test(tag) ? tag : `Block${tag}`).slice(0, 40);
-    own = base;
-    for (let n = 2;taken.has(own.toLowerCase()); n++)
-      own = `${base.slice(0, 40 - String(n).length - 1)}_${n}`;
-    taken.add(own.toLowerCase());
-  }
-  if (reservedBlockTag(own)) {
-    const base = own.slice(0, 30);
-    own = `${base}_Custom`;
-    for (let n = 2;taken.has(own.toLowerCase()); n++)
-      own = `${base}_Custom_${n}`;
-    taken.add(own.toLowerCase());
-  }
-  return own;
-}
-var BLOCK_PLACEMENT = "right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope)";
-var MAX_TEXT = 1e5;
-var MAX_OPENERS = 32;
-var ALT = HIDDEN_BLOCK_TAGS.join("|");
-var ANY = ALL_HIDDEN_TAGS.join("|");
-var OPENER = new RegExp(`<(?:${ANY})>`, "gi");
-var CLOSER = new RegExp(`</(?:${ANY})>`, "i");
-var NESTED = new RegExp(`</?(?:${ANY})>`, "i");
-var BLOCK = new RegExp(`<(${ALT})>([\\s\\S]*?)</\\1>`, "gi");
-var BLOCK_IN_COMMENT = new RegExp(`<(${ANY})>([\\s\\S]*?)</\\1>`, "gi");
-var CLOSE_AT_END = new RegExp(`</(${ALT})>$`, "i");
-var TAG_NAMES = new Map(ALL_HIDDEN_TAGS.map((tag) => [tag.toLowerCase(), tag]));
-var canonical = (name) => TAG_NAMES.get(String(name).toLowerCase()) || name;
-var accepts = (name, body) => !(["World_Update", "World_State"].includes(canonical(name)) && /^\s*\[/.test(body));
-function locateHiddenBlocks(text) {
-  if (typeof text !== "string" || text.length > MAX_TEXT || !CLOSER.test(text))
-    return null;
-  const source = text.replace(/\r\n?/g, `
-`);
-  if ((source.match(OPENER) || []).length > MAX_OPENERS)
-    return null;
-  const found = [];
-  const overlaps = (start, end) => found.some((item) => start < item.end && end > item.start);
-  const add = (start, end, name, body, inComment = false) => {
-    if (overlaps(start, end) || !accepts(name, body) || !inComment && COMMENT_ONLY_TAGS.includes(canonical(name)))
-      return false;
-    if (!NESTED.test(body)) {
-      found.push({ start, end, name: canonical(name), body });
-      return true;
-    }
-    const offset = start + name.length + 2, inner = [];
-    let rest = "", last = 0;
-    for (const match of body.matchAll(new RegExp((inComment ? BLOCK_IN_COMMENT : BLOCK).source, "gi"))) {
-      if (canonical(match[1]) === canonical(name) || NESTED.test(match[2]) || !accepts(match[1], match[2]))
-        return false;
-      inner.push({ start: offset + match.index, end: offset + match.index + match[0].length, name: canonical(match[1]), body: match[2], inner: true });
-      rest += body.slice(last, match.index) + `
-`;
-      last = match.index + match[0].length;
-    }
-    rest += body.slice(last);
-    if (!inner.length || NESTED.test(rest))
-      return false;
-    found.push({ start, end, name: canonical(name), body: rest }, ...inner);
-    return true;
-  };
-  for (const match of source.matchAll(BLOCK_IN_COMMENT)) {
-    const start = match.index, end = start + match[0].length;
-    const open = source.lastIndexOf("<!--", start);
-    if (open >= 0 && open > source.lastIndexOf("-->", start) && source.indexOf("-->", end) >= 0)
-      add(start, end, match[1], match[2], true);
-  }
-  const lower = source.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
-  let end = source.length;
-  const back = () => {
-    for (;; ) {
-      while (end > 0 && /\s/.test(source[end - 1]))
-        end--;
-      if (source.endsWith("-->", end))
-        end -= 3;
-      else if (source.endsWith("<!--", end))
-        end -= 4;
-      else
-        break;
-    }
-  };
-  back();
-  if (source.endsWith("</Blocks>", end)) {
-    const at = source.lastIndexOf("<Blocks>", end);
-    if (at >= 0) {
-      for (const match of source.slice(at, end).matchAll(BLOCK_IN_COMMENT))
-        add(at + match.index, at + match.index + match[0].length, match[1], match[2], true);
-      end = at;
-      back();
-    }
-  } else {
-    const close = source.lastIndexOf("</Blocks>", end), at = close < 0 ? -1 : source.lastIndexOf("<Blocks>", close);
-    if (at >= 0 && source.indexOf("<Blocks>", close) < 0) {
-      for (const match of source.slice(at, close + 9).matchAll(BLOCK_IN_COMMENT))
-        add(at + match.index, at + match.index + match[0].length, match[1], match[2], true);
-    }
-  }
-  for (;; ) {
-    const covered = found.find((item) => item.end >= end && item.start < end);
-    if (covered) {
-      end = covered.start;
-      back();
-      continue;
-    }
-    const close = CLOSE_AT_END.exec(source.slice(Math.max(0, end - 24), end));
-    if (!close)
-      break;
-    const name = close[1], closeAt = end - close[0].length;
-    const openAt = lower.lastIndexOf("<" + name.toLowerCase() + ">", closeAt);
-    if (openAt < 0)
-      break;
-    const body = source.slice(openAt + name.length + 2, closeAt);
-    if (!add(openAt, end, name, body))
-      break;
-    end = openAt;
-    back();
-  }
-  if (!found.length)
-    return null;
-  found.sort((a, b) => a.start - b.start);
-  return { source, found };
-}
-var WIDE_MARKS = { "\uFF1A": ": ", "\uFF5C": " | ", "\uFF1B": "; ", "\uFF08": " (", "\uFF09": ") ", "\uFF0B": "+", "\uFF0D": "-", "\uFF0F": "/", "\uFF0E": "." };
-var plainWidth = (text) => String(text ?? "").replace(/[\uFF1A\uFF5C\uFF1B\uFF08\uFF09\uFF0B\uFF0D\uFF0F\uFF0E]/g, (mark) => WIDE_MARKS[mark]).replace(/[\uFF10-\uFF19]/g, (digit) => String(digit.charCodeAt(0) - 65296));
-function tagPlaces(text, tag) {
-  if (typeof text !== "string" || text.length > MAX_TEXT || !/^[A-Za-z][\w-]{0,60}$/.test(tag))
-    return [];
-  const found = [], close = text.lastIndexOf("</Blocks>"), envelope = close < 0 ? -1 : text.lastIndexOf("<Blocks>", close);
-  const opener = new RegExp(`<${tag}>`, "gi"), closer = new RegExp(`</${tag}>`, "gi");
-  for (let from = 0, tries = 0;tries < 200; tries++) {
-    opener.lastIndex = from;
-    const start = opener.exec(text);
-    if (!start)
-      break;
-    closer.lastIndex = opener.lastIndex;
-    const end = closer.exec(text);
-    if (!end)
-      break;
-    const inner = text.slice(start.index, end.index), last = Math.max(0, inner.toLowerCase().lastIndexOf(`<${tag.toLowerCase()}>`)), at = start.index + last;
-    const comment = text.lastIndexOf("<!--", at);
-    found.push({ start: at, end: closer.lastIndex, body: text.slice(at + tag.length + 2, end.index), hidden: comment >= 0 && comment > text.lastIndexOf("-->", at) || envelope >= 0 && at > envelope && at < close });
-    from = closer.lastIndex;
-  }
-  return found;
-}
-var ownTagPlaces = (text, tag) => {
-  const all = tagPlaces(text, tag), hidden = all.filter((item) => item.hidden);
-  return hidden.length ? hidden : all;
-};
-var TAG_OPEN = /\s*<([A-Za-z][\w-]{0,60})>/y;
-function tagsOnly(inner) {
-  let at = 0, blocks = 0;
-  for (;; ) {
-    TAG_OPEN.lastIndex = at;
-    const open = TAG_OPEN.exec(inner);
-    if (!open)
-      break;
-    const close = `</${open[1]}>`, end = inner.indexOf(close, TAG_OPEN.lastIndex);
-    if (end < 0)
-      return false;
-    at = end + close.length;
-    blocks++;
-  }
-  return blocks > 0 && !inner.slice(at).trim();
-}
-function withoutTagComments(text) {
-  const end = typeof text === "string" && text.includes("<!--") ? text.lastIndexOf("-->") : -1;
-  return end < 0 ? text : text.slice(0, end + 3).replace(/<!--([\s\S]*?)-->/g, (all, inner) => tagsOnly(inner) ? `
-` : all) + text.slice(end + 3);
-}
-function withoutHiddenBlocks(text, { tagComments = true } = {}) {
-  const located = locateHiddenBlocks(text);
-  const tidy = tagComments ? withoutTagComments : (value) => value;
-  if (!located)
-    return tidy(text);
-  let result = located.source;
-  for (const item of [...located.found].filter((entry) => !entry.inner).reverse())
-    result = result.slice(0, item.start) + `
-` + result.slice(item.end);
-  return tidy(result.replace(/<!--\s*-->/g, `
-`)).replace(/<Blocks>\s*<\/Blocks>/g, `
-`);
-}
-var SYSTEM_NAME = "SillyTavern System";
-function isStoryReply(message) {
-  if (!message || typeof message !== "object" || message.is_user !== false)
-    return false;
-  if (!message.is_system)
-    return true;
-  const extra = message.extra;
-  return message.name !== SYSTEM_NAME && !extra?.type && !extra?.uses_system_ui && !Array.isArray(extra?.tool_invocations);
-}
-var hiddenMark = (message) => message.is_system ? { hidden: true } : {};
-function takenIn(absorbed, replies) {
-  const keys = new Set(Array.isArray(absorbed) ? absorbed : []);
-  if (!keys.size || !Array.isArray(replies))
-    return keys;
-  let last = -1;
-  for (const reply of replies)
-    if (reply && keys.has(reply.key) && reply.index > last)
-      last = reply.index;
-  for (const reply of replies)
-    if (reply?.hidden === true && reply.index < last)
-      keys.add(reply.key);
-  return keys;
-}
-var stamp = (value) => value instanceof Date ? Number.isNaN(value.getTime()) ? "" : value.toISOString() : typeof value === "string" || typeof value === "number" ? String(value) : "";
-function replyStamps(message) {
-  const swipe = Number.isSafeInteger(message?.swipe_id) ? message.swipe_id : 0;
-  const info = Array.isArray(message?.swipe_info) ? message.swipe_info[swipe] : null;
-  const send = stamp(info?.send_date ?? message?.send_date), started = stamp(info?.gen_started ?? message?.gen_started);
-  const origin = message?.extra?.radiance_origin;
-  if (send && origin && typeof origin === "object" && origin.after === send && typeof origin.send_date === "string" && typeof origin.gen_started === "string")
-    return [origin.send_date, origin.gen_started];
-  return [send, started];
-}
-function replyKey(prefix, message, raw) {
-  const text = JSON.stringify([...replyStamps(message), String(raw ?? "")]);
-  const hash = (seed) => {
-    let h = seed >>> 0;
-    for (let i = 0;i < text.length; i++) {
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
-  };
-  return prefix + hash(2166136261) + hash(2538058380);
-}
-
-// upstream/history-filter.js
-var CLOSER2 = new RegExp(`</(?:${ALL_HIDDEN_TAGS.join("|")})>`, "i");
-var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var safeTag = (tag) => typeof tag === "string" && /^[A-Za-z][\w-]{0,60}$/.test(tag);
-function stripHiddenHistory(chat, type, extraTags = []) {
-  if (!Array.isArray(chat))
-    return 0;
-  const known = new Set(ALL_HIDDEN_TAGS.map((tag) => tag.toLowerCase()));
-  const extra = [...new Set((Array.isArray(extraTags) ? extraTags : []).filter(safeTag))].filter((tag) => !known.has(tag.toLowerCase()));
-  const closer = extra.length ? new RegExp(`</(?:${[...ALL_HIDDEN_TAGS, ...extra.map(escape)].join("|")})>`, "i") : CLOSER2;
-  const keep = type === "continue" ? chat.length - 1 : -1;
-  let changed = 0;
-  for (let index = 0;index < chat.length; index++) {
-    const message = chat[index];
-    if (index === keep || !message || typeof message !== "object" || message.is_user || typeof message.mes !== "string" || !closer.test(message.mes))
-      continue;
-    let mes = withoutHiddenBlocks(message.mes, { tagComments: false });
-    if (extra.length) {
-      for (const place of extra.flatMap((tag) => ownTagPlaces(mes, tag)).sort((a, b) => b.start - a.start))
-        if (place.end <= mes.length)
-          mes = `${mes.slice(0, place.start)}
-${mes.slice(place.end)}`;
-      mes = mes.replace(/<!--\s*-->/g, `
-`).replace(/<Blocks>\s*<\/Blocks>/g, `
-`);
-    }
-    mes = mes.replace(/[ \t]+\n/g, `
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    if (mes === message.mes)
-      continue;
-    chat[index] = { ...message, mes };
-    changed++;
-  }
-  return changed;
-}
-var SECRET_NAMES = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
-var SECRET_TAG = new RegExp(`<\\s?(\\/?)\\s?(?:${SECRET_NAMES})\\b[^<>]{0,80}>|<!--|-->`, "gi");
-var HAS_SECRET = new RegExp(`<\\s?(?:${SECRET_NAMES})\\b`, "i");
-
-// src/core/vault.ts
-var MAX_TEXT2 = 1e5;
-var MARK = "kept";
-function hashText(text) {
-  const pass = (seed) => {
-    let h = seed >>> 0;
-    for (let i = 0;i < text.length; i++) {
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
-  };
-  return pass(2166136261) + pass(2538058380);
-}
-var blank = (text) => !text.trim();
-var inside = (outer, inner) => inner.start >= outer.start && inner.end <= outer.end;
-function rest(source, area, spans) {
-  let out = "", at = area.start;
-  for (const span of spans)
-    if (inside(area, span)) {
-      out += source.slice(at, span.start) + " ";
-      at = span.end;
-    }
-  return out + source.slice(at, area.end);
-}
-function tidy(spans) {
-  const out = [];
-  for (const span of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
-    const last = out.at(-1);
-    if (last && inside(last, span))
-      continue;
-    if (last && span.start < last.end)
-      return null;
-    out.push(span);
-  }
-  return out;
-}
-function widen(source, spans) {
-  for (let round = 0;round < 4; round++) {
-    const holders = [];
-    for (const [pattern, open, close] of [[/<!--[\s\S]*?-->/g, 4, 3], [/<Blocks>[\s\S]*?<\/Blocks>/g, 8, 9]]) {
-      for (const match of source.matchAll(pattern)) {
-        const whole = { start: match.index, end: match.index + match[0].length };
-        const inner = { start: whole.start + open, end: whole.end - close };
-        if (!spans.some((span) => inside(inner, span)))
-          continue;
-        const left = rest(source, inner, spans).trim();
-        if (left === "" || left === MARK)
-          holders.push(whole);
-      }
-    }
-    const open = source.lastIndexOf("<!--");
-    if (open >= 0 && source.indexOf("-->", open) < 0) {
-      const tail = { start: open + 4, end: source.length };
-      const left = rest(source, tail, spans).trim();
-      if ((left === "" || left === MARK) && spans.some((span) => inside(tail, span)))
-        holders.push({ start: open, end: source.length });
-      else if (!spans.some((span) => inside(span, { start: open, end: source.length })))
-        return null;
-    }
-    const next = tidy([...spans, ...holders]);
-    if (!next)
-      return null;
-    if (next.length === spans.length && next.every((span, i) => span.start === spans[i].start && span.end === spans[i].end))
-      return next;
-    spans = next;
-  }
-  return spans;
-}
-var inComment = (source, at) => source.lastIndexOf("<!--", at - 1) > source.lastIndexOf("-->", at - 1);
-function trimGaps(source, spans, known) {
-  const old = (span) => known.find((piece) => inside(piece, span));
-  const joined = [];
-  for (const found of spans) {
-    const span = old(found) ?? found;
-    const last = joined.at(-1);
-    if (last && blank(source.slice(last.end, span.start)))
-      last.end = Math.max(last.end, span.end);
-    else
-      joined.push({ ...span });
-  }
-  return joined.every((span) => {
-    if (inComment(source, span.start) || known.some((piece) => piece.start === span.start && piece.end === span.end))
-      return true;
-    let { start: before, end: after } = span;
-    while (before > 0 && /\s/.test(source[before - 1]))
-      before--;
-    while (after < source.length && /\s/.test(source[after]))
-      after++;
-    if (/^\s*-->\s*$/.test(source.slice(span.end)))
-      after = source.length;
-    if (after === source.length) {
-      span.start = before;
-      span.end = after;
-      return true;
-    }
-    if (before === 0) {
-      span.end = after;
-      return true;
-    }
-    if (before === span.start && after === span.end)
-      return false;
-    if (before < span.start && after > span.end) {
-      if (source.slice(before, span.start).includes(`
-`) || !source.slice(span.end, after).includes(`
-`))
-        span.end = after;
-      else
-        span.start = before;
-    }
-    return true;
-  }) ? joined : null;
-}
-var prose = (text, tags) => {
-  const chat = [{ is_user: false, mes: text }];
-  stripHiddenHistory(chat, "normal", tags);
-  return chat[0].mes.replace(/<!--(?:\s*kept\b)?|-->|<\/?Blocks>/g, "").replace(/\s+/g, "");
-};
-function splitReply(mes, customTags = [], pieces = []) {
-  if (typeof mes !== "string" || !mes || mes.length > MAX_TEXT2 || !mes.includes("</"))
-    return null;
-  const located = locateHiddenBlocks(mes);
-  const real = [];
-  let source = "";
-  if (mes.includes("\r")) {
-    for (let i = 0;i < mes.length; i++) {
-      if (mes[i] === "\r") {
-        real.push(i);
-        source += `
-`;
-        if (mes[i + 1] === `
-`)
-          i++;
-      } else {
-        real.push(i);
-        source += mes[i];
-      }
-    }
-    real.push(mes.length);
-  } else
-    source = mes;
-  if (located && located.source !== source)
-    return null;
-  const spans = (located?.found ?? []).filter((item) => !item.inner).map(({ start, end }) => ({ start, end }));
-  for (const tag of customTags)
-    for (const place of tagPlaces(source, tag))
-      if (place.hidden)
-        spans.push({ start: place.start, end: place.end });
-  if (!spans.length)
-    return null;
-  const ordered = tidy(spans), wide = ordered && widen(source, ordered), cuts = wide && trimGaps(source, wide, real.length ? [] : [...pieces]);
-  if (!cuts)
-    return null;
-  const at = (index) => real.length ? real[index] : index;
-  const entry = { len: 0, hash: "", cuts: [] };
-  let text = "", from = 0;
-  for (const { start, end } of cuts) {
-    text += mes.slice(from, at(start));
-    entry.cuts.push({ at: text.length, text: mes.slice(at(start), at(end)) });
-    from = at(end);
-  }
-  text += mes.slice(from);
-  entry.len = text.length;
-  entry.hash = hashText(text);
-  if (blank(text) || joinReply(text, entry) !== mes)
-    return null;
-  if (locateHiddenBlocks(text) || customTags.some((tag) => tagPlaces(text, tag).some((place) => place.hidden)))
-    return null;
-  if (prose(text, customTags) !== prose(mes, customTags))
-    return null;
-  return { text, entry };
-}
-var fits = (text, entry) => text.length >= entry.len && hashText(text.slice(0, entry.len)) === entry.hash;
-var isEntry = (value) => !!value && Number.isSafeInteger(value.len) && value.len >= 0 && typeof value.hash === "string" && Array.isArray(value.cuts) && value.cuts.length > 0 && value.cuts.every((cut) => Number.isSafeInteger(cut?.at) && cut.at >= 0 && cut.at <= value.len && typeof cut.text === "string");
-function hiddenForm(piece) {
-  const wrap = (part) => {
-    const body = part.replace(/<!--|-->/g, "").trim();
-    return body ? `
-<!-- ${MARK}
-${body}
--->
-` : part.replace(/<!--|-->/g, "");
-  };
-  const plain = piece.replace(/<\/?Blocks>/g, "");
-  let out = "", at = 0;
-  for (const match of plain.matchAll(/<!--[\s\S]*?-->/g)) {
-    out += wrap(plain.slice(at, match.index)) + match[0];
-    at = match.index + match[0].length;
-  }
-  return out + wrap(plain.slice(at));
-}
-function joinPieces(text, entry) {
-  if (!isEntry(entry))
-    return { text, pieces: [] };
-  if (fits(text, entry)) {
-    const whole = text.length === entry.len, pieces = [];
-    let out = "", from = 0;
-    for (const cut of entry.cuts) {
-      out += text.slice(from, cut.at);
-      from = cut.at;
-      if (!whole && text.startsWith(cut.text, cut.at))
-        continue;
-      const piece = whole || inComment(out, out.length) ? cut.text : hiddenForm(cut.text);
-      pieces.push({ start: out.length, end: out.length + piece.length });
-      out += piece;
-    }
-    return { text: out + text.slice(from), pieces };
-  }
-  const missing = entry.cuts.filter((cut) => !text.includes(cut.text.trim())).map((cut) => hiddenForm(cut.text).trim()).filter(Boolean);
-  if (!missing.length)
-    return { text, pieces: [] };
-  const source = text.replace(/\r\n?/g, `
-`);
-  const envelope = source.trimEnd().endsWith("</Blocks>") ? source.lastIndexOf("<Blocks>") : -1;
-  const first = locateHiddenBlocks(source)?.found[0]?.start ?? -1;
-  let at = source.length;
-  if (envelope >= 0)
-    at = envelope;
-  if (first >= 0)
-    at = Math.min(at, inComment(source, first) ? source.lastIndexOf("<!--", first) : first);
-  const piece = `
-${missing.join(`
-`)}
-`;
-  return { text: source.slice(0, at) + piece + source.slice(at), pieces: [{ start: at, end: at + piece.length }] };
-}
-var joinReply = (text, entry) => joinPieces(text, entry).text;
-function readVault(value) {
-  const data = value;
-  return data && data.v === 1 && data.kept && typeof data.kept === "object" && !Array.isArray(data.kept) ? data : null;
-}
-function entryFor(vault, swipes, dates, index) {
-  const date = dates[index], entry = date === undefined ? null : vault?.kept[String(date)];
-  if (!isEntry(entry))
-    return null;
-  const twins = dates.flatMap((other, i) => other === date ? [i] : []);
-  if (twins.length < 2)
-    return entry;
-  const fitting = twins.filter((i) => typeof swipes[i] === "string" && fits(swipes[i], entry));
-  return (fitting.length ? fitting[0] : twins[0]) === index ? entry : null;
-}
-function withEntry(vault, dates, index, entry) {
-  const here = new Set(dates.map(String));
-  return { v: 1, kept: { ...Object.fromEntries(Object.entries(vault?.kept ?? {}).filter(([date]) => here.has(date))), [String(dates[index])]: entry } };
-}
-
 // src/compat/messages.ts
 function isoDate(value) {
   if (typeof value !== "number" || !Number.isFinite(value))
@@ -1220,16 +656,10 @@ function isoDate(value) {
   const date = new Date(value > 100000000000 ? value : value * 1000);
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
-var vaultOf = (message) => readVault((message.metadata ?? message.extra?.spindle_metadata)?.[IDENTIFIER]);
 var activeSwipe = (message) => Number.isSafeInteger(message.swipe_id) && message.swipe_id >= 0 ? message.swipe_id : 0;
 var dateOf = (message, swipe) => message.swipe_dates?.[swipe] ?? message.send_date;
-function textOf(message, swipe, text, vault) {
-  if (message.is_user || !vault)
-    return text;
-  return joinReply(text, entryFor(vault, message.swipes ?? [], message.swipe_dates ?? [], swipe));
-}
 function toStMessage(message, { swipes = false } = {}) {
-  const swipe = activeSwipe(message), extra = message.extra ?? {}, vault = vaultOf(message);
+  const swipe = activeSwipe(message), extra = message.extra ?? {};
   const note = !message.is_user && extra.spindle_role === "system";
   const stamps = (index) => {
     const date = isoDate(dateOf(message, index));
@@ -1246,7 +676,7 @@ function toStMessage(message, { swipes = false } = {}) {
     is_user: !!message.is_user,
     is_system: message.hidden === true || extra.hidden === true || note,
     name: message.name ?? "",
-    mes: textOf(message, swipe, message.content ?? "", vault),
+    mes: message.content ?? "",
     ...stamps(swipe),
     swipe_id: swipe,
     extra: kept
@@ -1254,7 +684,7 @@ function toStMessage(message, { swipes = false } = {}) {
   if (typeof speaker === "string" && speaker)
     result.original_avatar = speaker;
   if (swipes && !message.is_user && (message.swipes?.length ?? 0) > 1) {
-    result.swipes = message.swipes.map((text, index) => index === swipe ? result.mes : textOf(message, index, text ?? "", vault));
+    result.swipes = message.swipes.map((text, index) => index === swipe ? result.mes : text ?? "");
     result.swipe_info = message.swipes.map((_, index) => ({ ...stamps(index), extra: kept }));
   }
   return result;
@@ -1425,6 +855,49 @@ var sourceHashes = Object.freeze({
 var storyTypes = Object.freeze(["normal", "continue", "swipe", "regenerate"]);
 var prefix = "radiance-within-holo-";
 var releaseOptional = Object.freeze(new Set([prefix + "dialogueColor"]));
+function releaseSections(preset, active = null) {
+  const byId = new Map(preset.prompts.map((prompt) => [prompt.identifier, prompt]));
+  const on = new Map((active?.prompt_order?.[0]?.order ?? []).map((row) => [row?.identifier, row?.enabled === true]));
+  return preset.prompt_order[0].order.filter((item) => item.identifier.startsWith(prefix) && (releaseOptional.has(item.identifier) ? on.get(item.identifier) === true : item.enabled)).map((item) => byId.get(item.identifier));
+}
+function inspectMessages(messages, sections, userName, expected, charName = null) {
+  const normalize = (value) => value.replace(/\r\n?/g, `
+`);
+  const entries = messages.flatMap((m) => !m || typeof m !== "object" ? [] : (typeof m.content === "string" ? [m.content] : Array.isArray(m.content) ? m.content.filter((b) => b?.type === "text").map((b) => b.text) : []).filter((t) => typeof t === "string").map((text) => ({ role: m.role, text: normalize(text) })));
+  let lastMessage = -1;
+  let lastOffset = -1;
+  const failed = [];
+  for (const { identifier, content, role = "system", key } of sections) {
+    let resolved = content.replaceAll("{{user}}", () => userName);
+    if (typeof charName === "string")
+      resolved = resolved.replaceAll("{{char}}", () => charName);
+    const needle = normalize(resolved);
+    let count = 0;
+    let foundMessage = -1;
+    let foundOffset = -1;
+    for (const [i, entry] of entries.entries()) {
+      if (entry.role !== role)
+        continue;
+      const text = entry.text;
+      const start = text.indexOf(needle);
+      if (start < 0)
+        continue;
+      count++;
+      foundMessage = i;
+      foundOffset = start;
+      if (text.indexOf(needle, start + needle.length) >= 0)
+        count++;
+    }
+    const inOrder = foundMessage > lastMessage || foundMessage === lastMessage && foundOffset > lastOffset;
+    if (expected ? count !== 1 || !inOrder : count !== 0)
+      failed.push(key ?? identifier.slice(prefix.length));
+    if (count && expected) {
+      lastMessage = foundMessage;
+      lastOffset = foundOffset;
+    }
+  }
+  return { ok: !failed.length, fieldsChecked: sections.length, failed };
+}
 
 // src/compat/context.ts
 class EventSource {
@@ -1797,9 +1270,282 @@ function keepOwnSettings(serialized, settings) {
   return JSON.stringify(state);
 }
 
+// upstream/ui/reply-blocks.js
+var HIDDEN_BLOCK_TAGS = Object.freeze(["Notebook_Update", "Notebook", "World_Update", "Inventory_Update", "Bonds_Update", "Abilities_Update", "Seeds_Update", "Body_Update", "Quests_Update", "Fame_Update", "Rivals_Update", "Family_Update", "Relations_Update", "Colors_Update", "CYOA", "NPC_Inner_Chatter", "Character_Sheet"]);
+var COMMENT_ONLY_TAGS = Object.freeze(["World_State"]);
+var ALL_HIDDEN_TAGS = Object.freeze([...HIDDEN_BLOCK_TAGS, ...COMMENT_ONLY_TAGS]);
+var RESERVED_BLOCK_TAGS = Object.freeze([...new Set([
+  "Blocks",
+  "CYOA",
+  "World_State",
+  "World_Update",
+  "Quest_Log",
+  "Body_State",
+  "NPC_Inner_Chatter",
+  "Bonds",
+  "Character_Sheet",
+  "Notebook",
+  "Notebook_Update",
+  "Author_Notebook",
+  "Inventory",
+  "Inventory_Update",
+  "Current_World_State",
+  "Current_Inventory",
+  "Bonds_Update",
+  "Current_Bonds",
+  "Abilities_Update",
+  "Player_Abilities",
+  "Seeds_Update",
+  "Planted_Seeds",
+  "Current_Body",
+  "Current_Quests",
+  "Player_Reputation",
+  "Current_Rivals",
+  "Current_Family",
+  "Current_Relations",
+  "Dialogue_Colors",
+  "Colors_Update",
+  ...ALL_HIDDEN_TAGS,
+  ..."a b i u s q p br hr em strong span div font img table thead tbody tr td th ul ol li dl dt dd h1 h2 h3 h4 h5 h6 pre code blockquote center small big sub sup mark style script details summary think thinking thought thoughts reasoning analysis".split(" ")
+])]);
+var reservedBlockTag = (tag) => RESERVED_BLOCK_TAGS.some((item) => item.toLowerCase() === String(tag).toLowerCase());
+function fittingBlockTag(tag, taken) {
+  if (typeof tag !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(tag))
+    return null;
+  let own = tag;
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(own)) {
+    const base = (/^[A-Za-z]/.test(tag) ? tag : `Block${tag}`).slice(0, 40);
+    own = base;
+    for (let n = 2;taken.has(own.toLowerCase()); n++)
+      own = `${base.slice(0, 40 - String(n).length - 1)}_${n}`;
+    taken.add(own.toLowerCase());
+  }
+  if (reservedBlockTag(own)) {
+    const base = own.slice(0, 30);
+    own = `${base}_Custom`;
+    for (let n = 2;taken.has(own.toLowerCase()); n++)
+      own = `${base}_Custom_${n}`;
+    taken.add(own.toLowerCase());
+  }
+  return own;
+}
+var BLOCK_PLACEMENT = "right after the story, before the final <Blocks> envelope when this reply has one (nothing may follow that envelope)";
+var MAX_TEXT = 1e5;
+var MAX_OPENERS = 32;
+var ALT = HIDDEN_BLOCK_TAGS.join("|");
+var ANY = ALL_HIDDEN_TAGS.join("|");
+var OPENER = new RegExp(`<(?:${ANY})>`, "gi");
+var CLOSER = new RegExp(`</(?:${ANY})>`, "i");
+var NESTED = new RegExp(`</?(?:${ANY})>`, "i");
+var BLOCK = new RegExp(`<(${ALT})>([\\s\\S]*?)</\\1>`, "gi");
+var BLOCK_IN_COMMENT = new RegExp(`<(${ANY})>([\\s\\S]*?)</\\1>`, "gi");
+var CLOSE_AT_END = new RegExp(`</(${ALT})>$`, "i");
+var TAG_NAMES = new Map(ALL_HIDDEN_TAGS.map((tag) => [tag.toLowerCase(), tag]));
+var canonical = (name) => TAG_NAMES.get(String(name).toLowerCase()) || name;
+var accepts = (name, body) => !(["World_Update", "World_State"].includes(canonical(name)) && /^\s*\[/.test(body));
+function locateHiddenBlocks(text) {
+  if (typeof text !== "string" || text.length > MAX_TEXT || !CLOSER.test(text))
+    return null;
+  const source = text.replace(/\r\n?/g, `
+`);
+  if ((source.match(OPENER) || []).length > MAX_OPENERS)
+    return null;
+  const found = [];
+  const overlaps = (start, end) => found.some((item) => start < item.end && end > item.start);
+  const add = (start, end, name, body, inComment = false) => {
+    if (overlaps(start, end) || !accepts(name, body) || !inComment && COMMENT_ONLY_TAGS.includes(canonical(name)))
+      return false;
+    if (!NESTED.test(body)) {
+      found.push({ start, end, name: canonical(name), body });
+      return true;
+    }
+    const offset = start + name.length + 2, inner = [];
+    let rest = "", last = 0;
+    for (const match of body.matchAll(new RegExp((inComment ? BLOCK_IN_COMMENT : BLOCK).source, "gi"))) {
+      if (canonical(match[1]) === canonical(name) || NESTED.test(match[2]) || !accepts(match[1], match[2]))
+        return false;
+      inner.push({ start: offset + match.index, end: offset + match.index + match[0].length, name: canonical(match[1]), body: match[2], inner: true });
+      rest += body.slice(last, match.index) + `
+`;
+      last = match.index + match[0].length;
+    }
+    rest += body.slice(last);
+    if (!inner.length || NESTED.test(rest))
+      return false;
+    found.push({ start, end, name: canonical(name), body: rest }, ...inner);
+    return true;
+  };
+  for (const match of source.matchAll(BLOCK_IN_COMMENT)) {
+    const start = match.index, end = start + match[0].length;
+    const open = source.lastIndexOf("<!--", start);
+    if (open >= 0 && open > source.lastIndexOf("-->", start) && source.indexOf("-->", end) >= 0)
+      add(start, end, match[1], match[2], true);
+  }
+  const lower = source.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  let end = source.length;
+  const back = () => {
+    for (;; ) {
+      while (end > 0 && /\s/.test(source[end - 1]))
+        end--;
+      if (source.endsWith("-->", end))
+        end -= 3;
+      else if (source.endsWith("<!--", end))
+        end -= 4;
+      else
+        break;
+    }
+  };
+  back();
+  if (source.endsWith("</Blocks>", end)) {
+    const at = source.lastIndexOf("<Blocks>", end);
+    if (at >= 0) {
+      for (const match of source.slice(at, end).matchAll(BLOCK_IN_COMMENT))
+        add(at + match.index, at + match.index + match[0].length, match[1], match[2], true);
+      end = at;
+      back();
+    }
+  } else {
+    const close = source.lastIndexOf("</Blocks>", end), at = close < 0 ? -1 : source.lastIndexOf("<Blocks>", close);
+    if (at >= 0 && source.indexOf("<Blocks>", close) < 0) {
+      for (const match of source.slice(at, close + 9).matchAll(BLOCK_IN_COMMENT))
+        add(at + match.index, at + match.index + match[0].length, match[1], match[2], true);
+    }
+  }
+  for (;; ) {
+    const covered = found.find((item) => item.end >= end && item.start < end);
+    if (covered) {
+      end = covered.start;
+      back();
+      continue;
+    }
+    const close = CLOSE_AT_END.exec(source.slice(Math.max(0, end - 24), end));
+    if (!close)
+      break;
+    const name = close[1], closeAt = end - close[0].length;
+    const openAt = lower.lastIndexOf("<" + name.toLowerCase() + ">", closeAt);
+    if (openAt < 0)
+      break;
+    const body = source.slice(openAt + name.length + 2, closeAt);
+    if (!add(openAt, end, name, body))
+      break;
+    end = openAt;
+    back();
+  }
+  if (!found.length)
+    return null;
+  found.sort((a, b) => a.start - b.start);
+  return { source, found };
+}
+var WIDE_MARKS = { "\uFF1A": ": ", "\uFF5C": " | ", "\uFF1B": "; ", "\uFF08": " (", "\uFF09": ") ", "\uFF0B": "+", "\uFF0D": "-", "\uFF0F": "/", "\uFF0E": "." };
+var plainWidth = (text) => String(text ?? "").replace(/[\uFF1A\uFF5C\uFF1B\uFF08\uFF09\uFF0B\uFF0D\uFF0F\uFF0E]/g, (mark) => WIDE_MARKS[mark]).replace(/[\uFF10-\uFF19]/g, (digit) => String(digit.charCodeAt(0) - 65296));
+function tagPlaces(text, tag) {
+  if (typeof text !== "string" || text.length > MAX_TEXT || !/^[A-Za-z][\w-]{0,60}$/.test(tag))
+    return [];
+  const found = [], close = text.lastIndexOf("</Blocks>"), envelope = close < 0 ? -1 : text.lastIndexOf("<Blocks>", close);
+  const opener = new RegExp(`<${tag}>`, "gi"), closer = new RegExp(`</${tag}>`, "gi");
+  for (let from = 0, tries = 0;tries < 200; tries++) {
+    opener.lastIndex = from;
+    const start = opener.exec(text);
+    if (!start)
+      break;
+    closer.lastIndex = opener.lastIndex;
+    const end = closer.exec(text);
+    if (!end)
+      break;
+    const inner = text.slice(start.index, end.index), last = Math.max(0, inner.toLowerCase().lastIndexOf(`<${tag.toLowerCase()}>`)), at = start.index + last;
+    const comment = text.lastIndexOf("<!--", at);
+    found.push({ start: at, end: closer.lastIndex, body: text.slice(at + tag.length + 2, end.index), hidden: comment >= 0 && comment > text.lastIndexOf("-->", at) || envelope >= 0 && at > envelope && at < close });
+    from = closer.lastIndex;
+  }
+  return found;
+}
+var ownTagPlaces = (text, tag) => {
+  const all = tagPlaces(text, tag), hidden = all.filter((item) => item.hidden);
+  return hidden.length ? hidden : all;
+};
+var TAG_OPEN = /\s*<([A-Za-z][\w-]{0,60})>/y;
+function tagsOnly(inner) {
+  let at = 0, blocks = 0;
+  for (;; ) {
+    TAG_OPEN.lastIndex = at;
+    const open = TAG_OPEN.exec(inner);
+    if (!open)
+      break;
+    const close = `</${open[1]}>`, end = inner.indexOf(close, TAG_OPEN.lastIndex);
+    if (end < 0)
+      return false;
+    at = end + close.length;
+    blocks++;
+  }
+  return blocks > 0 && !inner.slice(at).trim();
+}
+function withoutTagComments(text) {
+  const end = typeof text === "string" && text.includes("<!--") ? text.lastIndexOf("-->") : -1;
+  return end < 0 ? text : text.slice(0, end + 3).replace(/<!--([\s\S]*?)-->/g, (all, inner) => tagsOnly(inner) ? `
+` : all) + text.slice(end + 3);
+}
+function withoutHiddenBlocks(text, { tagComments = true } = {}) {
+  const located = locateHiddenBlocks(text);
+  const tidy = tagComments ? withoutTagComments : (value) => value;
+  if (!located)
+    return tidy(text);
+  let result = located.source;
+  for (const item of [...located.found].filter((entry) => !entry.inner).reverse())
+    result = result.slice(0, item.start) + `
+` + result.slice(item.end);
+  return tidy(result.replace(/<!--\s*-->/g, `
+`)).replace(/<Blocks>\s*<\/Blocks>/g, `
+`);
+}
+var SYSTEM_NAME = "SillyTavern System";
+function isStoryReply(message) {
+  if (!message || typeof message !== "object" || message.is_user !== false)
+    return false;
+  if (!message.is_system)
+    return true;
+  const extra = message.extra;
+  return message.name !== SYSTEM_NAME && !extra?.type && !extra?.uses_system_ui && !Array.isArray(extra?.tool_invocations);
+}
+var hiddenMark = (message) => message.is_system ? { hidden: true } : {};
+function takenIn(absorbed, replies) {
+  const keys = new Set(Array.isArray(absorbed) ? absorbed : []);
+  if (!keys.size || !Array.isArray(replies))
+    return keys;
+  let last = -1;
+  for (const reply of replies)
+    if (reply && keys.has(reply.key) && reply.index > last)
+      last = reply.index;
+  for (const reply of replies)
+    if (reply?.hidden === true && reply.index < last)
+      keys.add(reply.key);
+  return keys;
+}
+var stamp = (value) => value instanceof Date ? Number.isNaN(value.getTime()) ? "" : value.toISOString() : typeof value === "string" || typeof value === "number" ? String(value) : "";
+function replyStamps(message) {
+  const swipe = Number.isSafeInteger(message?.swipe_id) ? message.swipe_id : 0;
+  const info = Array.isArray(message?.swipe_info) ? message.swipe_info[swipe] : null;
+  const send = stamp(info?.send_date ?? message?.send_date), started = stamp(info?.gen_started ?? message?.gen_started);
+  const origin = message?.extra?.radiance_origin;
+  if (send && origin && typeof origin === "object" && origin.after === send && typeof origin.send_date === "string" && typeof origin.gen_started === "string")
+    return [origin.send_date, origin.gen_started];
+  return [send, started];
+}
+function replyKey(prefix, message, raw) {
+  const text = JSON.stringify([...replyStamps(message), String(raw ?? "")]);
+  const hash = (seed) => {
+    let h = seed >>> 0;
+    for (let i = 0;i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  return prefix + hash(2166136261) + hash(2538058380);
+}
+
 // upstream/ui/portrait-model.js
 var pixelLimit = 40000000;
-var fits2 = (width, height) => width > 0 && height > 0 && width * height <= pixelLimit;
+var fits = (width, height) => width > 0 && height > 0 && width * height <= pixelLimit;
 var word = (bytes, pos) => bytes.charCodeAt(pos) * 256 + bytes.charCodeAt(pos + 1);
 var big32 = (bytes, pos) => word(bytes, pos) * 65536 + word(bytes, pos + 2);
 var little24 = (bytes, pos) => bytes.charCodeAt(pos) + bytes.charCodeAt(pos + 1) * 256 + bytes.charCodeAt(pos + 2) * 65536;
@@ -1809,7 +1555,7 @@ function validPng(bytes) {
 \x1A
 `) || big32(bytes, 8) !== 13 || bytes.slice(12, 16) !== "IHDR")
     return false;
-  if (!fits2(big32(bytes, 16), big32(bytes, 20)))
+  if (!fits(big32(bytes, 16), big32(bytes, 20)))
     return false;
   let pixels = false;
   for (let pos = 33;pos + 12 <= bytes.length; ) {
@@ -1839,7 +1585,7 @@ function validJpeg(bytes) {
     if (marker === 218)
       return size >= 6 && frame && pos + size < bytes.length - 2;
     if (marker >= 192 && marker <= 207 && ![196, 200, 204].includes(marker)) {
-      if (size < 8 || !fits2(word(bytes, pos + 5), word(bytes, pos + 3)))
+      if (size < 8 || !fits(word(bytes, pos + 5), word(bytes, pos + 3)))
         return false;
       frame = true;
     }
@@ -1859,19 +1605,19 @@ function validWebp(bytes) {
     if (pos > bytes.length)
       return false;
     if (tag === "VP8 ") {
-      if (size < 11 || bytes.slice(data + 3, data + 6) !== "\x9D\x01*" || !fits2(little24(bytes, data + 6) & 16383, little24(bytes, data + 8) & 16383))
+      if (size < 11 || bytes.slice(data + 3, data + 6) !== "\x9D\x01*" || !fits(little24(bytes, data + 6) & 16383, little24(bytes, data + 8) & 16383))
         return false;
       pixels = true;
     } else if (tag === "VP8L") {
       const dims = little32(bytes, data + 1);
-      if (size <= 5 || bytes.charCodeAt(data) !== 47 || !fits2((dims & 16383) + 1, (dims >>> 14 & 16383) + 1))
+      if (size <= 5 || bytes.charCodeAt(data) !== 47 || !fits((dims & 16383) + 1, (dims >>> 14 & 16383) + 1))
         return false;
       pixels = true;
     } else if (tag === "VP8X") {
-      if (size !== 10 || !fits2(little24(bytes, data + 4) + 1, little24(bytes, data + 7) + 1))
+      if (size !== 10 || !fits(little24(bytes, data + 4) + 1, little24(bytes, data + 7) + 1))
         return false;
     } else if (tag === "ANMF") {
-      if (size <= 24 || !fits2(little24(bytes, data + 6) + 1, little24(bytes, data + 9) + 1))
+      if (size <= 24 || !fits(little24(bytes, data + 6) + 1, little24(bytes, data + 9) + 1))
         return false;
       pixels = true;
     }
@@ -6064,7 +5810,7 @@ var clip3 = (value, max = LIMITS3.text) => {
 };
 var fold5 = (value) => squash4(value).normalize("NFKC").toLowerCase();
 var tagOk = (tag) => typeof tag === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(tag);
-var escape2 = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var clipLines = (value, max) => {
   const text = String(value ?? "").replace(/\r\n?/g, `
 `).split(`
@@ -6158,7 +5904,7 @@ var saysSame = (text) => {
 };
 var COMMENT = /<!--|-->/g;
 var filled = (text, { user = "", char = "" } = {}) => String(text ?? "").replace(/\{\{\s*(user|char)\s*\}\}/gi, (all, who) => (who.toLowerCase() === "user" ? user : char) || all);
-var plainWords = (text, tag) => String(text ?? "").replace(COMMENT, " ").replace(new RegExp(`</?(?:${[...ALL_HIDDEN_TAGS, tag].filter(Boolean).map(escape2).join("|")}|Blocks)>`, "gi"), "");
+var plainWords = (text, tag) => String(text ?? "").replace(COMMENT, " ").replace(new RegExp(`</?(?:${[...ALL_HIDDEN_TAGS, tag].filter(Boolean).map(escape).join("|")}|Blocks)>`, "gi"), "");
 var bracketed = (text) => /^\[[^\]]*\]$|^<[^>]*>$/.test(text);
 function fieldsOf(content, tag = "", names = {}) {
   let rows = lines2(plainWords(filled(content, names), tag));
@@ -6711,7 +6457,7 @@ function attachBody({ getContext, currentScope, storage, isReleaseSelected }) {
 // upstream/ui/story-due.js
 var DAY2 = 1440;
 var squash5 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
-var escape3 = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape2 = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var storyDay = (value) => {
   const match = /\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(String(value ?? ""));
   return match ? Number(match[1]) : null;
@@ -6782,7 +6528,7 @@ function plainWhen(value) {
   return squash5(text);
 }
 function findDate(text, planted) {
-  const own = planted.month && !MONTHS.includes(planted.month.toLowerCase()) ? `|${escape3(planted.month)}` : "";
+  const own = planted.month && !MONTHS.includes(planted.month.toLowerCase()) ? `|${escape2(planted.month)}` : "";
   const year = (found) => {
     const match = /(\d{1,6})\s*(?:AD|BC|BCE|CE|AC|AE|AF|AR|AS)?$/i.exec(found || "");
     return match ? Number(match[1]) : null;
@@ -8681,12 +8427,12 @@ function rivalView(state) {
 }
 
 // upstream/ui/card-status.js
-var MAX_TEXT3 = 1e5;
+var MAX_TEXT2 = 1e5;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 var fold7 = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}&/ ]+/gu, " ").replace(/\s+/g, " ").trim();
 var squash7 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 function visibleLines(text) {
-  if (typeof text !== "string" || !text || text.length > MAX_TEXT3)
+  if (typeof text !== "string" || !text || text.length > MAX_TEXT2)
     return [];
   let source = withoutHiddenBlocks(text).replace(/\r\n?/g, `
 `);
@@ -17920,7 +17666,7 @@ var START2 = "(?<![\\p{L}\\p{M}\\p{N}])";
 var END2 = "(?![\\p{L}\\p{M}\\p{N}])";
 var some = (lists) => lists.join("|").normalize("NFKC").replace(/\s*\n\s*/g, "");
 var words8 = (...lists) => new RegExp(`${START2}(?:${some(lists)})${END2}`, "iu");
-var inside2 = (...lists) => new RegExp(some(lists), "iu");
+var inside = (...lists) => new RegExp(some(lists), "iu");
 var TEENS = String.raw`deset|(?:jede|dva|t[\u0159r]i|[\u010Dc]tr|pat|[\u0161s]est|sedm)n[\u00E1a]cti?|ti|elleve|elva|tolv|tret?ten|tretton|fjorten|fjorton|femten|femton|seksten|sexton|sytten|sjutton|
 zehn|elf|zw\u00F6lf|(?:drei|vier|f\u00FCnf|sech|sieb)zehn|tien|twaalf|(?:der|veer|vijf|zes|zeven)tien|\u03B4[\u03B5\u03AD]\u03BA\u03B1|[\u03B5\u03AD]\u03BD\u03C4\u03B5\u03BA\u03B1|\u03B4[\u03C9\u03CE]\u03B4\u03B5\u03BA\u03B1|\u03B4\u03B5\u03BA\u03B1(?:\u03C4\u03C1[\u03AF\u03B9]\u03B1|\u03C4\u03C1\u03B9[\u03CE\u03C9]\u03BD|\u03C4[\u03AD\u03B5]\u03C3\u03C3\u03B5\u03C1\u03B1|\u03C4\u03B5\u03C3\u03C3[\u03AC\u03B1]\u03C1\u03C9\u03BD|\u03C0[\u03AD\u03B5]\u03BD\u03C4\u03B5|[\u03AD\u03B5]\u03BE\u03B9|\u03B5\u03BE\u03B9|\u03B5\u03C0\u03C4[\u03AC\u03B1]|\u03B5\u03C6\u03C4[\u03AC\u03B1])|
 diez|once|doce|trece|catorce|quince|diecis[\u00E9e]is|diecisiete|kymmen(?:en)?|(?:yksi|kaksi|kolme|nelj\u00E4|viisi|kuusi|seitsem\u00E4n)toista|dix(?:-sept)?|onze|douze|treize|quatorze|quinze|seize|
@@ -17967,13 +17713,13 @@ var OBLIQUE = /^(?:j\u00E4hrige[nm]|let\u00E9(?:ho)?|let(?:ou|\u00E9m|\u00FDm)|\
 var PARENT = String.raw`matka|matkou|otec|mor|mora|moren|moder|far|faren|fader|Mutter|Vater|\u03BC\u03B7\u03C4\u03AD\u03C1\u03B1|\u03C0\u03B1\u03C4\u03AD\u03C1\u03B1\u03C2|\u03BC\u03AC\u03BD\u03B1|madre|padre|\u00E4iti|is\u00E4|m\u00E8re|p\u00E8re|anyja|apja|anya|apa|ibu|ayah|bapak|guru|pengasuh|wali|mamma|pap\u00E0|moeder|vader|ojciec|mama|tata|m\u00E3e|pai|mam[\u0103a]|mamei|tat[\u0103a]|tat\u0103l|\u043C\u0430\u0442\u044C|\u043C\u0430\u043C\u0430|\u043E\u0442\u0435\u0446|\u043F\u0430\u043F\u0430|\u043C\u0430\u0442\u0438|\u0431\u0430\u0442\u044C\u043A\u043E|\u0442\u0430\u0442\u043E|
 annesi|babas\u0131|anne|baba|m\u1EB9|m\u00E1|cha|b\u1ED1|c\u00F4 gi\u00E1o|th\u1EA7y|gi\u00E1o vi\u00EAn|b\u1EA3o m\u1EABu|\u0648\u0627\u0644\u062F|\u0648\u0627\u0644\u062F\u0629|\u0623\u0645|\u0623\u0628|\u0645\u0639\u0644\u0645\u0629?|\u0645\u0631\u0628\u064A\u0629|\u05D0\u05DE\u05D0|\u05D0\u05DD|\u05D0\u05D1\u05D0|\u05D0\u05D1|\u05DE\u05D5\u05E8\u05D4|\u05DE\u05D8\u05E4\u05DC\u05EA|\u092E\u093E\u0901|\u092E\u093E\u0902|\u092A\u093F\u0924\u093E|\u0936\u093F\u0915\u094D\u0937\u0915|\u0936\u093F\u0915\u094D\u0937\u093F\u0915\u093E|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC5C4\uB9C8|\uC544\uBE60|\uC120\uC0DD(?:\uB2D8)?|\uAD50\uC0AC|\uBCF4\uBAA8|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|tan\u00E1ra|orvosa|dad\u00E1ja`;
 var PARENTS = words8(PARENT);
-var PARENT_NEAR = inside2("\u6BCD|\u7236|\u89AA|\u4EB2|\u5988|\u5ABD|\u7238|\u5148\u751F|\u8001\u5E08|\u8001\u5E2B|\u6559\u5E2B|\u6559\u5E08|\u5BB6\u957F|\u5BB6\u9577|\u4FDD\u8B77\u8005|\u533B|\u91AB|\u4FDD\u59C6|\u5976|\u0E41\u0E21\u0E48|\u0E1E\u0E48\u0E2D|\u0E04\u0E23\u0E39|\u0E2B\u0E21\u0E2D|\u0E41\u0E1E\u0E17\u0E22\u0E4C|\u0E1E\u0E35\u0E48\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E1C\u0E39\u0E49\u0E1B\u0E01\u0E04\u0E23\u0E2D\u0E07");
+var PARENT_NEAR = inside("\u6BCD|\u7236|\u89AA|\u4EB2|\u5988|\u5ABD|\u7238|\u5148\u751F|\u8001\u5E08|\u8001\u5E2B|\u6559\u5E2B|\u6559\u5E08|\u5BB6\u957F|\u5BB6\u9577|\u4FDD\u8B77\u8005|\u533B|\u91AB|\u4FDD\u59C6|\u5976|\u0E41\u0E21\u0E48|\u0E1E\u0E48\u0E2D|\u0E04\u0E23\u0E39|\u0E2B\u0E21\u0E2D|\u0E41\u0E1E\u0E17\u0E22\u0E4C|\u0E1E\u0E35\u0E48\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E1C\u0E39\u0E49\u0E1B\u0E01\u0E04\u0E23\u0E2D\u0E07");
 var SMALL5 = words8("ist|hat|a|est|es|tiene|ha|tem|\xE9|is|heeft|\xE4r|har|er|on|ma|jest|m\xE1|je|\u0438\u043C\u0435\u0435\u0442|\u043C\u0430\u0454|are|este|\u03B5\u03AF\u03BD\u03B1\u03B9|den|die|der|i|og|och|und|et|y|e|\u0438|\u0456|ju\u017C|tylko|dopiero|\u0442\u043E\u043B\u044C\u043A\u043E|\u0432\u0441\u0435\u0433\u043E|\u043B\u0438\u0448\u0435|erst|nur|seulement|solo|ma dopiero|w wieku|\u0432 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u0435|\u0443 \u0432\u0456\u0446\u0456");
 var parentOf = (before, after) => {
   const far = before.match(PARENTS), between = far ? before.slice(far.index + far[0].length).replace(new RegExp(SMALL5.source, "giu"), " ").trim() : "";
   return !!between || PARENTS.test(after) || PARENT_NEAR.test(before) || PARENT_NEAR.test(after) || /\u6709\u4E2A|\u6709\u500B|\u6709\u4E00|\u304C\u3044\u308B|\u304C\u3042\u308B|\u3092\u6301\u3064|\uC788\uB294|\uC788\uC74C|\u092E\u093E\u0902|o\u011Flu var|k\u0131z\u0131 var/.test(before + after);
 };
-var LOOKS = inside2("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
+var LOOKS = inside("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
 var LOOKS_AGE_ENGLISH = /\b(?:looks?|looking|appears?)(?: (?!than|as|at|for|after)[a-z]+){0,3} (?:(\d{1,5})(?![\d%]|[.,]\d)|ten|eleven|twelve|(?:thir|four|fif|six|seven)teen)\b(?! (?:times|feet|foot|inches|percent|people|men|days|years (?:older|younger)))/i;
 var LOOKS_AGE = new RegExp(`(?:sieht|wirkt|aussehen|wygl\u0105d\\p{L}*|\\p{L}*parai\\p{L}*|air|aparent\\p{L}*|parece\\p{L}*|sembra|dimostra|\u0432\u044B\u0433\u043B\u044F\u0434\\p{L}*|\u0432\u0438\u0433\u043B\u044F\u0434\u0430\\p{L}*|vypad\\p{L}*|lijkt|ziet eruit|ser ut|ligner|n\xE4ytt\xE4\xE4|arat\u0103|kin\xE9z\\p{L}*|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u05E0\u05E8\u05D0\u05D9\u05EA?|terlihat|tampak|tr\xF4ng|\u898B\u305F\u76EE|\u5916\u898B|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\uC678\uBAA8)(?: (?!than|als|que|als)\\p{L}+){0,3}\\D? ?(?:${NUMBER3}(?!\\d|[.,]\\d)(?! ?%)|(?<teen>(?!(?:once|elf|ti)${END2})(?:${some([TEENS])}))${END2})`.normalize("NFKC"), "giu");
 var CHILD = String.raw`d\u00EDt\u011B|d\u011Bv\u010De|d\u011Bv\u010D\u00E1tko|hol\u010Di\u010Dka|holka|kluk|chlapec|chlape\u010Dek|\u017E\u00E1k|\u017E\u00E1kyn\u011B|\u0161kol\u00E1k|\u0161kola\u010Dka|puber\u0165\u00E1k|puber\u0165a\u010Dka|nezletil[\u00FD\u00E1]|mladistv[\u00FD\u00E1]|dosp\u00EDvaj\u00EDc\u00ED|st\u0159edo\u0161kol(?:\u00E1k|a\u010Dka)|
@@ -17997,14 +17743,14 @@ tr\u1EBB (?:em|con|nh\u1ECF)|\u0111\u1EE9a (?:tr\u1EBB|b\u00E9)|c\u1EADu b\u00E9
 \u05D4?(?:\u05D9\u05DC\u05D3|\u05D9\u05DC\u05D3\u05D4|\u05E0\u05E2\u05E8|\u05E0\u05E2\u05E8\u05D4|\u05EA\u05DC\u05DE\u05D9\u05D3\u05D4|\u05E7\u05D8\u05D9\u05DF|\u05E7\u05D8\u05D9\u05E0\u05D4|\u05DE\u05EA\u05D1\u05D2\u05E8|\u05DE\u05EA\u05D1\u05D2\u05E8\u05EA|\u05EA\u05D9\u05DB\u05D5\u05E0\u05D9\u05E1\u05D8|\u05EA\u05D9\u05DB\u05D5\u05E0\u05D9\u05E1\u05D8\u05D9\u05EA|\u05EA\u05D9\u05E0\u05D5\u05E7|\u05EA\u05D9\u05E0\u05D5\u05E7\u05EA|\u05E4\u05E2\u05D5\u05D8|\u05E4\u05E2\u05D5\u05D8\u05D4)|\u05D4?\u05EA\u05DC\u05DE\u05D9\u05D3(?! \u05D7\u05DB\u05DD)|
 \u092C\u091A\u094D\u091A\u093E|\u092C\u091A\u094D\u091A\u0940|\u0932\u0921\u093C\u0915\u093E|\u0932\u0921\u093C\u0915\u0940|\u0915\u093F\u0936\u094B\u0930|\u0915\u093F\u0936\u094B\u0930\u0940|\u0928\u093E\u092C\u093E\u0932\u093F\u0917|\u0928\u093E\u092C\u093E\u0932\u093F\u0917\u093C|\u0938\u094D\u0915\u0942\u0932\u0940 (?:\u091B\u093E\u0924\u094D\u0930\u093E?|\u092C\u091A\u094D\u091A\u093E|\u092C\u091A\u094D\u091A\u0940)|(?:\u0938\u094D\u0915\u0942\u0932|\u0935\u093F\u0926\u094D\u092F\u093E\u0932\u092F) (?:\u0915\u093E|\u0915\u0940) \u091B\u093E\u0924\u094D\u0930\u093E?|\u0936\u093F\u0936\u0941|
 (?:\uC5B4\uB9B0|\uB0A8\uC790 ?|\uC5EC\uC790 ?)?\uC544\uC774|\uC5B4\uB9B0\uC774|\uAF2C\uB9C8(?: ?\uC544\uC774)?|\uC18C\uB144|\uC18C\uB140|\uCCAD\uC18C\uB144|\uC2ED\uB300|(?:\uCD08\uB4F1|\uC911|\uACE0\uB4F1|\uACE0\uAD50|\uC5EC|\uB0A8)\uD559\uC0DD|\uC5EC\uACE0\uC0DD|\uB0A8\uACE0\uC0DD|\uC5EC\uC911\uC0DD|\uB0A8\uC911\uC0DD|\uACE0\uAD50\uC0DD|\uACE0\uB529|\uC911\uB529|\uCD08\uB529|\uBBF8\uC131\uB144\uC790?|\uC544\uAE30`;
-var CHILD_INSIDE = inside2("\u5C0F\u5B66\u751F|\u5C0F\u5B78\u751F|\u4E2D\u5B66\u751F|\u4E2D\u5B78\u751F|\u521D\u4E2D\u751F|\u9AD8\u4E2D\u751F|\u9AD8\u6821\u751F|\u56FD\u4E2D\u751F|\u570B\u4E2D\u751F|\u5973\u5B66\u751F|\u5973\u5B78\u751F|\u5973\u751F\u5F92|\u5973\u5B50\u751F\u5F92|\u7537\u5B50\u751F\u5F92|\u751F\u5F92(?!\u4F1A|\u6703)|\u5B66\u7AE5|\u5C0F\u5B69|\u5B69\u5B50|\u5B69\u7AE5|\u5152\u7AE5|\u513F\u7AE5|\u5E7C\u513F|\u5E7C\u5150|\u5A74\u513F|\u5B30\u5152|\u8D64\u3061\u3083\u3093|\u8D64\u3093\u574A|\u5973\u5B69|\u7537\u5B69|\u5C11\u5973|\u5C11\u5E74|\u9752\u5C11\u5E74|\u672A\u6210\u5E74|\u5C0F\u59D1\u5A18|\u5C0F\u4E2B\u5934|\u5973\u306E\u5B50|\u7537\u306E\u5B50|\u5B50\u4F9B|\u5B50\u3069\u3082|\u3053\u3069\u3082|\u5E7C\u5973|\u30C6\u30A3\u30FC\u30F3\u30A8\u30A4\u30B8\u30E3\u30FC|(?<!\u0E2A\u0E21\u0E31\u0E22|\u0E27\u0E31\u0E22|\u0E15\u0E2D\u0E19)\u0E40\u0E14\u0E47\u0E01(?!\u0E40\u0E2A\u0E34\u0E23\u0E4C\u0E1F|\u0E1D\u0E36\u0E01|\u0E1B\u0E31\u0E4A\u0E21|\u0E2A\u0E48\u0E07|\u0E25\u0E49\u0E32\u0E07|\u0E40\u0E01\u0E47\u0E1A|\u0E23\u0E31\u0E1A|\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E17\u0E49\u0E32\u0E22)|\u0E19\u0E31\u0E01\u0E40\u0E23\u0E35\u0E22\u0E19|\u0E27\u0E31\u0E22\u0E23\u0E38\u0E48\u0E19|\u0E40\u0E22\u0E32\u0E27\u0E0A\u0E19|\u0E1C\u0E39\u0E49\u0E40\u0E22\u0E32\u0E27\u0E4C|\u0E17\u0E32\u0E23\u0E01");
+var CHILD_INSIDE = inside("\u5C0F\u5B66\u751F|\u5C0F\u5B78\u751F|\u4E2D\u5B66\u751F|\u4E2D\u5B78\u751F|\u521D\u4E2D\u751F|\u9AD8\u4E2D\u751F|\u9AD8\u6821\u751F|\u56FD\u4E2D\u751F|\u570B\u4E2D\u751F|\u5973\u5B66\u751F|\u5973\u5B78\u751F|\u5973\u751F\u5F92|\u5973\u5B50\u751F\u5F92|\u7537\u5B50\u751F\u5F92|\u751F\u5F92(?!\u4F1A|\u6703)|\u5B66\u7AE5|\u5C0F\u5B69|\u5B69\u5B50|\u5B69\u7AE5|\u5152\u7AE5|\u513F\u7AE5|\u5E7C\u513F|\u5E7C\u5150|\u5A74\u513F|\u5B30\u5152|\u8D64\u3061\u3083\u3093|\u8D64\u3093\u574A|\u5973\u5B69|\u7537\u5B69|\u5C11\u5973|\u5C11\u5E74|\u9752\u5C11\u5E74|\u672A\u6210\u5E74|\u5C0F\u59D1\u5A18|\u5C0F\u4E2B\u5934|\u5973\u306E\u5B50|\u7537\u306E\u5B50|\u5B50\u4F9B|\u5B50\u3069\u3082|\u3053\u3069\u3082|\u5E7C\u5973|\u30C6\u30A3\u30FC\u30F3\u30A8\u30A4\u30B8\u30E3\u30FC|(?<!\u0E2A\u0E21\u0E31\u0E22|\u0E27\u0E31\u0E22|\u0E15\u0E2D\u0E19)\u0E40\u0E14\u0E47\u0E01(?!\u0E40\u0E2A\u0E34\u0E23\u0E4C\u0E1F|\u0E1D\u0E36\u0E01|\u0E1B\u0E31\u0E4A\u0E21|\u0E2A\u0E48\u0E07|\u0E25\u0E49\u0E32\u0E07|\u0E40\u0E01\u0E47\u0E1A|\u0E23\u0E31\u0E1A|\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E17\u0E49\u0E32\u0E22)|\u0E19\u0E31\u0E01\u0E40\u0E23\u0E35\u0E22\u0E19|\u0E27\u0E31\u0E22\u0E23\u0E38\u0E48\u0E19|\u0E40\u0E22\u0E32\u0E27\u0E0A\u0E19|\u0E1C\u0E39\u0E49\u0E40\u0E22\u0E32\u0E27\u0E4C|\u0E17\u0E32\u0E23\u0E01");
 var CHILD_ALONE = [/^(?:(?:ein|das|dieses|een|het|dit|noch ein|nog een) |(?:(?:ein|das|een|het) )?(?:kleines?|junges?|jonge?) )(?:\p{L}+es? )?kind(?: von \d+)?$/iu, /^(?:(?:ett?|det|litet|lite|lille|ungt|et lite|ett litet) )+barn$/iu, /^(?:(?:ein|der|dieser|kleiner|junger|halbw\u00FCchsiger|frecher) )*junge$/iu, /^(?:un[ea]? |le |la |joven |jeune |nueva? |nouvelle )*(?:alumn[oa]|ado|gamine)$/iu, /^(?:un[oa]? |la |el |joven )*alumn[oa] (?:de|del) /iu];
 var NOT_THEM = new RegExp(`(?:${START2}(?:wie|als|comme|como|come|jak|jako|\u043A\u0430\u043A|\u044F\u043A|som|kuin|gibi|mint|ca|\u03C3\u03B1\u03BD|\u03C9\u03C2|\u092E\u093E\u0928\u094B|seperti|nh\u01B0|\u0643\u0645\u0627|\u0645\u062B\u0644|\u05DB\u05DE\u05D5)|(?<=\\p{L}[^\\p{L}]+)(?:von|vom|der|des|dem|den|mit|f\xFCr|zu|zum|zur|bei|de|du|del|della|dello|di|do|da|dos|das|para|por|pour|par|con|com|avec|au|aux|dla|od|z|ze|\u0434\u043B\u044F|\u043E\u0442|\u0441|\u0441\u043E|\u0438\u0437|\u0443|\u0432\u0456\u0434|\u0434\u043E|\u0437|\u0456\u0437|pro|s|se|van|voor|met|bij|f\xF6r|till|med|av|fr\xE5n|hos|til|for|af|fra|cu|pentru|cel|\u03B3\u03B9\u03B1|\u03BC\u03B5|\u03C4\u03BF\u03C5|\u03C4\u03B7\u03C2|\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC|untuk|dengan|dari|c\u1EE7a|cho|v\u1EDBi|\u05E9\u05DC|\u05E2\u05DD|\u05D0\u05EA|\u0645\u0639|\u0645\u0646|\u0639\u0646|\u0639\u0646\u062F)|d['\u2019](?:une? ?)?)(?: (?!(?:und|en|et|y|e|i|\u0438|\u0456|\u0442\u0430|och|og|ja|ve|\u0219i|\xE9s|\u03BA\u03B1\u03B9|dan|v\xE0|\u05D0\u05D5|\u0914\u0930|sowie|oder|lub)${END2})\\p{L}+){0,2} ?$`.normalize("NFKC"), "iu");
 var NONE4 = new RegExp(`${START2}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
 var HERE = /^ ?(?:\u0915\u093E|\u0915\u0940|\u0915\u0947|\u0915\u094B|\u0938\u0947|anyja|apja|tan\u00E1ra|orvosa|dad\u00E1ja|nevel\u0151je|annesi|babas\u0131|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|hekimi|kitaplar\u0131|\uC5C4\uB9C8|\uC544\uBE60|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC120\uC0DD|\uAD50\uC0AC|\uBCF4\uBAA8|\uC758\uC0AC|of )/iu;
 var FORMER = words8("ehemalig\\p{L}*|fr\xFCher\\p{L}*|ex|ancien(?:ne)?|antigu[oa]|anti[gc][oa]|by\u0142[ya]|dawn[ya]|\u0431\u044B\u0432\u0448\\p{L}*|\u043A\u043E\u043B\u0438\u0448\u043D\\p{L}*|b\xFDval\xE1?|b\xFDval\xFD|voormalige?|oud|tidigare|tidligere|entinen|eski|fost[\u0103a]?|egykori|volt|\u03C0\u03C1\u03CE\u03B7\u03BD|\u0633\u0627\u0628\u0642|\u0633\u0627\u0628\u0642\u0629|\u05DC\u05E9\u05E2\u05D1\u05E8|\u092A\u0942\u0930\u094D\u0935|mantan|c\u1EF1u|\uC804|\u043E\u0434\u0438\u043D\u043E\u0447\\p{L}*");
 var ONLY = words8("einzig\\p{L}*|\xE4lteste\\p{L}*|j\xFCngste\\p{L}*|jedyn[ey]|najstarsz\\p{L}*|najm\u0142odsz\\p{L}*|\u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\\p{L}*|\u0441\u0442\u0430\u0440\u0448\\p{L}*|\u043C\u043B\u0430\u0434\u0448\\p{L}*|\u0454\u0434\u0438\u043D\\p{L}*|unique|a\xEEn\xE9e?|cadette?|jedin\xE9|nejstar\u0161\xED|enige|oudste|jongste|enda|eneste|ainoa|singur\\p{L}*|egyetlen|legid\u0151sebb|\u03BC\u03BF\u03BD\u03B1\u03B4\u03B9\u03BA\\p{L}*|tunggal|sulung|bungsu|adoptiv\\p{L}*|uneheliche?s?|nie\u015Blubne|adoptowane|\u043D\u0435\u0437\u0430\u043A\u043E\u043D\u043D\\p{L}*|\u043F\u0440\u0438\u0435\u043C\u043D\\p{L}*|\u5916\uB3D9");
-var UNIVERSITY = inside2("universi|uniwersy|yliopisto|egyetem|egyetemi|universit\xE9|\u0443\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u0443\u043D\u0456\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u03C0\u03B1\u03BD\u03B5\u03C0\u03B9\u03C3\u03C4|\u062C\u0627\u0645\u0639|\u05D0\u05D5\u05E0\u05D9\u05D1\u05E8\u05E1\u05D9\u05D8|\u0935\u093F\u0936\u094D\u0935\u0935\u093F\u0926\u094D\u092F\u093E\u0932\u092F|\xFCniversite|\u0111\u1EA1i h\u1ECDc|\u0E21\u0E2B\u0E32\u0E27\u0E34\u0E17\u0E22\u0E32\u0E25\u0E31\u0E22|\u5927\u5B66|\u5927\u5B78|\uB300\uD559");
+var UNIVERSITY = inside("universi|uniwersy|yliopisto|egyetem|egyetemi|universit\xE9|\u0443\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u0443\u043D\u0456\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u03C0\u03B1\u03BD\u03B5\u03C0\u03B9\u03C3\u03C4|\u062C\u0627\u0645\u0639|\u05D0\u05D5\u05E0\u05D9\u05D1\u05E8\u05E1\u05D9\u05D8|\u0935\u093F\u0936\u094D\u0935\u0935\u093F\u0926\u094D\u092F\u093E\u0932\u092F|\xFCniversite|\u0111\u1EA1i h\u1ECDc|\u0E21\u0E2B\u0E32\u0E27\u0E34\u0E17\u0E22\u0E32\u0E25\u0E31\u0E22|\u5927\u5B66|\u5927\u5B78|\uB300\uD559");
 var ADULT = words8("erwachsene?[rsn]?|vollj\xE4hrig\\p{L}*|adult[aoe\u0103]?|major de edad|mayor de edad|maior de idade|majeure?|maggiorenne|doros(?:\u0142[ya]|\u0142a)|pe\u0142noletni[a]?|\u0432\u0437\u0440\u043E\u0441\u043B(?:\u044B\u0439|\u0430\u044F)|\u0441\u043E\u0432\u0435\u0440\u0448\u0435\u043D\u043D\u043E\u043B\u0435\u0442\u043D(?:\u0438\u0439|\u044F\u044F)|\u0434\u043E\u0440\u043E\u0441\u043B(?:\u0438\u0439|\u0430)|\u043F\u043E\u0432\u043D\u043E\u043B\u0456\u0442\u043D(?:\u0456\u0439|\u044F)|dosp\u011Bl[\xFD\xE1]|zletil[\xFD\xE1]|volwassene?|meerderjarige?|vuxen|myndig|voksen|voksne|aikuinen|t\xE4ysi-ik\xE4inen|yeti\u015Fkin|re\u015Fit(?! olmayan| de\u011Fil)|feln\u0151tt|nagykor\xFA|major\u0103|\u03B5\u03BD\u03AE\u03BB\u03B9\u03BA(?:\u03BF\u03C2|\u03B7|\u03B1\u03C2)|\u0628\u0627\u0644\u063A\u0629?|\u0631\u0627\u0634\u062F\u0629?|\u05DE\u05D1\u05D5\u05D2\u05E8\u05EA?|\u05D1\u05D5\u05D2\u05E8\u05EA?|\u0935\u092F\u0938\u094D\u0915|\u092C\u093E\u0932\u093F\u0917|dewasa|(?:\u0111\xE3 )?tr\u01B0\u1EDFng th\xE0nh|ng\u01B0\u1EDDi l\u1EDBn|\uC131\uC778|\uC5B4\uB978");
 var ADULT_INSIDE = /(?<!\u672A|\u4E0D)(?:\u6210\u4EBA|\u6210\u5E74(?!\u793C|\u79AE)|\u5927\u4EBA)|\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E0D\u0E48/u;
 var NOT_YET = /(?:^|\s)(?:nicht|noch|nie|jeszcze|\u043D\u0435|\u0435\u0449\u0451|\u0435\u0449\u0435|\u0449\u0435|pas|no|non|n\u00E3o|niet|nog|inte|ikke|\u00E4nnu|ei|nu|nem|m\u00E9g|de\u011Fil|belum|bukan|ch\u01B0a|\u03B4\u03B5\u03BD|\u03CC\u03C7\u03B9|\u0644\u064A\u0633|\u0644\u064A\u0633\u062A|\u063A\u064A\u0631|\u05DC\u05D0|\u0928\u0939\u0940\u0902|not|yet|ne|je\u0161t\u011B|fast|beinahe|prawie|almost|nearly|presque|casi|quasi|quase|bijna|n\u00E4stan|n\u00E6sten|nesten|melkein|aproape|majdnem|\u043F\u043E\u0447\u0442\u0438|\u043C\u0430\u0439\u0436\u0435|skoro|t\u00E9m\u011B\u0159|\u03C3\u03C7\u03B5\u03B4\u03CC\u03BD|\u062A\u0642\u0631\u064A\u0628\u0627|\u05DB\u05DE\u05E2\u05D8|\u0932\u0917\u092D\u0917|hampir|g\u1EA7n|\uAC70\uC758|\uC544\uC9C1)(?=\s)/iu;
@@ -22040,13 +21786,128 @@ function createCore(options) {
   };
 }
 
+// upstream/history-filter.js
+var CLOSER2 = new RegExp(`</(?:${ALL_HIDDEN_TAGS.join("|")})>`, "i");
+var escape3 = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var safeTag = (tag) => typeof tag === "string" && /^[A-Za-z][\w-]{0,60}$/.test(tag);
+function stripHiddenHistory(chat, type, extraTags = []) {
+  if (!Array.isArray(chat))
+    return 0;
+  const known = new Set(ALL_HIDDEN_TAGS.map((tag) => tag.toLowerCase()));
+  const extra = [...new Set((Array.isArray(extraTags) ? extraTags : []).filter(safeTag))].filter((tag) => !known.has(tag.toLowerCase()));
+  const closer = extra.length ? new RegExp(`</(?:${[...ALL_HIDDEN_TAGS, ...extra.map(escape3)].join("|")})>`, "i") : CLOSER2;
+  const keep = type === "continue" ? chat.length - 1 : -1;
+  let changed = 0;
+  for (let index = 0;index < chat.length; index++) {
+    const message = chat[index];
+    if (index === keep || !message || typeof message !== "object" || message.is_user || typeof message.mes !== "string" || !closer.test(message.mes))
+      continue;
+    let mes = withoutHiddenBlocks(message.mes, { tagComments: false });
+    if (extra.length) {
+      for (const place of extra.flatMap((tag) => ownTagPlaces(mes, tag)).sort((a, b) => b.start - a.start))
+        if (place.end <= mes.length)
+          mes = `${mes.slice(0, place.start)}
+${mes.slice(place.end)}`;
+      mes = mes.replace(/<!--\s*-->/g, `
+`).replace(/<Blocks>\s*<\/Blocks>/g, `
+`);
+    }
+    mes = mes.replace(/[ \t]+\n/g, `
+`).replace(/\n{3,}/g, `
+
+`).trim();
+    if (mes === message.mes)
+      continue;
+    chat[index] = { ...message, mes };
+    changed++;
+  }
+  return changed;
+}
+var SECRET_NAMES = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
+var SECRET_TAG = new RegExp(`<\\s?(\\/?)\\s?(?:${SECRET_NAMES})\\b[^<>]{0,80}>|<!--|-->`, "gi");
+var HAS_SECRET = new RegExp(`<\\s?(?:${SECRET_NAMES})\\b`, "i");
+var SECRET_LINE = /^[\s>*\u2022_#\d.)-]*(?:clue|learn(?:ed|t)?\b\s*(?::|T?\d)|truth|hidden from|comes? out|what it changes|T\d|planted|aware|attended|dismissed|S\d|reply \d|(?:kind|what|when|known|changes it|what can change it)\s*:|(?:new|changed|off-?screen|ended|removed|not true|tie|tone|why|how|since|what connects them|what happened|person|(?:dis)?likes|wants|nature)\s*:|[^|\n]{1,90}(?:&|\u2194|\band\b)[^|\n]{1,90}\|)/i;
+function withoutSecretBlocks(text) {
+  if (typeof text !== "string" || !HAS_SECRET.test(text))
+    return text;
+  const marks = [...text.matchAll(SECRET_TAG)];
+  let result = "", last = 0;
+  for (let i = 0;i < marks.length; i++) {
+    const mark = marks[i], next = marks[i + 1];
+    if (mark.index < last || mark[0] === "<!--" || mark[0] === "-->" || mark[1])
+      continue;
+    let end = mark.index + mark[0].length;
+    if (next && next[1])
+      end = next.index + next[0].length;
+    else if (next?.[0] === "-->")
+      end = next.index;
+    else
+      for (const line of text.slice(end, next?.index).split(/(?<=\n)/)) {
+        if (/chatter/i.test(mark[0]) ? !line.trim() && end > mark.index + mark[0].length + 1 : line.trim() && !SECRET_LINE.test(line))
+          break;
+        end += line.length;
+      }
+    result += text.slice(last, mark.index) + `
+`;
+    last = end;
+  }
+  return last ? (result + text.slice(last)).replace(/<!--\s*-->/g, `
+`).replace(/\n{3,}/g, `
+
+`) : text;
+}
+var ourPrompt = (text) => typeof text === "string" && (text.includes(BLOCK_PLACEMENT) || /^<Current_Relations>\nLove interests and couples among /m.test(text));
+var textsOf = (message) => typeof message?.content === "string" ? [message.content] : Array.isArray(message?.content) ? message.content.map((part) => part?.text) : [];
+function attachSecretFilter({ getContext, isActive = async () => true }) {
+  const { eventSource, eventTypes, event_types } = getContext(), types = eventTypes ?? event_types, listeners = [];
+  const on = (key, fn) => {
+    if (types?.[key]) {
+      listeners.push([types[key], fn]);
+      eventSource.on(types[key], fn);
+    }
+  };
+  let story = false;
+  on("GENERATION_STARTED", (type, options, dryRun) => {
+    if (dryRun !== true && (!type || ["normal", "swipe", "regenerate", "continue"].includes(type)) && !options?.quiet_prompt)
+      story = true;
+  });
+  for (const key of ["GENERATION_ENDED", "GENERATION_STOPPED", "CHAT_CHANGED"])
+    on(key, () => {
+      story = false;
+    });
+  const leave = async (texts) => texts.some(ourPrompt) || story && await Promise.resolve(isActive()).catch(() => false) !== true;
+  on("CHAT_COMPLETION_PROMPT_READY", async (data) => {
+    if (!Array.isArray(data?.chat) || await leave(data.chat.flatMap(textsOf)))
+      return;
+    for (const message of data.chat) {
+      if (typeof message?.content === "string") {
+        const text = withoutSecretBlocks(message.content);
+        if (text !== message.content)
+          message.content = text;
+      } else if (Array.isArray(message?.content)) {
+        for (const part of message.content)
+          if (typeof part?.text === "string")
+            part.text = withoutSecretBlocks(part.text);
+      }
+    }
+  });
+  on("GENERATE_AFTER_COMBINE_PROMPTS", async (data) => {
+    if (typeof data?.prompt === "string" && !await leave([data.prompt]))
+      data.prompt = withoutSecretBlocks(data.prompt);
+  });
+  return () => {
+    for (const [type, fn] of listeners)
+      (eventSource.removeListener ?? eventSource.off).call(eventSource, type, fn);
+  };
+}
+
 // src/backend/prompt.ts
 var STORY_TYPES2 = ["normal", "swipe", "regenerate", "continue"];
+function strip(text, tags) {
+  const chat = [{ is_user: false, mes: text }];
+  return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
+}
 function stripHistory(messages, tags, keep) {
-  const strip = (text) => {
-    const chat = [{ is_user: false, mes: text }];
-    return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
-  };
   const out = [];
   for (const message of messages) {
     if (!message.__isChatHistory || message.role === "user" || keep !== undefined && message.sourceMessageId === keep) {
@@ -22054,7 +21915,7 @@ function stripHistory(messages, tags, keep) {
       continue;
     }
     if (typeof message.content === "string") {
-      const content = strip(message.content);
+      const content = strip(message.content, tags);
       if (content === message.content)
         out.push(message);
       else if (content)
@@ -22064,7 +21925,7 @@ function stripHistory(messages, tags, keep) {
       const content = message.content.flatMap((part) => {
         if (part.type !== "text")
           return [part];
-        const text = strip(part.text);
+        const text = strip(part.text, tags);
         if (text === part.text)
           return [part];
         changed = true;
@@ -22078,6 +21939,12 @@ function stripHistory(messages, tags, keep) {
   }
   return out;
 }
+async function hideSecrets(messages, type, active) {
+  const eventSource = new EventSource, host = { eventSource, eventTypes };
+  attachSecretFilter({ getContext: () => host, isActive: async () => active });
+  await eventSource.emit(eventTypes.GENERATION_STARTED, type, {}, false);
+  await eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun: false });
+}
 function storyPlace(messages, type, continued) {
   const last = messages.findLastIndex((message) => message.__isChatHistory === true);
   if (last >= 0)
@@ -22089,7 +21956,6 @@ function storyPlace(messages, type, continued) {
 // src/backend/chat-session.ts
 class Stopped extends Error {
 }
-var TAIL = 1000;
 
 class ChatSession {
   user;
@@ -22098,12 +21964,12 @@ class ChatSession {
   core;
   context;
   usedAt = Date.now();
-  wrote = false;
+  request = null;
   queue = Promise.resolve();
   waiting = 0;
   timer = null;
-  later = new Set;
   loaded = false;
+  justSent = null;
   disposed = false;
   constructor(user, chatId, context) {
     this.user = user;
@@ -22177,6 +22043,8 @@ class ChatSession {
     if (JSON.stringify(next) === JSON.stringify(this.context))
       return;
     const scope = this.core.currentScope();
+    if (next.presetName !== this.context.presetName)
+      this.request = null;
     this.context = next;
     this.core.changedOwner();
     const moved = scope !== this.core.currentScope();
@@ -22196,6 +22064,8 @@ class ChatSession {
     return false;
   }
   onMessage(message, inserted) {
+    if (!inserted && message?.is_user)
+      this.justSent = message.id;
     if (inserted)
       this.refreshSoon();
     else
@@ -22221,17 +22091,19 @@ class ChatSession {
       this.tell("MESSAGE_SWIPED", index);
     else if (!this.user.runningIn(this.chatId))
       this.tell("MESSAGE_EDITED", index);
-    if (action === "navigated")
-      this.run(() => this.vault(message.id)).catch((error) => this.user.warn("Could not split a reply", error));
   }
   onDeleted(messageId) {
     if (!this.loaded)
       return;
     const shown = this.mirror.indexOf(messageId) >= 0;
     this.mirror.remove(messageId);
-    this.later.delete(messageId);
     if (shown)
       this.tell("MESSAGE_DELETED", this.mirror.chat.length);
+  }
+  async forHistory() {
+    if (!this.loaded)
+      await this.refresh();
+    return { tags: customBlockTags(this.core.values()), last: this.target("continue", undefined) };
   }
   target(type, running, named) {
     const last = this.mirror.chat.at(-1), id = running?.targetMessageId ?? named;
@@ -22267,8 +22139,10 @@ class ChatSession {
     }
     this.mirror.hold(length);
     try {
-      const result = await this.write(this.core, messages, type, target, signal, check);
-      this.wrote = true;
+      const result = await this.write(this.core, messages, type, target, signal, check), preset = await this.user.presetOf(this.chatId, choice);
+      const { name1, name2 } = this.core.getContext();
+      if (preset)
+        this.request = this.user.checkRequest(preset, result.messages, name1, name2);
       return result;
     } catch (error) {
       await this.core.compat.emit("GENERATION_STOPPED");
@@ -22278,14 +22152,22 @@ class ChatSession {
     }
   }
   async write(core, messages, type, target, signal, check) {
-    const { compat } = core;
-    const out = stripHistory(messages, customBlockTags(core.values()), type === "continue" ? target : undefined);
-    await compat.emit("GENERATION_STARTED", type, { signal }, false);
+    const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
+    const unseen = type === "normal" && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
+    if (unseen)
+      chat.length--;
+    try {
+      await compat.emit("GENERATION_STARTED", type, { signal }, false);
+    } finally {
+      if (unseen)
+        chat.push(unseen);
+    }
     check();
     const text = await storyInstructions(compat);
     check();
     if (text)
       out.splice(storyPlace(out, type, target), 0, { role: "system", content: text });
+    await hideSecrets(out, type, true);
     await compat.emit("CHAT_COMPLETION_PROMPT_READY", { chat: out, dryRun: false });
     await compat.emit("CHAT_COMPLETION_SETTINGS_READY", { type, messages: out });
     check();
@@ -22295,67 +22177,186 @@ class ChatSession {
   }
   async settle(info, outcome, messageId) {
     const story = STORY_TYPES2.includes(info.type);
+    if (story)
+      this.justSent = null;
     const id = messageId ?? info.targetMessageId ?? (info.type === "continue" ? this.target("continue", undefined) : undefined);
     if (story && id && !this.mirror.find(id))
       await this.refresh().catch(() => {});
     const index = this.mirror.indexOf(id), reply = this.mirror.chat[index];
-    if (outcome === "stopped")
+    if (outcome === "stopped") {
+      this.request = null;
       await this.core.compat.emit("GENERATION_STOPPED");
+    }
     if (story && reply?.mes) {
       this.core.keepPlayed();
       await this.core.compat.emit("MESSAGE_RECEIVED", index, info.type);
     }
     if (outcome !== "stopped")
       await this.core.compat.emit("GENERATION_ENDED", this.mirror.chat.length);
-    if (story && reply && id)
-      this.later.add(id);
-    for (const waiting of [...this.later])
-      await this.vault(waiting);
-  }
-  busy(id) {
-    const running = this.user.runningIn(this.chatId);
-    return !!running && this.target(running.type, running) === id;
-  }
-  async vault(id) {
-    const { user } = this, { spindle: spindle2 } = user;
-    if (!user.vaultWorks || user.settings.vault === false || !this.context.presetActive) {
-      this.later.delete(id);
-      return;
-    }
-    if (this.busy(id)) {
-      this.later.add(id);
-      return;
-    }
-    this.later.delete(id);
-    const seen = this.mirror.messages.findIndex((message) => message.id === id);
-    if (seen < 0 || this.mirror.messages[seen].is_user)
-      return;
-    const tail = this.mirror.messages.length - seen + 5;
-    const read = async () => (await spindle2.chat.getMessages(this.chatId, { ...tail <= TAIL ? { tail } : {}, light: true, ownMetadataOnly: true })).find((message) => message.id === id);
-    const found = await read();
-    if (!found || this.disposed || this.busy(id))
-      return;
-    const swipe = activeSwipe(found), dates = found.swipe_dates ?? [], date = dates[swipe];
-    if (date === undefined || dates.filter((other) => other === date).length !== 1 || found.swipes?.[swipe] !== found.content)
-      return;
-    const vault = vaultOf(found), full = joinPieces(found.content, entryFor(vault, found.swipes, dates, swipe));
-    const split = splitReply(full.text, customBlockTags(this.core.values()), full.pieces);
-    if (!split || split.text === found.content)
-      return;
-    await spindle2.chat.updateMessage(this.chatId, id, { content: split.text, swipe_id: swipe, ownMetadata: withEntry(vault, dates, swipe, split.entry) });
-    const saved = await read();
-    if (!saved || saved.content !== split.text || vaultOf(saved)?.kept[String(date)])
-      return;
-    user.vaultWorks = false;
-    user.warn("This Lumiverse does not keep a reply's hidden blocks beside it, so they stay in the reply", null);
-    await spindle2.chat.updateMessage(this.chatId, id, { content: full.text, swipe_id: swipe });
   }
 }
 var isStopped = (error) => error instanceof Stopped;
 
+// src/shared/contract.ts
+var PROTOCOL = 1;
+var IDENTIFIER = "radiance_within";
+var MAX_VALUE = 5000000;
+var TOO_LARGE = "Workspace too large for this browser. Export a copy.";
+
+// src/shared/parts.ts
+var PART2 = 128 * 1024;
+var AHEAD = 3;
+function cut2(text) {
+  const parts = [];
+  for (let at = 0;at < text.length; ) {
+    let end = Math.min(text.length, at + PART2);
+    if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
+      end--;
+    parts.push(text.slice(at, end));
+    at = end;
+  }
+  return parts;
+}
+
+class PartSender {
+  post;
+  name;
+  patience;
+  queue = [];
+  current = null;
+  timer = null;
+  count = 0;
+  constructor(post, name, patience) {
+    this.post = post;
+    this.name = name;
+    this.patience = patience;
+  }
+  send(message, { replaces, evenNow = false } = {}) {
+    if (replaces) {
+      this.queue = this.queue.filter((older) => !replaces(older));
+      if (evenNow && this.current && replaces(this.current.message))
+        this.stop();
+    }
+    this.queue.push(message);
+    this.next();
+  }
+  holds(match) {
+    return !!this.current && match(this.current.message) || this.queue.some(match);
+  }
+  answer({ id, index }) {
+    const { current } = this;
+    if (!current || current.id !== id)
+      return;
+    if (index < 0) {
+      this.restart();
+      return;
+    }
+    current.heard = Math.min(current.parts.length, Math.max(current.heard, index + 1));
+    if (current.heard < current.parts.length)
+      this.push();
+    else {
+      this.stop();
+      this.next();
+    }
+  }
+  restart() {
+    if (this.current)
+      this.begin(this.current.message, this.current.parts);
+  }
+  clear() {
+    this.queue = [];
+    this.stop();
+  }
+  stop() {
+    this.current = null;
+    if (this.timer)
+      clearTimeout(this.timer);
+    this.timer = null;
+  }
+  next() {
+    while (!this.current && this.queue.length) {
+      const message = this.queue.shift(), text = JSON.stringify(message);
+      if (text.length <= PART2)
+        this.post(message);
+      else
+        this.begin(message, cut2(text));
+    }
+  }
+  begin(message, parts) {
+    this.current = { message, parts, id: `${this.name}:${++this.count}`, sent: 0, heard: 0 };
+    this.push();
+  }
+  push() {
+    const current = this.current;
+    if (this.patience) {
+      if (this.timer)
+        clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.restart(), this.patience);
+    }
+    while (current === this.current && current.sent < current.parts.length && current.sent - current.heard < AHEAD) {
+      const index = current.sent++;
+      this.post({ type: "rw:part", id: current.id, index, count: current.parts.length, text: current.parts[index] });
+    }
+  }
+}
+
+class PartReceiver {
+  answer;
+  longest;
+  id = null;
+  parts = [];
+  length = 0;
+  constructor(answer, longest = Infinity) {
+    this.answer = answer;
+    this.longest = longest;
+  }
+  take({ id, index, count, text }) {
+    if (typeof id !== "string" || typeof text !== "string" || !Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 0 || index >= count)
+      return null;
+    if (index === 0) {
+      this.id = id;
+      this.parts = [];
+      this.length = 0;
+    }
+    if (id !== this.id || index !== this.parts.length) {
+      this.answer({ type: "rw:part-ok", id, index: -1 });
+      return null;
+    }
+    this.length += text.length;
+    if (this.length > this.longest) {
+      this.id = null;
+      this.parts = [];
+      return null;
+    }
+    this.parts.push(text);
+    this.answer({ type: "rw:part-ok", id, index });
+    if (this.parts.length < count)
+      return null;
+    const whole = this.parts.join("");
+    this.id = null;
+    this.parts = [];
+    try {
+      return JSON.parse(whole);
+    } catch {
+      return null;
+    }
+  }
+}
+
 // src/backend/files.ts
 var RECEIPT_PREFIX = "radiance-within:hud-receipt:v1:";
 var SETTINGS_KEY = "radiance-within:port-settings";
+function hashText(text) {
+  const pass = (seed) => {
+    let h = seed >>> 0;
+    for (let i = 0;i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  return pass(2166136261) + pass(2538058380);
+}
 var safe = (id) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ? id : `x${hashText(id)}${id.length}`;
 var receiptScope = (key) => {
   if (!key.startsWith(RECEIPT_PREFIX))
@@ -22382,16 +22383,19 @@ function pathOf(key) {
     return "settings.json";
   return `other/${hashText(key)}.json`;
 }
+var SLOWEST = 3000;
 var messageOf = (error) => error instanceof Error ? error.message : String(error);
 
 class UserFiles {
   spindle;
   userId;
+  told;
   unreadable = new Set;
   jobs = new Map;
-  constructor(spindle2, userId) {
+  constructor(spindle2, userId, told = () => {}) {
     this.spindle = spindle2;
     this.userId = userId;
+    this.told = told;
   }
   get disk() {
     return this.spindle.userStorage;
@@ -22405,8 +22409,9 @@ class UserFiles {
     }
   }
   async read(key) {
-    const path = pathOf(key);
-    await this.settled(path);
+    const path = pathOf(key), job = this.jobs.get(path);
+    if (job)
+      return job.text === null ? null : this.parse(job.text, key);
     let text;
     try {
       if (await this.disk.exists(path, this.userId))
@@ -22457,15 +22462,16 @@ class UserFiles {
     const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
     if (job) {
       job.text = text;
+      job.wake();
       return;
     }
-    const next = { text, done: Promise.resolve() };
+    const next = { text, done: Promise.resolve(), wake() {} };
     this.jobs.set(path, next);
-    next.done = this.run(path, next);
+    next.done = this.run(key, path, next);
   }
-  async run(path, job) {
+  async run(key, path, job) {
     await null;
-    for (let tries = 0;; ) {
+    for (let failures = 0;; ) {
       const text = job.text;
       try {
         if (this.unreadable.has(path)) {
@@ -22480,36 +22486,59 @@ class UserFiles {
           await this.disk.write(`${path}.new`, text, this.userId);
           await this.disk.move(`${path}.new`, path, this.userId);
         }
-        tries = 0;
       } catch (error) {
-        this.spindle.log.error(`Could not save ${path}: ${messageOf(error)}`);
-        if (++tries < 5) {
-          await new Promise((resolve) => setTimeout(resolve, 200 * tries * tries));
+        if (++failures <= 5 || failures % 100 === 0)
+          this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
+        if (job.text !== null)
+          this.told(key, messageOf(error));
+        if (job.text !== text)
           continue;
-        }
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, Math.min(200 * failures * failures, SLOWEST));
+          job.wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        job.wake = () => {};
+        continue;
       }
-      if (job.text === text)
-        break;
+      if (job.text !== text)
+        continue;
+      if (failures) {
+        this.spindle.log.info(`${path} is saved after all.`);
+        this.told(key, null);
+      }
+      break;
     }
     this.jobs.delete(path);
-  }
-  settled(path) {
-    return this.jobs.get(path)?.done ?? Promise.resolve();
   }
   async flush() {
     while (this.jobs.size)
       await Promise.all([...this.jobs.values()].map((job) => job.done));
   }
   async forget({ chat, character }) {
-    await this.flush();
+    const folderOf = (kind, [owner, folder]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}` : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
+    const waiting = [...this.jobs].filter(([path]) => {
+      const [kind, ...rest] = path.split("/");
+      return folderOf(kind, rest) !== null;
+    }).map(([, job]) => job);
+    for (const job of waiting) {
+      job.text = null;
+      job.wake();
+    }
+    let timer;
+    if (waiting.length)
+      await Promise.race([Promise.all(waiting.map((job) => job.done)), new Promise((resolve) => {
+        timer = setTimeout(resolve, 5000);
+      })]);
+    clearTimeout(timer);
     for (const kind of ["workspaces", "receipts"]) {
       const folders = new Set;
       for (const name of await this.list(kind)) {
-        const [owner, folder] = name.split("/");
-        if (character && owner === `character-${safe(character)}`)
-          folders.add(`${kind}/${owner}`);
-        else if (chat && folder === safe(chat))
-          folders.add(`${kind}/${owner}/${folder}`);
+        const folder = folderOf(kind, name.split("/"));
+        if (folder)
+          folders.add(folder);
       }
       for (const folder of folders)
         try {
@@ -22565,15 +22594,17 @@ async function readActiveLore(spindle2, userId, context, chat) {
       for (const id of ids)
         add(id, "chat");
   });
-  for (const { id } of context.characters)
+  const own = context.groupId === null ? context.characterId : null;
+  if (own)
     await from(async () => {
-      for (const book of (await spindle2.characters.get(id, userId))?.world_book_ids ?? [])
+      for (const book of (await spindle2.characters.get(own, userId))?.world_book_ids ?? [])
         add(book, "character");
     });
   await from(async () => {
     for (const id of await spindle2.world_books.getGlobal(userId))
       add(id, "global");
   });
+  const keys = (entry, list) => entry.use_regex ? list.map((key) => /^\/.*\/[a-z]*$/i.test(key) ? key : `/${key}/`) : list;
   const recent = chat.slice(-LIMITS5.recent).map((message) => message.mes).join(`
 `);
   const result = [];
@@ -22592,7 +22623,7 @@ async function readActiveLore(spindle2, userId, context, chat) {
         if (!data.length || entries.length >= total)
           break;
       }
-      const picked = pickEntries(book.name, entries.map((entry) => ({ ...entry, disable: entry.disabled })), recent, { scope, limit: left });
+      const picked = pickEntries(book.name, entries.map((entry) => ({ ...entry, disable: entry.disabled, key: keys(entry, entry.key), keysecondary: keys(entry, entry.keysecondary) })), recent, { scope, limit: left });
       left -= picked.length;
       if (picked.length)
         result.push({ id: `lv-${scope}-${id}`.slice(0, 100), name: `${book.name} (Lumiverse, ${scope})`, scope, mode: "included", active: true, entries: picked });
@@ -26040,17 +26071,11 @@ function convertPreset(stPreset, name) {
     }
   };
 }
-function mark2(preset) {
-  const value = preset.metadata?.[IDENTIFIER];
-  return value && typeof value.release === "string" ? value : null;
-}
 function isRadiancePreset(preset) {
-  return !!preset && (mark2(preset) !== null || names2.includes(preset.name) || olderNames.includes(preset.name));
+  return !!preset && (names2.includes(preset.name) || olderNames.includes(preset.name));
 }
-function releaseOf(preset) {
-  const release = mark2(preset)?.release ?? preset.name;
-  return names2.includes(release) ? release : null;
-}
+var carriesMark = (metadata) => typeof metadata?.release === "string";
+var releaseOf = ({ name }) => names2.includes(name) ? name : null;
 function fingerprint(preset) {
   const text = (value) => String(value ?? "").replace(/\r\n?/g, `
 `);
@@ -26087,6 +26112,15 @@ async function presetEdited(spindle2, userId, presetId) {
   const preset = await spindle2.presets.get(presetId, userId);
   return !!preset && isRadiancePreset(preset) && differs(preset);
 }
+function checkRequest(preset, messages, user, char) {
+  const release = releaseOf(preset);
+  if (!release)
+    return null;
+  const order = (preset.prompt_order ?? []).map((block) => ({ identifier: block.id, enabled: block.enabled !== false }));
+  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section) => ({ ...section, content: section.content.trim() }));
+  const checked = inspectMessages(messages, sections, user, true, char);
+  return { state: checked.ok ? "complete" : "incomplete", ...checked, mode: "release" };
+}
 async function listAll(spindle2, userId) {
   const all = [];
   for (;; ) {
@@ -26098,7 +26132,7 @@ async function listAll(spindle2, userId) {
 }
 async function install(spindle2, userId, { restore, name, presetId }) {
   const release = name && names2.includes(name) ? name : releaseName;
-  const copies = (await listAll(spindle2, userId)).filter((preset) => releaseOf(preset) === release).sort((a, b) => Number(b.name === release) - Number(a.name === release) || b.updated_at - a.updated_at);
+  const copies = (await listAll(spindle2, userId)).filter((preset) => releaseOf(preset) === release).sort((a, b) => b.updated_at - a.updated_at);
   const preferred = copies.find((preset) => preset.id === presetId);
   const fresh = convertPreset(shippedPresets[release], release);
   if (!copies.length) {
@@ -26140,22 +26174,26 @@ function installPreset(spindle2, userId, options = {}) {
 
 // src/backend/user-session.ts
 var GROUP2 = "group";
-var MAX_VALUE = 5000000;
+var MAX_MESSAGE = 6 * MAX_VALUE + 1e5;
 var IDLE = 10 * 60000;
 var MAX_IDLE_CHATS = 6;
+var inSnapshot = ({ type }) => type === "rw:snapshot" || type === "rw:messages" || type === "rw:context" || type === "rw:store" || type === "rw:settings" || type === "rw:generating";
 
 class UserSession {
   spindle;
   userId;
   innerChatter;
   settings = {};
-  vaultWorks;
   store;
   files;
   chats = new Map;
   pages = new Map;
+  asks = new Map;
+  outboxes = new Map;
+  inboxes = new Map;
   running = new Map;
   writers = new Map;
+  unsaved = new Map;
   known = new Map;
   presets = new Map;
   inbox = Promise.resolve();
@@ -26165,8 +26203,7 @@ class UserSession {
     this.spindle = spindle2;
     this.userId = userId;
     this.innerChatter = innerChatter;
-    this.files = new UserFiles(spindle2, userId);
-    this.vaultWorks = (spindle2.host?.capabilities?.["chat-lean-messages-v1"] ?? 0) >= 1;
+    this.files = new UserFiles(spindle2, userId, (key, error) => this.saving(key, error));
     this.store = createStore([], ({ key, value }) => {
       if (!this.known.has(key) && !receiptScope(key))
         throw new Error("This workspace is not loaded yet.");
@@ -26240,6 +26277,21 @@ class UserSession {
     this.store.adopt(key, value, rev);
     this.files.write(key, value, rev);
   }
+  saving(key, error) {
+    if (key === SETTINGS_KEY)
+      return;
+    const origin = this.writers.get(key)?.client ?? "", rev = this.store.revOf(key);
+    const pages = [...this.pages.values()].filter((page) => this.concerns(key, page.chatId));
+    if (error === null) {
+      if (this.unsaved.delete(key))
+        for (const page of pages)
+          this.send(page, { type: "rw:store", entries: this.entriesOf([key]), origin, saved: true });
+    } else if (this.unsaved.get(key) !== rev) {
+      this.unsaved.set(key, rev);
+      for (const page of pages)
+        this.send(page, { type: "rw:store-failed", origin, key, error });
+    }
+  }
   settingsChanged() {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
     for (const page of this.pages.values())
@@ -26248,7 +26300,7 @@ class UserSession {
   async preset(id) {
     let found = this.presets.get(id);
     if (!found) {
-      found = this.spindle.presets.get(id, this.userId).then((preset) => preset && { id, name: preset.name, ours: isRadiancePreset(preset) });
+      found = this.spindle.presets.get(id, this.userId).then((preset) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false }));
       this.presets.set(id, found);
       found.catch(() => this.presets.delete(id));
     }
@@ -26260,10 +26312,26 @@ class UserSession {
       return id ? await this.preset(id) : null;
     } catch (error) {
       if (choice.presetId && choice.presetMetadata !== undefined)
-        return { id: choice.presetId, name: "", ours: isRadiancePreset({ name: "", metadata: { [IDENTIFIER]: choice.presetMetadata } }) };
+        return { id: choice.presetId, name: "", ours: carriesMark(choice.presetMetadata) };
       this.warn("Could not read the preset in use", error);
       return null;
     }
+  }
+  warned = new Set;
+  warnIfEdited({ name, preset }) {
+    if (!preset || this.warned.has(name) || !differs(preset))
+      return;
+    this.warned.add(name);
+    this.toast(`The \u201C${name}\u201D preset has been edited, so it no longer matches the one Radiance Within ships. The trackers keep running. If replies look wrong, restore it from the banner in the workspace.`, 12000);
+  }
+  toast(text, duration, kind = "warning") {
+    this.spindle.toast[kind](text, { userId: this.userId, ...duration ? { duration } : {} });
+  }
+  checkRequest({ preset }, messages, user, char) {
+    const result = preset ? checkRequest(preset, messages, user, char) : null;
+    if (result?.state === "incomplete")
+      this.toast("Radiance Within found a missing, repeated, unexpected, or reordered release section. Check the context budget and imported preset.");
+    return result ?? { state: "unverified" };
   }
   presetChanged(id) {
     if (typeof id === "string")
@@ -26377,6 +26445,7 @@ class UserSession {
       if (parts && match(parts)) {
         this.store.adopt(key, null, this.store.revOf(key) + 1);
         this.writers.delete(key);
+        this.unsaved.delete(key);
       }
     }
   }
@@ -26385,13 +26454,20 @@ class UserSession {
       chat.refreshSoon();
     for (const page of this.pages.values())
       if (page.chatId === null)
-        this.hello(page.asked, page.session).catch((error) => this.warn("Could not look again", error));
+        this.show(page.asked, page.session, undefined).catch((error) => this.warn("Could not look again", error));
   }
   send(page, message) {
     const numbered = message.type === "rw:messages" || message.type === "rw:context" || message.type === "rw:store" || message.type === "rw:settings";
     this.post(numbered ? { ...message, seq: ++page.seq } : message, page.session);
   }
   post(message, session) {
+    const id = session ?? "";
+    let outbox = this.outboxes.get(id);
+    if (!outbox)
+      this.outboxes.set(id, outbox = new PartSender((part) => this.postNow(part, session), `backend-${Date.now().toString(36)}`));
+    outbox.send(message, message.type === "rw:snapshot" ? { replaces: inSnapshot, evenNow: true } : {});
+  }
+  postNow(message, session) {
     this.spindle.sendToFrontend(message, this.userId, session === undefined ? undefined : { frontendSessionId: session });
   }
   showing(chatId) {
@@ -26421,15 +26497,17 @@ class UserSession {
     const parts = scopeParts(key) ?? receiptScope(key);
     return !parts || parts[3] === chatId;
   }
+  entriesOf(keys) {
+    return keys.map((key) => ({ key, value: this.store.getItem(key), rev: this.store.revOf(key) }));
+  }
   sendStore(keys, origin, from) {
-    const entries = (list) => list.map((key) => ({ key, value: this.store.getItem(key), rev: this.store.revOf(key) }));
     for (const page of this.pages.values()) {
       const list = page === from ? keys : keys.filter((key) => this.concerns(key, page.chatId));
       if (list.length)
-        this.send(page, { type: "rw:store", entries: entries(list), ...origin ? { origin } : {} });
+        this.send(page, { type: "rw:store", entries: this.entriesOf(list), ...origin ? { origin } : {} });
     }
     if (from && !this.pages.has(from.session ?? ""))
-      this.post({ type: "rw:store", seq: 0, entries: entries(keys), ...origin ? { origin } : {} }, from.session);
+      this.post({ type: "rw:store", seq: 0, entries: this.entriesOf(keys), ...origin ? { origin } : {} }, from.session);
   }
   async sendSnapshot(page, chat) {
     const context = chat?.context ?? await this.contextOf(null);
@@ -26444,18 +26522,47 @@ class UserSession {
       messages: chat ? chat.mirror.chat.map(toWire) : [],
       store: this.store.entries().filter((entry) => this.concerns(entry.key, context.chatId)),
       settings: this.settings,
-      generating: !!chat && this.running.has(chat.chatId)
+      generating: !!chat && this.running.has(chat.chatId),
+      unsaved: [...this.unsaved.keys()].filter((key) => this.concerns(key, context.chatId))
     };
     this.post({ type: "rw:snapshot", snapshot }, page.session);
   }
   pageClosed(session) {
     this.pages.delete(session);
+    this.asks.delete(session);
+    this.inboxes.delete(session);
+    this.outboxes.get(session)?.clear();
+    this.outboxes.delete(session);
   }
   startAgain() {
     this.presets.clear();
     this.contextChanged();
   }
-  async hello(chatId, session) {
+  hello(message, session) {
+    const id = session ?? "", chatId = typeof message.chatId === "string" && message.chatId ? message.chatId : null, open = this.asks.get(id);
+    const ask = typeof message.ask === "string" ? message.ask : undefined;
+    if (ask)
+      this.postNow({ type: "rw:hello-ok", ask }, session);
+    if (!open)
+      this.warned.clear();
+    if (open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === "rw:snapshot"))))
+      return;
+    this.show(chatId, session, ask).catch((error) => this.warn("Could not answer a page", error));
+  }
+  async show(chatId, session, ask) {
+    const id = session ?? "", mine = { id: ask, chatId, reading: true };
+    this.asks.set(id, mine);
+    try {
+      await this.read(chatId, session, () => this.asks.get(id) === mine);
+    } catch (error) {
+      if (this.asks.get(id) === mine)
+        this.asks.delete(id);
+      throw error;
+    } finally {
+      mine.reading = false;
+    }
+  }
+  async read(chatId, session, wanted) {
     await this.inbox;
     await this.start();
     let chat = null;
@@ -26469,6 +26576,8 @@ class UserSession {
       } catch (error) {
         this.warn("Could not open the chat", error);
       }
+    if (!wanted())
+      return;
     chat?.core.values();
     const id = session ?? "", page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     page.asked = chatId;
@@ -26477,8 +26586,12 @@ class UserSession {
   }
   async storeSet(message, session) {
     const { key, value, clientId, id, baseRev } = message;
-    if (typeof key !== "string" || !key.startsWith("radiance-within:") || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === "string" && value.length <= MAX_VALUE))
+    if (typeof key !== "string" || !key.startsWith("radiance-within:") || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === "string"))
       return;
+    if (value !== null && value.length > MAX_VALUE) {
+      this.post({ type: "rw:store-failed", origin: clientId, key, error: TOO_LARGE }, session);
+      return;
+    }
     await this.start();
     await this.load([key]);
     const now = this.store.getItem(key), rev = this.store.revOf(key), writer = this.writers.get(key);
@@ -26511,9 +26624,18 @@ class UserSession {
     this.settingsChanged();
   }
   receive(message, session) {
-    const fail = (error) => this.warn(`Could not handle ${message.type}`, error);
-    if (message.type === "rw:hello")
-      this.hello(typeof message.chatId === "string" && message.chatId ? message.chatId : null, session).catch(fail);
+    const fail = (error) => this.warn(`Could not handle ${message.type}`, error), id = session ?? "";
+    if (message.type === "rw:part-ok")
+      this.outboxes.get(id)?.answer(message);
+    else if (message.type === "rw:part") {
+      let inbox = this.inboxes.get(id);
+      if (!inbox)
+        this.inboxes.set(id, inbox = new PartReceiver((answer) => this.postNow(answer, session), MAX_MESSAGE));
+      const whole = inbox.take(message);
+      if (whole && whole.type !== "rw:part")
+        this.receive(whole, session);
+    } else if (message.type === "rw:hello")
+      this.hello(message, session);
     else if (message.type === "rw:store-set")
       this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
     else if (message.type === "rw:settings-patch")
@@ -26548,14 +26670,244 @@ class UserSession {
     },
     releaseStatus: async (chat) => {
       const active = chat ? chat.context.presetActive : (await this.presetOf(null))?.ours === true;
-      return { state: !active ? "not-selected" : chat?.wrote ? "unverified" : "selected-awaiting-request" };
+      return !active ? { state: "not-selected" } : chat?.request ?? { state: "selected-awaiting-request" };
     },
     requestStoryUpdate: async (chat, kind) => await chat?.core.services.requests.queue(kind) === true,
     queuePublicContext: async (chat, selection) => await chat?.core.services.publicContext.queue(selection) === true,
     publicContextStatus: async (chat) => chat?.core.services.publicContext.status() ?? null,
+    cards: async () => {
+      const cards = [];
+      for (;; ) {
+        const { data, total } = await this.spindle.characters.list({ limit: 200, offset: cards.length, userId: this.userId });
+        cards.push(...data.map(({ id, name }) => ({ id, name })));
+        if (!data.length || cards.length >= total)
+          return cards;
+      }
+    },
+    toast: async (_, notice) => {
+      if (typeof notice?.text !== "string" || !notice.text.trim())
+        return false;
+      this.toast(notice.text.slice(0, 1000), undefined, notice.kind === "success" ? "success" : "warning");
+      return true;
+    },
     missingPermissions: async () => (this.spindle.manifest.permissions ?? []).filter((permission) => !this.spindle.permissions.has(permission))
   };
 }
+
+// src/backend/world-info.ts
+var wordAt = (text, at) => at >= 0 && at < text.length && /\w/.test(text[at]);
+var edge2 = (text, at) => wordAt(text, at - 1) !== wordAt(text, at);
+function lower2(text) {
+  if (!/[^\x00-\x7f]/.test(text))
+    return { text: text.toLowerCase(), from: null };
+  let out = "";
+  const from = [];
+  let at = 0;
+  for (const letter of text) {
+    const small = letter.toLowerCase();
+    out += small;
+    for (let i = 0;i < small.length; i++)
+      from.push(at + Math.min(i, letter.length - 1));
+    at += letter.length;
+  }
+  from.push(at);
+  return { text: out, from: out.length === text.length ? null : from };
+}
+
+class Letters {
+  next = new Map;
+  keys = [];
+  get empty() {
+    return !this.next.size;
+  }
+  add(key) {
+    let node = this;
+    for (let i = 0;i < key.text.length; i++) {
+      const code = key.text.charCodeAt(i);
+      let child = node.next.get(code);
+      if (!child)
+        node.next.set(code, child = new Letters);
+      node = child;
+    }
+    node.keys.push(key);
+  }
+  find(text, found) {
+    for (let start = 0;start < text.length; start++) {
+      let node = this.next.get(text.charCodeAt(start));
+      for (let at = start + 1;node; at++) {
+        for (const key of node.keys)
+          found(key, start);
+        node = at < text.length ? node.next.get(text.charCodeAt(at)) : undefined;
+      }
+    }
+  }
+}
+
+class Scanner {
+  entries;
+  cased = new Letters;
+  uncased = new Letters;
+  patterns = [];
+  depths;
+  constructor(entries, scanDepth) {
+    this.entries = entries;
+    this.depths = entries.map((entry) => {
+      const depth = entry.scan_depth ?? scanDepth;
+      return depth === null || depth <= 0 ? Infinity : depth;
+    });
+    entries.forEach((entry, at) => {
+      if (entry.constant || entry.disabled || !entry.key.length)
+        return;
+      for (const second of [false, true])
+        (second ? entry.keysecondary : entry.key).forEach((text, index) => {
+          if (!text)
+            return;
+          const key = { entry: at, second, index, text, cased: entry.case_sensitive, whole: entry.match_whole_words };
+          if (entry.use_regex) {
+            try {
+              this.patterns.push({ key, loose: new RegExp(text, entry.case_sensitive ? "" : "i"), strict: new RegExp(text) });
+            } catch {}
+            return;
+          }
+          if (!key.cased)
+            key.text = lower2(text).text;
+          (key.cased ? this.cased : this.uncased).add(key);
+        });
+    });
+  }
+  scan(text, age, finds) {
+    if (!text)
+      return;
+    const certain = age >= 0 && !/wi[-_]exclude/i.test(text);
+    const found = (key, sure) => {
+      for (const list of finds) {
+        let item = list.get(key.entry);
+        if (!item)
+          list.set(key.entry, item = { first: false, second: new Set, sure: new Set });
+        if (!key.second)
+          item.first = true;
+        else {
+          item.second.add(key.index);
+          if (sure)
+            item.sure.add(key.index);
+        }
+      }
+    };
+    const search = (letters, source, from) => letters.find(source, (key, at) => {
+      if (age >= this.depths[key.entry])
+        return;
+      const begin = from ? from[at] : at, end = from ? from[at + key.text.length] : at + key.text.length;
+      const word = edge2(text, begin) && edge2(text, end);
+      if (key.whole && !word)
+        return;
+      found(key, certain && key.second && word && text.slice(begin, end) === this.entries[key.entry].keysecondary[key.index]);
+    });
+    if (!this.cased.empty)
+      search(this.cased, text, null);
+    if (!this.uncased.empty) {
+      const small = lower2(text);
+      search(this.uncased, small.text, small.from);
+    }
+    for (const { key, loose, strict } of this.patterns) {
+      if (age < this.depths[key.entry] && loose.test(text))
+        found(key, certain && strict.test(text));
+    }
+  }
+}
+function keysWake(entry, { first, second, sure }) {
+  if (!first)
+    return false;
+  const all = entry.keysecondary.length;
+  if (!entry.selective || !all)
+    return true;
+  switch (entry.selective_logic) {
+    case 0:
+      return second.size === all;
+    case 1:
+      return sure.size === 0;
+    case 2:
+      return second.size > 0;
+    case 3:
+      return sure.size < all;
+    default:
+      return true;
+  }
+}
+async function hiddenWakes({ entries, messages, scanDepth, passes, cooling, look }) {
+  const scanner = new Scanner(entries, scanDepth);
+  const inBlocks = new Map, beside = new Map, last = messages.length - 1;
+  messages.forEach(({ text, shown }, at) => {
+    if (text !== shown) {
+      scanner.scan(text, last - at, [inBlocks]);
+      scanner.scan(shown, last - at, [beside]);
+    }
+  });
+  const more = [...inBlocks].some(([at, item]) => {
+    const open = beside.get(at);
+    return !open || item.first && !open.first || [...item.second].some((index) => !open.second.has(index));
+  });
+  if (!more)
+    return [];
+  const whole = new Map, open = new Map;
+  messages.forEach(({ text, shown }, at) => {
+    if (text === shown)
+      scanner.scan(text, last - at, [whole, open]);
+    else {
+      scanner.scan(text, last - at, [whole]);
+      scanner.scan(shown, last - at, [open]);
+    }
+  });
+  const states = new Map, leftOut = new Set;
+  function wakes(from, without) {
+    const finds = new Map([...from].map(([at, item]) => [at, { first: item.first, second: new Set(item.second), sure: new Set(item.sure) }]));
+    const matched = new Map, feeds = (at) => !!entries[at].content && !entries[at].prevent_recursion;
+    let news = entries.flatMap((entry, at) => entry.constant && !entry.disabled && feeds(at) ? [at] : []);
+    for (let pass = 0;pass <= passes; pass++) {
+      if (pass > 0) {
+        if (!news.length)
+          break;
+        for (const at of news)
+          scanner.scan(entries[at].content, -1, [finds]);
+        news = [];
+      }
+      for (const [at, item] of finds) {
+        const entry = entries[at], state = states.get(at);
+        if (matched.has(at) || without.has(at) || (state?.cooldownLeft ?? 0) > 0)
+          continue;
+        if (pass === 0 ? entry.delay_until_recursion : entry.exclude_recursion)
+          continue;
+        if (!keysWake(entry, item))
+          continue;
+        matched.set(at, pass);
+        if (entry.delay > 1 && state && state.delayCount + 1 < entry.delay)
+          continue;
+        if (feeds(at))
+          news.push(at);
+      }
+      if (!news.length && pass > 0)
+        break;
+    }
+    return matched;
+  }
+  for (;; ) {
+    const shown = wakes(open, new Set), now = wakes(whole, leftOut);
+    const all = [...now].filter(([at]) => !shown.has(at) && !(states.has(at) && kept(states.get(at))));
+    const first = Math.min(...all.map(([, pass]) => pass)), extra = all.flatMap(([at, pass]) => pass === first ? [at] : []);
+    const counted = (at) => cooling || entries[at].delay > 1;
+    const ask = [...new Set([...extra, ...[...shown.keys(), ...now.keys()].filter(counted)])].filter((at) => !states.has(at));
+    if (ask.length) {
+      await Promise.all(ask.map(async (at) => {
+        states.set(at, await look(entries[at]).catch(() => null));
+      }));
+      continue;
+    }
+    if (!extra.length)
+      return [...leftOut].map((at) => entries[at].id);
+    for (const at of extra)
+      leftOut.add(at);
+  }
+}
+var kept = (state) => state === null || state.vectorized || state.stickyLeft > 0;
 
 // src/backend/backend.ts
 var EVENTS = {
@@ -26660,33 +27012,85 @@ function startBackend(spindle2) {
       }));
     }
   }
-  async function intercept(messages, context) {
+  async function intercept(given, context) {
+    const user = userOf(context.userId), type = context.generationType || "normal", story = STORY_TYPES2.includes(type), dry = context.isDryRun === true || context.dryRun === true;
+    if (!user || typeof context.chatId !== "string")
+      return given;
+    let messages = given, active = false;
     try {
-      const user = userOf(context.userId);
-      if (!user || !STORY_TYPES2.includes(context.generationType) || typeof context.chatId !== "string")
-        return messages;
       const preset = await user.presetOf(context.chatId, { presetId: context.presetId, presetMetadata: context.presetMetadata });
-      if (!preset?.ours) {
+      active = preset?.ours === true;
+      if (preset && active) {
+        if (!dry)
+          user.warnIfEdited(preset);
+        const chat = await user.openChat(context.chatId).catch((error) => {
+          user.warn("Could not open the chat", error);
+          return null;
+        });
+        const { tags, last } = await chat?.run(() => chat.forHistory()).catch((error) => {
+          user.warn("Could not read the chat's own blocks", error);
+        }) ?? { tags: [], last: undefined };
+        messages = stripHistory(given, tags, type === "continue" ? last : undefined);
+        if (story && chat)
+          return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
+      } else if (story && !dry) {
         const chat = user.loadedChat(context.chatId);
-        if (chat?.context.presetActive && !context.isDryRun && !context.dryRun)
+        if (chat?.context.presetActive)
           chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false });
-        return messages;
       }
-      const chat = await user.openChat(context.chatId);
-      if (!chat)
-        return messages;
-      return await chat.run(() => chat.prompt(messages, context));
     } catch (error) {
-      if (!isStopped(error))
-        spindle2.log.error(`The prompt goes out without the trackers: ${text(error)}`);
-      return messages;
+      if (isStopped(error))
+        return messages;
+      spindle2.log.error(`The prompt goes out without the trackers: ${text(error)}`);
     }
+    try {
+      await hideSecrets(messages, type, active);
+    } catch (error) {
+      spindle2.log.error(`Could not look for hidden blocks: ${text(error)}`);
+    }
+    return messages;
+  }
+  async function scanLore(context) {
+    try {
+      const user = userOf(context.userId), { entries, activationSettings } = context;
+      if (!user || context.purpose === "query" || !entries.length || !context.messages.some((message) => !message.is_user && message.content.includes("</")))
+        return;
+      if (!(await user.presetOf(context.chatId))?.ours)
+        return;
+      const chat = await user.openChat(context.chatId), { tags } = await chat?.run(() => chat.forHistory()) ?? { tags: [] };
+      const kept = user.runningIn(context.chatId)?.type === "continue" ? context.messages.at(-1)?.id : undefined;
+      const states = context.chatMetadata.wi_state ?? {};
+      const count = (value) => typeof value === "number" ? value : 0;
+      const disabled = await hiddenWakes({
+        entries,
+        scanDepth: activationSettings.globalScanDepth,
+        passes: activationSettings.maxRecursionPasses,
+        cooling: Object.values(states).some((state) => count(state?.cooldownLeft) > 0),
+        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : strip(content, tags) })),
+        async look(entry) {
+          const stored = await spindle2.world_books.entries.get(entry.id, user.userId), state = stored ? states[stored.uid] : undefined;
+          if (!stored && (entry.sticky > 0 || entry.cooldown > 0 || entry.delay > 1))
+            return null;
+          return { vectorized: stored?.vectorized === true, stickyLeft: count(state?.stickyLeft), cooldownLeft: count(state?.cooldownLeft), delayCount: count(state?.delayCount) };
+        }
+      });
+      return disabled.length ? { disabled } : undefined;
+    } catch (error) {
+      spindle2.log.error(`The lorebooks are scanned with hidden blocks: ${text(error)}`);
+    }
+  }
+  let scanning = false;
+  function registerLoreScan() {
+    if (scanning || !spindle2.permissions.has("generation") || typeof spindle2.registerWorldInfoInterceptor !== "function")
+      return;
+    scanning = true;
+    spindle2.registerWorldInfoInterceptor(scanLore, 1000);
   }
   let intercepting = null;
   function registerInterceptor() {
     if (intercepting || !spindle2.permissions.has("interceptor"))
       return;
-    const stop = spindle2.registerInterceptor((messages, context) => intercept(messages, context), { priority: 100, match: { generationTypes: ["normal", "swipe", "regenerate", "continue"] } });
+    const stop = spindle2.registerInterceptor((messages, context) => intercept(messages, context), { priority: 100 });
     intercepting = () => {
       intercepting = null;
       if (typeof stop === "function")
@@ -26695,6 +27099,7 @@ function startBackend(spindle2) {
   }
   subscribe();
   registerInterceptor();
+  registerLoreScan();
   cleanup.push(spindle2.onFrontendMessage((payload, userId, session) => {
     if (!payload || typeof payload !== "object" || typeof payload.type !== "string" || !payload.type.startsWith("rw:"))
       return;
@@ -26703,9 +27108,12 @@ function startBackend(spindle2) {
   cleanup.push(spindle2.permissions.onChanged(({ permission, granted }) => {
     if (permission === "interceptor" && !granted)
       intercepting = null;
+    if (permission === "generation" && !granted)
+      scanning = false;
     if (granted) {
       subscribe();
       registerInterceptor();
+      registerLoreScan();
     }
     for (const user of users.values())
       user.startAgain();
