@@ -55,7 +55,11 @@ const redraw = () => { window.dispatchEvent(new Event('radiance-story-updated'))
 const storyUpdated = () => { if (running && !workspace?.home) redraw(); };
 // Upstream has these answers before it draws. Its card about an unreadable save stands where the pages do, and
 // drawing a page because one of them comes late would wipe it away.
-const statusChanged = () => { if (running && document.querySelector('#app > .app-shell')) redraw(); };
+// With another preset the page first asks whether that one was edited, and then draws itself (scripts/patches.ts).
+const statusChanged = (preset = false) => {
+  if (!running || !document.querySelector('#app > .app-shell')) return;
+  if (preset) window.dispatchEvent(new Event('radiance-preset-changed')); else redraw();
+};
 
 /** What builtinSummaries() of ui/dev-mode.js answers, for the preset in use instead of Dev mode's version in use. */
 const presets = (inUse: string | undefined) => RADIANCE_PRESETS.map(preset => ({ ...preset, active: preset.label === inUse }));

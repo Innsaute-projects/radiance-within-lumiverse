@@ -11,7 +11,7 @@ import type { BackendMessage, RadianceClient } from '../shared/contract';
 import type { ChatPage, FromFrame, ToFrame } from '../workspace/messages';
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
-import { useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
+import { boundPresetGoesFirst, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
 const UNABLE = 'Unable to open the workspace. Check the host version and the active chat.';
@@ -184,17 +184,23 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   // The backend can add the preset, but only this side can select it. As upstream, 'not-selected' is the answer
-  // when Lumiverse does not use it in time, for example because another one is bound to the chat.
-  async function useRelease(options: UsePresetOptions = {}): Promise<{ state: string }> {
-    const result = await useRadiancePreset(ctx, client, options);
-    if (!['added', 'selected', 'changed'].includes(result.state)) return result;
+  // when Lumiverse does not use it in time. Two answers are this port's own: 'superseded', when another one was
+  // chosen meanwhile, which then has the last word, and 'bound', with the words for it.
+  let choices = 0;
+  async function useRelease(options: UsePresetOptions = {}): Promise<{ state: string; message?: string }> {
+    const mine = ++choices, newest = () => mine === choices;
+    const { state } = await useRadiancePreset(ctx, client, options, newest);
+    if (!newest()) return { state: 'superseded' };
+    if (!presetWorked(state)) return { state };
     const until = Date.now() + PRESET_LIMIT;
-    const inUse = () => { const now = client.core?.snapshot.context; return now?.presetActive === true && (!options.name || now.presetName === options.name); };
-    while (!closed && !inUse()) {
-      if (Date.now() > until) return { state: 'not-selected' };
+    while (!closed) {
+      if (!newest()) return { state: 'superseded' };
+      const now = client.core?.snapshot.context;
+      if (now?.presetActive && (!options.name || now.presetName === options.name)) break;
+      if (Date.now() > until) return now?.presetBound ? { state: 'bound', message: boundPresetGoesFirst(now.presetName, options.name) } : { state: 'not-selected' };
       await new Promise(done => setTimeout(done, 100));
     }
-    return result;
+    return { state };
   }
 
   // Upstream knows at once whether a save worked. Here the page has shown it as saved by the time the backend

@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -8,4 +8,5 @@
+ snapshot.context.personaId: string
+ snapshot.context.presetActive: boolean
++snapshot.context.presetBound: boolean
+ snapshot.context.presetName: string
+ snapshot.context.userName: string

@@ -9,16 +9,16 @@ import { chat, messages, noChat, scope, snapshot } from './story';
 
 const { createViewCore } = await import(realCore ? '../../src/core/view-core' : './stand-in-core') as { createViewCore: typeof import('./stand-in-core').createViewCore };
 
-let sent: FrontendMessage[], calls: [string, ...unknown[]][], updates: number, news: number, closes: number, answers: Record<string, unknown>;
+let sent: FrontendMessage[], calls: [string, ...unknown[]][], updates: number, news: number, presets: number, closes: number, answers: Record<string, unknown>;
 const chatPage: ChatPage = { room: 'tab', dialogue: [{ assignment: 'a', index: 1, color: '#C8B5F1', before: null }] };
 let core: ViewCore, workspace: WorkspaceBridge;
 function open(change: Partial<Snapshot> = {}) {
-  sent = []; calls = []; updates = news = closes = 0;
+  sent = []; calls = []; updates = news = presets = closes = 0;
   answers = { releaseStatus: { state: 'complete' }, publicContextStatus: null, presetEdited: true, useRelease: { state: 'added' }, queuePublicContext: true, requestStoryUpdate: true, readActiveLore: { books: [{ id: 'b' }] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }] };
   core = createViewCore(snapshot(change), { clientId: 'frame', send: message => sent.push(message) });
   workspace = createBridge(core, {
     call: (async (method: string, ...args: unknown[]) => { calls.push([method, ...args]); return answers[method]; }) as any,
-    close: () => { closes++; }, storyUpdated: () => { updates++; }, statusChanged: () => { news++; }, chatPage: () => chatPage,
+    close: () => { closes++; }, storyUpdated: () => { updates++; }, statusChanged: preset => { news++; if (preset) presets++; }, chatPage: () => chatPage,
   });
   return workspace.bridge;
 }
@@ -121,6 +121,20 @@ test('the backend’s answers are kept for the page, which draws synchronously',
   expect(calls).toContainEqual(['useRelease', { restore: true }]);
   expect(await bridge.requestStoryUpdate('body')).toBe(true);
   expect((await bridge.readActiveLore()).books).toHaveLength(1);
+});
+
+test('another preset is news, also when nothing else changed', async () => {
+  open();
+  answers.releaseStatus = { state: 'selected-awaiting-request' };
+  await workspace.refreshStatus();
+  expect([news, presets]).toEqual([0, 0]);
+  const use = async (seq: number, context: object) => { workspace.receive({ type: 'rw:context', chatId: 'chat-1', seq, context: { ...chat, ...context } }); await workspace.refreshStatus(); };
+  await use(2, { presetName: 'Radiant Rays V3.4' });
+  expect([news, presets]).toEqual([1, 1]);
+  await use(3, { presetName: 'Radiant Rays V3.4' });
+  expect([news, presets]).toEqual([1, 1]);
+  await use(4, { presetName: 'Default', presetActive: false });
+  expect([news, presets]).toEqual([2, 2]);
 });
 
 test('without the preset nothing is asked, and the page hears that it is off', async () => {

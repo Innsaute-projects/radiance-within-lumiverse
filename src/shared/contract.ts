@@ -50,6 +50,8 @@ export interface ChatContext {
   presetName: string | null;
   /** Whether that preset is a Radiance Within one. The trackers only run then. */
   presetActive: boolean;
+  /** Whether a binding of the chat, the character, the persona or the connection chose that preset. Absent: not known. */
+  presetBound?: boolean;
 }
 
 /** One persisted text value. Keys are upstream's own localStorage keys (host-state.js, preferences.js). */

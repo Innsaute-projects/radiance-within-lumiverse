@@ -368,10 +368,65 @@ await check('the preset is not selected', async ({ page, frame, open, shot }) =>
 });
 
 await check('a preset bound to the chat goes first', async ({ page, frame, open }) => {
-  await page.evaluate(() => { const { lab } = window; lab.answers.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
+  await page.evaluate(() => { const { lab } = window; lab.presets.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
   await open('preset');
   await frame.getByRole('button', { name: 'Use the Radiance Within preset' }).click();
-  await frame.getByText('Lumiverse did not select the preset.').waitFor();
+  await frame.getByText('The Radiance Within preset is selected, but this chat still uses “Default”, which is bound to the chat, the character or the persona. Change that binding in Lumiverse to use Radiance Within here.').waitFor();
+  // One of ours is bound: that it runs is no sign that the chosen one does.
+  await page.evaluate(() => { window.lab.usePreset('Radiance Within Holo Alpha 1'); });
+  await frame.locator('.dm-version.active', { hasText: 'Radiance Within Holo Alpha 1' }).waitFor();
+  await frame.locator('.dm-version', { hasText: 'Radiant Rays' }).getByRole('button').click();
+  await frame.getByText('The “Radiant Rays V3.4” preset is selected, but this chat still uses “Radiance Within Holo Alpha 1”, which is bound').waitFor();
+  // Nothing is bound any more, and Lumiverse does not use the chosen one in time.
+  await page.evaluate(() => { Object.assign(window.lab.presets, { bound: false, unheard: true }); window.lab.usePreset('Radiance Within Holo Alpha 1'); });
+  await frame.locator('.dm-version', { hasText: 'Experimental' }).getByRole('button').click();
+  await frame.getByText('Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1 Experimental” in the presets.').waitFor();
+});
+
+await check('of two choices in quick succession the last one counts', async ({ page, frame, open }) => {
+  await open('preset');
+  const use = (name: string) => frame.locator('.dm-version', { hasText: name }).getByRole('button').click();
+  // The backend is still adding the first one when the second is chosen, and is done with it later.
+  await page.evaluate(() => { window.lab.presets.slow = { 'Radiant Rays V3.4': 1200 }; });
+  await use('Radiant Rays');
+  await use('Experimental');
+  await frame.getByText('Radiance Within Holo Alpha 1 Experimental is now in use.').waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await page.evaluate(() => window.lab.presets.selected), ['Radiance Within Holo Alpha 1 Experimental']);
+  // The first one is selected already, and its turn never comes.
+  await page.evaluate(() => { Object.assign(window.lab.presets, { slow: {}, unheard: true }); });
+  await use('Radiant Rays');
+  await page.waitForFunction(() => window.lab.presets.selected.length === 2);
+  await page.evaluate(() => { window.lab.presets.unheard = false; });
+  await frame.locator('.dm-version').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).getByRole('button').click();
+  await frame.getByText('Radiance Within Holo Alpha 1 is now in use.').waitFor();
+  await frame.locator('.dm-version.active').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).waitFor();
+  // Longer than a choice waits (PRESET_LIMIT). The first one has nothing to say, good or bad.
+  await frame.locator('body').evaluate((body: HTMLElement) => { (window as any).said = []; new MutationObserver(() => { (window as any).said.push(body.innerText); }).observe(body, { childList: true, subtree: true }); });
+  await page.waitForTimeout(4500);
+  const said = await frame.locator('body').evaluate((body: HTMLElement) => [...(window as any).said, body.innerText].join('\n'));
+  assert.doesNotMatch(said, /did not select|Radiant Rays V3\.4 is now in use/);
+});
+
+for (const [name, context] of [['', {}], [' without a chat', { chatId: null, characterId: null, characters: [] }]] as const) await check(`another preset is chosen elsewhere${name}`, async ({ page, frame, open }) => {
+  await page.evaluate((change: object) => { const { lab } = window; lab.answers.releaseStatus = { state: 'selected-awaiting-request' }; lab.answers.presetEdited = true; lab.start(lab.snapshot({ context: { ...lab.chat, ...change }, ...('chatId' in change ? { messages: [] } : {}) })); }, context);
+  await open('preset');
+  const banner = frame.locator('.release-banner', { hasText: 'was edited' });
+  await banner.getByText('The “Radiance Within Holo Alpha 1” preset was edited.').waitFor();
+  // Nothing checked yet, before and after: only the preset is another one.
+  await page.evaluate(() => { window.lab.answers.presetEdited = false; window.lab.usePreset('Radiant Rays V3.4'); });
+  await frame.locator('.dm-version.active', { hasText: 'Radiant Rays' }).waitFor();
+  assert.equal(await banner.count(), 0);
+  await page.evaluate(() => { window.lab.answers.presetEdited = true; window.lab.usePreset('Radiance Within Holo Alpha 1 Experimental'); });
+  await banner.getByText('The “Radiance Within Holo Alpha 1 Experimental” preset was edited.').waitFor();
+  // The page can be behind for a moment. Its button restores what it names.
+  await page.evaluate(() => { window.lab.answers.useRelease = { state: 'added' }; window.lab.answers.presetEdited = false; });
+  await frame.getByRole('button', { name: 'Restore the original preset' }).click();
+  await frame.getByText('The Radiance Within preset was added and selected.').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.lab.calls.filter(call => call.method === 'useRelease').map(call => call.args)), [[{ restore: true, name: 'Radiance Within Holo Alpha 1 Experimental' }]]);
+  await banner.waitFor({ state: 'detached' });
+  await page.evaluate(() => { window.lab.usePreset('Default'); });
+  await frame.locator('.dm-version.active').waitFor({ state: 'detached' });
 });
 
 await check('the presets can be chosen as in the original', async at => {
@@ -413,7 +468,7 @@ await check('a chosen preset that was edited, or that Lumiverse does not use', a
   await frame.locator('.dm-version', { hasText: 'Radiant Rays' }).getByRole('button').click();
   await frame.getByText('It was edited; you can restore it from the note at the top.').waitFor();
   // The one that was in use before is ours as well: that is no reason to take the chosen one for selected.
-  await page.evaluate(() => { const { lab } = window; lab.answers.useRelease = { state: 'selected' }; lab.answers.bound = true; });
+  await page.evaluate(() => { const { lab } = window; lab.answers.useRelease = { state: 'selected' }; lab.presets.refuses = true; });
   await frame.locator('.dm-version', { hasText: 'Experimental' }).getByRole('button').click();
   await frame.getByText('Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1 Experimental” in the presets.').waitFor();
   await frame.locator('.dm-version.active', { hasText: 'Radiant Rays' }).waitFor();

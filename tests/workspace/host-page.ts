@@ -51,15 +51,33 @@ const client: RadianceClient = {
   onChange: listener => core.onChange(listener),
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
-    // Lumiverse's part: the preset is selected, and the backend says so.
-    if (method === 'useRelease' && !answers.bound) setTimeout(() => tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName: (args[0] as { name?: string }).name ?? chat.presetName, presetActive: true } }), 50);
-    return structuredClone(answers[method]) as any;
+    if (method !== 'useRelease') return structuredClone(answers[method]) as any;
+    // In this Lumiverse a preset's id is its name.
+    const presetId = (args[0] as { name?: string }).name ?? chat.presetName!;
+    await new Promise(done => setTimeout(done, presets.slow[presetId] ?? 0));
+    return { ...answers.useRelease as object, presetId };
   },
   onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
   send,
   dispose() {},
 };
-const ctx: any = { ui: { showModal }, dom: { createSandboxFrame }, assets: { url: (path: string) => `/${path}` } };
+/** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `slow`: how long the backend takes to add one. */
+const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, slow: {} as Record<string, number>, timer: 0 };
+function usePreset(presetName: string): void {
+  tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName, presetActive: presetName !== 'Default', presetBound: presets.bound } });
+}
+const ctx: any = {
+  ui: { showModal }, dom: { createSandboxFrame }, assets: { url: (path: string) => `/${path}` },
+  host: { surfaces: {
+    list: () => [{ kind: 'entity_action', id: 'switch_preset' }],
+    async invoke(_ref: unknown, { presetId }: { presetId: string }) {
+      if (presets.refuses) throw new Error('HOST_ACTION_UNAVAILABLE:entity_action:switch_preset');
+      presets.selected.push(presetId);
+      clearTimeout(presets.timer); // only the last choice is saved
+      if (!presets.unheard) presets.timer = window.setTimeout(() => usePreset(presets.bound ? core.snapshot.context.presetName! : presetId), 150);
+    },
+  } },
+};
 
 function start(first: Snapshot): void {
   store.clear();
@@ -69,7 +87,7 @@ function start(first: Snapshot): void {
 start(snapshot());
 
 const lab = {
-  sent, calls, store, scope, answers, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
   open: (page?: string) => openWorkspace(ctx, client, page),
   nextSeq: () => ++seq,

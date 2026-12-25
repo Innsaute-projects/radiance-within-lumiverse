@@ -20,7 +20,8 @@ const IDLE = 10 * 60_000, MAX_IDLE_CHATS = 6;
 
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
-interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO }
+/** bound: a binding chose it, and not the person's selection. Only there when Lumiverse was asked which preset is in use. */
+interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
 
 /**
  * One loaded page. The client and the workspace frame in it hear the same messages, so they share the count.
@@ -142,8 +143,9 @@ export class UserSession {
   /** The preset a chat uses, or the one a generation came with. */
   async presetOf(chatId: string | null, choice: ContextChoice = {}): Promise<PresetInfo | null> {
     try {
-      const id = choice.presetId !== undefined ? choice.presetId : (await this.spindle.presets.getActive(chatId ?? undefined, this.userId)).preset_id;
-      return id ? await this.preset(id) : null;
+      if (choice.presetId !== undefined) return choice.presetId ? await this.preset(choice.presetId) : null;
+      const { preset_id: id, source } = await this.spindle.presets.getActive(chatId ?? undefined, this.userId), preset = id ? await this.preset(id) : null;
+      return preset && { ...preset, bound: ['chat', 'persona', 'character', 'connection'].includes(source) };
     } catch (error) {
       // Without the permission, a generation still says whether its preset carries our mark.
       if (choice.presetId && choice.presetMetadata !== undefined) return { id: choice.presetId, name: '', ours: carriesMark(choice.presetMetadata) };
@@ -191,11 +193,14 @@ export class UserSession {
     // A temporary chat has neither character nor persona.
     const [persona, preset, characters] = await Promise.all([
       metadata.temporary === true ? null : this.persona(choice.personaId), this.presetOf(chatId, choice), Promise.all(ids.map(id => this.character(id)))]);
+    // A generation names its preset without saying what chose it: what was known of the same one stays.
+    const before = chatId === null ? undefined : this.loadedChat(chatId)?.context;
+    const presetBound = preset?.bound ?? (preset && before?.presetName === preset.name ? before.presetBound : undefined);
     return {
       chatId, account: this.userId, personaId: persona?.id ?? null, userName: persona?.name || 'User',
       characterId: group ? (choice.speaker && ids.includes(choice.speaker) ? choice.speaker : null) : ids[0] ?? null,
       characters, groupId: group ? GROUP : null, branchedFrom: typeof metadata.branched_from === 'string' ? metadata.branched_from : null,
-      presetName: preset?.name || null, presetActive: preset?.ours === true,
+      presetName: preset?.name || null, presetActive: preset?.ours === true, ...(presetBound === undefined ? {} : { presetBound }),
     };
   }
 
