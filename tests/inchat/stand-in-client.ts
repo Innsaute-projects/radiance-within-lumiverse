@@ -1,6 +1,6 @@
 // A client over a make-believe backend. The test plays the backend through `lab`.
 import { createViewCore } from '../../src/core/view-core.ts';
-import type { BackendMessage, ChatContext, FrontendMessage, RadianceClient, Snapshot, StMessage, ViewCore } from '../../src/shared/contract.ts';
+import type { BackendMessage, ChatContext, FrontendMessage, RadianceClient, Snapshot, StMessage, StoreEntry, ViewCore } from '../../src/shared/contract.ts';
 import { chat, saved, story } from './story.ts';
 
 export function backend(change: Partial<Snapshot> = {}) {
@@ -19,7 +19,8 @@ export function backend(change: Partial<Snapshot> = {}) {
     core.onChange(what => { for (const listener of listeners) listener(what); });
     for (const listener of listeners) listener('chat');
   }
-  function tell(message: BackendMessage) { for (const relay of relays) relay(message); core!.apply(message); }
+  // In the order of client.ts: the core knows it first.
+  function tell(message: BackendMessage) { core!.apply(message); for (const relay of relays) relay(message); }
   const client: RadianceClient = {
     clientId: 'page', get core() { return core; }, send, dispose() {},
     onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -34,6 +35,7 @@ export function backend(change: Partial<Snapshot> = {}) {
     generating(generating: boolean, generationType = 'normal') { tell({ type: 'rw:generating', chatId: core!.snapshot.context.chatId!, generating, generationType }); },
     context(patch: Partial<ChatContext>) { const context = { ...core!.snapshot.context, ...patch }; tell({ type: 'rw:context', chatId: context.chatId, seq: ++seq, context }); },
     open(patch: Partial<ChatContext>, messages: StMessage[]) { tell({ type: 'rw:snapshot', snapshot: { ...core!.snapshot, seq: ++seq, context: { ...core!.snapshot.context, ...patch }, messages } }); },
+    store(entries: StoreEntry[]) { tell({ type: 'rw:store', seq: ++seq, entries }); },
     settings(settings: Record<string, unknown>) { tell({ type: 'rw:settings', seq: ++seq, settings }); },
   };
 }

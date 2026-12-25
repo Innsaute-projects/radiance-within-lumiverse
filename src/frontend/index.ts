@@ -1,6 +1,6 @@
 // The extension's page side, wired as upstream's index.js does it: the buttons at the message box, the World State
-// window and dock, the bar under each reply, dialogue colors, the drawer tab, and what keeps hidden updates out of
-// sight. Everything reads from one client; setup() returns what takes all of it away again.
+// window and dock, Character State under each reply or in that window, dialogue colors, the drawer tab, and what keeps
+// hidden updates out of sight. Everything reads from one client; setup() returns what takes all of it away again.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { createClient } from './client.ts';
 import { openWorkspace, workspaceOpen } from './workspace-window.ts';
@@ -12,7 +12,7 @@ import { createDock } from './inchat/dock.ts';
 import { createDrawer } from './inchat/drawer.ts';
 import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
-import { createReaders } from './inchat/readers.ts';
+import { createReaders, type Readers } from './inchat/readers.ts';
 import { presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
 import { attachVeil } from './inchat/veil.ts';
 import type { FrameServices } from './inchat/world-frame.ts';
@@ -36,7 +36,8 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     // First: a chat may be on the page already.
     cleanups.push(attachVeil(ctx, client, list));
     const dialogue = later(attachDialogueColors(ctx, client, list));
-    const memory = browserMemory(), readers = later(createReaders(client)), layer = later(createLayer(ctx));
+    const memory = browserMemory(), layer = later(createLayer(ctx));
+    const readers: Readers = later(createReaders(client, { people: () => bars.panel() }));
 
     let workspace: { close(): void } | null = null;
     cleanups.push(() => workspace?.close());

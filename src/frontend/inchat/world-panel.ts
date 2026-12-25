@@ -56,13 +56,14 @@ export function createWorldPanel({ content, scroller, readers, memory, view, ope
 
   // ------------------------------------------------------------- drawing --
   function draw() {
-    const data = readers.world(), scene = readers.scene(), abilities = readers.abilities();
+    const data = readers.world(), scene = readers.scene(), abilities = readers.abilities(), people = readers.people();
     values = readers.values();
     // Body State and the quest journal as the story left them: the stored values with the replies' reports applied.
     for (const projected of [readers.body(), readers.quests()]) if (projected && values) values = { ...values, ...projected };
     const layout = view.tab === 'layout' && systemOn(values, 'layout') ? readers.layout() : null;
     const html = String(renderWorldCard(data ? { ...data, active: readers.active(), presetName: readers.presetName() } : null,
-      { tab: view.tab, scene, values, megumin: false, folds: memory.get().folds ?? {}, layout, abilities })).replace(POWER, icon('power'));
+      { tab: view.tab, scene, values, megumin: false, folds: memory.get().folds ?? {}, layout, abilities, colorOf: readers.colors(),
+        people: people && { html: people[memory.get().bondsAll === true ? 'all' : 'here'] } })).replace(POWER, icon('power'));
     const same = clockless(html);
     if (same === drawn) return;
     const box = scroller(), top = box.scrollTop, before = shownTab(), focus = focusKey();
@@ -85,7 +86,7 @@ export function createWorldPanel({ content, scroller, readers, memory, view, ope
   function focusKey(): { attr: string; value: string } | null {
     const node = active();
     if (!node || !content.contains(node)) return null;
-    for (const attr of ['data-rw-tab', 'data-focus-key', 'data-text', 'data-nav', 'data-act']) { const value = node.getAttribute(attr); if (value) return { attr, value }; }
+    for (const attr of ['data-rw-tab', 'data-focus-key', 'data-text', 'data-rp-bonds', 'data-nav', 'data-act']) { const value = node.getAttribute(attr); if (value) return { attr, value }; }
     return { attr: '', value: '' };
   }
   const findFocus = (key: { attr: string; value: string }) => key.attr ? all(`[${key.attr}]`).find(node => node.getAttribute(key.attr) === key.value) ?? null : null;
@@ -162,6 +163,8 @@ export function createWorldPanel({ content, scroller, readers, memory, view, ope
       markCut();
       return;
     }
+    const whose = near('[data-rp-bonds]')?.dataset.rpBonds;
+    if (whose) { memory.patch({ bondsAll: whose === 'all' }); draw(); return; }
     const control = near('[data-action]'), name = control?.dataset.action ?? '';
     if (control && name.startsWith('body:')) { bodyClick(control); return; }
     if (control && name.startsWith('quest:')) { questClick(control); return; }

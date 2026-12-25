@@ -6,7 +6,7 @@ export interface Remembered {
   big?: boolean;
   /** Folds of the World State tab, by id. */
   folds?: Record<string, boolean>;
-  /** The Character State bar: everyone's bonds, and whether the newest is shown open. */
+  /** Character State: everyone's bonds, in the bars and in the window's tab, and whether the newest bar is shown open. */
   bondsAll?: boolean; stateOpen?: boolean;
 }
 export interface BrowserMemory { get(): Remembered; patch(patch: Remembered): void }

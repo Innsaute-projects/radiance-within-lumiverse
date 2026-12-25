@@ -46,7 +46,6 @@
 #radiance-hud-window.is-narrow .rp-inv-boxes > .is-hands { grid-column: 1 / -1; }
 #radiance-hud-window.is-narrow .rp-phase-dock { position: static; margin: 16px -12px -20px; padding: 12px; }
 #radiance-hud-window.is-narrow .rp-drawer-preview { display: none; }
-#radiance-hud-window.is-narrow .rp-you.is-compact { margin-bottom: 0; }
 
 /* In Lumiverse's own pop-up its header names the window and closes it. */
 #radiance-hud-window.is-modal { border-radius: 10px; }

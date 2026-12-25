@@ -102,11 +102,14 @@ describe('the Character State bar', () => {
     const swiped = [...chat.slice(0, -1), { ...chat.at(-1)!, swipe_id: 1 }] as StMessage[];
     expect(marks.of(swiped).at(-1)).not.toBe(first.at(-1));
   });
-  test('only the last reply is being written', () => {
+  test('only the last reply is being written, and not one that was finished before', () => {
     const chat = story();
-    expect(writingIndex(chat, false)).toBe(-1);
-    expect(writingIndex(chat, true)).toBe(6);
-    expect(writingIndex([...chat, message(true, 'Hm.')], true)).toBe(-1);
+    expect(writingIndex(chat, null, null)).toBe(-1);
+    for (const type of ['swipe', 'regenerate', 'continue']) expect(writingIndex(chat, type, 'm7')).toBe(6);
+    // Another member of a group answers, or you sent nothing: the last reply stands finished until the new one is there.
+    expect(writingIndex(chat, 'normal', chat[6]!.lumiId)).toBe(-1);
+    expect(writingIndex([...chat, reply('Morning.', {})], 'normal', chat[6]!.lumiId)).toBe(7);
+    expect(writingIndex([...chat, message(true, 'Hm.')], 'normal', null)).toBe(-1);
   });
 });
 

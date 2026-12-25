@@ -40,7 +40,7 @@ async function visit(options: object) {
     edge: page.locator('#radiance-dock-tab'),
     /** What has the focus: its text, or its title. */
     focused: (): Promise<string> => page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; return node?.innerText?.trim() || node?.title || node?.tagName || ''; }),
-    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), bars: page.locator('.radiance-cstate'),
+    hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'), bars: page.locator('.radiance-cstate:not(.is-tab)'),
   };
 }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
@@ -370,6 +370,56 @@ await check('in the bubble style', async ({ go, page, shot, pause, bars }) => {
     const again = await bars.last().boundingBox(), row = await page.locator('[data-component$="Message"]').last().boundingBox();
     assert.ok(again.y >= row.y + row.height - 1, JSON.stringify([again, row]));
   } finally { await lab.request('PUT', '/settings/chatDisplayMode', { value: 'minimal' }); }
+});
+await check('Character State in the window', async ({ go, page, shot, pause, world, hud, bars }) => {
+  const id = await lab.newChat('In the window');
+  await play(id);
+  await go(id);
+  const frame = page.frameLocator('iframe[title="Radiance Within workspace"]'), text = () => hud.locator('[data-rw-panel="people"]').innerText();
+  // Chosen on the page of the workspace that upstream has for it.
+  const choose = async (place: string) => {
+    if (!await hud.count()) await world();
+    await hud.locator('.radiance-hud-page').click();
+    await frame.locator('[data-nav="blocks"]').first().click();
+    await frame.locator(`[data-action="dock:people"][data-place="${place}"]`).click();
+    await pause(500);
+    await page.locator('#radiance-within-dialog > header .menu_button').click();
+    await pause(500);
+  };
+  const turn = (trust: string) => ({ text: `${'She waits, and the rain goes on. '.repeat(12)}\n\n${hidden({ Bonds_Update: [`Mira.Trust: ${trust}`] })}`, delayMs: 60, chunkSize: 6 });
+  await choose('window');
+  try {
+    assert.equal(await bars.count(), 0);
+    await world();
+    await hud.locator('[data-rw-tab="people"]').click();
+    assert.match(await text(), /you came back to her first/);
+    await shot('window-people');
+    // Each reply is shown when it is finished. Until then, what it was told: a reply that is written anew, the story without it.
+    const written = async (now: RegExp, then: RegExp, what: string) => {
+      await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
+      for (let n = 0; n < 4; n++) {
+        await pause(200);
+        const [sign, shown] = [await hud.locator('.radiance-hud-where').innerText(), await text()];
+        assert.ok(/Reply in progress/i.test(sign) && now.test(shown), `${what}, while it is written: ${sign}\n${shown}`);
+      }
+      await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
+      await pause(1200);
+      const shown = await text();
+      assert.ok(then.test(shown), `${what}, finished: ${shown}`);
+      assert.equal(await bars.count(), 0, what);
+    };
+    await lab.script([turn('+1 (you listened)')]);
+    // The window lies over the send button.
+    void lab.send('I listen.', { chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you listened/, 'a new reply');
+    await lab.script([turn('-1 (you looked away)')]);
+    void lab.regenerate({ chatId: id }).catch(() => {});
+    await written(/came back to her first/, /you looked away/, 'written anew');
+    await lab.deleteMessage((await lab.lastReply(id)).id, id);
+    await pause(1000);
+    assert.match(await text(), /came back to her first/, 'deleted');
+  } finally { await choose('reply'); }
+  assert.ok(await bars.count() >= 1);
 });
 await check('dock', async ({ go, tab, page, shot, pause, dock, edge, hud, world }) => {
   const chat = await theChat(), width = (value: string) => lab.request('PUT', '/settings/chatWidthMode', { value });

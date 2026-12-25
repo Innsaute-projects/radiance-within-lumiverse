@@ -1,0 +1,9 @@
+# task-2: ede4f06 and uncommitted changes against baseline (ede4f06)
+# source  src/frontend/inchat/character-bar.ts | 89 +++++++++++++++++++++++++++++++++++++++++++++++++---------------------------
+# source  src/frontend/inchat/inchat.css       |  1 -
+# source  src/frontend/inchat/local.ts         |  2 +-
+# source  src/frontend/inchat/readers.ts       | 22 +++++++++++++++----
+# source  src/frontend/inchat/styles.ts        |  2 +-
+# source  src/frontend/inchat/world-panel.ts   |  9 +++++---
+# source  src/frontend/index.ts                |  9 ++++----
+UNCHANGED
