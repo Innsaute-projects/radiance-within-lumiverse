@@ -146,7 +146,12 @@ await check('the preset, from the drawer, in a group', async ({ go, page, shot }
   await page.locator('button[class*="_drawerTab_"]').dispatchEvent('click');
   await page.waitForTimeout(500);
   await page.locator('button[title="Radiance Within"]').click();
-  await page.locator('.tab [data-do="world"]').waitFor();
+  // Lumiverse's bug (docs/NEXT.md, item 1), and the drawer is only the way to the preset here: once more, and it is said.
+  if (!await page.locator('.tab [data-do="world"]').waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+    console.log('note  the drawer tab did not open at the first click');
+    await page.locator('button[title="Radiance Within"]').click();
+    await page.locator('.tab [data-do="world"]').waitFor();
+  }
   if (await page.locator('.tab [data-do="preset"]').count()) await page.locator('.tab [data-do="preset"]').click();
   await page.getByText('On in this chat').waitFor();
   await shot('drawer');

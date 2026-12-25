@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes a checkout or a fresh worktree ready. Safe to run again; a few seconds once the shared tools exist.
-# Shared by all worktrees, in ~/.cache/radiance-within-lumiverse: bun, playwright, the Lumiverse source.
+# Shared by all worktrees, in ~/.cache/radiance-within-lumiverse: bun, playwright with its Firefox and WebKit, the Lumiverse source.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 # One bun for this repo and for Lumiverse in the lab. Another version prints the same code differently, so after changing
@@ -20,6 +20,9 @@ package bun bun "$BUN_VERSION"
 [ "$(bun --version 2>/dev/null)" = "$BUN_VERSION" ] || (cd "$RW_TOOLS/bun/node_modules/bun" && node install.js)
 [ "$(bun --version)" = "$BUN_VERSION" ] || { echo "bun $BUN_VERSION did not install" >&2; exit 1; }
 package playwright playwright "$PLAYWRIGHT_VERSION"
+# For scripts/check.sh --browsers. What is there already is not fetched again.
+export PLAYWRIGHT_BROWSERS_PATH="$RW_TOOLS/browsers"
+node "$RW_TOOLS/playwright/node_modules/playwright/cli.js" install firefox webkit
 
 source="$RW_TOOLS/lumiverse-source"
 [ -d "$source" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "$LUMIVERSE_TAG" https://github.com/prolix-oc/Lumiverse "$source"

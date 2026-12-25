@@ -1,0 +1,3 @@
+# task-5: b0d1b2d and uncommitted changes against b0d1b2d (b0d1b2d)
+# source  lab/config.ts | 10 ++++++++++
+UNCHANGED

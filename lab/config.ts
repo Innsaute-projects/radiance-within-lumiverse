@@ -11,6 +11,16 @@ export const LAB_HOME = resolve(process.env.LAB_HOME || join(TOOLS, 'lab'));
 export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || join(TOOLS, 'lumiverse-source'));
 export const PLAYWRIGHT = resolve(process.env.PLAYWRIGHT || join(TOOLS, 'playwright/node_modules/playwright/index.mjs'));
 export const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+/** Which browser the two browser tests use: BROWSER=firefox or webkit, else the installed Chrome. */
+export const BROWSER = process.env.BROWSER || 'chrome';
+export async function launch() {
+  // Looked at only here: other programs have a BROWSER of their own meaning, and the rest of the lab does not care.
+  if (!['chrome', 'firefox', 'webkit'].includes(BROWSER)) throw new Error(`BROWSER=${BROWSER} is not chrome, firefox or webkit`);
+  // Playwright reads it when it is loaded. scripts/setup.sh puts its Firefox and WebKit there.
+  process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(TOOLS, 'browsers');
+  const playwright = await import(PLAYWRIGHT);
+  return BROWSER === 'chrome' ? playwright.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] }) : playwright[BROWSER].launch();
+}
 export const LUMIVERSE = join(LAB_HOME, 'lumiverse');
 /** The same bun runs this repo's scripts and Lumiverse. */
 export const BUN = join(TOOLS, 'bun', 'node_modules', '.bin', 'bun');

@@ -3,15 +3,14 @@
 //
 //   bun tests/workspace/browser.ts [folder for screenshots]
 //
-// Not part of `bun test`: it needs Chrome and playwright (CHROME and PLAYWRIGHT say where).
+// Not part of `bun test`: it needs Chrome and playwright (CHROME and PLAYWRIGHT say where). BROWSER=firefox or webkit runs it there.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { CHROME, PLAYWRIGHT, SHOTS } from '../../lab/config.ts';
+import { BROWSER, launch, SHOTS } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
 import { realCore, serve } from './harness';
 
-const { chromium } = await import(PLAYWRIGHT);
 const shots = process.argv[2] ?? join(SHOTS, 'workspace');
 await mkdir(shots, { recursive: true });
 /** ONLY=phone runs the checks with that word in their name. */
@@ -20,7 +19,12 @@ const PAGES = ['preset', 'addons', 'writing', 'blocks', 'world', 'inventory', 'b
   'relationships', 'notebook', 'settings'];
 
 const site = await serve();
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await launch();
+// Two things Playwright's WebKit does on any page, also without the extension. scripts/check.sh shows the lines.
+const webkit = BROWSER === 'webkit';
+if (webkit) console.log(`exception: webkit: pages are compared without their spaces: its innerText leaves out the space where a line wraps before an inline box
+exception: webkit: a download's name has _ for each space: Playwright's Linux build writes it so`);
+const unspaced = (text: string) => webkit ? text.replaceAll(' ', '') : text, saved = (name: string) => webkit ? name.replaceAll(' ', '_') : name;
 const problems: string[] = [];
 let failed = 0;
 
@@ -124,7 +128,7 @@ for (const [name, query, context] of [['', '', {}], [' without the preset', '?pr
     const original = await visit('original', undefined, query);
     const [theirs, ours] = [await everything(original), await everything(at)];
     await original.context.close();
-    for (const id of Object.keys(theirs)) assert.equal(withoutDevMode(ours[id]!), withoutDevMode(said(theirs[id]!)), id);
+    for (const id of Object.keys(theirs)) assert.equal(unspaced(withoutDevMode(ours[id]!)), unspaced(withoutDevMode(said(theirs[id]!))), id);
     assert.equal(await at.frame.locator('[data-nav="devmode"], [data-action^="dev:"]').count(), 0);
   });
 }
@@ -318,7 +322,7 @@ await check('the fixed presets can be downloaded', async ({ page, frame, open })
   await open('preset');
   for (const name of ['Radiance Within Holo Alpha 1', 'Radiant Rays V3.4', 'Radiance Within Holo Alpha 1 Experimental']) {
     const [download] = await Promise.all([page.waitForEvent('download'), frame.locator('.s-release-fallback').getByRole('link', { name, exact: true }).click()]);
-    assert.equal(download.suggestedFilename(), `${name}.json`);
+    assert.equal(download.suggestedFilename(), saved(`${name}.json`));
     assert.ok(Buffer.from(await Bun.file(await download.path()).arrayBuffer()).equals(Buffer.from(await Bun.file(join(import.meta.dir, `../../upstream/release/${name}.json`)).arrayBuffer())), 'byte for byte');
   }
 });
@@ -425,7 +429,8 @@ for (const [name, context] of [['', {}], [' without a chat', { chatId: null, cha
   await frame.getByText('The Radiance Within preset was added and selected.').waitFor();
   assert.deepEqual(await page.evaluate(() => window.lab.calls.filter(call => call.method === 'useRelease').map(call => call.args)), [[{ restore: true, name: 'Radiance Within Holo Alpha 1 Experimental' }]]);
   await banner.waitFor({ state: 'detached' });
-  await page.evaluate(() => { window.lab.usePreset('Default'); });
+  // The restored one may not be confirmed yet (host-page.ts, 150 ms), and only the last choice counts.
+  await page.evaluate(() => { clearTimeout(window.lab.presets.timer); window.lab.usePreset('Default'); });
   await frame.locator('.dm-version.active').waitFor({ state: 'detached' });
 });
 
