@@ -125,8 +125,8 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     readPresetMode: () => context().presetActive ? 'release' : null,
     readReleaseStatus: status,
     ...readers,
-    useRelease: async (options: { restore?: boolean }) => {
-      const result = await host.call('useRelease', options);
+    useRelease: async ({ restore, name }: { restore?: boolean; name?: unknown }) => {
+      const result = await host.call('useRelease', { restore, ...(typeof name === 'string' ? { name } : {}) });
       void refreshStatus();
       return result;
     },

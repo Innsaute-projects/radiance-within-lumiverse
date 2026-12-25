@@ -1,17 +1,18 @@
 // Starts upstream's workspace page inside the sandboxed frame: waits for the snapshot, builds the core and the
 // bridge over it, and only then runs ui/main.js, which reads the bridge while it loads.
+import { setEngineSizes } from '#up/ui/engine-sizes.js';
 import { createViewCore } from '../core/view-core';
 import type { BackendMessage, ViewCore } from '../shared/contract';
 import { createBridge, type WorkspaceBridge } from './bridge';
-import type { CallMethod, ChatPage, FromFrame, ToFrame } from './messages';
+import type { CallMethod, ChatPage, FromFrame, PresetSummary, ToFrame } from './messages';
 import { installSandboxHelpers } from './sandbox';
 
 declare global {
   interface Window {
     /** Lumiverse puts this into every sandbox frame. */
     spindleSandbox: { postMessage(payload: unknown): void; onMessage(handler: (payload: unknown) => void): () => void };
-    /** Read by the patched main.js (scripts/patches.ts). */
-    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string };
+    /** Read by the patched main.js and story-panels.js (scripts/patches.ts). */
+    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string; presets(inUse: string | undefined): unknown[] };
   }
 }
 
@@ -20,6 +21,8 @@ declare global {
 declare const RADIANCE_CAT: string;
 /** Files upstream's page links to, by address: gzip, in base64. */
 declare const RADIANCE_FILES: Record<string, string>;
+/** The shipped presets, the default first. */
+declare const RADIANCE_PRESETS: PresetSummary[];
 
 const CALL_TIMEOUT = 60_000;
 /** Upstream story-runtime-requests.js: where it notes what became of a requested update. */
@@ -54,6 +57,14 @@ const storyUpdated = () => { if (running && !workspace?.home) redraw(); };
 // drawing a page because one of them comes late would wipe it away.
 const statusChanged = () => { if (running && document.querySelector('#app > .app-shell')) redraw(); };
 
+/** What builtinSummaries() of ui/dev-mode.js answers, for the preset in use instead of Dev mode's version in use. */
+const presets = (inUse: string | undefined) => RADIANCE_PRESETS.map(preset => ({ ...preset, active: preset.label === inUse }));
+/** The token popover measures the preset in use, as Dev mode has it measure its version; with another preset, the default. */
+function measure(): void {
+  const name = core?.snapshot.context.presetName;
+  setEngineSizes((RADIANCE_PRESETS.find(preset => preset.label === name) ?? RADIANCE_PRESETS[0]!).sizes);
+}
+
 function requestClose(force = false): void {
   // Upstream's page asks first when an editor holds unsaved changes or the last save failed.
   if (!force && running && !window.dispatchEvent(new Event('radiance-before-close', { cancelable: true }))) post({ type: 'ws:stay' });
@@ -80,6 +91,7 @@ function receive(message: BackendMessage): void {
     resyncing = true;
     return;
   }
+  if (message.type === 'rw:snapshot' || message.type === 'rw:context') measure();
   switch (message.type) {
     // What index.js calls notifyFrame for: the chat's messages, the end of a reply, and the receipts of what the
     // workspace asked for.
@@ -111,7 +123,8 @@ async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<vo
   catch (error) { console.error('[Radiance Within] The workspace has no chat to work on.', error); }
   // The page draws its sidebar anew all the time; a blob keeps the long address out of its text.
   const cat = URL.createObjectURL(new Blob([fromBase64(RADIANCE_CAT.split(',')[1]!)], { type: 'image/webp' }));
-  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat };
+  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets };
+  measure();
   await import('#up/ui/main.js');
   running = true;
   post({ type: 'ws:open' });

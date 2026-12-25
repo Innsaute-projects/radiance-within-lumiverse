@@ -11,6 +11,14 @@ export interface ChatPage {
   dialogue: { assignment: string; index: number; color: string; before: string | null }[];
 }
 
+/** A shipped preset as the Preset page's card and the token popover show it (release/version-store.js and engine-format.js). */
+export interface PresetSummary {
+  label: string;
+  note: string;
+  stats: { chars: number; tokens: number; sections: number };
+  sizes: { core: number; planning: number; style: number };
+}
+
 export type ToFrame =
   /** Answers ws:ready. `page` is the page to open on, `clientId` marks the store writes made in this frame. */
   | { type: 'ws:init'; clientId: string; snapshot: Snapshot; page: string | null; chatPage: ChatPage }

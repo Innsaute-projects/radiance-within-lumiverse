@@ -5,6 +5,9 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { RELEASES } from '#up/release/contract.js';
+import { sizeGroups } from '#up/release/engine-format.js';
+import { createVersionStore, loadBuiltinSources } from '#up/release/version-store.js';
+import type { PresetSummary } from '../src/workspace/messages';
 import { patches, patchPlugin } from './patches';
 
 const root = join(import.meta.dir, '..');
@@ -37,6 +40,16 @@ async function presetFiles(): Promise<Record<string, string>> {
   return files;
 }
 
+/** The shipped presets as upstream's Dev mode lists and measures them. Here they are measured once, by the build. */
+export async function presetSummaries(): Promise<PresetSummary[]> {
+  const sources = new URL('../upstream/release/sources/', import.meta.url);
+  const store = createVersionStore({ read: () => null, write() {}, loadBuiltin: () => loadBuiltinSources(sources, (url: URL) => fetch(url)) });
+  await store.ensureLoaded();
+  const { versions, builtinError } = store.state();
+  if (builtinError || versions.length !== RELEASES.length) throw new Error(`The shipped presets could not be measured. ${builtinError ?? ''}`);
+  return versions.map(({ label, note, stats, id }: any) => ({ label, note, stats, sizes: sizeGroups(store.get(id)) }));
+}
+
 /** Replaces the one place `find` stands at. */
 function swap(text: string, find: string | RegExp, replace: string): string {
   const count = text.split(find).length - 1;
@@ -61,7 +74,8 @@ async function script({ external = ['/scripts/world-info.js'], minify = true, pl
     entrypoints: [join(root, 'src/workspace/boot.ts')], root, target: 'browser', format: 'esm', minify, external,
     // scripts/build.ts passes the patches too; this copy of them reports what it changed.
     plugins: [...plugins.filter(plugin => plugin.name !== patcher.name), patcher],
-    define: { RADIANCE_CAT: JSON.stringify(await dataUri(join(assets, 'cat.webp'), 'image/webp')), RADIANCE_FILES: JSON.stringify(await presetFiles()) },
+    define: { RADIANCE_CAT: JSON.stringify(await dataUri(join(assets, 'cat.webp'), 'image/webp')), RADIANCE_FILES: JSON.stringify(await presetFiles()),
+      RADIANCE_PRESETS: JSON.stringify(await presetSummaries()) },
     throw: false,
   });
   if (!result.success || result.outputs.length !== 1) throw new Error(`The workspace script did not build.\n${result.logs.map(String).join('\n')}`);

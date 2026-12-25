@@ -1,0 +1,12 @@
+# task-3: ede4f06 and uncommitted changes against baseline (ede4f06)
+# source  scripts/build-workspace.ts       | 16 +++++++++++++++-
+# source  scripts/patches.ts               | 34 +++++++++++++++++++++++++++++++++-
+# source  src/backend/preset.ts            |  7 ++++---
+# source  src/frontend/workspace-window.ts | 27 +++++++++++++++++++--------
+# source  src/shared/contract.ts           |  4 ++--
+# source  src/workspace/boot.ts            | 21 +++++++++++++++++----
+# source  src/workspace/bridge.ts          |  4 ++--
+# source  src/workspace/messages.ts        |  8 ++++++++
+workspace_desktop_preset: 69 lines came, 43 went   tasks/scope/task-3/workspace_desktop_preset.diff
+workspace_phone_preset: 69 lines came, 43 went   tasks/scope/task-3/workspace_phone_preset.diff
+CHANGED 2 areas

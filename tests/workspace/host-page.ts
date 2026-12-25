@@ -52,7 +52,7 @@ const client: RadianceClient = {
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
     // Lumiverse's part: the preset is selected, and the backend says so.
-    if (method === 'useRelease' && !answers.bound) setTimeout(() => tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName: chat.presetName, presetActive: true } }), 50);
+    if (method === 'useRelease' && !answers.bound) setTimeout(() => tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName: (args[0] as { name?: string }).name ?? chat.presetName, presetActive: true } }), 50);
     return structuredClone(answers[method]) as any;
   },
   onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
