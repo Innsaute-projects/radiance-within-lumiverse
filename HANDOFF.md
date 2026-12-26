@@ -5,6 +5,9 @@
   - The most important for the player: B-3 (hidden text back on the page), B-2 (edit in the wrong story), C-4, C-3, C-5.
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
 - **With the fixes:** see T3-1 in the lab ("This tab is inactive", two tabs of one browser) and write its rows into `CHANGES.md` (W2.md). Tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
+- **After all tasks, look at with the user (their wish, 26 December):**
+  - T3-1: a second tab of the same browser makes Lumiverse switch the first one off, and the workspace closes with it (seen in the lab, `tasks/task-8.report.md`; setting: Account, "Enforce one active browser tab"). Is there anything the port should do about it?
+  - Updating the port by itself when the original has a new version: do 0.6.4 as a written, repeatable procedure first, then try it once by hand in a cloud session (needs a push first), then a weekly cloud task that stops at a finished branch and a summary; the user approves the merge. To solve there: agents and skills into the repo, Firefox and WebKit downloads, no session links, tests' time limits on 4 cores.
 - **The user's own list:** issue texts to post, `tasks/outside-bugs.md`; ten minutes on a real phone.
 - **Machine:** WSL gets 8 GB (the gate needs about 5.5). `/tmp` is lost at a restart. Never more than three labs. `check.sh --e2e` can fail on the drawer tab alone (D-9): run that part again.
 - **Tools:** new worktrees start on local `main` now (`.claude/settings.local.json`; check it at the first launch). Keepalive was fixed today (backup: `~/.claude/backups/keepalive-before-2026-12-26`): ask agents for a `Keepalive:` section again, the hook has not run inside Claude Code since.
