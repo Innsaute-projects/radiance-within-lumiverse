@@ -141,3 +141,4 @@
 2026-12-26 11:37:05	9	built	four review fixes, check.sh PASS; report appended
 2026-12-26 11:37:33	9	verify	CONCERNS 1
 2026-12-26 11:37:46	9	done	9cc3974 verified (round 2, CONCERNS 1): the workspace hears when a late check is done, fixed by orch at the merge
+2026-12-26 11:50:34	orch	note	wave 3 merged: check --browsers --e2e PASS in one run, seams PASS; scope: the post-history block in 3 presets (D-13), rw:updated after a late check (D-20); baseline 04c6f50 (now baseline-v5) -> 270e0e4
