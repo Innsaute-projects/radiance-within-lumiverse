@@ -36,7 +36,8 @@ browser() { # File, browser. In parts where the file can: its checks do not depe
 }
 if [ $# -gt 0 ]; then
   tests=() files=()
-  for path in "$@"; do case "$path" in */browser.ts) files+=("$path");; *) tests+=("./${path#./}");; esac; done
+  for path in "$@"; do case "$path" in */browser.ts) files+=("$path");; tests/e2e/*) [ -n "$e2e" ] || { echo "$path needs a real Lumiverse: --e2e" >&2; exit 2; };; # runs below, with all of them
+     *) tests+=("./${path#./}");; esac; done
   [ ${#tests[@]} -gt 0 ] && units "${tests[@]}"
 else
   files=(tests/*/browser.ts)

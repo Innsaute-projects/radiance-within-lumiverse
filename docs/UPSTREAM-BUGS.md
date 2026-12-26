@@ -31,3 +31,6 @@ Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run"
 3. **`ctx.state.get('ui.layout')` always gives zeros.** It looks for class names that the build renames. Run.
 4. **An interceptor's `match: { isDryRun }` never matches.** `interceptor-pipeline.ts` compares `isDryRun` with a context that has only `dryRun`
    (`generate.service.ts`). With `isDryRun: false` it never runs at all. Run.
+5. **Deleting a branch takes the audio from the chat it came from**, and the other way round. `chats.service.ts`, `cleanupMessageAttachments` and its
+   `Async` twin delete audio files without asking who else names them; for images they ask. To see it: a message with an audio attachment, branch the
+   chat there, delete the branch. `GET /api/v1/audio/<id>` is 404 while the first chat still names it. Run.

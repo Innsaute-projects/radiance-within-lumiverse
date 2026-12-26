@@ -40,8 +40,9 @@ export function pathOf(key: string): string {
 }
 
 export interface Saved { key: string; value: string; rev: number }
-/** wake: ends the pause before the next try. */
-interface Job { text: string | null; done: Promise<void>; wake(): void }
+/** wake: ends the pause before the next try. waiting: who is told whether the text got to disk (written). */
+interface Job { text: string | null; done: Promise<void>; wake(): void; waiting: ((there: boolean) => void)[] }
+const answer = (job: Job, there: boolean) => { for (const tell of job.waiting.splice(0)) tell(there); };
 /** The longest pause between two tries, in ms. Short: until one succeeds, a restart loses the text. */
 const SLOWEST = 3_000;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -50,6 +51,7 @@ export class UserFiles {
   /** Files that could not be read. They are set aside, never overwritten. */
   private unreadable = new Set<string>();
   private jobs = new Map<string, Job>();
+  private stopped = false;
 
   /** told: hears each time a text could not be saved, and with null once it is saved after all. */
   constructor(private spindle: SpindleAPI, private userId: string, private told: (key: string, error: string | null) => void = () => {}) {}
@@ -109,10 +111,25 @@ export class UserFiles {
   /** Saves a text, or with null removes it. Does not wait. A text that cannot be saved is tried again for as long as it takes. */
   write(key: string, value: string | null, rev: number): void {
     const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
-    if (job) { job.text = text; job.wake(); return; }
-    const next: Job = { text, done: Promise.resolve(), wake() {} };
+    if (job) { if (text === null) answer(job, false); job.text = text; job.wake(); return; }
+    const next: Job = { text, done: Promise.resolve(), wake() {}, waiting: [] };
     this.jobs.set(path, next);
     next.done = this.run(key, path, next);
+  }
+  /**
+   * Whether what was written last for this key gets to disk. True once it is there. False as soon as a try fails
+   * (it goes on being tried), and when the key is removed or the extension stops before that.
+   */
+  written(key: string): Promise<boolean> {
+    if (this.stopped) return Promise.resolve(false);
+    const job = this.jobs.get(pathOf(key));
+    if (!job) return Promise.resolve(true);
+    return job.text === null ? Promise.resolve(false) : new Promise(resolve => { job.waiting.push(resolve); });
+  }
+  /** The extension stops: nobody is left waiting for a write. */
+  stop(): void {
+    this.stopped = true;
+    for (const job of this.jobs.values()) answer(job, false);
   }
   private async run(key: string, path: string, job: Job): Promise<void> {
     await null; // writes of the same moment go together
@@ -133,6 +150,7 @@ export class UserFiles {
       } catch (error) {
         if (++failures <= 5 || failures % 100 === 0) this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
         if (job.text !== null) this.told(key, messageOf(error));
+        answer(job, false);
         // Quickly at first, then every few seconds, and at once when there is something newer to save.
         if (job.text !== text) continue;
         await new Promise<void>(resolve => {
@@ -144,6 +162,7 @@ export class UserFiles {
       }
       if (job.text !== text) continue;
       if (failures) { this.spindle.log.info(`${path} is saved after all.`); this.told(key, null); }
+      answer(job, true);
       break;
     }
     this.jobs.delete(path);
@@ -154,7 +173,7 @@ export class UserFiles {
     const folderOf = (kind: string, [owner, folder]: string[]) => folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
     // Nothing that still waits to be written may bring a file back.
     const waiting = [...this.jobs].filter(([path]) => { const [kind, ...rest] = path.split('/'); return folderOf(kind!, rest) !== null; }).map(([, job]) => job);
-    for (const job of waiting) { job.text = null; job.wake(); }
+    for (const job of waiting) { answer(job, false); job.text = null; job.wake(); }
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (waiting.length) await Promise.race([Promise.all(waiting.map(job => job.done)), new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
     clearTimeout(timer);
