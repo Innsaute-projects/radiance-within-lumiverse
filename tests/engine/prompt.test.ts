@@ -32,6 +32,13 @@ describe('macros in custom blocks', () => {
     expect(asked()[0]!.commit).toBe(false);
   });
 
+  // Lumiverse 1.3 says `dryRun`, its published type `isDryRun`.
+  test('a dry run is known by the name in the published type too', async () => {
+    const { host, chat, asked } = await start('At {{time}}');
+    await host.generate(chat, 'normal', { dry: true, dryName: 'isDryRun' });
+    expect(asked()[0]!.commit).toBe(false);
+  });
+
   // Lumiverse would answer with the empty message the reply is written into.
   test('the last message is the player\'s, not the reply being written', async () => {
     const { table: made, chat, asked } = await start('Answer to: {{lastMessage}} / {{ lastUserMessage }} / {{LASTCHARMESSAGE}} / {{lastMessageId}}');

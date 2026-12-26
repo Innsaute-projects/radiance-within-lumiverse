@@ -75,7 +75,8 @@ slots (awaiting each `filter`), puts them in, and emits the prompt-ready and set
 
 SillyTavern joins all slots of one depth and role into **one** message, in the order of their sorted names, separated by a newline.
 The port does the same: one system message right after the last chat-history message (`__isChatHistory`), before the preset's
-post-history blocks. On `continue`, where the last history message is the reply being continued, it goes before that message.
+post-history blocks. On `continue` Lumiverse has moved the
+reply being continued behind those blocks and no longer counts it as history, so the instruction stands before it.
 
 Macros in the instruction are filled as SillyTavern fills them, over the whole text and before the secret filter: first the names
 and last messages, which the port knows better (compat `substituteParams`), then the rest by Lumiverse's `macros.resolve`, with open
@@ -106,7 +107,7 @@ stored reply, and `mes` is simply the stored text of the active swipe. Four plac
 
 - **The page**: `src/frontend/inchat/veil.ts`.
 - **The history of a prompt**: `stripHistory` in `src/backend/prompt.ts`, upstream's own filter message by message, for every generation
-  type. The reply being continued keeps its text.
+  type. The reply being continued keeps its text: Lumiverse no longer counts it as history.
 - **The lorebook scan**: `src/backend/world-info.ts`. Upstream's filter runs before SillyTavern's scan. Lumiverse scans before the prompt
   interceptor, but `registerWorldInfoInterceptor` lets an extension vote entries off for one prompt. So the scan is worked out twice, with
   the messages as they are and as upstream's filter leaves them, and only the difference is voted off. The host keeps some settings to
@@ -144,8 +145,8 @@ stored reply, and `mes` is simply the stored text of the active swipe. Four plac
 
 Upstream keeps one workspace per account, character or group, chat and persona. The keys stay in upstream's format
 (`host-state.js`), with Lumiverse ids in them: user id, character id or group id, chat id, persona id (`none` without one).
-Lumiverse chat ids never change, so upstream's code for moving workspaces after renames is not ported. A deleted chat's or character's
-workspaces are deleted.
+Lumiverse chat ids never change, so upstream's code for moving workspaces after renames is not ported. A deleted chat's
+workspaces are deleted. A deleted character's chats go first, each named by itself, so theirs go too.
 
 A reply update's identity (`replyKey` in `ui/reply-blocks.js`) hashes the reply's dates and the update's text. `send_date` and `gen_started` are
 therefore built only from `swipe_dates[swipe_id]`, which Lumiverse keeps through edits, Continue and branches.

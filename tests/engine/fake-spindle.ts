@@ -28,6 +28,8 @@ export interface GenerateOptions {
   stopAfter?: number;
   fail?: boolean;
   dry?: boolean;
+  /** The name the interceptor is told of a dry run by. */
+  dryName?: 'dryRun' | 'isDryRun';
   presetId?: string | null;
   personaId?: string;
   speaker?: string;
@@ -255,7 +257,7 @@ export class FakeLumiverse {
     try {
       if (options.stopAfter === 0) setImmediate(() => controller.abort(new Error('stopped')));
       const left = await this.scanLore(chatId, { exclude }), messages = this.assemble(chatId, type, exclude, target?.id);
-      const context = { chatId, connectionId: 'c1', personaId: options.personaId ?? this.settings.get(`${user} activePersonaId`), generationType: type, dryRun: dry, userId: user, presetId, presetMetadata: preset?.metadata?.[IDENTIFIER] };
+      const context = { chatId, connectionId: 'c1', personaId: options.personaId ?? this.settings.get(`${user} activePersonaId`), generationType: type, [options.dryName ?? 'dryRun']: dry, userId: user, presetId, presetMetadata: preset?.metadata?.[IDENTIFIER] };
       const { messages: prompt, breakdown = [] } = await this.intercept(messages, context, controller.signal);
       if (dry) return { prompt, breakdown, left };
       if (options.answer) text = options.answer(prompt.map(item => item.content).join('\n'));

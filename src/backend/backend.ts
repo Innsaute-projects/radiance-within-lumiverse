@@ -6,7 +6,7 @@ import holoEngine from '#up/release/sources/Radiance Within Holo Alpha 1 - Core 
 import raysEngine from '#up/release/sources/Radiant Rays V3.4 - Core Engine and CoT.json';
 import { engineName, RELEASES } from '#up/release/contract.js';
 import { meguminCleanup } from '#up/release/engine-format.js';
-import { isStopped, type PromptContext } from './chat-session';
+import { isPreview, isStopped, type PromptContext } from './chat-session';
 import { STORY_TYPES, hideSecrets, strip, stripHistory, type PromptMessage } from './prompt';
 import { UserSession } from './user-session';
 import { hiddenWakes } from './world-info';
@@ -91,7 +91,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
    * story replies get the trackers' instruction. What fails takes nothing else with it.
    */
   async function intercept(given: PromptMessage[], context: PromptContext) {
-    const user = userOf(context.userId), type = context.generationType || 'normal', story = STORY_TYPES.includes(type), dry = context.dryRun === true;
+    const user = userOf(context.userId), type = context.generationType || 'normal', story = STORY_TYPES.includes(type), dry = isPreview(context);
     if (!user || typeof context.chatId !== 'string') return given;
     let messages = given, active = false;
     try {

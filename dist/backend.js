@@ -1376,20 +1376,16 @@ function isStaged(message) {
 }
 
 class ChatMirror {
-  options;
   changed;
   chat = [];
   raw = [];
   made = new WeakMap;
+  options = {};
   objects = new Map;
   held = null;
   waiting = false;
-  constructor(options = {}, changed = () => {}) {
-    this.options = options;
+  constructor(changed = () => {}) {
     this.changed = changed;
-  }
-  get messages() {
-    return this.raw;
   }
   find(id) {
     return id === undefined ? undefined : this.raw.find((message) => message.id === id);
@@ -1427,7 +1423,7 @@ class ChatMirror {
     this.raw = this.raw.filter((message) => message.id !== id);
     this.publish();
   }
-  hold(length = this.chat.length) {
+  hold(length) {
     this.held ??= [...this.chat];
     if (length < this.chat.length)
       this.chat.length = length;
@@ -1490,7 +1486,6 @@ class ChatMirror {
 class EventSource {
   onError;
   lists = new Map;
-  onces = new WeakMap;
   constructor(onError = () => {}) {
     this.onError = onError;
   }
@@ -1503,29 +1498,14 @@ class EventSource {
   on(event, listener) {
     this.list(event).push(listener);
   }
-  makeLast(event, listener) {
-    this.removeListener(event, listener);
-    this.on(event, listener);
-  }
   makeFirst(event, listener) {
     this.removeListener(event, listener);
     this.list(event).unshift(listener);
   }
-  once(event, listener) {
-    const own = (...args) => {
-      this.removeListener(event, own);
-      return listener(...args);
-    };
-    this.onces.set(listener, own);
-    this.on(event, own);
-  }
   removeListener(event, listener) {
-    const list = this.lists.get(event), own = this.onces.get(listener), at = list ? list.findIndex((item) => item === listener || item === own) : -1;
+    const list = this.lists.get(event), at = list ? list.indexOf(listener) : -1;
     if (at >= 0)
       list.splice(at, 1);
-  }
-  off(event, listener) {
-    this.removeListener(event, listener);
   }
   async emit(event, ...args) {
     for (const listener of [...this.lists.get(event) ?? []]) {
@@ -1535,9 +1515,6 @@ class EventSource {
         this.onError(event, error);
       }
     }
-  }
-  count() {
-    return [...this.lists.values()].reduce((sum, list) => sum + list.length, 0);
   }
 }
 var EVENT_NAMES = [
@@ -1568,7 +1545,7 @@ function presetFor({ presetActive, presetName }) {
     return known ? presetName : releaseName;
   return known ? null : presetName;
 }
-function createCompat({ chat, context, settings, saveSettings, onError }) {
+function createCompat({ chat, context, onError }) {
   const eventSource = new EventSource(onError), slots = new Map;
   const characters = () => context().characters.map(({ id, name }) => ({ avatar: id, name, data: {} }));
   const speaker = () => {
@@ -1583,10 +1560,7 @@ function createCompat({ chat, context, settings, saveSettings, onError }) {
     chat,
     eventSource,
     eventTypes,
-    event_types: eventTypes,
     mainApi: "openai",
-    streamingProcessor: null,
-    powerUserSettings: {},
     get chatId() {
       return context().chatId ?? undefined;
     },
@@ -1613,14 +1587,9 @@ function createCompat({ chat, context, settings, saveSettings, onError }) {
       const { branchedFrom } = context();
       return branchedFrom ? { main_chat: branchedFrom } : {};
     },
-    get extensionSettings() {
-      return { radianceWithin: settings() };
-    },
     get chatCompletionSettings() {
       return { preset_settings_openai: presetFor(context()) ?? undefined, prompts: [], prompt_order: [] };
     },
-    getPresetManager: () => ({ getSelectedPresetName: () => context().presetName ?? undefined, getAllPresets: () => [] }),
-    saveSettingsDebounced: () => saveSettings(),
     substituteParams: (text, upTo = chat.length) => {
       const told = chat.slice(0, upTo);
       const lastOf = (user) => told.findLast((message) => user === undefined || message.is_user === user && !message.is_system)?.mes ?? "";
@@ -1690,11 +1659,6 @@ function createStore(entries = [], onWrite = () => {}) {
   return {
     getItem: (key) => get(String(key)),
     setItem: (key, value) => write(String(key), String(value)),
-    removeItem: (key) => write(String(key), null),
-    key: (index) => [...values.keys()][index] ?? null,
-    get length() {
-      return values.size;
-    },
     revOf: (key) => revs.get(key) ?? 0,
     entries: () => [...values].map(([key, value]) => ({ key, value, rev: revs.get(key) ?? 0 })),
     adopt(key, value, rev) {
@@ -23377,7 +23341,6 @@ function attachWriting({ getContext, currentScope, storage, isReleaseSelected })
 
 // src/core/core.ts
 var strict = { strict: true, nativeMode: true };
-var noPage = { querySelectorAll: () => [], defaultView: null };
 var plainPage = (light) => ({
   body: null,
   documentElement: null,
@@ -23397,7 +23360,7 @@ function isReadable(text) {
 }
 function createCore(options) {
   const { store, chat, context, settings } = options;
-  const compat = createCompat({ chat, context, settings, saveSettings: options.saveSettings, onError: options.onError });
+  const compat = createCompat({ chat, context, onError: options.onError });
   const getContext = () => compat.host;
   const isActive = () => context().presetActive;
   const account = () => context().account;
@@ -23588,8 +23551,7 @@ function createCore(options) {
     return true;
   }
   const story = createStoryJournal();
-  const dialogue = attachDialogue({ getContext, currentScope, document: options.document ?? noPage, storage: settled, enabledForContext: isActive });
-  dialogue.refresh();
+  const dialogue = attachDialogue({ getContext, currentScope });
   const nativeServices = { getContext, currentScope, storage: settled, isReleaseSelected: isActive, onUpdate: () => options.onUpdate?.() };
   const requests = createStoryRequests(nativeServices);
   const sounds = attachSounds(nativeServices);
@@ -23625,7 +23587,7 @@ function createCore(options) {
     return read.values;
   }
   function refresh() {
-    for (const service of [dialogue, sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing])
+    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing])
       service.refresh();
   }
   return {
@@ -28202,7 +28164,6 @@ var spindle_default = {
 };
 
 // src/shared/contract.ts
-var PROTOCOL = 1;
 var IDENTIFIER = "radiance_within";
 var MAX_VALUE = 5000000;
 var TOO_LARGE = "Workspace too large to save. Export a copy.";
@@ -28605,10 +28566,10 @@ function strip(text, tags) {
   const chat = [{ is_user: false, mes: text }];
   return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
 }
-function stripHistory(messages, tags, keep) {
+function stripHistory(messages, tags) {
   const out = [];
   for (const message of messages) {
-    if (!message.__isChatHistory || message.role === "user" || keep !== undefined && message.sourceMessageId === keep) {
+    if (!message.__isChatHistory || message.role === "user") {
       out.push(message);
       continue;
     }
@@ -28643,15 +28604,17 @@ async function hideSecrets(messages, type, active) {
   await eventSource.emit(eventTypes.GENERATION_STARTED, type, {}, false);
   await eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun: false });
 }
-function storyPlace(messages, type, continued) {
+function storyPlace(messages, type) {
   const last = messages.findLastIndex((message) => message.__isChatHistory === true);
   if (last >= 0)
-    return type === "continue" && messages[last].role === "assistant" && messages[last].sourceMessageId === continued ? last : last + 1;
+    return last + 1;
   const reply = type === "continue" ? messages.findLastIndex((message) => message.role === "assistant") : -1;
   return reply >= 0 ? reply : messages.length;
 }
 
 // src/backend/chat-session.ts
+var isPreview = (context) => context.dryRun === true || context.isDryRun === true;
+
 class Stopped extends Error {
 }
 
@@ -28673,7 +28636,7 @@ class ChatSession {
     this.user = user;
     this.chatId = chatId;
     this.context = context;
-    this.mirror = new ChatMirror({}, (from) => user.sendMessages(this, from));
+    this.mirror = new ChatMirror((from) => user.sendMessages(this, from));
     this.core = this.makeCore(this.mirror.chat, () => this.context);
   }
   makeCore(chat, context, dry = false) {
@@ -28809,26 +28772,26 @@ class ChatSession {
   async forHistory() {
     if (!this.loaded)
       await this.refresh();
-    return { tags: customBlockTags(this.core.values()), last: this.target("continue", undefined) };
+    return customBlockTags(this.core.values());
   }
-  target(type, running, named) {
-    const last = this.mirror.chat.at(-1), id = running?.targetMessageId ?? named;
+  target(type, running) {
+    const last = this.mirror.chat.at(-1), id = running?.targetMessageId;
     if (id && this.mirror.find(id))
       return id;
     return type !== "normal" && last && !last.is_user ? last.lumiId : undefined;
   }
   async prompt(messages, given) {
-    const { signal, generationType: type } = given, dry = given.isDryRun === true || given.dryRun === true;
+    const { signal, generationType: type } = given, dry = isPreview(given);
     const check = () => {
       if (signal?.aborted)
         throw new Stopped;
     };
     check();
     const running = dry ? undefined : this.user.runningIn(this.chatId);
-    const choice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? given.characterId ?? this.context.characterId };
+    const choice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? this.context.characterId };
     await this.refresh(dry ? {} : choice);
     check();
-    const target = this.target(type, running, given.excludeMessageId);
+    const target = this.target(type, running);
     const at = this.mirror.indexOf(target);
     const length = at < 0 || type === "continue" ? this.mirror.chat.length : type === "normal" ? at : at + 1;
     if (dry) {
@@ -28886,7 +28849,7 @@ class ChatSession {
     const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry, signal);
     check();
     if (text)
-      out.splice(storyPlace(out, type, target), 0, { role: "system", content: text });
+      out.splice(storyPlace(out, type), 0, { role: "system", content: text });
     await hideSecrets(out, type, true);
     await compat.emit("CHAT_COMPLETION_PROMPT_READY", { chat: out, dryRun: false });
     await compat.emit("CHAT_COMPLETION_SETTINGS_READY", { type, messages: out });
@@ -29137,8 +29100,7 @@ class UserFiles {
       if (await this.disk.exists(path, this.userId))
         text = await this.disk.read(path, this.userId);
       else if (await this.disk.exists(`${path}.new`, this.userId)) {
-        const found = this.parse(await this.disk.read(`${path}.new`, this.userId), key);
-        return found;
+        return this.parse(await this.disk.read(`${path}.new`, this.userId), key);
       } else
         return null;
     } catch (error) {
@@ -29233,12 +29195,8 @@ class UserFiles {
     }
     this.jobs.delete(path);
   }
-  async flush() {
-    while (this.jobs.size)
-      await Promise.all([...this.jobs.values()].map((job) => job.done));
-  }
-  async forget({ chat, character }) {
-    const folderOf = (kind, [owner, folder]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}` : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
+  async forget(chat) {
+    const folderOf = (kind, [owner, folder]) => folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
     const waiting = [...this.jobs].filter(([path]) => {
       const [kind, ...rest] = path.split("/");
       return folderOf(kind, rest) !== null;
@@ -29759,22 +29717,15 @@ class UserSession {
     const chat = this.chats.get(chatId);
     this.chats.delete(chatId);
     chat?.dispose();
-    this.dropKeys((parts) => parts[3] === chatId);
-    await this.files.forget({ chat: chatId });
-  }
-  async forgetCharacter(character) {
-    this.dropKeys((parts) => parts[1] === "character" && parts[2] === character);
-    await this.files.forget({ character });
-  }
-  dropKeys(match) {
     for (const { key } of this.store.entries()) {
       const parts = scopeParts(key) ?? receiptScope(key);
-      if (parts && match(parts)) {
+      if (parts?.[3] === chatId) {
         this.store.adopt(key, null, this.store.revOf(key) + 1);
         this.writers.delete(key);
         this.unsaved.delete(key);
       }
     }
+    await this.files.forget(chatId);
   }
   contextChanged() {
     for (const chat of this.chats.values())
@@ -29865,8 +29816,6 @@ class UserSession {
     page.chatId = context.chatId;
     const info = chat ? this.running.get(chat.chatId) : undefined;
     const snapshot = {
-      protocol: PROTOCOL,
-      version: String(this.spindle.manifest.version ?? ""),
       seq: ++page.seq,
       context,
       messages: chat ? chat.mirror.chat.map(toWire) : [],
@@ -30367,7 +30316,6 @@ var EVENTS = {
   GENERATION_ENDED: "generation",
   GENERATION_STOPPED: "generation",
   CHARACTER_EDITED: "characters",
-  CHARACTER_DELETED: "characters",
   PERSONA_CHANGED: "personas",
   PRESET_CHANGED: "presets",
   PRESET_DELETED: "presets"
@@ -30435,9 +30383,6 @@ function startBackend(spindle2) {
       case "GENERATION_STOPPED":
         user.finished(payload.chatId, payload.generationId, "stopped", payload.messageId);
         break;
-      case "CHARACTER_DELETED":
-        user.forgetCharacter(payload.id).catch((error) => user.warn("Could not remove a deleted character", error));
-        break;
       case "CHARACTER_EDITED":
       case "PERSONA_CHANGED":
         user.contextChanged();
@@ -30464,7 +30409,7 @@ function startBackend(spindle2) {
     }
   }
   async function intercept(given, context) {
-    const user = userOf(context.userId), type = context.generationType || "normal", story = STORY_TYPES2.includes(type), dry = context.isDryRun === true || context.dryRun === true;
+    const user = userOf(context.userId), type = context.generationType || "normal", story = STORY_TYPES2.includes(type), dry = isPreview(context);
     if (!user || typeof context.chatId !== "string")
       return given;
     let messages = given, active = false;
@@ -30480,10 +30425,10 @@ function startBackend(spindle2) {
           user.warn("Could not open the chat", error);
           return null;
         });
-        const { tags, last } = await chat?.run(() => chat.forHistory()).catch((error) => {
+        const tags = await chat?.run(() => chat.forHistory()).catch((error) => {
           user.warn("Could not read the chat's own blocks", error);
-        }) ?? { tags: [], last: undefined };
-        messages = stripHistory(given, tags, type === "continue" ? last : undefined);
+        }) ?? [];
+        messages = stripHistory(given, tags);
         if (story && chat)
           return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
       } else if (story && !dry) {
@@ -30510,7 +30455,7 @@ function startBackend(spindle2) {
         return;
       if (!(await user.presetOf(context.chatId))?.ours)
         return;
-      const chat = await user.openChat(context.chatId), { tags } = await chat?.run(() => chat.forHistory()) ?? { tags: [] };
+      const chat = await user.openChat(context.chatId), tags = await chat?.run(() => chat.forHistory()) ?? [];
       const kept = user.runningIn(context.chatId)?.type === "continue" ? context.messages.at(-1)?.id : undefined;
       const states = context.chatMetadata.wi_state ?? {};
       const count = (value) => typeof value === "number" ? value : 0;

@@ -23,7 +23,7 @@ export interface Running {
   answers?: string | null;
 }
 
-/** What Lumiverse 1.3 gives an interceptor. The published type names fields it does not have yet. */
+/** What Lumiverse 1.3 gives an interceptor. */
 export interface PromptContext {
   userId?: string;
   chatId: string;
@@ -31,9 +31,14 @@ export interface PromptContext {
   personaId?: string | null;
   presetId?: string | null;
   presetMetadata?: unknown;
+  /** A preview of the prompt, by the name Lumiverse 1.3 sends. */
   dryRun?: boolean;
+  /** The same by the name its published type gives, for a Lumiverse that keeps to it. */
+  isDryRun?: boolean;
   signal?: AbortSignal;
 }
+
+export const isPreview = (context: PromptContext): boolean => context.dryRun === true || context.isDryRun === true;
 
 class Stopped extends Error {}
 
@@ -176,7 +181,7 @@ export class ChatSession {
 
   /** Writes the trackers' instruction into the prompt of a story reply, whose history is clean already. Only inside run(). */
   async prompt(messages: PromptMessage[], given: PromptContext): Promise<InterceptorResultDTO> {
-    const { signal, generationType: type } = given, dry = given.dryRun === true;
+    const { signal, generationType: type } = given, dry = isPreview(given);
     const check = () => { if (signal?.aborted) throw new Stopped(); };
     check();
     const running = dry ? undefined : this.user.runningIn(this.chatId);
