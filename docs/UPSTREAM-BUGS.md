@@ -1,7 +1,7 @@
 # Bugs that are not the port's
 
-Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; on 26 December 2026 none was fixed in the original's 0.6.4 or on
-Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
+Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; none is fixed in the original's 0.6.6, and on 26 December 2026 none was
+fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
 
 ## In Radiance Within (the original)
 

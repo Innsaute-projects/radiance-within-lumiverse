@@ -313,5 +313,6 @@ saved state after the story
  "writing.note": true,
  "writing.window": "10",
  "writing.ignore": [],
+ "writing.own": [],
  "world.notes": "A note."
 }

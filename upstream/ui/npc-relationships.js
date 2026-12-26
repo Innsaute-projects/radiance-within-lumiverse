@@ -4,9 +4,9 @@ import { alreadySo,
   relationshipView, relationshipLabel, getRelationshipData, upsertRelationshipActor, changeKind, changeTitle,
   addRelationshipConnection, appendRelationshipEvent, addRelationshipExample, normalizeRelationshipData,
   relationshipExampleNeeds, relationshipExampleStatus, restoreRelationshipExample,
-  planRelationshipRemoval, hasHiddenRelationshipText, isBlankRelationshipText, isLove
+  hideRelationship, planRelationshipRemoval, hasHiddenRelationshipText, isBlankRelationshipText, isLove
 } from './npc-relationship-model.js';
-import { RELATIONS_ABSORBED_MAX, relationsHost, relationsProjection, relationsPrompt, relationsTakeIn, relationsTracking, removedTie, traitsIn, welcomeRelation, withoutRelation } from './relations-tracking.js';
+import { RELATIONS_ABSORBED_MAX, relationsHost, relationsProjection, relationsPrompt, relationsTakeIn, relationsTracking, removedTie, stepBegan, traitsIn, welcomeRelation, withoutRelation } from './relations-tracking.js';
 import { storyPeople } from './story-people.js';
 import { forget } from './last-reply.js';
 import { daysBetween, pointOf } from './story-due.js';
@@ -299,7 +299,7 @@ function currentDetail(view, connection, knownById = null) {
   // "Since" dates the step they are at; a quarrel or a kind word on the way is only the last change.
   const when = !overview ? 'As of' : turns.length < 2 ? alreadySo(connection.origin, current) ? 'First told' : 'Since' : turns.at(-2).state.bond === current.bond ? 'Last change' : 'Since';
   const facts = [[when, current.storyTime], ['Source', current.source], ['Behind it', connection.note]].filter(([, text]) => text);
-  return `<aside class="nr-detail"><header><span class="nr-eyebrow">${overview ? 'How they stand today' : 'What your character knows'}</span>${originBadge(connection)}</header><div class="nr-detail-pair"><div>${avatar(a, 'is-large')}<strong>${esc(a.name)}</strong></div><span>${icon('link')}</span><div>${avatar(b, 'is-large')}<strong>${esc(b.name)}</strong></div></div><div class="nr-current-badges">${bondBadge(current)}${toneBadge(current)}</div><p class="nr-current-summary">${esc(current.summary)}</p>${knownById ? beliefPanel(connection, knownById.get(connection.id)) : ''}${unseen === null ? '' : `<div class="nr-find-out">${button(icon('eye') + ' Your character finds out', 'reveal', `data-connection="${esc(connection.id)}" data-sequence="${unseen}" ${focusKey('find-out', connection.id)} ${full ? 'disabled title="This journal is full"' : ''}`, 'nr-text-button')}</div>`}${stepsPath(connection)}${facts.length ? `<dl class="nr-current-meta">${facts.map(([name, text]) => `<div><dt>${name}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>` : ''}<div class="nr-detail-footer">${changes ? button(icon('book') + ` ${changes} ${changes === 1 ? 'change' : 'changes'}`, 'history', attrs('history'), 'nr-text-button') : ''}${overview ? `${full ? '<span class="nr-limit-note">This journal is full</span>' : ''}${button(icon('plus') + ' Record a change', 'event-new', `${attrs('event-new')} ${full ? 'disabled' : ''}`)}` : ''}</div>${overview ? `<div class="nr-detail-remove">${button(icon('pen') + ' Correct', 'connection-edit', attrs('detail-edit'), 'nr-text-button')}${button(icon('trash') + ' Remove', 'connection-remove', attrs('detail-remove'), 'nr-text-button nr-danger')}</div>` : ''}${latest && changes ? `<div class="nr-latest"><span>Last change</span><strong>${esc(latest.title)}</strong><p>${esc(latest.summary)}</p>${disclosureTag(latest)}</div>` : ''}</aside>`;
+  return `<aside class="nr-detail"><header><span class="nr-eyebrow">${overview ? 'How they stand today' : 'What your character knows'}</span>${originBadge(connection)}</header><div class="nr-detail-pair"><div>${avatar(a, 'is-large')}<strong>${esc(a.name)}</strong></div><span>${icon('link')}</span><div>${avatar(b, 'is-large')}<strong>${esc(b.name)}</strong></div></div><div class="nr-current-badges">${bondBadge(current)}${toneBadge(current)}</div><p class="nr-current-summary">${esc(current.summary)}</p>${knownById ? beliefPanel(connection, knownById.get(connection.id)) : ''}${knownById ? `<div class="nr-find-out">${unseen === null ? '' : button(icon('eye') + ' Your character finds out', 'reveal', `data-connection="${esc(connection.id)}" data-sequence="${unseen}" ${focusKey('find-out', connection.id)} ${full ? 'disabled title="This journal is full"' : ''}`, 'nr-text-button')}${knownById.has(connection.id) ? button(icon('moon') + ' Your character does not know after all', 'hide', `data-connection="${esc(connection.id)}" ${focusKey('hide', connection.id)}`, 'nr-text-button') : ''}</div>` : ''}${stepsPath(connection)}${facts.length ? `<dl class="nr-current-meta">${facts.map(([name, text]) => `<div><dt>${name}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>` : ''}<div class="nr-detail-footer">${changes ? button(icon('book') + ` ${changes} ${changes === 1 ? 'change' : 'changes'}`, 'history', attrs('history'), 'nr-text-button') : ''}${overview ? `${full ? '<span class="nr-limit-note">This journal is full</span>' : ''}${button(icon('plus') + ' Record a change', 'event-new', `${attrs('event-new')} ${full ? 'disabled' : ''}`)}` : ''}</div>${overview ? `<div class="nr-detail-remove">${button(icon('pen') + ' Correct', 'connection-edit', attrs('detail-edit'), 'nr-text-button')}${button(icon('trash') + ' Remove', 'connection-remove', attrs('detail-remove'), 'nr-text-button nr-danger')}</div>` : ''}${latest && changes ? `<div class="nr-latest"><span>Last change</span><strong>${esc(latest.title)}</strong><p>${esc(latest.summary)}</p>${disclosureTag(latest)}</div>` : ''}</aside>`;
 }
 // Journal filters live for this page visit only and never include hidden records.
 const filterActive = () => Object.values(filters).some(Boolean);
@@ -322,7 +322,8 @@ function undisclosedChange(connection) {
   return connection.history.some(event => event.kind !== 'discovery' && event.visibility === 'offscreen' && event.sequence > knownAt);
 }
 function revealControl(connection, sequence, visibility) {
-  if (mode !== 'overview' || visibility !== 'offscreen') return '';
+  if (mode !== 'overview') return '';
+  if (visibility === 'known') return button(icon('moon') + ' They do not know this after all', 'hide', `data-connection="${esc(connection.id)}" data-sequence="${sequence}" ${focusKey('hide', connection.id, sequence)}`, 'nr-text-button nr-reveal');
   if (revealed(connection, sequence)) return `<span class="nr-revealed">${icon('eye')}Your character found out</span>`;
   return button(icon('eye') + ' Your character finds out', 'reveal', `data-connection="${esc(connection.id)}" data-sequence="${sequence}" ${focusKey('reveal', connection.id, sequence)} ${journalFull(connection) ? 'disabled title="This journal is full"' : ''}`, 'nr-text-button nr-reveal');
 }
@@ -509,7 +510,7 @@ function openConnectionEditor(api, connection = null) {
   const view = viewOf(api.state, 'overview'), names = [...new Set([...view.actors.map(actor => actor.name), ...peopleMet(api.state)])].slice(0, 120);
   const people = connection ? '' : `<datalist id="nr-people">${names.map(name => `<option value="${esc(name)}"></option>`).join('')}</datalist><div class="nr-form-grid">${['a', 'b'].map(name => field(editorLabels[name], input(name, '', RELATIONSHIP_LIMITS.name, 'Name').replace('<input ', '<input list="nr-people" autocomplete="off" '))).join('')}</div>`;
   const tie = tieFields(connection?.current || { bond: 'interest', tone: 'warm', summary: '' }, 'What draws them to each other (optional)', 'e.g. He stays until her shop closes.');
-  const rest = connection ? '' : `<div class="nr-form-grid">${field('Does your character know?', select('visibility', visibilityOptions, 'offscreen'))}${field('Since when (optional)', input('storyTime', nowIn(api.state), RELATIONSHIP_LIMITS.storyTime, 'e.g. Early spring'))}</div>`;
+  const rest = connection ? field('Since when (optional)', input('storyTime', stepBegan(dataOf(api.state), connection.id).storyTime, RELATIONSHIP_LIMITS.storyTime, 'e.g. 12 May, Year 417'), 'The day this step began. The AI is told how long ago that was.') : `<div class="nr-form-grid">${field('Does your character know?', select('visibility', visibilityOptions, 'offscreen'))}${field('Since when (optional)', input('storyTime', nowIn(api.state), RELATIONSHIP_LIMITS.storyTime, 'e.g. Early spring'))}</div>`;
   api.modal({ title: connection ? `Correct ${pairTitle(view, connection)}` : 'Add a couple', size: 'wide', body: editor(api, 'connection', connection ? { id: connection.id } : { id: uid('connection'), isNew: true }, 'The couple you typed is not saved.', `${connection ? '' : `<div class="nr-notice">${icon('info')}<p>For a love interest or couple among the people around your character. Your character’s own ties are in Bonds.</p></div>`}${people}${tie}${rest}`), footer: `${cancel}${button(icon('save') + (connection ? ' Save' : ' Add couple'), 'connection-save', '', 'btn btn-primary')}` });
   focusFirstField();
 }
@@ -563,6 +564,7 @@ function saveConnection(api, form, target) {
   if (!target.isNew) {
     const connection = data.connections.find(item => item.id === target.id);
     if (!connection) throw new TypeError('This couple is no longer available.');
+    const shownSince = stepBegan(data, connection.id).storyTime;
     // The present state is put right where it was written.
     const record = connection.events.findLast(event => event.kind !== 'discovery') ?? connection.baseline, before = record.state, state = stateOf(form, before);
     record.state = { ...state, summary: summary || relationshipLabel(state) };
@@ -574,6 +576,9 @@ function saveConnection(api, form, target) {
     }
     if (record.sequence && record.summary === before.summary && summary) record.summary = summary;
     if (record.sequence) record.id = uid('change');
+    // Since when they are at this step.
+    const since = read(form, 'storyTime');
+    if (form.querySelector('[name="storyTime"]') && since !== shownSince) { const began = stepBegan(data, connection.id); began.storyTime = since; if (began.sequence) began.id = uid('change'); }
     if (connection.origin === 'story') connection.origin = 'manual';
     commit(api, data);
     return target.id;
@@ -643,6 +648,13 @@ export function handleNPCRelationshipAction(name, element, api) {
     else if (action === 'actor-remove') openRemoval(api, { kind: 'actor', id: data.id });
     else if (action === 'connection-remove') openRemoval(api, { kind: 'connection', id: data.id });
     else if (action === 'event-remove') openRemoval(api, { kind: 'event', id: data.id, connectionId: data.connection });
+    else if (action === 'hide') {
+      requireOverview();
+      const connection = shownConnection(api, data.connection), moment = data.sequence === undefined ? null : Number(data.sequence);
+      commit(api, hideRelationship(dataOf(api.state), connection.id, moment));
+      selected = connection.id;
+      finish(api, moment === null ? 'Your character knows nothing of them now.' : 'Your character does not know this now.', [`nr:reveal:${connection.id}:${moment}`, `nr:find-out:${connection.id}`, `nr:row:${connection.id}`]);
+    }
     else if (action === 'remove-confirm') removeRecord(api, checkedDraft(api, element, 'remove').draft.target);
     else if (action === 'actor-save') {
       const { form, draft } = checkedDraft(api, element, 'actor'), current = dataOf(api.state), actor = current.actors.find(item => item.id === draft.target.id), said = read(form, 'name').replace(/\s+/g, ' ');

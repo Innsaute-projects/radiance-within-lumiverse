@@ -1668,6 +1668,83 @@ function createStore(entries = [], onWrite = () => {}) {
   };
 }
 
+// upstream/ui/own-phrases.js
+var OWN_PHRASES = Object.freeze({ items: 40, length: 80, note: 8 });
+var squash = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+var cleanPhrase = (text) => squash(text).replace(/^[\s"'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019*_.,;:\u2026-]+|[\s"'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019*_.,;:!?\u2026-]+$/gu, "").slice(0, OWN_PHRASES.length).trim();
+var samePhrase = (a, b) => cleanPhrase(a).toLowerCase() === cleanPhrase(b).toLowerCase();
+function normalizeOwnPhrases(value) {
+  const list = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    const phrase = typeof item === "string" ? cleanPhrase(item) : "";
+    if (!/[\p{L}\p{N}]/u.test(phrase) || list.some((other) => samePhrase(other, phrase)))
+      continue;
+    list.push(phrase);
+    if (list.length >= OWN_PHRASES.items)
+      break;
+  }
+  return list;
+}
+var NO_SPACES = /[\u3040-\u30ff\u3400-\u9fff]/;
+var TOKEN = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['\u2019][\p{L}\p{M}]+)?/gu;
+var ARTICLES = new Set(["a", "an", "the"]);
+var SUBJECTS = new Set(["i", "you", "he", "she", "it", "we", "they"]);
+var WHOSE = new Set([...ARTICLES, "his", "her", "their", "its", "my", "your", "our"]);
+var FORMS = new Map("ran:run caught:catch held:hold hung:hang bit:bite bitten:bite rose:rise risen:rise fell:fall fallen:fall came:come went:go gone:go goes:go took:take taken:take gave:give given:give felt:feel shook:shake shaken:shake drew:draw drawn:draw broke:break broken:break sank:sink sunk:sink spoke:speak spoken:speak stood:stand left:leave lit:light grew:grow grown:grow swung:swing clung:cling flung:fling crept:creep swept:sweep wore:wear worn:wear tore:tear torn:tear found:find kept:keep said:say says:say knew:know known:know made:make threw:throw thrown:throw stole:steal stolen:steal struck:strike slid:slide wound:wind bent:bend lost:lose met:meet sat:sit am:be is:be are:be was:be were:be been:be being:be has:have had:have having:have does:do did:do done:do".split(" ").map((pair) => pair.split(":")));
+function stem(word) {
+  let text = FORMS.get(word) ?? word;
+  const cut = /^(.{3,})(?:ing|ed)$/.exec(text);
+  if (cut)
+    text = cut[1].replace(/([bdgkmnprtv])\1$/, "$1");
+  else if (/^.{3,}(?:s|x|z|ch|sh)es$/.test(text))
+    text = text.slice(0, -2);
+  else if (/^.{2,}[^s]s$/.test(text))
+    text = text.slice(0, -1);
+  return text.length > 3 ? text.replace(/e$/, "").replace(/y$/, "i") : text;
+}
+var token = (word) => {
+  const low = word.toLowerCase().replace(/\u2019/g, "'"), of = /^(.+)'s$/.exec(low);
+  return WHOSE.has(low) ? { whose: true, stem: low } : { whose: !!of, stem: stem(of ? of[1] : low) };
+};
+var tokensOf = (text) => [...text.matchAll(TOKEN)].map((match) => ({ ...token(match[0]), at: match.index, end: match.index + match[0].length }));
+var fits = (word, said) => WHOSE.has(word.stem) ? said.whose : word.stem === said.stem;
+var forPhrases = (sentences) => sentences.map((text) => ({ text, words: tokensOf(text) }));
+function phraseFinder(phrase) {
+  const text = cleanPhrase(phrase);
+  if (NO_SPACES.test(text)) {
+    const bare = text.replace(/\s+/g, "");
+    return (sentences) => sentences.flatMap(({ text }) => text.replace(/\s+/g, "").includes(bare) ? [bare] : []);
+  }
+  const all = tokensOf(text);
+  const said = all.length > 1 && SUBJECTS.has(all[0].stem) || all.length > 2 && ARTICLES.has(all[0].stem) ? all.slice(1) : all;
+  if (!said.length)
+    return () => [];
+  const between = said.length > 2 ? 2 : 0;
+  const over = /[.!?\u2026]\s+\S/.test(text);
+  return (sentences) => (over ? forPhrases([sentences.map(({ text }) => text).join(" ")]) : sentences).flatMap(({ text: sentence, words }) => {
+    const found = [];
+    for (let start = 0;start + said.length <= words.length; start++) {
+      if (!fits(said[0], words[start]))
+        continue;
+      let at = start, left = between, n = 1;
+      for (;n < said.length; n++) {
+        let next = at + 1;
+        while (next < words.length && next - at - 1 <= left && !fits(said[n], words[next]))
+          next++;
+        if (next >= words.length || next - at - 1 > left)
+          break;
+        left -= next - at - 1;
+        at = next;
+      }
+      if (n === said.length) {
+        found.push(sentence.slice(words[start].at, words[at].end));
+        start = at;
+      }
+    }
+    return found;
+  });
+}
+
 // upstream/host-state.js
 var KEY_PREFIX = "radiance-within:host-manual:v1:";
 function identityPart(value) {
@@ -2055,6 +2132,34 @@ function clockLine(text) {
   const said = latestOf(String(text ?? "").replace(/[\uFF10-\uFF19]/g, (digit) => String(digit.charCodeAt(0) - 65296)).replace(/\uFF1A/g, ":")).replace(/(\u5348\u524D|\u5348\u5F8C|\u4E0A\u5348|\u4E0B\u5348|\u65E9\u4E0A|\u665A\u4E0A|\uC624\uC804|\uC624\uD6C4)?\s*(\d{1,2})\s*(?:\u6642|\u65F6|\u9EDE|\u70B9|\uC2DC)(?!\u9593|\u95F4|\uAC04)\s*(?:(\d{1,2})\s*[\u5206\uBD84]|(\u534A|\uBC18))?/g, (whole, half, hour, minute, thirty) => Number(hour) > 24 ? whole : ` ${pad((Number(hour) % 12 === Number(hour) && /\u5348\u5F8C|\u4E0B\u5348|\u665A\u4E0A|\uC624\uD6C4/.test(half ?? "") ? Number(hour) + 12 : /\u5348\u524D|\u4E0A\u5348|\u65E9\u4E0A|\uC624\uC804/.test(half ?? "") ? Number(hour) % 12 : Number(hour)) % 24)}:${thirty ? "30" : pad(minute ?? 0)} `).replace(/(?<![\d.])([01]?\d|2[0-3])\.([0-5]\d)(?![\d.])/g, "$1:$2").replace(/(?<![\d:])24:([0-5]\d)/g, "00:$1").replace(/^\s*([01]\d|2[0-3])([0-5]\d)\s*(?:h|hrs?|hours?)?\.?\s*$/i, "$1:$2").replace(/(?<=^\s*|[,;\u00B7(]\s*|(?<!\p{L})(?:um|gegen|at|\u00E0|\u00E0s|kl\.?|ca\.?|about|around)\s+)([01]?\d|2[0-3])\s*(?:uhr|h|hrs|\u0447|\u0447\u0430\u0441|\u0447\u0430\u0441\u0430|\u0447\u0430\u0441\u043E\u0432)\.?(?:\s*([0-5]\d))?(?=\s*(?:$|[,;\u00B7()\u2013\u2014]))/giu, (_, hour, minute) => `${hour}:${minute ?? "00"}`);
   return said.replace(/(?<![\d:])\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?\s*(?:-|\u2013|\u2014|~|\u301C|to|until|till|bis)\s*(?=\d{1,2}:\d{2})/i, "");
 }
+var HOURS = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
+var HOUR = `(\\d{1,2}|${HOURS.join("|")})`;
+var TOLD = new RegExp(`^(?:it is |it's |now |about |around |almost |nearly |roughly |just |~ ?)*(?:(?:(a )?quarter|(half)|(\\d{1,2}|five|ten|twenty|twenty[ -]five)(?: minutes?)?) (past|after|to|before|til+) )?(?:${HOUR}|(noon|midday|midnight))(?: ?o['\u2019]?clock)?(?:,? (?:in the |at )?(early morning|morning|afternoon|evening|night))?\\.?$`, "i");
+var SPOKEN = { five: 5, ten: 10, twenty: 20, "twenty five": 25, "twenty-five": 25 };
+function toldClock(text) {
+  const match = TOLD.exec(String(text ?? "").replace(/\s+/g, " ").replace(/[()]/g, "").trim());
+  if (!match || !match[4] && !match[7] && !/o['\u2019]?clock/i.test(match[0]))
+    return null;
+  if (match[4] && match[6] === undefined && match[5] === undefined)
+    return null;
+  const named = match[6]?.toLowerCase(), said = match[5]?.toLowerCase(), hour = named ? named === "midnight" ? 0 : 12 : HOURS.includes(said) ? HOURS.indexOf(said) : Number(said) === 12 ? 0 : Number(said);
+  if (!(hour >= 0 && hour <= 23))
+    return null;
+  const off = !match[4] ? 0 : /quarter/i.test(match[0]) ? 15 : match[2] ? 30 : SPOKEN[match[3].toLowerCase()] ?? Number(match[3]);
+  const part = match[7]?.toLowerCase() ?? "", late = part === "afternoon" || part === "evening" || part === "night" && hour >= 5;
+  const minutes = (named || hour > 12 ? hour : late ? hour + 12 : hour) * 60 + (/^(?:to|before|til)/i.test(match[4] ?? "") ? -off : off);
+  return { clock: formatClock(minutes), either: !named && !part && hour <= 12 };
+}
+var SPANS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty-five": 45, half: 0.5, "half an": 0.5, "a half": 0.5 };
+var SPAN = new RegExp(`^(\\+ ?)?(?:about |around |roughly |some )?(\\d{1,3}(?:\\.\\d)?|${Object.keys(SPANS).sort((a, b) => b.length - a.length).join("|")}) ?(and a half )?(minutes?|mins?|m|hours?|hrs?|h)(?: and (?:(a half)|(\\d{1,2}|${Object.keys(SPANS).join("|")}) (?:minutes?|mins?)))?( (?:later|on|after|passed?|has passed|have passed|went by|go(?:es)? by))?\\.?$`, "i");
+function minutesLater(text) {
+  const match = SPAN.exec(String(text ?? "").replace(/\s+/g, " ").trim());
+  if (!match || !match[1] && !match[7])
+    return 0;
+  const count = (word) => word === undefined ? 0 : SPANS[word.toLowerCase()] ?? Number(word), hours = /^h/i.test(match[4]);
+  const minutes = (count(match[2]) + (match[3] ? 0.5 : 0)) * (hours ? 60 : 1) + (match[5] ? 30 : count(match[6]));
+  return minutes > 0 && minutes <= 2880 ? Math.round(minutes) : 0;
+}
 function clockMinutes(text) {
   const found = clockMatch(text);
   return found ? found.minutes : null;
@@ -2322,6 +2427,27 @@ function keepWeek(before, date) {
   const word = WEEK[((from.weekday.at + end - start) % 7 + 7) % 7];
   return `${word[0].toUpperCase()}${word.slice(1)}, ${now}`;
 }
+function carryDate(before, date) {
+  const was = tidy(before), now = tidy(date);
+  if (!was || !now)
+    return date;
+  const from = readDate(was), to = readDate(now);
+  if (!from.day || !from.month)
+    return date;
+  if (to.weekday && !to.day && !to.month && !to.year && !to.count) {
+    if (now.replace(/[.,]$/, "").length !== to.weekday.text.length || from.weekday?.list !== to.weekday.list)
+      return date;
+    const days = ((to.weekday.at - from.weekday.at) % 7 + 7) % 7;
+    return days ? rollDate(was, days) : was;
+  }
+  if (!to.day || !to.month || to.year || !from.year || to.month.text.toLowerCase() !== from.month.text.toLowerCase())
+    return date;
+  const days = Number(to.day.text) - Number(from.day.text);
+  if (!(days >= 0))
+    return date;
+  const full = days ? rollDate(was, days) : was;
+  return !to.weekday || !from.weekday || dateParts(full).weekday.toLowerCase() === dateParts(now).weekday.toLowerCase() ? full : date;
+}
 function rollDate(date, days) {
   const text = String(date ?? ""), n = Math.trunc(Number(days));
   if (!text || !Number.isFinite(n) || n <= 0)
@@ -2556,7 +2682,7 @@ function nameBook() {
 }
 var words2 = (name) => bare(name).toLowerCase().replace(/^(?:the|an?)\s+/, "").split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 function underName(list, to, not = null) {
-  const others = list.filter((item) => item !== not), exact = others.find((item) => same2(item.name, to));
+  const others = list.filter((item) => item !== not), exact = others.find((item) => same2(item.name, to)) ?? others.find((item) => isAlso(item, to));
   if (exact)
     return exact;
   const said = words2(to), close = others.filter((item) => {
@@ -2564,6 +2690,22 @@ function underName(list, to, not = null) {
     return have.length && said.length && (have.every((word) => said.includes(word)) || said.every((word) => have.includes(word)));
   });
   return close.length === 1 ? close[0] : null;
+}
+var ALSO_MAX = 8;
+var namesOf = (item) => [item.name, ...Array.isArray(item.also) ? item.also : []];
+var isAlso = (item, name) => namesOf(item).slice(1).some((own) => same2(own, name));
+function alsoOf(names, shown, length = 80) {
+  const result = [];
+  for (const raw of Array.isArray(names) ? names : []) {
+    const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, length).trim() : "";
+    if (name && !same2(name, shown) && !result.some((other) => same2(other, name)))
+      result.push(name);
+  }
+  return result.slice(-ALSO_MAX);
+}
+function withAlso({ also, ...item }, names, length) {
+  const kept = alsoOf(names, item.name, length);
+  return kept.length ? { ...item, also: kept } : item;
 }
 var ROLE = /(?:^|[\s-])(?:man|woman|boy|girl|child|kid|person|stranger|figure|voice|lady|gentleman|youth|beggar|guards?|guardsman|watchman|soldier|knight|thug|thief|bandit|merchant|trader|shopkeeper|vendor|seller|stallkeeper|innkeeper|barkeep(?:er)?|bartender|barmaid|waiter|waitress|cook|smith|blacksmith|farmer|driver|coachman|servant|maid|butler|messenger|courier|customer|receptionist|clerk|officer|captain|priest|priestess|nun|monk|healer|doctor|nurse|student|teacher|villager|traveller|traveler|elf|dwarf|demi-human|owner|leader|boss)$/iu;
 var isDescribed = (name) => {
@@ -2577,6 +2719,7 @@ var nameWords = (name) => {
   const list = String(name ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
   return list.length > 1 && /^(?:the|an?)$/i.test(list[0]) ? list.slice(1) : list;
 };
+var NICKNAME = /(?<=[\p{L}\p{N}.]) *["\u201C\u201E\u00AB][^"\u201C\u201D\u201E\u00AB\u00BB]{1,40}["\u201D\u201C\u00BB] *(?=[\p{L}\p{N}])/gu;
 function sameOne(a, b) {
   const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length), low = long.map((word) => word.toLowerCase());
   if (!short.length)
@@ -2592,7 +2735,8 @@ function sameOne(a, b) {
     if (!before.length || !/^\p{Lu}/u.test(before.at(-1)) || isDescribed(before.join(" ")) || compareNames(a, b).how === "same")
       return true;
   }
-  return false;
+  const [one, two] = [a, b].map((name) => String(name ?? "").replace(NICKNAME, " "));
+  return (one !== String(a ?? "") || two !== String(b ?? "")) && sameOne(one, two);
 }
 function byShorterName(people, said, nameOf = (person) => person.name) {
   if (/[,;\u3001\uFF0C\uFF1B/+]/u.test(said) || !bare(said).split(/\s+/).every((word) => /^[^\p{Ll}]/u.test(word) || KIN_WORDS.has(word)) || isDescribed(said))
@@ -2604,6 +2748,14 @@ function namingRule(names, user) {
   const who = [...new Set(names.filter(isDescribed))].slice(0, 6);
   return who.length ? `Listed by a description so far: ${who.join(", ")}. As soon as the story has told ${user} what one of them is called, write it here once, such as ${who[0]}.Name: their name, and use that name in every block of this reply and from then on.` : "";
 }
+var ALL_THERE = /^(?:(?:every(?:one|body)|all)(?: else)? (?:of those\b|(?:who|that|present|there|here|around|nearby|close|within|watching|gathered|aboard)\b|(?:in|inside|at|on) (?:the|this|that) ).*|those (?:present|there|nearby|around)\b.*|(?:the )?(?:people|characters|others) (?:present|there)\b.*|the (?:whole |entire )?(?:room|party|table|group))$/iu;
+var MISSED_NOTE = /\b(?:unaware|oblivious|clueless|asleep|unconscious|absent|unconvinced|unsure|uncertain|unconfirmed|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|maybe|perhaps|possibly|partly|partially|doubts?|not (?:yet|aware|sure|certain|present|there|told|fully|in on)|still (?:not|in the dark|hidden)|(?:saw|noticed|knows?|heard) nothing)\b|(?:\bnot|n['\u2019]t|\bnever|\bcannot)(?: \p{L}+)? (?:see|saw|notic|feel|felt|hear|know|knew|learn|find|found|understand|realis|realiz|work|catch|caught)/iu;
+var withoutMissed = (text) => String(text ?? "").replace(/([^,\uFF0C\u3001;\uFF1B|()]{0,120})\(([^()]{0,300})\)/g, (whole, before, note) => {
+  if (!MISSED_NOTE.test(note))
+    return `${before} `;
+  const at = Math.max(before.lastIndexOf(" and "), before.lastIndexOf(" & "));
+  return at < 0 ? " " : `${before.slice(0, at)}, `;
+});
 
 // upstream/ui/message-place.js
 var isPlace = (value) => Number.isSafeInteger(value) && value > -1e7;
@@ -2699,7 +2851,7 @@ var CARD_FEEDS = Object.freeze([
 ]);
 var FEED_IDS = new Set(CARD_FEEDS.map((feed) => feed.id));
 var FEED_PART = Object.freeze({ date: "date", season: "season", clock: "clock", time: "clock", location: "location", weather: "weather", mood: "atmosphere", pace: "pace", arc: "arc", condition: "condition", present: "cast" });
-var labelFold = (text) => squash(text).toLowerCase().replace(/[^\p{L}\p{N}&/ ]+/gu, " ").replace(/\s+/g, " ").trim();
+var labelFold = (text) => squash2(text).toLowerCase().replace(/[^\p{L}\p{N}&/ ]+/gu, " ").replace(/\s+/g, " ").trim();
 var FEED_WORDS = [
   ["time", /^(?:date ?(?:&|and|\/) ?time|time ?(?:&|and|\/) ?date|datetime|date time)$/],
   ["date", /^(?:date|day|days|calendar|day count|current date|today|in game date|world date)$/],
@@ -2756,11 +2908,11 @@ function cardValue(item, value) {
   const clean = /\.\.$/.test(raw) ? raw : raw.replace(/[.;,]+$/, "").trim();
   if (!clean)
     return "";
-  if (item?.feeds === "date" && /^\d{1,7}$/.test(clean) && /^days?$/i.test(squash(item.label)))
+  if (item?.feeds === "date" && /^\d{1,7}$/.test(clean) && /^days?$/i.test(squash2(item.label)))
     return `Day ${clean}`;
   return clean;
 }
-var cardSignature = (entry) => `${entry?.path === true ? "\u2192" : ""}${labelFold(entry?.label)}|${squash(entry?.value).slice(0, CARD_LIMITS.value)}`;
+var cardSignature = (entry) => `${entry?.path === true ? "\u2192" : ""}${labelFold(entry?.label)}|${squash2(entry?.value).slice(0, CARD_LIMITS.value)}`;
 var remembered = (make) => {
   const kept = new Map;
   return (text) => {
@@ -2775,12 +2927,12 @@ var remembered = (make) => {
     return known;
   };
 };
-var squash = remembered((text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim());
+var squash2 = remembered((text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim());
 var clip = (text, size) => {
-  const clean = squash(text);
+  const clean = squash2(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
-var folded = (text) => squash(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
+var folded = (text) => squash2(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
 var fold = remembered(folded);
 var words3 = (text) => fold(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 var VES = { knives: "knife", loaves: "loaf", leaves: "leaf", scarves: "scarf", wolves: "wolf", shelves: "shelf", halves: "half", wives: "wife", lives: "life", thieves: "thief", elves: "elf", calves: "calf", hooves: "hoof" };
@@ -2813,7 +2965,7 @@ function listParts(text) {
   return parts.flatMap((part) => depth ? [part] : part.split(/\s+(?:and|plus)\s+(?=(?:a|an|the|his|her|their|my|your|its|one|two|some)\b)/i)).map((part) => part.replace(/^\s*(?:and|plus)\s+/i, "").replace(/[.]+\s*$/, "").trim()).filter(Boolean);
 }
 function handsParts(text) {
-  const clean = stripQuotes(squash(text));
+  const clean = stripQuotes(squash2(text));
   if (!clean)
     return { value: "", dropped: 0 };
   if (EMPTY_HANDS.test(clean))
@@ -2834,7 +2986,7 @@ var handsValue = (text) => handsParts(text).value;
 var MONEY = /\b\d[\d,.]*\s*(?:gold|silver|copper|platinum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pieces?)\b/i;
 var CONTENTS = /\b(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?|chests?)\s*(?:\(|(?:of|with|full of|containing|stuffed with)\s+(?!(?:leather|cloth|canvas|silk|wool|hide|fur)\b))/i;
 function belongingsParts(text) {
-  const clean = squash(text);
+  const clean = squash2(text);
   if (!clean)
     return { value: "", dropped: 0 };
   const parts = listParts(clean), kept = parts.filter((part) => !MONEY.test(part) && !CONTENTS.test(part));
@@ -3018,7 +3170,7 @@ function recordChange(log, change) {
 }
 var ON_THEM = /^(?:(?:carried|kept|worn)\s+)?(?:(?:on|with)\s+(?:him|her|them|you|me|it)(?:self|selves)?|on\s+(?:(?:his|her|their|my|your)\s+)?person|on\s+hand|carried(?:\s+(?:along|openly|loose))?|person)$/i;
 var CONDITION = /^(?:slightly |completely |fully |mostly |badly |nearly |almost |half[- ]|partly |partially |still |very |now )?(?:broken|cracked|empty|full|eaten|used|unused|worn|damaged|torn|sealed|unsealed|open(?:ed)?|unopened|new|old|dead|locked|unlocked|folded|wrapped|wet|dry|dirty|clean|lit|unlit|rusty|rusted|sharp|dull|charged|uncharged|intact|bent|burn[et]d?|stained|fresh|stale|spoiled|warm|cold|repaired|mended|depleted|drained|discharged|dying|low|missing|without|no|un(?:powered|usable|touched|lit)|powered|switched|turned|contain(?:s|ing)|holding|filled|with)\b(?!\s+(?:on|in|at|inside|under|across)\b)/i;
-var noteParts = (note, like) => squash(note).split(/\s*(?:;|,(?!\d))\s*/).filter((part) => part && (CONDITION.test(part) || MEASURE.test(part)) === like).join(", ");
+var noteParts = (note, like) => squash2(note).split(/\s*(?:;|,(?!\d))\s*/).filter((part) => part && (CONDITION.test(part) || MEASURE.test(part)) === like).join(", ");
 var conditionOf = (note) => noteParts(note, true);
 function placeOf(note) {
   const said = noteParts(note, false);
@@ -3153,7 +3305,7 @@ var stripQuotes = (value) => {
   const inner = value.replace(/^["'\u201C\u201D\u201E]+|["'\u201C\u201D]+$/g, "").trim();
   return /["\u201C\u201D\u201E]/.test(inner) ? value.trim() : inner;
 };
-var UNCHANGED = /^(?:same|unchanged|no changes?|n\/a|-+)[.\u3002]?$/i;
+var UNCHANGED = /^(?:(?:(?:still|exactly) )?(?:the )?same(?: (?:place|as (?:before|above|ever|earlier|previous(?:ly)?|last (?:time|turn|reply|scene))))?|(?:still )?unchanged(?: (?:from|since) .{1,40})?|(?:no|not) (?:real |new |visible )?change[sd]?(?: (?:from|since) .{1,40}| here| this (?:turn|reply))?|as before|n\/a|-+)[.\u3002]?$/i;
 var NO_SEASON = /^(?:unknown|none|unclear|unspecified|undetermined|not (?:yet )?(?:established|known|clear|stated|specified|mentioned|shown)|tbd|tba|\?+|\u2014|\u2013)\.?$/i;
 var PLACEHOLDERS = new Set([
   "the new time",
@@ -3207,10 +3359,10 @@ var PLACEHOLDERS = new Set([
 var SLOT = /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/g;
 var onlySlots = (value) => /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/.test(value) && !value.replace(SLOT, "").replace(/(?:^|\s|\])x(?=\s|\[|$)|[\s\u00D7\u00B7,;:()\-\u2013\u2014\/|.+]+/gi, "").trim();
 var placeholder = (value) => {
-  if (onlySlots(squash(value)))
+  if (onlySlots(squash2(value)))
     return true;
-  const v = squash(value).toLowerCase().replace(/[.!]+$/, "");
-  return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now, in a few words)$/.test(v);
+  const v = squash2(value).toLowerCase().replace(/[.!]+$/, "");
+  return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash2(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now, in a few words)$/.test(v);
 };
 var SCENE_ALIAS = {
   date: "date",
@@ -3286,14 +3438,14 @@ var FIELD_ALIAS = {
 };
 var OPINION_FIELD = /^(?:opinion|view|impression|attitude|feelings?|thinks)\s+(?:of|on|about|towards?)\b/i;
 function characterField(name) {
-  const key = squash(name).toLowerCase();
+  const key = squash2(name).toLowerCase();
   if (Object.hasOwn(FIELD_ALIAS, key))
     return FIELD_ALIAS[key];
   return OPINION_FIELD.test(key) ? "opinion" : null;
 }
-var bareName = (name) => stripQuotes(squash(name).replace(/^\[+|\]+$/g, ""));
+var bareName = (name) => stripQuotes(squash2(name).replace(/^\[+|\]+$/g, ""));
 function offscreenEntry(value) {
-  const match = /^((?:[^()\uFF08\uFF09=:\uFF1D\uFF1A]|[(\uFF08][^()\uFF08\uFF09]*[)\uFF09])+?)\s*(?:[=:\uFF1D\uFF1A]|\s[-\u2013\u2014]\s)\s*(.*)$/.exec(value) ?? /^(.+?)\s*[(\uFF08]\s*(.*?)[)\uFF09]?$/.exec(value);
+  const match = /^((?:[^()\uFF08\uFF09=:\uFF1D\uFF1A]|[(\uFF08][^()\uFF08\uFF09]*[)\uFF09])+?)\s*(?:[=:\uFF1D\uFF1A]|\u2192|->|\s[-\u2013\u2014]\s)\s*(.*)$/.exec(value) ?? /^(.+?)\s*[(\uFF08]\s*(.*?)[)\uFF09]?$/.exec(value);
   const name = bareName(match ? match[1] : value);
   return name && name.length <= WORLD_LIMITS.name ? { name, note: clip(match ? match[2] : "", 160) } : null;
 }
@@ -3304,14 +3456,23 @@ function offscreenEntries(value) {
   return entries;
 }
 function sceneCells(line) {
-  if (!line.includes("|"))
+  const tagged = /^\s*<([\p{L}][\p{L} ._-]{1,40})>([^<>]{1,600})<\/\1>\s*$/u.exec(line), row = tagged ?? /^\s*\|?\s*([^|:]{2,60}?)\s*\|\s*([^|]+?)\s*\|?\s*$/.exec(line);
+  if (row && labelled(row[1]))
+    line = `${row[1]}: ${row[2]}`;
+  else if (/^\s*\[[^\[\]:]{1,60}:[^\[\]]+\]\s*$/.test(line))
+    line = line.trim().slice(1, -1);
+  if (!/[|;]/.test(line))
     return [line];
-  const cells = line.split(/\s*\|\s*/), labelled = cells.filter((cell) => Object.hasOwn(SCENE_ALIAS, squash(/^[\s*_-]*([^:\uFF1A]{1,24})[:\uFF1A]/.exec(plainLine(cell))?.[1] ?? "").toLowerCase()));
-  return labelled.length > 1 && labelled.length === cells.length ? cells : [line];
+  const cells = line.split(/\s*(?:\||;(?=\s*[\p{L} ]{2,24}[:\uFF1A]))\s*/u), named = cells.filter((cell) => Object.hasOwn(SCENE_ALIAS, squash2(/^[\s*_-]*([^:\uFF1A]{1,24})[:\uFF1A]/.exec(plainLine(cell))?.[1] ?? "").toLowerCase()));
+  return named.length > 1 && named.length === cells.length ? cells : [line];
 }
+var labelled = (label) => {
+  const text = squash2(plainLine(label)), dot = text.lastIndexOf(".");
+  return Object.hasOwn(SCENE_ALIAS, text.toLowerCase()) || dot > 0 && !!characterField(text.slice(dot + 1));
+};
 var FIELD_CELL = /^([^:\uFF1A]{1,24})[:\uFF1A]\s*\S/;
 var cellField = (text) => {
-  const label = squash(FIELD_CELL.exec(text)?.[1] ?? "");
+  const label = squash2(FIELD_CELL.exec(text)?.[1] ?? "");
   return label && characterField(label) ? label : "";
 };
 function personLines(lines) {
@@ -3325,7 +3486,7 @@ function personLines(lines) {
         continue;
       }
     }
-    const head = /^([^:=.|]{1,80})[:\uFF1A]$/.exec(plainLine(line)), listed = /^\s*[-*\u2022\u2013\u2014]|^\s{2,}/, name = head && squash(head[1]);
+    const head = /^([^:=.|]{1,80})[:\uFF1A]$/.exec(plainLine(line)), listed = /^\s*[-*\u2022\u2013\u2014]|^\s{2,}/, name = head && squash2(head[1]);
     if (name && !Object.hasOwn(SCENE_ALIAS, name.toLowerCase()) && !characterField(name)) {
       const under = [], bullets = listed.test(lines[i + 1] ?? "") && !(listed.test(line) && !/^\s/.test(lines[i + 1]));
       for (let j = i + 1;j < lines.length && cellField(plainLine(lines[j])) && (bullets ? listed.test(lines[j]) : !Object.hasOwn(SCENE_ALIAS, cellField(plainLine(lines[j])).toLowerCase())); j++)
@@ -3343,7 +3504,7 @@ function personLines(lines) {
 var NO_DATE = new Set("a an the few couple of some several one two three four five six seven eight nine ten eleven twelve half quarter past to o clock oclock h hour hours minute minutes second seconds moment moments while later after before just shortly soon same that this still now around about circa ca at in on mid early late day days next following tomorrow today night evening morning afternoon noon midnight dawn dusk sunset sunrise tonight unknown unchanged unclear and or".split(" "));
 var COUNTED_DAYS = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 function dateSaid(text, bare = true) {
-  const said = squash(text).replace(/^still\s+(?=.*\d)/i, ""), list = said.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const said = squash2(text).replace(/^still\s+(?=.*\d)/i, ""), list = said.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   if (/^(?:unchanged|same)\b/i.test(said) && !/^same (?:time|week|month|year)/i.test(said))
     return {};
   if (!list.length || /^day\s+\p{N}/iu.test(said) || !list.every((word) => NO_DATE.has(word) || /^\d{1,2}$/.test(word)) || bare && list.every((word) => /^\d+$/.test(word)))
@@ -3351,13 +3512,33 @@ function dateSaid(text, bare = true) {
   const days = /\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+days?\s+(?:later|after)\b/i.exec(said), count = days ? COUNTED_DAYS[days[1].toLowerCase()] ?? Number(days[1]) : /\b(?:next|following)(?:\s+(?:day|morning|afternoon|evening|night))?$|^tomorrow\b/i.test(said) ? 1 : 0;
   return count ? { days: count } : {};
 }
+function placeSaid(value) {
+  const way = /^from\s+(?:the\s+)?[^\u2192]{2,120}?\s+(?:in)?to\s+(?:the\s+)?(?=\S)(.+)$/i.exec(value), steps = value.split(/\s*(?:\u2192|\u2794|\u279C|[-=]+>)\s*/).filter(Boolean);
+  if (way && !/\u2192|->/.test(value))
+    return way[1][0].toUpperCase() + way[1].slice(1);
+  return steps.length === 2 && steps.every((step) => step.includes(",")) ? steps[1] : value;
+}
 var GONE_LINE = /^\s*[-\u2013\u2014]\s+(\p{Lu}[^:=|.]{1,60})$/u;
+var FIELD_WORDS = Object.keys(FIELD_ALIAS).sort((a, b) => b.length - a.length).join("|");
+var UNDOTTED = new RegExp(`^(\\p{Lu}[^:=.|]{0,60}?)(?:['\u2019]s?\\s+|\\s*[-\u2013\u2014]\\s*|\\s+|\\s*:\\s*)(${FIELD_WORDS})$`, "iu");
+var NOT_WHO = /^(?:current|new|scene|the|general|overall|story|player|npc|character|time|date|main)\b/i;
+var FIELD_FIRST = new RegExp(`^(${FIELD_WORDS})\\s*[:=]\\s*(\\S.*)$`, "iu");
+var SAME_TAIL = /\s*(?:\(\s*|[,;\u2013\u2014-]\s*)(?:still )?(?:unchanged|no change|(?:the )?same(?: as before)?|as before)\s*\)?[.\u3002]?$/i;
+var STILL = /^still\s+(?:in |at |on )?(?=\S)/i;
+var WHY_TAIL = /\s*[|\uFF5C]\s*(?:why|reason|because|note)\s*[:\uFF1A].*$/i;
+var NOT_SAID = /^(?:unknown|unclear|unspecified|undetermined|not (?:yet )?(?:known|clear|stated|specified|shown|revealed)|tbd|tba|\?+)\.?$/i;
+var FIT = /^(?:none|normal|fine|healthy|well|ok(?:ay)?|good|no (?:condition|conditions|issues?|ailments?)|nothing(?: (?:notable|special|wrong))?|unharmed|recovered|clear(?:ed)?)\.?$/i;
+var PHASES = /\b(?:simmer|building|build[- ]?up|rising|midpoint|tension|climax|peak|breather|cool[- ]?down|aftermath|opening|falling|calm|quiet|slow burn)\b/i;
+var COMES = /^(?:enter(?:s|ed|ing)?|arriv(?:es|ed|ing|als?)|joins?|joined|back|returns?|returned|present|here|in (?:the )?scene|cast|characters(?: present)?|people present)$/i;
+var GOES = /^(?:exit(?:s|ed)?|step(?:s|ped) (?:out|away)|walk(?:s|ed) (?:out|away|off)|went away)$/i;
 var NO_THREADS = /^(?:none|nothing|no|n\/a|nil|[-\u2013\u2014]+|no (?:new |open |other )*threads?|none (?:new|open|yet|so far))[.!]?$/i;
+var LINE_MAX = 2400;
+var linesOf = (body) => body.split(`
+`).map((line) => line.slice(0, LINE_MAX * 4).replace(/[^\S\n]{3,}/g, "  ").slice(0, LINE_MAX));
 function worldOps(body, dropped, whole = false) {
   const ops = [];
   let heading = false, listing = false;
-  for (const line of personLines(body.split(`
-`).flatMap(sceneCells))) {
+  for (const line of personLines(linesOf(body).flatMap(sceneCells))) {
     const clean = plainLine(line);
     if (!clean || UNCHANGED.test(clean))
       continue;
@@ -3381,24 +3562,32 @@ function worldOps(body, dropped, whole = false) {
     if (/^[^:=]{1,60}:$/.test(clean))
       heading = true;
     const match = /^([^:=]{1,120}?)\s*[:=]\s*(.*)$/.exec(clean);
+    const walks = match ? null : /^(\p{Lu}[\p{L}'\u2019. -]{0,60}?)\s+(?:has\s+)?(?:left|leaves|exits|exited|departs|departed|walks out|stepped out|steps out|went out)(?:\s+(?:the\s+)?(?:room|scene|building|inn|house|area|table))?\s*[.!]?$/u.exec(clean);
+    if (walks) {
+      ops.push({ op: "offscreen", name: bareName(walks[1]), note: "" });
+      continue;
+    }
     if (!match)
       continue;
-    const key = squash(match[1].replace(/[\uFF0E\uFF03\uFF10-\uFF19]/g, (sign) => narrow(sign))), value = stripQuotes(squash(match[2]));
+    let key = squash2(match[1].replace(/[\uFF0E\uFF03\uFF10-\uFF19]/g, (sign) => narrow(sign))), value = stripQuotes(squash2(match[2]).replace(WHY_TAIL, ""));
     if (!value || placeholder(value))
       continue;
+    key = key.replace(/^(?:new|added|opened) threads?$|^threads? (?:added|opened|new)$/i, "Thread+").replace(/^(?:closed|resolved|settled|finished|ended|removed) threads?$|^threads? (?:closed|resolved|settled|finished|ended|removed)$/i, "Thread-");
     const thread = /^threads?\s*(?:([+\uFF0B])|([-\u2212\u2010\u2011\u2013\u2014\uFF0D]))?\s*(?:#?\s*(\d{1,2}))?\s*([+\uFF0B])?([-\u2212\u2010\u2011\u2013\u2014\uFF0D])?$/iu.exec(key);
     if (thread) {
-      if (NO_THREADS.test(value))
+      if (NO_THREADS.test(value) || UNCHANGED.test(value))
         continue;
-      const several = /^threads$/i.test(key) && !/^#?\s*\d/.test(value) ? value.split(/;\s+/).map(squash).filter(Boolean) : [];
-      if (several.length > 1) {
+      const several = (/^1[.)]\s/.test(value) ? value.split(/\s*[;,|]?\s+(?=\d{1,2}[.)]\s)/).map((part) => part.replace(/^\d{1,2}[.)]\s+/, "")) : /^threads?\s*\+?$/i.test(key) && value.includes(" | ") ? value.split(/\s+\|\s+/) : /^threads$/i.test(key) && !/^#?\s*\d/.test(value) ? value.split(/;\s+/) : []).map(squash2).filter(Boolean);
+      if (several.length > 1 && !thread[2] && !thread[5]) {
         for (const text of several)
           ops.push({ op: "thread+", text: clip(text, WORLD_LIMITS.thread) });
         continue;
       }
       const [, plus, minus, own, plusAfter, minusAfter] = thread, closes = !!(minus || minusAfter) || !!own && !plus && !plusAfter && /^(?:done|settled|resolved|closed|completed?|finished|over|dropped|no longer matters)[.!]*$/i.test(value);
       const listed = /^((?:(?:threads?\s*)?#?\s*\d{1,2}\s*(?:,|&|\band\b|$)\s*)+)$/i.exec(narrow(value).replace(/[\uFF0C\u3001]/g, ",")), first = /^(?:#\s*(?=\d{1,2}\b)|(?=\d{1,2}\s*[.:)\u2013\u2014-]\s))(\d{1,2})[\s.:)\u2013\u2014-]*(.*)$/.exec(value.replace(/^[\uFF03#]?\s*[\uFF10-\uFF19\d]{1,2}(?=[\s.:)\u2013\u2014-]|$)/, (start) => narrow(start)));
-      if (closes && listed)
+      if (closes && /^(?:all(?: of them| (?:open )?threads)?|every(?:thing| (?:open )?thread))[.!]?$/i.test(value))
+        ops.push({ op: "thread-", text: "", all: true });
+      else if (closes && listed)
         for (const [number] of narrow(value).matchAll(/\d{1,2}/g))
           ops.push({ op: "thread-", text: "", number: Number(number) });
       else {
@@ -3420,9 +3609,31 @@ function worldOps(body, dropped, whole = false) {
         ops.push({ op: "forget", name, ...note ? { note } : {} });
       continue;
     }
+    if (COMES.test(key)) {
+      if (!ALL_HERE.test(value))
+        for (const name of presentNames(value))
+          ops.push({ op: "come", name });
+      continue;
+    }
+    if (GOES.test(key)) {
+      for (const entry of offscreenEntries(value))
+        ops.push({ op: "offscreen", ...entry });
+      continue;
+    }
     const given = nameLine(clean);
     if (given) {
       ops.push({ op: "named", ...given });
+      continue;
+    }
+    const inner = !key.includes(".") && !Object.hasOwn(SCENE_ALIAS, key.toLowerCase()) && /^\p{Lu}/u.test(key) ? FIELD_FIRST.exec(value) : null, undotted = UNDOTTED.exec(inner ? `${key} ${inner[1]}` : key);
+    if (undotted && !Object.hasOwn(SCENE_ALIAS, key.toLowerCase()) && !NOT_WHO.test(undotted[1])) {
+      key = `${undotted[1]}.${undotted[2]}`;
+      if (inner)
+        value = inner[2];
+    }
+    const away = /^(\p{Lu}[^:=|]{0,79}?)\s*[.]\s*(?:off[- ]?screen|left|away|gone|exit(?:ed|s)?)$/iu.exec(key) ?? (/^(?:off[- ]?screen|left|away|gone|exit(?:ed|s)|left the (?:room|scene|building))\.?$/i.test(value) && /^\p{Lu}[^.]{0,59}$/u.test(key) && !Object.hasOwn(SCENE_ALIAS, key.toLowerCase()) ? [key, key] : null);
+    if (away) {
+      ops.push({ op: "offscreen", name: bareName(away[1]), note: /^(?:yes|true|off[- ]?screen|left|away|gone|exit(?:ed|s)|left the .*)\.?$/i.test(value) ? "" : clip(value, 160) });
       continue;
     }
     const dot = key.lastIndexOf(".");
@@ -3434,8 +3645,17 @@ function worldOps(body, dropped, whole = false) {
         dropped.count++;
         continue;
       }
-      if (UNCHANGED.test(value))
+      if (UNCHANGED.test(value) || NOT_SAID.test(value))
         continue;
+      const again = SAME_TAIL.test(value);
+      if (again)
+        value = value.replace(SAME_TAIL, "");
+      if (!value)
+        continue;
+      if (field === "condition" && FIT.test(value)) {
+        ops.push({ op: "set", who: name, field, value: "" });
+        continue;
+      }
       const now = field === "agenda" ? value : latestOf(value);
       let kept = { value: clip(now, SIZE[field]), dropped: 0 };
       if (field === "hands")
@@ -3444,7 +3664,7 @@ function worldOps(body, dropped, whole = false) {
         kept = belongingsParts(clip(now, SIZE[field]));
       dropped.count += kept.dropped;
       if (kept.value)
-        ops.push({ op: "set", who: name, field, value: kept.value });
+        ops.push({ op: "set", who: name, field, value: kept.value, ...again ? { same: true } : {} });
       continue;
     }
     const scene = SCENE_ALIAS[key.toLowerCase()];
@@ -3454,9 +3674,27 @@ function worldOps(body, dropped, whole = false) {
     }
     if (UNCHANGED.test(value))
       continue;
+    const again = scene !== "clock" && scene !== "time" && scene !== "date" && (SAME_TAIL.test(value) || STILL.test(value)) || scene === "location" && NOT_SAID.test(value);
+    if (again)
+      value = value.replace(SAME_TAIL, "").replace(STILL, "");
+    if (!value)
+      continue;
+    if (scene === "pace" && (/^scene$/i.test(key) ? !PHASES.test(value) : !/\p{L}/u.test(value))) {
+      dropped.count++;
+      continue;
+    }
     if (scene === "season" && NO_SEASON.test(value.trim()))
       continue;
     if (scene === "clock") {
+      const later = minutesLater(value), told = later ? null : toldClock(latestOf(value));
+      if (later) {
+        ops.push({ op: "minutes", minutes: later });
+        continue;
+      }
+      if (told) {
+        ops.push({ op: "scene", field: "clock", value: told.clock, ...told.either ? { either: true } : {} });
+        continue;
+      }
       const split = splitTime(clockLine(value));
       if (split.clock)
         ops.push({ op: "scene", field: "clock", value: split.clock, ...split.part ? { part: split.part } : {}, .../\b(?:next|following) (?:day|morning|afternoon|evening)\b|^tomorrow\b/i.test(value) ? { nextDay: true } : {} });
@@ -3472,7 +3710,7 @@ function worldOps(body, dropped, whole = false) {
       if (split.clock)
         ops.push({ op: "scene", field: "clock", value: split.clock, ...split.part ? { part: split.part } : {} });
     } else
-      ops.push({ op: "scene", field: scene, value: clip(scene === "location" ? value : latestOf(value), SIZE[scene]) });
+      ops.push({ op: "scene", field: scene, value: clip(scene === "location" ? placeSaid(value) : latestOf(value), SIZE[scene]), ...again ? { same: true } : {} });
   }
   return ops;
 }
@@ -3486,22 +3724,43 @@ var TAIL_NUMBER = /\s*[x\u00D7]\s*(\d{1,6})$/i;
 var counted = (part) => LEAD_NUMBER.test(part) || LEAD_WORD.test(part) || TAIL_NUMBER.test(part.replace(/\s*\([^()]*\)\s*$/, "")) || /\(\s*[x\u00D7]?\s*\d{1,6}\s*\)|\d\s*[\u500B\u4E2A\uAC1C]/.test(part);
 var KEPT = /^(.{2,}?)(?:\s*[,\u2013\u2014]\s*|\s+-\s+|\s+)((?:(?:stowed|tucked|kept|packed|stored|left|hanging|strapped|slung|sheathed|worn|carried|clipped)\s+)?(?:in|inside|into|on|at|from|under|behind|across|around|over)\s+.{2,78})$/i;
 var PUT = /^(?:left|kept|stored|stowed|in|inside|on|at|under|behind)\b/i;
+var ANOTHER = /^(?:[Aa]nother|[Oo]ne more|(?:[Aa]n )?(?:[Ee]xtra|[Aa]dditional))\s+(?!of\b)(?=\p{Ll})|^(?:another|one more|(?:an )?(?:extra|additional))\s+(?!of\b)(?=\p{Lu})/u;
+var LEFT = /^(?:now|still|total(?: of)?|only)?\s*[x\u00D7]?\s*(\d{1,6})\s*(?:(?:are |is )?(?:left|remaining|remain|in total|total|now)(?: (?:over|in all))?)?$/i;
+var AFTER = /^(.*(?:[x\u00D7]\s*\d{1,6}|\([^()]*\)))(\s*[,\u2013\u2014]\s*|\s+-\s+)([^()]{2,120})$/i;
 var REASON = /^(?:bought|purchased|found|given|gifts?|gifted|received|taken|stolen|borrowed|from|made|crafted|won|looted|earned|picked|eaten|ate|drunk|used|sold|lost|broken|burn[et]d?|thrown|handed|returned|spent|paid|destroyed|gone|consumed)\b/i;
 function itemEntry(value) {
-  let rest = squash(value).replace(/[.\u3002]+$/, "").replace(/\s*:\s*(\d{1,6})$/, " x$1").replace(/\s*(\d{1,6})\s*[\u500B\u4E2A\uAC1C](?=\s*(?:\(|$))/, " x$1").replace(/(?<=^|\s)[\u0445\u0425](?=\s*\d)|(?<=\d)[\u0445\u0425](?=\s)/g, "x"), note = "", why = "", qty = null, all = false;
+  let rest = squash2(value).replace(/[.\u3002]+$/, "").replace(ANOTHER, "one ").replace(/\s*:\s*(\d{1,6})$/, " x$1").replace(/\s*(\d{1,6})\s*[\u500B\u4E2A\uAC1C](?=\s*(?:\(|$))/, " x$1").replace(/(?<=^|\s)[\u0445\u0425](?=\s*\d)|(?<=\d)[\u0445\u0425](?=\s)/g, "x"), note = "", why = "", qty = null, all = false, total = null;
   const steps = rest.replace(/\([^()]*\)/g, (inside) => `(${latestOf(inside.slice(1, -1)).trim()})`).split(/\s*(?:\u2192|\u2794|\u279C|[-=]+>)\s*/);
   if (steps.length > 1 && steps[0] && steps.at(-1)) {
     const count = /^[x\u00D7]?\s*(\d{1,6})$/.exec(steps.at(-1));
     rest = count ? `${steps[0].replace(TAIL_NUMBER, "")} x${count[1]}` : /\([^()]*\)$/.test(steps[0]) ? steps[0].replace(/\([^()]*\)$/, `(${steps.at(-1)})`) : `${steps[0]} (${steps.at(-1)})`;
   } else
     rest = steps.join("");
+  const after = AFTER.exec(rest), place = after && (PLACED.test(`in ${after[3]}`) || PUT.test(after[3]));
+  if (after && (place || REASON.test(after[3]) || !after[1].endsWith(")"))) {
+    rest = after[1];
+    if (REASON.test(after[3]) && !place)
+      why = after[3];
+    else
+      note = after[3];
+  }
+  const told = after ? null : /^([^,]{2,}?)\s*,\s+((?:bought|purchased|found|given|gifted|received|stolen|borrowed|won|looted|handed|sold|traded)\s[^()]+)$/i.exec(rest);
+  if (told)
+    [, rest, why] = told;
   for (let turn = 0;turn < 3; turn++) {
     const tail = /\s*\(([^()]{1,120})\)$/.exec(rest);
     if (!tail)
       break;
-    const said = placeholder(tail[1]) ? "" : squash(tail[1]), count = /^[x\u00D7]?\s*(\d{1,6})\s*[x\u00D7]?$/.exec(said);
+    const said = placeholder(tail[1]) ? "" : squash2(tail[1]), count = /^[x\u00D7]?\s*(\d{1,6})\s*[x\u00D7]?$/.exec(said);
+    const left = count ? null : LEFT.exec(said);
     if (count)
       qty ??= Number(count[1]);
+    else if (left)
+      total = Number(left[1]);
+    else if (/^(?:none|nothing|no more)(?: left| remaining)?$/i.test(said))
+      total = 0;
+    else if (/^(?:in )?total$/i.test(said))
+      total = -1;
     else if (!said) {} else if (/^all(?: (?:of )?(?:them|it))?$/i.test(said))
       all = true;
     else if (REASON.test(said))
@@ -3531,12 +3790,13 @@ function itemEntry(value) {
     note = kept[2];
   }
   const name = clip(stripQuotes(rest.replace(/^(?:the|his|her|their|my|your|its|some)\s+/, "")), WORLD_LIMITS.item);
-  return name && /[\p{L}\p{N}]/u.test(name) ? { name, qty: qty === null ? null : Math.min(WORLD_LIMITS.qty, qty), note: clip(note, WORLD_LIMITS.note), ...why ? { why } : {}, ...all ? { all: true } : {} } : null;
+  return name && /[\p{L}\p{N}]/u.test(name) ? { name, qty: qty === null ? null : Math.min(WORLD_LIMITS.qty, qty), note: clip(note, WORLD_LIMITS.note), ...why ? { why } : {}, ...all ? { all: true } : {}, ...total === null || total < 0 && qty === null ? {} : { total: Math.min(WORLD_LIMITS.qty, total < 0 ? qty : total) } } : null;
 }
 function itemEntries(value, several = false, lost = false) {
   return value.replace(/(\d),(?=\d{3}(?!\d))/g, "$1").split(/\s*;\s*/).filter(Boolean).flatMap((part) => {
     const things = listParts(part.replace(/\s*[\uFF0C\u3001]\s*/g, ", ")).flatMap((item) => item.split(new RegExp(`\\s+(?:and|plus)\\s+(?=\\d|${COUNT_WORD}\\s)`, "i")));
-    if (things.length < 2 || things.filter(counted).length < 2 && !several) {
+    const named = things.length > 1 && counted(things[0]) && things.slice(1).every((thing) => /^\p{Lu}/u.test(thing) && !PLACED.test(`in ${thing}`) && !REASON.test(thing));
+    if (things.length < 2 || things.filter(counted).length < 2 && !several && !named) {
       const entry = itemEntry(part), each = !lost ? [] : part.replace(/\([^()]*\)/g, " ").split(/\s*(?:[,\uFF0C\u3001&]|\band\b)\s*/i).filter(Boolean).map(itemEntry);
       return [entry && each.length > 1 && each.every(Boolean) ? { ...entry, each } : entry];
     }
@@ -3549,7 +3809,7 @@ function itemEntries(value, several = false, lost = false) {
 }
 var LINE_FIELDS = [["why", /^(?:why|reason|because|how|for|from|source|note)$/i], ["note", /^(?:where|place|kept|location)$/i], ["qty", /^(?:qty|quantity|count|how many|amount)$/i]];
 function lineFields(value) {
-  const [head, ...rest] = value.split(/[|\uFF5C]/).map(squash), said = { head: narrow(head) };
+  const [head, ...rest] = value.split(/[|\uFF5C]/).map(squash2), said = { head: narrow(head) };
   for (const part of rest) {
     const pair = /^([^:\uFF1A]{1,20}?)\s*[:\uFF1A]\s*(.*)$/.exec(part), key = pair ? LINE_FIELDS.find(([, pattern]) => pattern.test(pair[1]))?.[0] : "why", text = pair && key ? pair[2] : part;
     if (!key || !text || placeholder(text) || UNCHANGED.test(text) || /^(?:none|unknown)\.?$/i.test(text))
@@ -3586,7 +3846,7 @@ var AMOUNT_FIRST = new RegExp(`^([+-]?\\s*${NUMBER})\\s*(?:(k|thousand|mil|m|mil
 var NAME_FIRST = new RegExp(`^([\\p{L}\\p{Sc}][\\p{L}\\p{M}\\p{Sc}'\u2019 -]{0,38}?)\\s*[:=]?\\s*([+-]?${NUMBER})\\s*(k|thousand|m|million|billion)?\\s*[\u679A\u500B\u4E2A\uAC1C\uB2E2]?$`, "iu");
 function wealthParts(value) {
   const result = [];
-  const listed = squash(narrow(value)).replace(/\([^)]*\)/g, " ").split(/\s*(?:,(?!\d)|(?<!\d),|;|\uFF0C|\u3001|\u00B7|&|\/(?=\s*\d)|\s\+\s|\band\b)\s*|\s+(?:und|et|y|e|\u0438|\u0456|i|och|og|oraz|en)\s+/i).map((part) => part.trim());
+  const listed = squash2(narrow(value)).replace(/\([^)]*\)/g, " ").split(/\s*(?:,(?!\d)|(?<!\d),|;|\uFF0C|\u3001|\u00B7|&|\/(?=\s*\d)|\s\+\s|\band\b)\s*|\s+(?:und|et|y|e|\u0438|\u0456|i|och|og|oraz|en)\s+/i).map((part) => part.trim());
   for (const raw of listed.flatMap((part) => PAIRS.test(part) ? part.match(PAIR) : [part])) {
     let part = raw.replace(/[.]+$/, "").replace(/[\u2212\u2013](?=\s*\d)/g, "-").replace(/^(?:about|around|roughly|approximately|approx\.?|exactly|only|now|total(?:\s+of)?|[~\u2248])\s*/i, "").trim();
     if (/\d.*\s=\s*\S*\d/.test(part))
@@ -3607,7 +3867,8 @@ function wealthParts(value) {
     } else
       continue;
     const number = amountOf(amount.replace(/^([+-])\s+/, "$1"));
-    currency = squash(currency).replace(/\s+(?:in|on|at|inside|from|carried|kept|stashed|hidden|left|remaining|remain|total|altogether)\b.*$/i, "").replace(COIN_TAIL, "").trim();
+    currency = squash2(currency).replace(/\s+(?:in|on|at|inside|from|carried|kept|stashed|hidden|left|remaining|remain|total|altogether|to|for|as|by)\b.*$/i, "").replace(COIN_TAIL, "").trim();
+    currency = { g: "gold", s: "silver", c: "copper" }[currency] ?? currency;
     const symbol = SYMBOLS[currency.replace(/^(?:US|A|C|NZ|HK)(?=\$$)/, "")];
     if (symbol) {
       currency = symbol;
@@ -3620,36 +3881,45 @@ function wealthParts(value) {
   return result;
 }
 var KNOWN_MONEY = /^(?:gold|silver|copper|platinum|electrum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pp|pieces?|yen|euros?|pounds?|bits|shillings?|pence|pennies|florins?|ducats?|sovereigns?|gil|zeni|rupees?|money|cash)\b/i;
-var GAINED = /^(?:items?\s*\(?\+\)?|gained|added|picked up|got|bought|purchased|received|found|acquired|looted|made|crafted|won|earned|new items?)$/;
-var LOST = /^(?:items?\s*\(?[-\u2013\u2212]\)?|lost|used(?: up)?|removed|dropped|gave(?: away)?|given(?: away)?|sold|ate|eaten|drank|consumed|broke|broken|destroyed|discarded|threw away|spent item)$/;
+var GAINED = /^(?:items?\s*\(?\+\)?|adds?|gains?|gets?|buys?|receives?|finds?|obtain(?:s|ed)?|t(?:akes?|ook)|taken|gained|added|picked up|got|bought|purchased|received|found|acquired|looted|made|crafted|won|earned|new items?)$/;
+var LOST = /^(?:items?\s*\(?[-\u2013\u2212]\)?|lost|removes?|loses?|uses?|drops?|gives?|sells?|consumes?|used(?: up)?|removed|dropped|gave(?: away)?|given(?: away)?|sold|ate|eaten|drank|consumed|broke|broken|destroyed|discarded|threw away|spent item)$/;
 var KEPT_KEY = /^(?:items?|moved|stored|put away|stashed)$/;
 var MONEY_KEY = /^(?:wealth|money|purse|coins?|gold|silver|copper|funds|cash|spent|paid)\s*\(?[+\-\u2013\u2212]?\)?$/;
+var itemKey = (key) => {
+  const bare = key.replace(/^items?\s+(?=\p{L})|(?<=\p{L})\s+items?$/gu, "");
+  return bare !== key && (GAINED.test(bare) || LOST.test(bare)) ? bare : key;
+};
+var GONE = /^(.+?)(?:\s+(?:was\s+|were\s+)?|\s*[-\u2013\u2014,:]\s*|\s*\()(?:used(?: up)?|lost|sold|eaten|consumed|broken|destroyed|discarded|given away|dropped)\)?[.]?$/i;
+var SAID = new RegExp(`^(Spent|Paid|Got|Gained|Received|Found|Bought|Earned|Lost|Used|Sold|Ate|Drank)\\s+(?:(?:to\\s+)?\\p{Lu}[\\p{L}'\u2019-]*\\s+)?((?:[+-]?\\d|${COUNT_WORD}\\s).*)$`, "u");
+var STEPPED = /^\p{L}[^|:=\u2192]*[x\u00D7]\s*\d{1,6}\s*(?:\u2192|->|=>)\s*[x\u00D7]?\s*\d{1,6}$/iu;
 var inventoryKey = (key) => GAINED.test(key) || LOST.test(key) || KEPT_KEY.test(key) || MONEY_KEY.test(key);
+var thingsApart = (value) => value.replace(/\s*[|\uFF5C]\s*(?=(?:\p{L}[^|\uFF5C:\uFF1A]*?\s*[x\u00D7]\s*\d{1,6}\s*(?:\([^()]*\)\s*)?(?:[|\uFF5C]|$)))/gu, "; ").replace(/\s*[|\uFF5C]\s*[x\u00D7]?\s*(\d{1,6})(?=\s*(?:[|\uFF5C]|$))/g, " x$1");
 function inventoryOps(body, dropped) {
   const ops = [];
-  for (const line of body.split(`
-`)) {
+  for (const line of linesOf(body)) {
     const clean = plainLine(line);
     if (!clean || UNCHANGED.test(clean) || /^(?:none|nothing(?: changed)?|empty)[.\u3002]?$/i.test(clean))
       continue;
-    const match = /^([^:|=]{1,60}?)\s*[:=]\s*(.*)$/.exec(clean) ?? (/^\+\s*\p{L}/u.test(clean) || /^\+\s*\d/.test(clean) ? [clean, "item+", clean.slice(1)] : null);
+    const count = /^(\p{L}[^:|=]{0,59}?)\s*[:=]\s*([+\-\u2013\u2212])\s*(\d{1,6})$/u.exec(clean);
+    const steps = /^(\p{L}[^:|=]{0,59}?)\s*[:=]\s*[x\u00D7]?\s*\d{1,6}\s*(?:\u2192|->|=>)\s*[x\u00D7]?\s*(\d{1,6})$/u.exec(clean);
+    const match = count && !inventoryKey(squash2(narrow(count[1])).toLowerCase()) ? [clean, `item${count[2] === "+" ? "+" : "-"}`, `${count[1]} x${count[3]}`] : steps && !inventoryKey(squash2(narrow(steps[1])).toLowerCase()) ? [clean, "item", `${steps[1]} x${steps[2]}`] : /^([^:|=]{1,60}?)\s*[:=]\s*(.*)$/.exec(clean) ?? (/^\+\s*\p{L}/u.test(clean) || /^\+\s*\d/.test(clean) ? [clean, "item+", clean.slice(1)] : GONE.test(clean) ? [clean, "item-", GONE.exec(clean)[1]] : SAID.test(clean) ? [clean, ...SAID.exec(clean).slice(1)] : STEPPED.test(clean) ? [clean, "item", clean] : null);
     if (!match) {
       if (/\p{L}/u.test(clean))
         dropped.count++;
       continue;
     }
     const lead = narrow(match[1]);
-    let key = squash(lead).toLowerCase(), who = "";
-    const { head: value, ...said } = lineFields(squash(match[2]));
+    let key = itemKey(squash2(lead).toLowerCase()), who = "";
+    const { head: value, ...said } = lineFields(squash2(GAINED.test(key) || LOST.test(key) || KEPT_KEY.test(key) ? thingsApart(match[2]) : match[2]));
     if (!value || UNCHANGED.test(value) || placeholder(value))
       continue;
     const dot = lead.lastIndexOf(".");
-    if (dot > 0 && inventoryKey(squash(lead.slice(dot + 1)).toLowerCase())) {
-      who = squash(lead.slice(0, dot));
-      key = squash(lead.slice(dot + 1)).toLowerCase();
+    if (dot > 0 && inventoryKey(squash2(lead.slice(dot + 1)).toLowerCase())) {
+      who = squash2(lead.slice(0, dot));
+      key = squash2(lead.slice(dot + 1)).toLowerCase();
     }
     const extra = { ...said.why ? { why: clip(said.why, WORLD_LIMITS.why) } : {}, ...who ? { who } : {} };
-    const item = (op, entry) => ops.push({ op, ...entry, ...said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}, ...said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}, ...extra });
+    const item = (op, { total, ...entry }) => ops.push({ op: total === undefined ? op : "item", ...entry, ...total !== undefined ? { qty: total } : said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}, ...said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}, ...extra });
     const several = /^(?:new )?items\b/.test(key);
     if (GAINED.test(key))
       for (const entry of itemEntries(value, several))
@@ -3666,15 +3936,23 @@ function inventoryOps(body, dropped) {
       for (const entry of entries)
         item("item", entry);
     } else if (MONEY_KEY.test(key)) {
-      const sign = /\+\)?$/.test(key) ? "wealth+" : /[-\u2013\u2212]\)?$|^(?:spent|paid)/.test(key) ? "wealth-" : "wealth";
+      const verb = /^(?:(spent|paid|lost|gave)|gained|earned|received|found|got)\s+(?=\S)/i.exec(value), money = (verb ? value.slice(verb[0].length) : value).replace(/^(\d[\d.,]*)\s+(?:out )?of\s+(?:the\s+|his\s+|her\s+|my\s+|your\s+)?\d[\d.,]*(?=\s*\p{L})/iu, "$1");
+      const sign = verb ? verb[1] ? "wealth-" : "wealth+" : /\+\)?$/.test(key) ? "wealth+" : /[-\u2013\u2212]\)?$|^(?:spent|paid)/.test(key) ? "wealth-" : "wealth";
       const named = /^(gold|silver|copper)/.exec(key)?.[1];
       if (sign === "wealth-" ? /^(?:all|everything|all (?:of )?(?:it|(?:(?:the|his|her|their|my|your) )?(?:money|coins?)))$/i.test(value) : sign === "wealth" && NO_MONEY.test(value.replace(/\([^)]*\)/g, " ").replace(/[.!]+\s*$/, "").trim()) && !/\b(?:un|no |not |nothing )\w*\s*chang/i.test(`${value} ${said.why ?? ""}`)) {
         ops.push(named ? { op: "wealth", currency: named, amount: 0, ...extra } : { op: "broke", ...extra });
         continue;
       }
-      const entries = wealthParts(value);
+      const every = sign === "wealth-" ? /^all\s+(?:of\s+)?(?:(?:the|his|her|their|my|your)\s+)?(?:\d[\d.,]*\s+)?(\p{L}[\p{L}' -]{1,38}?)(?:\s+(?:coins?|pieces?))?$/iu.exec(money) : null;
+      if (every) {
+        ops.push({ op: "wealth", currency: every[1], amount: 0, ...extra });
+        continue;
+      }
+      const entries = wealthParts(money);
       if (!entries.length && named && amountOf(value) !== null)
         entries.push({ currency: named, amount: amountOf(value), change: /^[+-]/.test(value) });
+      if (!entries.length && !/^(?:unknown|unclear|unsure|unspecified|uncounted)\b/i.test(value))
+        dropped.count++;
       const apart = ({ currency }) => entries.some((other) => !sameCurrency(other.currency, currency) && (kinCurrency(other.currency, currency) || kindOf(other.currency, currency) || kindOf(currency, other.currency)));
       for (const { nameFirst, change, ...entry } of entries) {
         if (named && !GENERIC_MONEY.test(entry.currency) && !sameCurrency(entry.currency, named)) {
@@ -3762,7 +4040,7 @@ var DROPPED_VOWEL = /[aeiouy\u0430\u0435\u0451\u0438\u043E\u0443\u044B\u044C\u04
 var plainWord = (word) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 var cased = (word) => word.toLowerCase() !== word.toUpperCase();
 var spoken = new WeakMap;
-function tokensOf(prose) {
+function tokensOf2(prose) {
   const tokens = new Map;
   for (const token of prose.normalize("NFC").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])
     if (cased(token)) {
@@ -3772,7 +4050,7 @@ function tokensOf(prose) {
   return [...tokens];
 }
 function nameWords2(name, playerWords) {
-  const own = squash(name).normalize("NFC").replace(/[\u2019]/g, "'").split(/[^\p{L}\p{N}\p{M}']+/u).filter((word) => /[\p{L}\p{N}]/u.test(word) && !NAME_FILLER.has(word.toLowerCase()));
+  const own = squash2(name).normalize("NFC").replace(/[\u2019]/g, "'").split(/[^\p{L}\p{N}\p{M}']+/u).filter((word) => /[\p{L}\p{N}]/u.test(word) && !NAME_FILLER.has(word.toLowerCase()));
   const free = own.filter((word) => !/'s$/i.test(word) && !playerWords.has(word.toLowerCase()));
   const kin = free.length < own.length;
   return (free.length ? free : own.filter((word) => !playerWords.has(word.toLowerCase()))).map((word) => ({ word: word.replace(/'.*$/, ""), any: kin || isDescribed(name) || !/^\p{Lu}/u.test(word) })).filter((item) => item.word);
@@ -3784,7 +4062,7 @@ function namedIn2({ word, any }, reply, said) {
   }
   const whole = plainWord(word), letters = whole.length, tail = letters < 3 ? 0 : letters === 3 ? 2 : 4;
   const stem = letters > 3 && DROPPED_VOWEL.test(whole) ? whole.slice(0, -1) : null;
-  said.tokens ??= tokensOf(reply.prose);
+  said.tokens ??= tokensOf2(reply.prose);
   return said.tokens.some(([token, capital]) => (any || capital) && (token === whole || token.startsWith(whole) && token.length <= letters + tail || stem !== null && token.startsWith(stem) && /^[aeiouy\u0430\u0435\u0438\u043E\u0443\u044B\u044C\u044E\u044F\u03B1\u03B5\u03B7\u03B9\u03BF\u03C5\u03C9]{1,2}[jmu\u0439\u044E\u043C\u0445\u0432\u03BD]?$/u.test(token.slice(stem.length))));
 }
 function speaksOf(reply, person, playerWords) {
@@ -3810,7 +4088,7 @@ function sceneList(source) {
     return null;
   return { raw: block[0], op: { op: "here", names: here.flatMap((line) => presentNames(line[1].replace(/(^|[\s,;])\+\s*/g, "$1"))).slice(0, WORLD_LIMITS.cast) } };
 }
-var spokenBy = (message, prose) => typeof message?.name === "string" ? `${squash(message.name).slice(0, 80)}
+var spokenBy = (message, prose) => typeof message?.name === "string" ? `${squash2(message.name).slice(0, 80)}
 ${prose}` : prose;
 function heardReply(message) {
   const located = locateHiddenBlocks(message.mes);
@@ -3831,7 +4109,7 @@ function isPlayerName(name, playerNames = []) {
   const said = fold(name);
   if (!said)
     return false;
-  if (PLAYER_WORDS.has(said) || PLAYER_WORDS.has(squash(name).toLowerCase()))
+  if (PLAYER_WORDS.has(said) || PLAYER_WORDS.has(squash2(name).toLowerCase()))
     return true;
   return playerNames.some((item) => typeof item === "string" && item.trim() && fold(item) === said);
 }
@@ -3870,14 +4148,14 @@ function withBracket(items, op) {
     if (!inside || !sameItem(bare, op.name))
       continue;
     for (const [key, sign] of [["note", ", "], ["was", ", "], ["why", "; "]]) {
-      const said = squash(op[key]), rest = said.slice(inside.length);
+      const said = squash2(op[key]), rest = said.slice(inside.length);
       if (said.toLowerCase().startsWith(inside.toLowerCase()) && (!rest || rest.startsWith(sign)))
         return { ...op, name, [key]: rest.slice(sign.length) };
     }
   }
   return op;
 }
-var currencyBase = remembered((name) => singular(fold(SYMBOLS[squash(name)] ?? name).replace(COIN_TAIL, "")));
+var currencyBase = remembered((name) => singular(fold(SYMBOLS[squash2(name)] ?? name).replace(COIN_TAIL, "")));
 var sameCurrency = (a, b) => currencyBase(a) === currencyBase(b);
 var ENDINGS = new Set(["", ..."a e i o u y \xE1 \xE9 \xED \xFD \u016F \u0105 \u0119 \u011B \xEB \u0103 s es en as or ur us ae ii \xF3w om \u016Fm am em im ym \xEDm ami \xE1ch ach ech ych \xFDch ich ymi \xFDmi imi ego \xE9ho ej iem owi ovi \u0430 \u044F \u043E \u0435 \u0451 \u0438 \u044B \u0443 \u044E \u044C \u0439 \u0456 \u0457 \u043E\u0439 \u0435\u0439 \u043E\u044E \u0435\u044E \u043E\u043C \u0435\u043C \u0451\u043C \u0430\u043C \u044F\u043C \u0430\u0445 \u044F\u0445 \u0430\u043C\u0438 \u044F\u043C\u0438 \u043E\u0432 \u0435\u0432 \u0451\u0432 \u0456\u0432 \u0457\u0432 \u044B\u0439 \u0438\u0439 \u0430\u044F \u044F\u044F \u043E\u0435 \u0435\u0435 \u044B\u0435 \u0438\u0435 \u044B\u0445 \u0438\u0445 \u044B\u043C \u0438\u043C \u043E\u0433\u043E \u0435\u0433\u043E \u043E\u043C\u0443 \u0435\u043C\u0443 \u044B\u043C\u0438 \u0438\u043C\u0438".split(" ")]);
 var fleeting = (ends, other) => {
@@ -3930,9 +4208,10 @@ var PRESENT_SPLIT = /\s*(?:\u00B7|\u2022|,|\u3001|\uFF0C|;|\uFF1B|&|\/|\b[Aa][Nn
 var WE = "(?:you|us|them|me)";
 var NOBODY2 = new RegExp(`^(?:none|nobody|no ?one|no-one|n\\/?a|alone|empty(?: room)?|[-\u2013\u2014]+|(?:just|only) ${WE}|(?:just|only)? ?the two of ${WE}|(?:no ?one|nobody|none|no-one)(?: else)?(?: (?:but|besides|except|other than|apart from) ${WE})?|${WE} alone)$`, "i");
 var nameOf = (part) => bareName(part.replace(/[(\uFF08][^)\uFF09]*[)\uFF09]/g, " ").replace(/^[\s.,;:!?\u2026"\u201C\u201D'\u2018\u2019*_-]+|[\s.,;:!?\u2026"\u201C\u201D'\u2018\u2019*_-]+$/g, "").replace(/^(?:only|just)\s+/i, "").replace(/^(?:[a-z][\p{L}'\u2019-]*\s+)+(?=\p{Lu})/u, ""));
+var ALL_HERE = /^(?:every(?:one|body)|all|both(?: of them)?|they|them|(?:the )?others|(?:the )?rest|all of them)(?: else)?(?: (?:present|here|there|in the (?:room|scene)))?(?:\s+(?:except(?: for)?|but|apart from|besides|other than)\s+.+)?$/i;
 var NOT_A_NAME = /^(?:you|me|us|them|yourself|myself)$/i;
 function presentNames(value) {
-  const whole = squash(value).replace(/[.!\u2026]+$/, "");
+  const whole = squash2(value).replace(/[.!\u2026]+$/, "");
   if (!whole || NOBODY2.test(whole))
     return [];
   return whole.replace(/\bn\/a\b/gi, "").split(PRESENT_SPLIT).map(nameOf).filter((name) => name.length >= 2 && /\p{L}/u.test(name) && name.length <= WORLD_LIMITS.name && !NOBODY2.test(name) && !NOT_A_NAME.test(name));
@@ -4114,12 +4393,13 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
   };
   view.inventoryStarted = !!(view.items.length || view.wealth.length || view.log.length || list.some((reply) => reply?.part === "inventory" && reply.ops?.length && !skip.has(reply.key)));
   const COINS = /^(?:(?:gold|silver|copper|bronze|platinum|electrum)(?:\s+(?:coins?|pieces?))?|[gscp]p|credits?|dollars?|yen|euros?)$/i;
-  const asMoney = (op) => {
-    if (op.op !== "item+" && op.op !== "item-")
-      return op;
+  const asMoney = (given) => {
+    if (given.op !== "item+" && given.op !== "item-")
+      return given;
+    const op = /\s(?:from|to|for)\s/i.test(given.name) ? { ...given, name: given.name.replace(/\s+(?:from|to|for)\s.*$/i, "") } : given;
     const own = [...storyCurrencies, ...view.wealth.map((item) => item.currency)].some((name) => kinCurrency(name, op.name));
     const amount = op.qty ?? (/\b(?:coin|piece)$/i.test(op.name) ? 1 : null);
-    return amount !== null && (own || COINS.test(op.name)) ? { op: op.op === "item+" ? "wealth+" : "wealth-", currency: op.name.replace(COIN_TAIL, ""), amount, ...op.why ? { why: op.why } : {} } : op;
+    return amount !== null && (own || COINS.test(op.name)) ? { op: op.op === "item+" ? "wealth+" : "wealth-", currency: op.name.replace(COIN_TAIL, ""), amount, ...op.why ? { why: op.why } : {} } : given;
   };
   const recorded = (name) => findPerson(view.cast, name) ?? findPerson(view.cast, book.of(name));
   const eachName = (name, known = false) => {
@@ -4130,7 +4410,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
         const said = part.replace(/^(?:the|a|an)\s+/i, ""), starts = (person) => said.toLowerCase().startsWith(`${fold(person.name)} `) && /^\p{Ll}/u.test(said.slice(fold(person.name).length + 1));
         return recorded(part) || isPlayer(part) ? part : view.cast.find(starts)?.name;
       };
-      return [...new Set(squash(name).split(PRESENT_SPLIT).map(bareName).map(ofPart).filter(Boolean))];
+      return [...new Set(squash2(name).split(PRESENT_SPLIT).map(bareName).map(ofPart).filter(Boolean))];
     }
     const parts = presentNames(name);
     if (parts.length < 2)
@@ -4139,6 +4419,14 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     if (parts.some((part) => recorded(part) || isPlayer(part)))
       return parts.filter((part) => recorded(part) || isPlayer(part) || proper.includes(part));
     return proper.length === parts.length && (parts.length > 2 || /[&\/]|\s(?!of\b|the\b)\p{Ll}+\s/u.test(name) || parts.every((part) => !/\s/.test(part))) ? parts : [name];
+  };
+  const together = (name, at, mine = false) => {
+    if (typeof name !== "string" || !ALL_HERE.test(name) || recorded(name))
+      return null;
+    const but = /\b(?:except(?: for)?|but|apart from|besides|other than)\s+(.+)$/i.exec(name), left = but ? presentNames(but[1]).map(fold) : [], here = view.cast.filter((person) => person.present && !left.some((word) => fold(person.name) === word || recorded(word) === person));
+    if (/^both\b/i.test(name))
+      return here.length > 2 ? [] : here.map((person) => person.name);
+    return (/\b(?:others?|else|rest)\b/i.test(name) || mine ? here.filter((person) => person.updatedAt !== at) : here).map((person) => person.name);
   };
   const goer = (op) => {
     const whole = words3(`${op.name} (${op.note})`).join(" "), exact = op.note && view.cast.find((person) => words3(person.name).join(" ") === whole), short = op.name.replace(/\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]/g, "").trim();
@@ -4248,7 +4536,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     book.open(reply.index);
     const at = reply.index + 1, part = reply.part === "inventory" ? "inventory" : reply.part === "world" ? "world" : null;
     const replacement = reply.index === replacedAt;
-    const dates = givenDates(reply.ops), daysOn = !dates.length && reply.ops.some((op) => op?.op === "days"), newDay = daysOn || dates.some((date) => !sameDate(date, view.scene.date));
+    const dates = givenDates(reply.ops).map((date) => carryDate(view.scene.date, date)), daysOn = !dates.length && reply.ops.some((op) => op?.op === "days"), newDay = daysOn || dates.some((date) => !sameDate(date, view.scene.date));
     let world = false, inventory = false;
     if (part === "world") {
       turn ??= { at, from: view.scene.location, replies: [], listed: false };
@@ -4279,14 +4567,37 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
         drop("inventory");
         continue;
       }
-      const op = raw.op === "offscreen" || raw.op === "forget" ? goer(raw) : /^item/.test(raw.op) ? asMoney(withBracket(view.items, raw)) : raw;
+      let op = raw.op === "offscreen" || raw.op === "forget" ? goer(raw) : /^item/.test(raw.op) ? asMoney(withBracket(view.items, raw)) : raw;
       if (replacement && part !== "world" && RELATIVE.has(op.op)) {
         event("replaced", at);
         continue;
       }
+      if (op.op === "minutes") {
+        const base = clockMinutes(view.scene.clock);
+        if (replacement || base === null || !Number.isSafeInteger(op.minutes))
+          continue;
+        op = { op: "scene", field: "clock", value: formatClock(base + op.minutes), later: Math.floor((base + op.minutes) / 1440) };
+      }
       if (op.op === "scene" && SCENE_FIELDS.some((field) => field.id === op.field)) {
         if (skipPart.has(SCENE_PART[op.field]))
           continue;
+        if (op.same && view.scene[op.field])
+          continue;
+        if (op.either) {
+          const base = clockMinutes(view.scene.clock), one = clockMinutes(op.value);
+          if (base !== null && !newDay)
+            op = { ...op, value: formatClock([one, one + 720].find((time) => time % 1440 >= base) ?? one) };
+        }
+        if (op.field === "clock" && op.later !== undefined) {
+          if (view.scene.clock === op.value && !op.later)
+            continue;
+          view.scene.clock = op.value;
+          view.clockIndex = reply.index;
+          world = true;
+          if (op.later && !dates.length && !daysOn && view.scene.date)
+            view.scene.date = rollDate(view.scene.date, op.later);
+          continue;
+        }
         if (op.field === "clock") {
           if (op.part && withinPart(clockMinutes(view.scene.clock), op.part))
             continue;
@@ -4299,7 +4610,8 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
           }
           view.clockIndex = reply.index;
         }
-        const value = op.field === "date" ? clip(keepWeek(view.scene.date, op.value), SIZE.date) : op.value;
+        const way = op.field === "location" ? op.value.split(/\s*(?:\u2192|\u2794|\u279C|[-=]+>)\s*/).filter(Boolean) : [];
+        const value = op.field === "date" ? clip(keepWeek(view.scene.date, carryDate(view.scene.date, op.value)), SIZE.date) : way.length === 2 && samePlace(way[0], view.scene.location) ? way[1] : op.value;
         if (view.scene[op.field] !== value) {
           view.scene[op.field] = value;
           world = true;
@@ -4330,7 +4642,23 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
         view.threads.push(op.text);
         world = true;
       } else if (op.op === "thread-") {
-        const byWords = op.text ? findThread(view.threads, op.text) : -1;
+        if (op.all) {
+          const open = view.threads.filter((text) => !listed.includes(text));
+          if (open.length !== view.threads.length) {
+            view.threads.splice(0, view.threads.length, ...open);
+            world = true;
+          }
+          continue;
+        }
+        let byWords = op.text ? findThread(view.threads, op.text) : -1;
+        if (byWords < 0 && op.text && !op.number) {
+          const said = words3(op.text).filter((word) => !/^(?:the|a|an|of|to|in|on|is|was|and)$/.test(word)), like = said.length ? view.threads.filter((text) => {
+            const own = words3(text);
+            return said.every((word) => own.includes(word));
+          }) : [];
+          if (like.length === 1)
+            byWords = view.threads.indexOf(like[0]);
+        }
         const index = byWords >= 0 || !op.number ? byWords : view.threads.indexOf(listed[op.number - 1]);
         if (index >= 0) {
           view.threads.splice(index, 1);
@@ -4361,7 +4689,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
       } else if (op.op === "set") {
         if (skipPart.has(DETAIL_PART[op.field]))
           continue;
-        for (const name of eachName(op.who)) {
+        for (const name of together(op.who, at) ?? eachName(op.who)) {
           if (isPlayer(name)) {
             if (skipPart.has("player"))
               continue;
@@ -4369,6 +4697,8 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
               drop("world");
               continue;
             }
+            if (op.same && view.player[op.field])
+              continue;
             if (view.player[op.field] !== op.value) {
               view.player[op.field] = op.value;
               view.player.updatedAt = at;
@@ -4390,7 +4720,8 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
             person = { ...emptyPerson(who), addedAt: at };
             view.cast.push(person);
           }
-          person[op.field] = op.value;
+          if (!op.same || !person[op.field])
+            person[op.field] = op.value;
           person.present = true;
           person.note = "";
           delete person.awayAt;
@@ -4398,6 +4729,23 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
           person.updatedAt = at;
           world = true;
         }
+      } else if (op.op === "come") {
+        if (skipPart.has("cast") || isPlayer(op.name))
+          continue;
+        let person = recorded(op.name);
+        if (!person) {
+          if (!room(at))
+            continue;
+          person = { ...emptyPerson(op.name), addedAt: at };
+          view.cast.push(person);
+        }
+        if (!person.present || person.addedAt === at)
+          world = true;
+        person.present = true;
+        person.note = "";
+        delete person.awayAt;
+        delete person.place;
+        person.updatedAt = at;
       } else if (op.op === "here" || op.op === "whole") {
         if (skipPart.has("cast"))
           continue;
@@ -4431,7 +4779,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
       } else if (op.op === "offscreen") {
         if (skipPart.has("cast"))
           continue;
-        for (const name of eachName(op.name, true)) {
+        for (const name of together(op.name, at, true) ?? eachName(op.name, true)) {
           const person = isPlayer(name) ? null : recorded(name);
           if (!person)
             continue;
@@ -4452,7 +4800,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
       } else if (op.op === "forget") {
         if (skipPart.has("cast"))
           continue;
-        const gone = /^(?:everyone|everybody|all)(?: else)?$/i.test(op.name) && !recorded(op.name) ? view.cast.filter((person) => person.present && person.updatedAt !== at).map((person) => person.name) : eachName(op.name, true);
+        const gone = together(op.name, at, true) ?? eachName(op.name, true);
         for (const name of gone) {
           const person = isPlayer(name) ? null : recorded(name);
           if (person) {
@@ -4461,7 +4809,14 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
           }
         }
       } else if (op.op === "item+" || op.op === "item") {
-        const item = findItem(view.items, op.name, op.op === "item");
+        let item = findItem(view.items, op.name, op.op === "item" && !/[+-]\s*\d{1,3}$/.test(op.name));
+        const more = item ? null : /^(.+?)\s*([+-])\s*(\d{1,3})$/.exec(op.name), base = more && op.qty === null ? findItem(view.items, more[1], false) : null;
+        if (base) {
+          item = base;
+          op = { ...op, op: "item", qty: Math.max(0, base.qty + Number(`${more[2]}${more[3]}`)) };
+        }
+        if (!item && op.op === "item+" && /^(?:Another|One more|Extra)\s/.test(op.name) && (item = findItem(view.items, op.name.replace(/^\w+(?: more)?\s+/, ""), false)))
+          op = { ...op, name: item.name };
         if (item) {
           const qty = op.op === "item" ? op.qty === null ? item.qty : Math.max(0, op.qty) : Math.min(WORLD_LIMITS.qty, item.qty + (op.qty ?? 1));
           const like = conditionOf(op.note), place = placeOf(op.note), stays = !op.note || like && !place;
@@ -4569,7 +4924,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     view.active = new Map;
     for (const reply of list)
       if (reply?.part === "world" && Array.isArray(reply.ops))
-        for (const op of reply.ops) {
+        for (let op of reply.ops) {
           for (const name of op?.op === "set" ? eachName(op.who) : []) {
             const person = recorded(name);
             if (person)
@@ -4603,7 +4958,7 @@ function wealthRows(view, currencies = []) {
 var formatAmount = (amount) => Number.isInteger(amount) ? amount.toLocaleString("en-US") : amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var PROMPT = Object.freeze({ present: 10, items: 60 });
 var line = (key, value) => `${key}: ${value}`;
-var itemText = (item) => item.name + (item.qty > 1 ? ` x${item.qty}` : "") + (item.note ? ` (${clip([placeOf(item.note), conditionOf(item.note)].filter(Boolean).join(", ") || squash(item.note), 60)})` : "");
+var itemText = (item) => item.name + (item.qty > 1 ? ` x${item.qty}` : "") + (item.note ? ` (${clip([placeOf(item.note), conditionOf(item.note)].filter(Boolean).join(", ") || squash2(item.note), 60)})` : "");
 var listText = (items) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join("");
 function recentlyActive(view) {
   const here = view.cast.filter((person) => person.present), last = (person) => Math.max(person.updatedAt || 0, person.addedAt || 0, view.active?.get(person.name) ?? 0);
@@ -4615,7 +4970,7 @@ function recentlyActive(view) {
 function worldPrompt(view, { user = "", world = true, inventory = true, off = [], card = [], cardTitle = "", clockRunning = true, clockRuns = true, known = [], body = false, quests = false } = {}) {
   if (!world && !inventory)
     return "";
-  const name = squash(user) || "{{user}}";
+  const name = squash2(user) || "{{user}}";
   const skip = offSet(off);
   const status = normalizeCard(card);
   const fed = new Set(status.filter((item) => item.feeds && item.show).flatMap((item) => item.feeds === "time" ? ["date", "clock"] : [FEED_PART[item.feeds]]));
@@ -4661,7 +5016,7 @@ function worldPrompt(view, { user = "", world = true, inventory = true, off = []
     if (status.length) {
       const shown = status.filter((item) => item.show).map((item) => item.path ? `${item.label} (the \u2192 line)` : item.label);
       const hidden = status.filter((item) => !item.show).map((item) => item.path ? `${item.label} (the \u2192 line)` : item.label);
-      const title = squash(cardTitle).slice(0, CARD_LIMITS.title);
+      const title = squash2(cardTitle).slice(0, CARD_LIMITS.title);
       parts.push(`This character has their own status block${title ? `, \u201C${title}\u201D` : ""}, written in the visible reply as the character card asks. ` + (shown.length ? `It shows these lines, in this order: ${listText(shown)}. ` : "") + (hidden.length ? `Leave ${hidden.length === 1 ? "this line" : "these lines"} out of it: ${listText(hidden)}. ` : "") + "Never repeat its lines in the hidden update block, and never write a second status block.");
     }
   }
@@ -5032,6 +5387,14 @@ function standingOf(values) {
 var standingField = (standing) => ({ label: STANDING, type: "standing", min: -RULES.max, max: RULES.max, titles: standing.titles });
 var clampStanding = (value, limit = RULES.max) => Math.max(-limit, Math.min(limit, value));
 var isTitle = (text, titles) => [...STANDING_TITLES, ...titles || []].some((title) => plain2(title) === plain2(text).replace(/[.!]+$/, ""));
+function titleNumber(text, titles, current) {
+  const word = plain2(text).replace(/^[\s"'\u201C\u2018(]+|[\s"'\u201D\u2019).!]+$/g, ""), index = STANDING_TITLES.findIndex((usual, i) => plain2(titles?.[i] || usual) === word || plain2(usual) === word);
+  if (index < 0)
+    return null;
+  const from = (index - NEUTRAL) * RULES.tier, last = RULES.tier - 1;
+  const [low, high] = index === NEUTRAL ? [-last, last] : from < 0 ? [from - last, from] : [from, from + last];
+  return clampStanding(Math.max(low, Math.min(high, current)));
+}
 function fallTo(value) {
   const index = Math.max(0, titleIndex(value) - RULES.unforgivable), from = (index - NEUTRAL) * RULES.tier;
   return Math.min(value, index < NEUTRAL ? from : from + RULES.tier - 1);
@@ -5083,7 +5446,65 @@ function standingChange({ current, requested, major = false, unforgivable = fals
   return counted(amount, limit, { major: deed });
 }
 
+// upstream/ui/loose-lines.js
+var ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+var TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+var WORD = `(?:(?:${TENS.join("|")})(?:[ -](?:${ONES.slice(0, 9).join("|")}))?|${ONES.join("|")}|a hundred|one hundred|zero)`;
+function wordNumber(word) {
+  const [first, second = ""] = word.toLowerCase().split(/[ -]/), tens = TENS.indexOf(first);
+  if (second === "hundred")
+    return 100;
+  return first === "zero" ? 0 : tens < 0 ? ONES.indexOf(first) + 1 : (tens + 2) * 10 + ONES.indexOf(second) + 1;
+}
+var SPELLED = new RegExp(`^${WORD}(?![\\p{L}\\d-])`, "iu");
+var SPELLED_LAST = new RegExp(`(?<=[\\s:=])${WORD}$`, "iu");
+var numberAtEnd = (text) => text.replace(SPELLED_LAST, (word) => String(wordNumber(word)));
+var UP = /^(?:(?:plus|up|(?:has |have )?(?:increas(?:e[sd]?|ing)|ris(?:es?|en)|rose|rais(?:ed?|es)|gain(?:s|ed)?|goes up|went up|grew|grows|climbs?))(?:\s+by)?\s+|[\u25B2\u25B3\u2191\u2B06\uD83D\uDD3C\uD83D\uDCC8]\uFE0F?\s*)[+]?\s*/iu;
+var DOWN = /^(?:(?:minus|down|(?:has |have )?(?:decreas(?:e[sd]?|ing)|falls?|fell|fallen|drop(?:s|ped)?|lower(?:s|ed)|los(?:es?|t)|goes down|went down|sinks?|sank))(?:\s+by)?\s+|[\u25BC\u25BD\u2193\u2B07\uD83D\uDD3D\uD83D\uDCC9]\uFE0F?\s*)[-\u2212\u2013]?\s*/iu;
+function signedStart(text) {
+  const up = UP.exec(text), down = up ? null : DOWN.exec(text), said = up ?? down ?? /^[+\-\u2212\u2013]\s*(?=\p{L})/u.exec(text);
+  if (!said)
+    return text;
+  const rest = text.slice(said[0].length), number = /^\d/.test(rest) ? rest : rest.replace(SPELLED, (word) => String(wordNumber(word)));
+  return /^\d/.test(number) ? (up || !down && said[0][0] === "+" ? "+" : "-") + number : text;
+}
+var LONGEST = 2400;
+var plainRow = (line) => bareRow(String(line ?? "").slice(0, LONGEST));
+function bareRow(line) {
+  const text = String(line ?? "").replace(/<[^<>]*>/g, "").replace(/\s+/g, " ");
+  if (/^[\s|:=_*+-]*$/.test(text) && !/=/.test(text))
+    return "";
+  return text.replace(/^\s*(?:[>#|]+\s*)*(?:(?:[-*\u2022\u2023\u25AA\u25E6\u2013]|\d+[.)])\s+)?(?:#+\s+)?/, "").replace(/\*+|__|`/g, "").replace(/\s*\|\s*$/, "").trim();
+}
+var NOBODY3 = /^(?:no[ -]?(?:one|body)(?: else| new| yet| in particular)?|none|nothing|n\/?a|unknown|unnamed|undisclosed|not (?:applicable|known|yet known)|tbd|-+|\?+|niemand|keiner|nadie|ning[u\u00FA]n[oa]?|personne|aucune?|nessuno|ningu[\u00E9e]m|nikt|hi\u00E7 ?kimse|\u043D\u0438\u043A\u0442\u043E|\u043D\u0456\u0445\u0442\u043E|\u8AB0\u3082|\u306A\u3057|\u65E0|\u7121|\u65E0\u4EBA|\u6CA1\u6709\u4EBA|\u6C92\u6709\u4EBA|\uC5C6\uC74C|\uC544\uBB34\uB3C4)$/iu;
+var isNobody = (name) => NOBODY3.test(String(name ?? "").replace(/^[\s("'\u201C\u2018\[]+|[\s)"'\u201D\u2019\].!]+$/g, ""));
+var NO_NEWS = /^\(?(?:(?:none|nothing|n\/?a|unchanged)(?: (?:new|this|here|yet|in this|for now|so far|changed|happened|to (?:report|note|add))\b[^:=|\d]{0,60})?|(?:the )?same(?: as (?:before|last time|above))?|no[ -]?(?:one|body)(?:\b(?=[^:.|]*\b(?:moved|changed|feels?|felt|new)\b)[^:=|\d]{0,80})?|no(?: (?:new|other|further|more|significant|notable|major|bond|relationship|family|fame|rival)s?)*(?: (?:changes?|updates?|news|rivals?|ties|couples|one new))\b[^:=|\d]{0,60})[.!)\s]*$/iu;
+var saysNoNews = (line) => NO_NEWS.test(line);
+var COUNT = new RegExp(`^(?:(?:about|around|roughly|some|over|up to|at least|almost|nearly)\\s+)?((?:(?:${TENS.join("|")}|${ONES.join("|")}|an?|half an?|hundreds?|thousands?|and)(?:[ -]|$))+)`, "i");
+function spelledSum(text) {
+  const match = COUNT.exec(text);
+  if (!match)
+    return text;
+  let total = 0, part = 0, any = false;
+  for (const word of match[1].toLowerCase().split(/[ -]+/).filter(Boolean)) {
+    if (word === "and" || word === "a" || word === "an" || word === "half")
+      continue;
+    any = true;
+    if (/^hundreds?$/.test(word))
+      part = (part || 1) * 100;
+    else if (/^thousands?$/.test(word)) {
+      total += (part || 1) * 1000;
+      part = 0;
+    } else
+      part += wordNumber(word);
+  }
+  return any && !/\bhalf\b/i.test(match[1]) ? `${total + part} ${text.slice(match[0].length)}`.trim() : text;
+}
+var UNSURE = /^(?:(?:only |just )?(?:a )?rumou?r|presumed|believed|supposed|suspected|assumed|reported|allegedly|alleged|apparently|unconfirmed|unproven|not (?:yet )?(?:confirmed|proven|certain|sure)|uncertain|unsure|maybe|perhaps|possibly|probably|likely|so they say)/i;
+var isUnsure = (text) => UNSURE.test(String(text ?? "").trim());
+
 // upstream/ui/bonds-model.js
+var isCalled = (person, name) => namesOf(person).some((own) => sameOne(own, name));
 var BONDS_KEY = /^b[0-9a-f]{16}$/;
 var BONDS_ABSORBED_MAX = 20000;
 var BONDS_LIMITS = Object.freeze({ people: 40, log: 300, keep: 40, fields: 24, ops: 48, name: 80, field: 40, about: 120, reason: 160, text: 80, starts: 1200, was: 6, shown: 12, recent: 3 });
@@ -5094,12 +5515,12 @@ var MAJOR_COOLDOWN = 40;
 var LIMIT_KINDS = ["cap", "budget", "top", "cooldown", "range", "harm", "unforgivable"];
 var RAISED = new Set(["harm", "unforgivable"]);
 var isRaised = (entry) => RAISED.has(entry?.limit);
-var squash2 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash3 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip2 = (text, size) => {
-  const clean = squash2(text);
+  const clean = squash3(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
-var folded2 = (text) => squash2(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
+var folded2 = (text) => squash3(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
 var folds = new Map;
 var fold2 = (text) => {
   if (typeof text !== "string" || text.length > 200)
@@ -5119,11 +5540,11 @@ var finite2 = (value) => typeof value === "number" && Number.isFinite(value);
 function bondFields(fields, base = null) {
   const result = [], seen = new Set, starts = isRecord3(base) ? Object.entries(base) : [], named = new Set((Array.isArray(fields) ? fields : []).map((field) => fold2(field?.label)));
   for (const field of Array.isArray(fields) ? fields : []) {
-    if (!isRecord3(field) || typeof field.label !== "string" || !squash2(field.label) || seen.has(fold2(field.label)))
+    if (!isRecord3(field) || typeof field.label !== "string" || !squash3(field.label) || seen.has(fold2(field.label)))
       continue;
     seen.add(fold2(field.label));
     const type = ["meter", "number", "text", "list"].includes(field.type) ? field.type : "meter", about = clip2(field.about, BONDS_LIMITS.about);
-    const was = (Array.isArray(field.was) ? field.was : []).filter((label) => typeof label === "string" && squash2(label) && !named.has(fold2(label))).slice(-BONDS_LIMITS.was);
+    const was = (Array.isArray(field.was) ? field.was : []).filter((label) => typeof label === "string" && squash3(label) && !named.has(fold2(label))).slice(-BONDS_LIMITS.was);
     const start = [field.label, ...was].map((name) => starts.find(([label]) => fold2(label) === fold2(name))?.[1]).find((value) => value !== undefined);
     result.push({ label: clip2(field.label, BONDS_LIMITS.field), type, max: type === "meter" ? Math.max(1, finite2(field.max) ? field.max : 100) : null, ...about ? { about } : {}, ...was.length ? { was } : {}, ...start === undefined ? {} : { start } });
     if (result.length >= BONDS_LIMITS.fields)
@@ -5132,7 +5553,7 @@ function bondFields(fields, base = null) {
   return result;
 }
 function oldStarts(fields) {
-  return normalizeBase(Object.fromEntries((Array.isArray(fields) ? fields : []).filter((field) => isRecord3(field) && typeof field.label === "string" && squash2(field.label) && Object.hasOwn(field, "start")).map((field) => [field.label, field.start])));
+  return normalizeBase(Object.fromEntries((Array.isArray(fields) ? fields : []).filter((field) => isRecord3(field) && typeof field.label === "string" && squash3(field.label) && Object.hasOwn(field, "start")).map((field) => [field.label, field.start])));
 }
 function normalizeBase(value) {
   if (!isRecord3(value))
@@ -5225,7 +5646,7 @@ function normalizeBondPeople(value, { strict = false } = {}) {
   const result = [];
   for (const [index, item] of value.slice(0, BONDS_LIMITS.people).entries()) {
     const path = `bonds.people.${index}`;
-    if (!isRecord3(item) || typeof item.name !== "string" || !squash2(item.name)) {
+    if (!isRecord3(item) || typeof item.name !== "string" || !squash3(item.name)) {
       fail2(strict, `${path}.name`, "a name");
       continue;
     }
@@ -5249,7 +5670,9 @@ function normalizeBondPeople(value, { strict = false } = {}) {
       }
     } else if (item.values !== undefined)
       fail2(strict, `${path}.values`, "an object");
-    const person = { name, values, log: normalizeLog(item.log, `${path}.log`, strict) };
+    const person = { name, values, log: normalizeLog(item.log, `${path}.log`, strict) }, also = alsoOf(item.also, name, BONDS_LIMITS.name);
+    if (also.length)
+      person.also = also;
     for (const key of ["addedAt", "updatedAt"])
       if (isPlace(item[key]) && item[key] !== 0)
         person[key] = item[key];
@@ -5266,7 +5689,7 @@ function bondsTracked(values) {
 var storedBonds = (values) => ({ people: normalizeBondPeople(isRecord3(values) ? values["bonds.people"] ?? [] : []), base: baseOf(values), standing: standingOf(values) });
 var baseOf = (values) => !isRecord3(values) ? {} : isRecord3(values["bonds.base"]) ? normalizeBase(values["bonds.base"]) : oldStarts(values["blockFields.bonds"]);
 function bondsValues(view) {
-  return { "bonds.people": view.people.map((person) => ({ name: person.name, values: { ...person.values }, log: trimLog(person.log.map((entry) => ({ ...entry }))) })) };
+  return { "bonds.people": view.people.map((person) => ({ name: person.name, ...person.also?.length ? { also: [...person.also] } : {}, values: { ...person.values }, log: trimLog(person.log.map((entry) => ({ ...entry }))) })) };
 }
 function dropBondFields(people, labels) {
   const gone = new Set(labels.map(fold2));
@@ -5310,9 +5733,8 @@ function startsIn(text) {
   }
   return known;
 }
-var plainLine2 = (line) => line.replace(/<[^>]*>/g, "").replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, "").replace(/\*+|__|`/g, "").trim();
-var UNCHANGED2 = /^["'\u201C\u201D\u2018\u2019]*(?:\(?\s*=\s*\)?|same|unchanged|no changes?|n\/a|-+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
-var PLACEHOLDER_NAMES = new Set(["name", "npc name", "[name]", "npc", "character"]);
+var UNCHANGED2 = /^["'\u201C\u201D\u2018\u2019]*(?:\(?\s*=\s*\)?|same(?: as (?:before|last time))?|unchanged|not? change[sd]?|n\/a|-+)(?:\s*\(.*\)|\s+(?:this|here|yet|for now|so far|today)\b[^,;]*)?\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
+var PLACEHOLDER_NAMES = new Set(["name", "npc name", "[name]", "npc", "character", "other name", "another name", "character name", "[character]"]);
 var PLACEHOLDER_REASONS = new Set([
   "what in this reply moved them",
   "what in this reply changed them",
@@ -5366,7 +5788,7 @@ var PLACEHOLDER_REASONS = new Set([
 ]);
 var WORD_LETTERS = /\p{Script=Han}|(?:[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]\s*){2}/u;
 var realReason = (reason) => {
-  const text = squash2(reason), letters = text.match(/\p{L}/gu) || [];
+  const text = squash3(reason).replace(/^\[([^[\]]*)\]$/, "$1").replace(/^(?:reason|why|cause|because)\s*[:=]\s*/i, ""), letters = text.match(/\p{L}/gu) || [];
   const plain = text.toLowerCase().replace(/[.!?\u2026]+$/, "").replace(/\.$/, "");
   return (WORD_LETTERS.test(text) || letters.length >= 3 && new Set(letters.map((letter) => letter.toLowerCase())).size > 1) && !PLACEHOLDER_REASONS.has(plain) && !PLACEHOLDER_REASONS.has(plain.replace(/\./g, "")) && !SLOTS2.test(text) ? text : "";
 };
@@ -5384,13 +5806,13 @@ function opensAt(value, end) {
 }
 function tailBracket(value) {
   const end = /\)\s*\.?$/.exec(value)?.index ?? -1, open = end < 0 ? -1 : opensAt(value, end);
-  return open < 0 ? null : { before: squash2(value.slice(0, open)), inside: squash2(value.slice(open + 1, end)) };
+  return open < 0 ? null : { before: squash3(value.slice(0, open)), inside: squash3(value.slice(open + 1, end)) };
 }
 function notesOf(rest) {
   const notes = [];
   let depth = 0, from = 0;
   const cut = (to) => {
-    const note = rest.slice(from, to).replace(/^[\s|,;:.\u2013\u2014-]+|[\s|,;:\u2013\u2014-]+$/g, "");
+    const note = rest.slice(from, to).replace(/^[\s|,;:.\u2192\u21D2\u2190=<>/\u2013\u2014-]+|[\s|,;:\u2013\u2014-]+$/g, "");
     if (/[\p{L}\p{N}]/u.test(note))
       notes.push(note);
     from = to + 1;
@@ -5413,26 +5835,32 @@ function withoutMajor(note) {
 var GRAVE = /^unforgivable\b\s*(?:[:|,;\u2013\u2014-]\s*|[.!]*$)/i;
 var TOTAL = `${NUMBER2}(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?`;
 var FROM_TO = new RegExp(`^${TOTAL}\\s*(?:-+>|=+>|[\u2192\u21D2\u2794\u279C]|to\\b)\\s*${TOTAL}(?![\\p{L}\\d])`, "iu");
+var RANGE = /^([+\-\u2212\u2013]\s*[1-5])\s*(?:-|\u2013|to|or|\/)\s*[+\-\u2212\u2013]?\s*[1-5](?=\s*(?:[(|,;:\u2014]|$))/i;
+var LEADS_TO = /^\s*(?:-+>|=+>?|[\u2192\u21D2\u2794\u279C])\s*(?![^(|,;]*[+\u2212])(?:([+\-\u2212\u2013]?\d+(?:\.\d+)?)(?:\s*\/\s*\d+)?\s*%?\s*(?=[(|,;:\u2014\u2013[]|$)|\p{Lu}[^(|,;\d]{0,40}(?=[(|,;:\u2014\u2013[]))/u;
+var FROM_THERE = /^(?:(?:up|down) )?(?:from )?[+\-\u2212\u2013]?\d+(?:\s*\/\s*\d+)?\s*(?:(?:-+>|=+>|[\u2192\u21D2\u2794\u279C]|to)\s*[+\-\u2212\u2013]?\d+(?:\s*\/\s*\d+)?)\s*(?:[;,:\u2014\u2013]\s*|$)/i;
+var ONLY_TOTAL = /^(?:(?:up|down) from|was|from) [+\-\u2212\u2013]?\d+(?:\s*\/\s*\d+)?$|^(?:capped|cap|max(?:imum)?|limit)$|^(?:(?:now|total|new|is|at|\u2192|->|=|=>|to)\s*:?\s*)*[+\-\u2212\u2013]?\d+(?:\.\d+)?(?:\s*\/\s*\d+)?\s*%?$|^\p{L}[\p{L}' -]{0,38}?\s*[:=]\s*(?:=|same|unchanged|no change|[+\u00B1]?0)$/iu;
 var SIGNED_TOTAL = new RegExp(`^(?:[+\\-\u2212\u2013]?\\s*${TOTAL}\\s*(?:-+>|=+>|[\u2192\u21D2\u2794\u279C]|to\\b)\\s*([+\\-\u2212\u2013]?)\\s*${TOTAL}|([+\\-\u2212\u2013])\\s*${NUMBER2}\\s*/\\s*\\d+(?:\\.\\d+)?)$`, "iu");
 function signedTotal(value) {
   const match = SIGNED_TOTAL.exec(value);
   return match && (/[-\u2212\u2013]/.test(match[2] || match[4] || "") ? -1 : 1) * Number(match[3] ?? match[5]);
 }
+var NO_WORDS = /^(?:unknown|unconfirmed|undetermined|undecided|tbd|the new words|new words|not (?:yet )?(?:known|established|determined|decided|set|confirmed)(?: yet)?)[.?!]*$/i;
 function changeValue(raw) {
-  let grave = false, value = squash2(raw).replace(/^([+\-\u2212\u2013]?\s*\d+),(\d{1,2})(?!\d)/, "$1.$2").replace(FROM_TO, (all, from, to) => `${Number(to) < Number(from) ? "-" : "+"}${round12(Math.abs(to - from))}`), reason = "", major = false;
-  const said = tailBracket(squash2(raw))?.before ?? squash2(raw), stepped = value !== squash2(raw);
-  const amount = AMOUNT.exec(value), after = amount ? value.slice(amount[0].length) : "", lead = amount ? /^(?:[\s,![\]]|(?:major|unforgivable)\b)*/i.exec(after)[0] : "";
+  let grave = false, value = signedStart(squash3(raw).replace(/^["'\u201C\u201D\u2018\u2019]\s*([^"'\u201C\u201D\u2018\u2019()]{1,20}?)\s*["'\u201C\u201D\u2018\u2019](?=\s*(?:\(|$))/, "$1").replace(/^\[\s*([+\-\u2212\u2013]?\s*\d[^[\]]{0,20})\]/, "$1").replace(/\[(\s*[+\-\u2212\u2013]\s*\d[^[\]]*)\]/, "($1)").replace(/^from\s+(?=[+\-\u2212\u2013]?\d)/i, "").replace(/^\(\s*([+\-\u2212\u2013]\s*\d+(?:\.\d+)?)\s*\)/, "$1")).replace(/^([+\-\u2212\u2013]?\s*\d+),(\d{1,2})(?!\d)/, "$1.$2").replace(RANGE, "$1").replace(FROM_TO, (all, from, to) => `${Number(to) < Number(from) ? "-" : "+"}${round12(Math.abs(to - from))}`), reason = "", major = false;
+  const said = tailBracket(squash3(raw))?.before ?? squash3(raw), stepped = value !== squash3(raw);
+  const amount = AMOUNT.exec(value), leads = amount && /^\D/.test(amount[2]) ? LEADS_TO.exec(value.slice(amount[0].length)) : null;
+  const after = amount ? (leads ? " " : "") + value.slice(amount[0].length + (leads?.[0].length ?? 0)).replace(/^(\s*)\[(?!\s*[+\-\u2212\u2013]?\d)([^\]]*)\]\s*\.?$/, "$1($2)") : "", lead = amount ? /^(?:[\s,![\]]|(?:major|unforgivable)\b)*/i.exec(after)[0] : "";
   const rest = after.slice(lead.length), marked = /major|unforgivable/i.test(lead), moved = !!amount && /^\D/.test(amount[2]);
   const plain = moved && /^[\p{L}"'\u201C\u2018\u00AB]/u.test(rest);
-  if (amount && (plain || /^(?:[(|;]|\.?$)/.test(rest) || moved && marked || (moved || !rest.includes("(")) && /^(?:[:\u2014\u2013]|-\s)/.test(rest))) {
-    value = squash2(amount[2]);
+  if (amount && (plain || /^(?:[(|;]|\.?$)/.test(rest) || moved && marked || (moved || !rest.includes("(")) && /^(?:[:\u2014\u2013]|-\s)/.test(rest) || moved && /^(?:->|=>|\u2192|\u21D2|\u2190|<-|\/\/)/.test(rest) || moved && /^\.\s+\p{L}/u.test(rest))) {
+    value = squash3(amount[2]);
     grave = /unforgivable/i.test(`${amount[1] ?? ""} ${lead}`);
-    const parts = notesOf(rest.replace(/^(?:points?|pts?)\b\.?/i, "")).map((item) => {
+    const parts = notesOf(rest.replace(/^(?:points?|pts?)\b\.?/i, "")).map((item) => item.replace(FROM_THERE, "")).map((item) => {
       const left = item.replace(GRAVE, "");
       grave ||= left !== item;
       return left;
     });
-    const notes = parts.map(withoutMajor);
+    const notes = parts.filter((item) => item && !ONLY_TOTAL.test(item)).map(withoutMajor);
     major = !!amount[1] || marked || lead.includes("!") || grave || notes.some((item) => item.major);
     reason = notes.map((item) => item.note).filter(Boolean).join("; ");
   } else {
@@ -5441,8 +5869,8 @@ function changeValue(raw) {
       reason = bracket.inside;
       value = bracket.before;
     } else if (split) {
-      value = squash2(split[1]);
-      reason = squash2(split[2]);
+      value = squash3(split[1]);
+      reason = squash3(split[2]);
     }
     const left = value.replace(GRAVE, "");
     grave = left !== value;
@@ -5452,33 +5880,48 @@ function changeValue(raw) {
   }
   let delta = null, target = null;
   const inReason = new RegExp(`^${SIGN}\\s*${NUMBER2}\\b\\s*(.*)$`).exec(reason);
-  const signed = new RegExp(`^${SIGN}\\s*${NUMBER2}$`).exec(value);
+  const signed = new RegExp(`^${SIGN}\\s*${NUMBER2}$`).exec(value) ?? new RegExp(`^([-\u2212\u2013])\\s*${NUMBER2}\\s*/\\s*\\d+$`).exec(value);
   if (inReason) {
     delta = (inReason[1] === "+" ? 1 : -1) * Number(inReason[2]);
-    const left = withoutMajor(squash2(inReason[3]).replace(/^[,;:\s]+/, ""));
+    const left = withoutMajor(squash3(inReason[3]).replace(/^[,;:\s]+/, ""));
     major ||= left.major;
     reason = left.note;
   } else if (signed)
     delta = (signed[1] === "+" ? 1 : -1) * Number(signed[2]);
   if (delta === null) {
-    const total = new RegExp(`^${NUMBER2}(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?$`).exec(value);
+    const total = new RegExp(`^[+]?\\s*${NUMBER2}(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?$`).exec(value);
     if (total)
       target = Number(total[1]);
+  }
+  const words = delta !== null && !reason && /\p{L}/u.test(value) ? value : "", last = delta === null && target === null ? /^(\S.{2,}?)\s*[,:\u2014\u2013]?\s+([+\u2212]|-)(\d+(?:\.\d+)?)$/.exec(squash3(raw)) : null;
+  if (words)
+    reason = words;
+  else if (last) {
+    reason = last[1].replace(/^\((.*)\)$/, "$1");
+    delta = (last[2] === "+" ? 1 : -1) * Number(last[3]);
   }
   if (delta !== null && Math.abs(delta) > 1e6)
     delta = null;
   if (target !== null && target > 1e6)
     target = null;
-  const text = delta === null && target === null ? value : plain || stepped ? said : "";
-  const total = delta === null && target === null ? signedTotal(value) : null;
-  return { delta, target, text, reason: clip2(realReason(reason.replace(/^[,;:\s]+/, "")), BONDS_LIMITS.reason), major, ...grave ? { unforgivable: true } : {}, ...total === null ? {} : { total }, ...target !== null && !value.includes("/") ? { bare: true } : {} };
+  let text = last ? squash3(raw) : delta === null && target === null || words ? value : plain || stepped ? said : "";
+  const because = delta === null && target === null && !reason ? /^(.+?)\s*[|;]\s*(?:reason|why|because)\b\s*[:=]?\s*(.+)$/i.exec(text) : null;
+  if (because) {
+    text = because[1];
+    reason = because[2];
+  }
+  if (NO_WORDS.test(text = text.replace(/^\[([^[\]]*)\]$/, "$1")))
+    text = "";
+  const total = delta === null && target === null || !inReason && /^[+\-\u2212\u2013].*\//.test(value) ? signedTotal(value) : leads?.[1] && delta !== null ? Number(leads[1].replace(/[\u2212\u2013]/, "-")) : null;
+  return { delta, target, text, reason: clip2(realReason(reason.replace(/^[,;:\s]+/, "")), BONDS_LIMITS.reason), major, ...grave ? { unforgivable: true } : {}, ...total === null ? {} : { total }, ...target !== null && (!value.includes("/") || /^\+/.test(value)) ? { bare: true } : {} };
 }
-var START_ITEM = new RegExp(`^(?=.*\\p{L})(.{1,40}?)(?:\\s*[:=]\\s*|\\s+[-\u2212\u2013]\\s+|\\s+|(?=\\d))([+\\-\u2212\u2013]?)${NUMBER2}(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?\\s*%?$`, "u");
+var START_ITEM = new RegExp(`^(?=.*\\p{L})(.{1,40}?)(?:\\s*(?:[:=\u2192>]|->|=>)\\s*|\\s+[-\u2212\u2013]\\s+|\\s+|(?=\\d))([+\\-\u2212\u2013]?)${NUMBER2}(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?\\s*%?$`, "u");
+var plainItem = (part) => numberAtEnd(part.replace(/[.!]+$/, "")).replace(/(?:[~\u2248]|\b(?:about|around|approximately|approx\.?|roughly|circa|ca\.|nearly|almost)\s)\s*(?=\d)/i, "").replace(/(\d)\s*(?:-|\u2013|to)\s*\d+(\s*(?:\/\s*\d+)?\s*%?)$/, "$1$2");
 function knownValues(raw) {
-  const text = squash2(raw).replace(/[[(]\s*([+\-\u2212\u2013]?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)\s*[\])]/g, " $1"), values = [], notes = [], rest = [];
+  const text = squash3(raw).replace(/[[(]\s*([+\-\u2212\u2013]?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)\s*[\])]/g, " $1").replace(/^\s*[{[]([^{}[\]]*)[}\]]/, "$1"), values = [], notes = [], rest = [];
   let left = "";
   for (let at = 0;at < text.length; at++) {
-    if (text[at] !== "(" || !/\d\s*$/.test(left)) {
+    if (text[at] !== "(") {
       left += text[at];
       continue;
     }
@@ -5488,23 +5931,72 @@ function knownValues(raw) {
         depth++;
       else if (text[end] === ")" && --depth === 0)
         break;
+    if (!/(?:\d\s*%?|,)\s*$/.test(left) && !/^\W*$/.test(text.slice(end + 1))) {
+      left += text[at];
+      continue;
+    }
     notes.push(text.slice(at + 1, end));
     left += ", ";
     at = end;
   }
-  left = left.replace(new RegExp(`(?<=\\d)\\s*?(?:${JOINED.source}|\u2014|\u2013|\\s-\\s)`, "gu"), ", ");
-  for (const part of left.split(/\s*[,;|\uFF0C\u3001]\s*/)) {
-    const match = START_ITEM.exec(part);
+  left = left.replace(new RegExp(`(?<=\\d)\\s*?(?:${JOINED.source}|\u2014|\u2013|\\s-\\s|\\.\\s+(?=\\p{L}))`, "gu"), ", ");
+  const parts = left.split(/\s*[,;|\uFF0C\u3001]\s*/).map((part) => [part, plainItem(part)]);
+  const turned = !parts.some(([, part]) => START_ITEM.test(part));
+  for (const [part, plain] of parts) {
+    const match = START_ITEM.exec(turned ? plain.replace(/^([+\-\u2212\u2013]?\d+(?:\.\d+)?)\s+(\p{L}[\p{L}\p{M}' -]{0,38})$/u, "$2 $1") : plain), title = match ? null : /^(\p{L}[\p{L}\p{M}' -]{0,38}?)\s*[:=]?\s+(\p{L}[^\d]{0,40})$/u.exec(plain);
     if (match)
-      values.push({ field: squash2(match[1]), value: (/[-\u2212\u2013]/.test(match[2]) ? -1 : 1) * Number(match[3]) });
-    else if (part)
+      values.push({ field: squash3(match[1]), value: (/[-\u2212\u2013]/.test(match[2]) ? -1 : 1) * Number(match[3]) });
+    else if (part) {
       rest.push(part);
+      if (title)
+        values.push({ field: squash3(title[1]), title: squash3(title[2]) });
+    }
   }
   const reason = [...new Set(notes)].join("; ") || rest.join(", ").replace(/^(?:reason|why|because)\b\s*[:=]?\s*/i, "");
-  return { values, reason: clip2(realReason(reason), BONDS_LIMITS.reason) };
+  return { values: values.some((item) => item.title === undefined) ? values : [], reason: clip2(realReason(reason), BONDS_LIMITS.reason) };
 }
-var START_LINE = /^(?:known|start|starts|starting|starts at|starting numbers|first impression|history)$/i;
-var PIECE = /^(\p{L}[\p{L}\p{M}' -]{0,38}?)\s*[:=]?\s*([+\-\u2212\u2013]?\d.*)$/u;
+var START2 = "(?:(?:known|starts?|starting|initial|first|beginning|begins?)(?: (?:at|with|from))?(?: (?:numbers?|values?|points?|scores?|levels?|impressions?|bonds?))?|first impression|history)";
+var START_LINE = new RegExp(`^${START2}$`, "i");
+var START_AFTER = new RegExp(`^(.{1,80}?)(?:['\u2019]s)?\\s*(?:[-\u2013\u2014|\u2192/(]\\s*)?(?<![\\p{L}\\p{N}])(?:${START2}|new)\\)?$`, "iu");
+var START_BEFORE = new RegExp(`^${START2}\\s*[:=\u2013\u2014-]+\\s*(?=.*\\d)`, "i");
+var LABEL = "\\p{L}[\\p{L}\\p{M}' -]{0,38}?";
+var SIGNED = "[+\\-\u2212\u2013]\\s*\\d+(?:\\.\\d+)?";
+var MORE = "\\s*(?:[(|,;:/\u2014\u2013\u2192]|$|[-=]|\\.(?:\\s|$)|(?:major|unforgivable|because|for)\\b)";
+var PIECE = new RegExp(`^(${LABEL})\\s*[:=\u2014\u2192]?\\s*([+\\-\u2212\u2013]?\\d.*)$`, "u");
+var TURNED = new RegExp(`^(${SIGNED})\\s+(?:in |to )?(${LABEL})(?=${MORE})(.*)$`, "u");
+var WORDS = new RegExp(`^(${LABEL})\\s*:\\s*(\\D.*)$`, "u");
+var NAMED_PIECE = new RegExp(`^[^:.(\\d]{1,80}:\\s*${LABEL}\\s*[:=]?\\s*${SIGNED}`, "u");
+var NEXT = new RegExp(`(?:\\s*[|;,\u3001/]|(?<=\\)))\\s*(?:(?:and|&)\\s+)?(?=(?:[^\\s.:|;,()][^.:|;,()]{0,60}[.:]\\s*)?${LABEL}\\s*[:=]?\\s*${SIGNED}${MORE})`, "gu");
+var NEXT_TOTAL = new RegExp(`\\s*[|;,\u3001]\\s*(?=[\\p{Lu}\\p{Lo}][\\p{L}\\p{M}' -]{0,38}?\\s*[:=\u2014\u2192]?\\s*\\d+(?:\\.\\d+)?${MORE})`, "gu");
+var NEXT_TURNED = new RegExp(`(?:\\s*[|;,\u3001/]|(?<=\\)))\\s*(?:(?:and|&)\\s+)?(?=${SIGNED}\\s+${LABEL}${MORE})`, "gu");
+var NEXT_WORDS = /\s*[|;]\s*(?!(?:reason|why|cause|because|note)\b)(?=\p{Lu}[\p{L}\p{M}' -]{0,38}?\s*:\s*\S)/giu;
+function cutAt(text, pattern) {
+  let depth = 0;
+  const open = [...text].map((letter) => {
+    if (letter === "(")
+      return depth++ ? "\xB7" : letter;
+    if (letter === ")" && depth)
+      return --depth ? "\xB7" : letter;
+    return depth ? "\xB7".repeat(letter.length) : letter;
+  }).join(""), parts = [];
+  let from = 0;
+  for (const match of open.matchAll(pattern)) {
+    if (match.index === 0)
+      continue;
+    parts.push(text.slice(from, match.index).trim());
+    from = match.index + match[0].length;
+  }
+  parts.push(text.slice(from).trim());
+  return parts.filter(Boolean);
+}
+var NO_COLON = /^([^:\uFF1A]{2,100}?)(?:\s*(?:[|=,;\u2192]|->|=>)\s*|\s+|(?<=[)\]]))(?=(?:[+\u2212]\s*\d|[-\u2013]\d)\d*(?:\.\d+)?(?![\p{L}\d]))/u;
+var IN_BRACKETS = /^([^:\uFF1A+\d]{2,100}?)\s*[([]\s*([+\-\u2212\u2013]\s*\d+(?:\.\d+)?)\s*[)\]]\s*[:\uFF1A,\u2013\u2014-]*\s*(.*)$/u;
+var AMOUNT_FIRST2 = /^["'\u201C\u2018([]?\s*(?:[+\-\u2212\u2013]?\s*\d|(?:major|unforgivable|plus|minus|up|down|increase|decrease|rose|fell|raised|lowered)\b|[\u25B2\u25BC\u2191\u2193\u2B06\u2B07])/iu;
+var NO_HEAD = /^(?:(?:current |new |updated )?(?:bonds?|standing|trackers?|feelings?|relationships?)(?: (?:changes?|updates?|tracking))?|changes?|updates?|notes?|reasons?|summary|(?:new |other )?(?:characters?|people|npcs?)|moved?|moves)$/i;
+var SHEET_LINE = /^(?:(?:name|character|npc|person|who)\s*[:\uFF1A]\s*([^:\uFF1A.|]{1,60}|[^:\uFF1A.|]{1,8}\.[^:\uFF1A.|]{1,50})|(?:field|tracker|bond|stat)\s*[:\uFF1A]\s*([^:\uFF1A.|]{1,40}))$/i;
+var STEP_LABEL = /^(?:change|value|new value|delta|amount|points?)\s*[:\uFF1A=]\s*/i;
+var REASON_LINE = /^(?:(?:reason|why|cause)\s*[:\uFF1A-]\s*(.+)|(?:[-\u2013\u2014>\u2192]+\s*)?(because\s.+)|\((.+)\)\.?)$/i;
+var OWN_LINE = /^[^:\uFF1A=+\-\u2212\u2013(\uFF08.\uFF0E\d|]{1,40}?\s*[:\uFF1A=|]?\s*[+\-\u2212\u2013]?\s*\d/u;
 function bondOps(body, dropped) {
   const ops = [];
   let group = "", starting = false;
@@ -5518,12 +6010,145 @@ function bondOps(body, dropped) {
         same.reason = clip2([same.reason, reason].filter(Boolean).join("; "), BONDS_LIMITS.reason);
     }
   };
-  for (const line of body.split(`
-`)) {
-    let clean = plainLine2(line);
-    if (!clean || UNCHANGED2.test(clean))
+  const push = (name, field, value, whole = "", text = false) => {
+    const change = changeValue(value);
+    if (change.delta === null && change.target === null && !change.unforgivable && (whole && !text || !change.text))
+      return false;
+    ops.push({ op: "change", name: clip2(name, BONDS_LIMITS.name), field, ...change, ...whole ? { whole: clip2(whole, BONDS_LIMITS.name + BONDS_LIMITS.field) } : {} });
+    return true;
+  };
+  const read = (clean) => {
+    const bracketed = IN_BRACKETS.exec(clean);
+    if (bracketed)
+      clean = `${bracketed[1]}: ${bracketed[2]} ${/^\(/.test(bracketed[3]) ? bracketed[3] : bracketed[3] ? `(${bracketed[3]})` : ""}`;
+    else
+      clean = clean.replace(NO_COLON, "$1: ").replace(/^([^:\uFF1A=]{2,100}?)\s*=\s*(?=\d)/, "$1: ");
+    const match = /^([^:\uFF1A]{1,120}?)\s*[:\uFF1A]\s*(.*)$/.exec(clean);
+    if (!match) {
+      dropped.count++;
+      return;
+    }
+    if (nameLine(clean))
+      return;
+    const key = squash3(match[1].replace(/[[\]]/g, "").replace(/[.\uFF0E\s]+$/, "")), value = squash3(plainWidth(match[2]));
+    if (!value || UNCHANGED2.test(value))
+      return;
+    const dot = Math.max(key.lastIndexOf("."), key.lastIndexOf("\uFF0E"));
+    const rest = (parts, name, whole) => {
+      for (const part of parts)
+        if (/^[^:(\d]*[.\uFF0E]/.test(part) || NAMED_PIECE.test(part))
+          read(part);
+        else {
+          const piece = PIECE.exec(part) ?? WORDS.exec(part);
+          if (!piece || !push(name, squash3(piece[1]), piece[2], whole))
+            dropped.count++;
+        }
+    };
+    if (dot > 0) {
+      const name = squash3(key.slice(0, dot)), field = squash3(plainWidth(key.slice(dot + 1)));
+      if (!name || !field || PLACEHOLDER_NAMES.has(name.toLowerCase()))
+        return;
+      if (START_LINE.test(field)) {
+        const known = knownValues(value);
+        if (known.values.length)
+          start(clip2(name, BONDS_LIMITS.name), known);
+        else if (!/^(?:none|no|not|unknown|tbd|later)\b/i.test(value))
+          dropped.count++;
+        return;
+      }
+      const parts = (!AMOUNT_FIRST2.test(value) ? [value] : /^\d/.test(value) ? cutAt(value, NEXT).flatMap((part) => cutAt(part, NEXT_TOTAL)) : cutAt(value, NEXT)).flatMap((part) => cutAt(part, NEXT_WORDS));
+      if (!push(name, field, parts[0]))
+        dropped.count++;
+      rest(parts.slice(1), name);
+      return;
+    }
+    if (PLACEHOLDER_NAMES.has(key.toLowerCase()))
+      return;
+    const after = START_AFTER.exec(key), named = START_LINE.test(key) ? /^([^\d|:,;(]{2,60}?)\s*(?:[|:,;\u2013\u2014]|->|\u2192)\s*(.+)$/u.exec(value) : null;
+    const [who, numbers] = named ? [named[1], named[2]] : after ? [after[1], value] : START_BEFORE.test(value) ? [key, value.replace(START_BEFORE, "")] : [];
+    if (who && !PLACEHOLDER_NAMES.has(who.toLowerCase())) {
+      const known = knownValues(numbers);
+      if (known.values.length) {
+        start(clip2(who, BONDS_LIMITS.name), known);
+        return;
+      }
+    }
+    if (AMOUNT_FIRST2.test(value) && !TURNED.test(value)) {
+      const parts = cutAt(value, NEXT);
+      if (!push(key, "", parts[0], key))
+        dropped.count++;
+      rest(parts.slice(1), key, key);
+      return;
+    }
+    let any = false;
+    const from = ops.length;
+    for (const cut of cutAt(value, TURNED.test(value) ? NEXT_TURNED : NEXT).flatMap((part) => cutAt(part, NEXT_TOTAL))) {
+      if (/^[^:(\d]*[.\uFF0E]\s*\p{L}/u.test(cut) && /[+\-\u2212\u2013]\s*\d/.test(cut)) {
+        read(cut);
+        any = true;
+        continue;
+      }
+      const parts = [];
+      for (const part of cut.split(/\s*[|;]\s*/)) {
+        const last = parts.at(-1) ?? "";
+        if (last && !PIECE.test(part) && (last.split("(").length > last.split(")").length || !last.includes("(") || /^(?:major|unforgivable)\b/i.test(part)))
+          parts[parts.length - 1] += `; ${part}`;
+        else
+          parts.push(part);
+      }
+      for (const part of parts) {
+        const piece = PIECE.exec(part) ?? (([all, amount, label, after] = []) => all && [all, label, `${amount}${after}`])(TURNED.exec(part) ?? undefined);
+        if (piece && /\d/.test(piece[2]))
+          any = push(key, squash3(piece[1]), piece[2]) || any;
+      }
+    }
+    if (ops.slice(from).every((op) => op.op === "change" && op.delta === null && !op.reason && !op.unforgivable))
+      ops.length = from;
+    const said = any ? null : WORDS.exec(value);
+    if (said)
+      push(key, squash3(said[1]), said[2]);
+    else if (!any && (!/\s/.test(key) || !push(key, "", value, key, true)))
+      dropped.count++;
+  };
+  const rows = body.split(`
+`).map(plainRow).filter(Boolean);
+  let before = 0, open = "";
+  for (const [n, row] of rows.entries()) {
+    let clean = row;
+    if (open && !/^[^(\d]*[:\uFF1A]/.test(clean)) {
+      const list = [];
+      if (!AMOUNT_FIRST2.test(plainWidth(clean)))
+        for (let i = n;i < rows.length && !/[:\uFF1A|]/.test(rows[i]) && !NO_COLON.test(rows[i]) && list.length < 12; i++) {
+          list.push(rows[i]);
+          rows[i] = "";
+        }
+      clean = `${open}: ${list.length ? list.join(", ") : clean}`;
+    } else if (open && STEP_LABEL.test(clean))
+      clean = `${open}: ${clean.replace(STEP_LABEL, "")}`;
+    open = "";
+    if (!clean)
       continue;
-    const head = /^([^:\uFF1A]{1,80}?)\s*[:\uFF1A]$/.exec(clean);
+    const label = SHEET_LINE.exec(clean);
+    if (label?.[1] && !/\d/.test(label[1])) {
+      group = PLACEHOLDER_NAMES.has(label[1].toLowerCase()) ? "" : label[1];
+      starting = false;
+      continue;
+    }
+    if (label?.[2] && group) {
+      open = `${group}.${label[2]}`;
+      continue;
+    }
+    if (UNCHANGED2.test(clean) || saysNoNews(clean) || /^recent\s*:\s*(?:reply \d|earlier\b)/i.test(clean))
+      continue;
+    const why = REASON_LINE.exec(clean), last = ops.at(-1);
+    if (why && last && !last.reason && ops.length > before) {
+      last.reason = clip2(realReason(why[1] ?? why[2] ?? why[3]), BONDS_LIMITS.reason);
+      continue;
+    }
+    if (why?.[3])
+      clean = why[3].trim();
+    const next = rows[n + 1] ?? "", named = clean.replace(/^\[(.+)\]$/, "$1").trim();
+    const head = /^([^:\uFF1A]{1,80}?)\s*[:\uFF1A]$/.exec(clean) ?? (/^["\u201C'\u2018]?[\p{Lu}\p{Lo}][^:\uFF1A=|;!?\d+]{0,60}$/u.test(named) && named.split(/\s+/).length <= 6 && (OWN_LINE.test(plainWidth(next)) || START_LINE.test(next.replace(/[:\uFF1A].*$/, ""))) ? [named, named] : null);
     if (head) {
       const of = /^(.+?)\s*[.\uFF0E]\s*([^.\uFF0E]+)$/.exec(head[1]);
       if (group && START_LINE.test(head[1])) {
@@ -5531,85 +6156,44 @@ function bondOps(body, dropped) {
         continue;
       }
       starting = !!of && START_LINE.test(of[2]);
+      if (of && !starting && /[:\uFF1A]$/.test(clean))
+        open = head[1];
       group = starting ? of[1] : head[1];
-      if (PLACEHOLDER_NAMES.has(group.toLowerCase()))
+      if (PLACEHOLDER_NAMES.has(group.toLowerCase()) || NO_HEAD.test(group))
         group = "";
       continue;
     }
+    before = ops.length;
+    let grouped = false;
     if (group && starting) {
       const signed = /^[^\d(\uFF08]*[+\-\u2212\u2013]\s*\d/.test(plainWidth(clean)) && ops.some((op) => op.op === "known" && op.name === clip2(group, BONDS_LIMITS.name));
       const known = signed || /^[^:\uFF1A\d]*[.\uFF0E]/.test(clean) || nameLine(clean) ? null : knownValues(plainWidth(clean));
       if (known?.values.length) {
         start(clip2(group, BONDS_LIMITS.name), known);
+        before = ops.findIndex((op) => op.op === "known" && op.name === clip2(group, BONDS_LIMITS.name));
         continue;
       }
       starting = false;
     }
     if (group && !nameLine(clean)) {
-      const own = /^([^:\uFF1A=+\-\u2212\u2013(\uFF08.\uFF0E\d]{1,40}?)\s*(?:[:\uFF1A=]\s*|(?=[+\-\u2212\u2013]\s*\d))(.+)$/u.exec(clean);
-      if (own && (START_LINE.test(own[1]) || !PIECE.test(plainWidth(own[2]))))
+      const own = /^([^:\uFF1A=+\-\u2212\u2013(\uFF08.\uFF0E\d|]{1,40}?)\s*(?:[:\uFF1A=|]\s*|(?=[+\-\u2212\u2013]\s*\d)|(?<=\s)(?=\d))(.+)$/u.exec(clean);
+      if (own && (START_LINE.test(own[1]) || !PIECE.test(plainWidth(own[2])))) {
         clean = `${group}.${own[1]}: ${own[2]}`;
-      else
+        grouped = true;
+      } else
         group = "";
     }
-    const match = /^([^:\uFF1A]{1,120}?)\s*[:\uFF1A]\s*(.*)$/.exec(clean);
-    if (!match) {
-      dropped.count++;
-      continue;
+    read(clean);
+    if (grouped) {
+      for (const op of ops.slice(before))
+        if (op.op === "change")
+          op.grouped = true;
     }
-    if (nameLine(clean))
-      continue;
-    const key = squash2(match[1]), value = squash2(plainWidth(match[2]));
-    if (!value || UNCHANGED2.test(value))
-      continue;
-    const dot = Math.max(key.lastIndexOf("."), key.lastIndexOf("\uFF0E"));
-    if (dot > 0) {
-      const name = squash2(key.slice(0, dot)), field = squash2(plainWidth(key.slice(dot + 1)));
-      if (!name || !field || PLACEHOLDER_NAMES.has(name.toLowerCase()))
-        continue;
-      if (START_LINE.test(field)) {
-        const known = knownValues(value);
-        if (known.values.length)
-          start(clip2(name, BONDS_LIMITS.name), known);
-        else
-          dropped.count++;
-        continue;
+    for (let i = ops.length - 2;i >= before; i--)
+      if (ops[i].op === "change" && ops[i + 1].op === "change" && !ops[i].reason && ops[i + 1].reason) {
+        ops[i].reason = ops[i + 1].reason;
+        ops[i].shared = true;
       }
-      const change = changeValue(value);
-      if (change.delta === null && change.target === null && !change.text) {
-        dropped.count++;
-        continue;
-      }
-      ops.push({ op: "change", name: clip2(name, BONDS_LIMITS.name), field, ...change });
-      continue;
-    }
-    if (PLACEHOLDER_NAMES.has(key.toLowerCase()))
-      continue;
-    let any = false;
-    const from = ops.length, parts = [];
-    const apart = value.replace(/([+\-\u2212\u2013]\s*\d+(?:\.\d+)?)\s*[,\u3001]\s*(?=\p{L}[\p{L}\p{M}' -]{0,38}?\s*[:=]?\s*[+\-\u2212\u2013]\s*\d)/gu, "$1 | "), shared = apart !== value;
-    for (const part of apart.split(/\s*[|;]\s*/)) {
-      const last = parts.at(-1) ?? "";
-      if (last && !PIECE.test(part) && (last.split("(").length > last.split(")").length || !last.includes("(") || /^(?:major|unforgivable)\b/i.test(part)))
-        parts[parts.length - 1] += `; ${part}`;
-      else
-        parts.push(part);
-    }
-    for (const part of parts) {
-      const piece = PIECE.exec(part);
-      if (!piece)
-        continue;
-      const change = changeValue(piece[2]);
-      if (change.delta === null && change.target === null)
-        continue;
-      ops.push({ op: "change", name: clip2(key, BONDS_LIMITS.name), field: squash2(piece[1]), ...change });
-      any = true;
-    }
-    if (shared)
-      for (let i = ops.length - 2;i >= from; i--)
-        ops[i].reason ||= ops[i + 1].reason;
-    if (!any)
-      dropped.count++;
   }
   return ops;
 }
@@ -5711,11 +6295,61 @@ function findPerson2(people, name) {
   const near = nearPerson(people, name);
   if (near || !words4(name).length)
     return near;
-  const same = people.filter((person) => sameOne(person.name, name));
+  const same = people.filter((person) => isCalled(person, name));
   return same.length === 1 ? same[0] : null;
+}
+var ABOUT = /\s+(?:(?:level|meter|score|points?|value|change|toward|towards)\b.*|(?:in|for|of|with) \S.*)$/i;
+var MARKED = /^(?:major|unforgivable)\s+|\s*[([]?\b(?:major|unforgivable)\b[)\]]?$/gi;
+function fieldsSaid(fields, said) {
+  const own = findField(fields, said) ?? findField(fields, said.replace(MARKED, "")) ?? findField(fields, said.replace(ABOUT, ""));
+  if (own)
+    return [own];
+  const each = said.split(/\s*[,\uFF0C\u3001/&+|]\s*|\s+(?:and|und|et|y|e|\u0438|\u0456|i)\s+/u).map((part) => findField(fields, part));
+  return each.length > 1 && each.every(Boolean) ? [...new Set(each)] : [];
+}
+var EDGE = /^[\s([|>:.,;\u2013\u2014-]+|[\s.,:;|/([\\>=\u2013\u2014\u2192-]+$/gu;
+function apartFrom(fields, whole) {
+  const said = squash3(whole).replace(MARKED, "").replace(/[)\]]+$/, "");
+  const labels = fields.flatMap((field) => [field.label, ...field.was ?? []].map((label) => [label, field])).sort((a, b) => b[0].length - a[0].length);
+  for (const [label, field] of labels) {
+    const own = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const found = new RegExp(`^(.+?)(?:['\u2019]s)?[\\s.,:;|/([>=\u2013\u2014\u2192-]+${own}$`, "iu").exec(said) ?? new RegExp(`^${own}[\\s.,:;|/([>=\u2013\u2014\u2192-]+(?:(?:of|from|for)\\s+)?(.+)$`, "iu").exec(said);
+    const name = found && found[1].replace(EDGE, "").replace(/\s+(?:both|each|all|alike)$/i, "");
+    if (name && /\p{L}/u.test(name) && !PLACEHOLDER_NAMES.has(name.toLowerCase()))
+      return { name, field };
+  }
+  return null;
+}
+var SHORT_TITLE = /^(?:dr|mr|mrs|ms|st|prof|lt|capt|sgt|sr|fr|cmdr|gen|col|maj)$/i;
+function eachTracker(fields, op) {
+  if (op.op !== "change" || typeof op.name !== "string" || typeof op.field !== "string")
+    return [op];
+  let { name, field: said } = op;
+  const whole = typeof op.whole === "string" ? apartFrom(fields, op.whole) : null;
+  if (whole) {
+    name = whole.name;
+    if (!said)
+      said = whole.field.label;
+  }
+  let found = said ? fieldsSaid(fields, said) : [];
+  if (!found.length && said && !whole && (op.delta !== null || op.target !== null) && /^[\p{Lu}\p{Lo}]/u.test(said)) {
+    found = fieldsSaid(fields, op.name);
+    if (found.length)
+      name = said;
+  }
+  if (!found.length && said && !whole) {
+    const own = apartFrom(fields, said);
+    if (own) {
+      name = SHORT_TITLE.test(op.name) ? `${op.name}. ${own.name}` : op.grouped ? own.name : `${op.name}.${own.name}`;
+      found = [own.field];
+    }
+  }
+  return found.length ? found.map((field) => ({ ...op, name, field: findField(fields, said.replace(MARKED, "")) === field ? said : field.label })) : [{ ...op, name }];
 }
 var EVERYONE = /^(?:(?:every(?:one|body)|all|both|others?|the (?:others|group|party|crowd))(?: (?:else|present|here|of (?:them|you)))?|they|them|alle|beide|tous|toutes|tout le monde|tod[oa]s|ambos|ambas|tutti|entrambi|wszyscy|obaj|\u0432\u0441\u0435|\u043E\u0431\u0430|\u0432\u0441\u0456|herkes|hepsi|semua|\u5927\u5BB6|\u6240\u6709\u4EBA|\u5168\u5458|\u5168\u54E1|\u7686|\u307F\u3093\u306A|\u4E8C\u4EBA\u3068\u3082|\uBAA8\uB450|\uB458 \uB2E4)$/iu;
 function eachName(people, name, known) {
+  if (isNobody(name))
+    return [];
   if (nearPerson(people, name) || /[()\uFF08\uFF09]/.test(name))
     return [name];
   if (EVERYONE.test(name))
@@ -5729,13 +6363,13 @@ function eachName(people, name, known) {
   return proper.length === parts.length && (parts.length > 2 || JOINED.test(name) || parts.every((part) => !/\s/.test(part))) ? parts : [name];
 }
 function nearPerson(people, name) {
-  const exact = people.find((person) => sameName(person.name, name));
+  const exact = people.find((person) => sameName(person.name, name)) ?? people.find((person) => isAlso(person, name));
   if (exact)
     return exact;
   const said = words4(name);
   if (!said.length)
     return null;
-  const partial = people.filter((person) => said.every((word) => words4(person.name).includes(word)));
+  const partial = people.filter((person) => namesOf(person).some((own) => said.every((word) => words4(own).includes(word))));
   return partial.length === 1 ? partial[0] : null;
 }
 var FIRST = "First impression";
@@ -5747,6 +6381,47 @@ function startAt(person, field, value) {
   const first = round12(field.type === "standing" ? clampStanding(value, STANDING_RULES.start) : field.type === "meter" ? Math.max(0, Math.min(field.max * START_CEILING, value)) : Math.max(-1e6, Math.min(1e6, value)));
   setValue(person, field, first);
   return `${field.label} ${first}`;
+}
+function addPerson(kept, other, fields) {
+  const stands = new Set;
+  for (const field of fields) {
+    const said = other.values?.[field.label];
+    if (said === undefined)
+      continue;
+    if (!numeric(field)) {
+      setValue(kept, field, said);
+      continue;
+    }
+    const own = valueOf(kept, field), theirs = valueOf(other, field), mine = (person, kind) => person.log.filter((entry) => entry.kind === kind && fold2(entry.field) === fold2(field.label)), set = (person) => mine(person, "edit").at(-1)?.at ?? -Infinity;
+    const gained = (person, since = -Infinity) => mine(person, "change").filter((entry) => finite2(entry.applied) && entry.at > since).reduce((sum, entry) => sum + entry.applied, 0);
+    if (theirs === null)
+      continue;
+    let next = theirs;
+    if (own !== null) {
+      if (set(other) > set(kept))
+        next = theirs + gained(kept, set(other));
+      else if (unstarted(kept, field) && !unstarted(other, field))
+        next = theirs + own;
+      else
+        next = own + (finite2(field.start) && !other.log.some((entry) => entry.kind === "known") ? theirs - field.start : gained(other));
+      if (!unstarted(kept, field))
+        stands.add(fold2(field.label));
+    }
+    setValue(kept, field, round12(within(field, next)));
+  }
+  const theirLog = other.log.map((entry) => {
+    const all = entry.kind === "known" ? startsIn(entry.text) : [], left = all.filter(([label]) => !stands.has(fold2(label)));
+    if (left.length === all.length)
+      return entry;
+    return { ...entry, text: left.map((start) => start.join(" ")).join(", ") };
+  });
+  kept.log = [...kept.log, ...theirLog].sort((a, b) => a.at - b.at);
+  trimLog(kept.log);
+  const also = alsoOf([...namesOf(kept), ...namesOf(other)], kept.name, BONDS_LIMITS.name).filter((name) => kept.also?.includes(name) || other.also?.includes(name));
+  if (also.length)
+    kept.also = also;
+  else
+    delete kept.also;
 }
 function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null, playerNames = [], onReply = null } = {}) {
   const { tracked, shown: showing, kept: keeping } = chatFields(fields, stored), quiet = (field) => keeping && field.type === "standing";
@@ -5769,11 +6444,11 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
   const HONORIFIC = /-(?:kun|chan|san|sama|senpai|sempai|sensei|dono|tan|chin|nii|nee|niisan|neesan|oniisan|oneesan)\b/giu;
   const TITLES = new Set(["mr", "mrs", "ms", "miss", "mx", "sir", "lady", "lord", "dame", "dr", "master", "mistress", "young", "old"]);
   const isPlayer = (raw) => {
-    const name = squash2(raw).replace(/\s*\((?:you|me|player|user|{{user}})\)\s*$/i, "").replace(/['\u2019]s$/i, "").replace(HONORIFIC, "");
-    if (isPlayerName(name, names) || /\((?:you|me)\)\s*$/i.test(squash2(raw)))
+    const name = squash3(raw).replace(/\s*\((?:you|me|player|user|{{user}})\)\s*$/i, "").replace(/['\u2019]s$/i, "").replace(HONORIFIC, "");
+    if (isPlayerName(name, names) || /\((?:you|me)\)\s*$/i.test(squash3(raw)))
       return true;
     const all = words4(name.replace(/\./g, " ")), said = all.filter((word) => !TITLES.has(word));
-    if (!said.length || !said.every((word) => personaWords.has(word)) || view.people.some((person) => sameName(person.name, name)))
+    if (!said.length || !said.every((word) => personaWords.has(word)) || view.people.some((person) => sameName(person.name, name) || isAlso(person, name)))
       return false;
     return names.some((persona) => words4(persona).every((word) => said.includes(word))) || all.length === 1 && said.length === 1;
   };
@@ -5809,39 +6484,37 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
         first.text = clip2([first.text, entry.text].filter(Boolean).join(", "), BONDS_LIMITS.starts);
         if (first.reason === FIRST)
           first.reason = entry.reason;
+        else if (entry.reason !== FIRST && !first.reason.includes(entry.reason))
+          first.reason = clip2(`${first.reason}; ${entry.reason}`, BONDS_LIMITS.reason);
       } else
         person.log.push(entry);
     }
     trimLog(person.log);
   };
   const join = (kept, other) => {
-    for (const field of tracked) {
-      const said = other.values?.[field.label];
-      if (said === undefined)
-        continue;
-      if (!numeric(field)) {
-        setValue(kept, field, said);
-        continue;
-      }
-      const own = valueOf(kept, field), gained = other.log.filter((entry) => entry.kind === "change" && fold2(entry.field) === fold2(field.label) && finite2(entry.applied)).reduce((sum, entry) => sum + entry.applied, 0);
-      const next = own === null ? said : round12(own + (finite2(field.start) && !other.log.some((entry) => entry.kind === "known") ? said - field.start : gained));
-      setValue(kept, field, within(field, next));
-    }
-    kept.log = [...kept.log, ...other.log].sort((a, b) => a.at - b.at);
-    trimLog(kept.log);
+    addPerson(kept, other, tracked);
     view.people.splice(view.people.indexOf(other), 1);
   };
   const book = nameBook();
   const recorded = (name) => findPerson2(view.people, name) ?? findPerson2(view.people, book.of(name));
   const eachOp = (op) => {
-    if (!op || typeof op.name !== "string")
-      return [];
     if (op.op === "named" || isPlayer(op.name))
       return [op];
     const names = eachName(view.people, op.name, (name) => isPlayer(name) || !!recorded(name));
     if (!names.length)
       view.dropped++;
     return names.length === 1 ? [{ ...op, name: names[0] }] : names.filter((name) => !isPlayer(name)).map((name) => ({ ...op, name }));
+  };
+  let place = -1, before = new Set;
+  const again = (index, op) => {
+    if (index !== place) {
+      place = index;
+      before = new Set;
+    }
+    if (op.op !== "change" || !op.reason)
+      return false;
+    const line = JSON.stringify([fold2(op.name), fold2(op.field), op.delta, op.target, op.total, op.reason]);
+    return before.has(line) || !before.add(line);
   };
   for (const reply of list) {
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
@@ -5856,8 +6529,10 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
       continue;
     }
     let changed = false;
-    for (const line of startsFirst(reply.ops))
+    for (const line of startsFirst(reply.ops).filter((op) => op && typeof op.name === "string").flatMap((op) => eachTracker(tracked, op)))
       for (const op of eachOp(line)) {
+        if (again(reply.index, op))
+          continue;
         if (isPlayer(op.name)) {
           if (op.op !== "named")
             view.dropped++;
@@ -5870,11 +6545,20 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
           const known = findPerson2(view.people, op.name), other = underName(view.people, op.to, known);
           if (!known)
             continue;
+          if (!other && known.also && !sameName(known.name, op.name) && isAlso(known, op.name)) {
+            if (!isCalled(known, op.to)) {
+              known.also = alsoOf([...known.also, op.to], known.name, BONDS_LIMITS.name);
+              changed = true;
+            }
+            continue;
+          }
           const kept = other && (other.addedAt || 0) < (known.addedAt || 0) ? other : known;
           if (other)
             join(kept, kept === known ? other : known);
           kept.name = clip2(op.to, BONDS_LIMITS.name);
           changed = true;
+          if (kept.also && !(kept.also = alsoOf(kept.also, kept.name, BONDS_LIMITS.name)).length)
+            delete kept.also;
           continue;
         }
         const said = findPerson2(view.people, op.name) ? op.name : book.of(op.name);
@@ -5895,16 +6579,23 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
           fresh = true;
         }
         if (op.op === "known") {
-          if (fresh && view.people.some((other) => sameOne(other.name, op.name))) {
+          if (fresh && view.people.some((other) => isCalled(other, op.name))) {
             event("known-late", at);
             continue;
           }
           const set = [], given = new Set;
           let late = false;
-          for (const item of Array.isArray(op.values) ? op.values : []) {
-            const field = findField(tracked, item.field);
-            if (!field || !numeric(field) || !finite2(item.value) || given.has(field))
+          for (let item of Array.isArray(op.values) ? op.values : []) {
+            const field = findField(tracked, item.field) ?? findField(tracked, String(item.field).replace(ABOUT, ""));
+            if (!field || !numeric(field) || given.has(field))
               continue;
+            if (!finite2(item.value)) {
+              if (field.type !== "standing" || typeof item.title !== "string")
+                continue;
+              item = { ...item, value: titleNumber(item.title, field.titles, 0) };
+              if (item.value === null)
+                continue;
+            }
             const moved = fresh ? null : valueOf(person, field);
             if (moved !== null && !unstarted(person, field)) {
               late = true;
@@ -5927,7 +6618,8 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
             continue;
           }
           enter();
-          note(person, { at, kind: "known", field: "", text: set.join(", "), reason: op.reason || FIRST });
+          const titles = tracked.find((field) => field.type === "standing")?.titles, why = titles ? op.reason.split("; ").filter((part) => !isTitle(part, titles)).join("; ") : op.reason;
+          note(person, { at, kind: "known", field: "", text: set.join(", "), reason: why || FIRST });
           person.updatedAt = at;
           changed = true;
           continue;
@@ -5951,7 +6643,8 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
         const overall = field.type === "standing", marked = label !== op.field && fold2(field.label) === fold2(label);
         const gravely = overall && (op.unforgivable === true || marked && /unforgivable/i.test(op.field)), grave = gravely && !(op.delta > 0);
         const major = (op.major || marked) && (grave || !gravely);
-        const reason = overall && isTitle(op.reason, field.titles) ? "" : op.reason, total = overall ? op.total ?? op.target : op.target;
+        const reason = isTitle(op.reason, tracked.find((item) => item.type === "standing")?.titles) && (overall || op.shared) ? "" : op.reason;
+        const total = !overall ? op.target : op.total ?? op.target ?? (op.delta === null && op.text ? titleNumber(op.text.split(/->|=>|[\u2192\u21D2]|\bto\b/).at(-1), field.titles, valueOf(person, field) ?? 0) : null);
         if (op.delta === null && total === null && !grave) {
           view.dropped++;
           continue;
@@ -5971,7 +6664,7 @@ function projectBonds(stored, replies, { fields = [], absorbed = [], tail = null
           changed = true;
           continue;
         }
-        const requested = grave ? -Math.max(1, Math.abs(op.delta ?? 0)) : overall ? askedStanding({ ...op, major }, current) : round12(op.delta ?? (op.bare && isStep(field, current, op.target) ? op.target : op.target - current));
+        const requested = grave ? -Math.max(1, Math.abs(op.delta ?? 0)) : overall ? askedStanding({ ...op, total: op.total ?? (op.delta === null && op.target === null ? total : null), major }, current) : round12(op.delta ?? (op.bare && isStep(field, current, op.target) ? op.target : op.target - current));
         if (!requested)
           continue;
         if (!reason) {
@@ -6040,9 +6733,9 @@ function passingFrom(person, fields) {
 var inPassing = (person, fields, at) => finite2(at) && at >= passingFrom(person, fields);
 var leastMissed = (people) => people.reduce((least, person) => !least || person.log.at(-1).at < least.log.at(-1).at ? person : least, null);
 function setAside(people, fields, { at, here = [], askers = null } = {}) {
-  const found = people.filter((person) => inPassing(person, fields, at) && !here.some((name) => sameOne(name, person.name)));
+  const found = people.filter((person) => inPassing(person, fields, at) && !here.some((name) => isCalled(person, name)));
   const waiting = found.length && askers?.() || [];
-  return waiting.length ? found.filter((person) => !waiting.some((name) => sameOne(name, person.name))) : found;
+  return waiting.length ? found.filter((person) => !waiting.some((name) => isCalled(person, name))) : found;
 }
 var asLeft = (person, passing) => {
   const at = person.log.at(-1)?.at;
@@ -6171,7 +6864,7 @@ function startingPeople(people, cast) {
   const found = [];
   for (const person of Array.isArray(cast) ? cast : []) {
     const name = typeof person?.name === "string" ? person.name.trim() : "", opinion = typeof person?.opinion === "string" ? person.opinion.trim() : "";
-    if (!name || !person.present && !opinion || [...people, ...found].some((other) => sameOne(other.name, name)))
+    if (!name || !person.present && !opinion || [...people, ...found].some((other) => isCalled(other, name)))
       continue;
     found.push({ name: clip2(name, BONDS_LIMITS.name), values: {}, log: [], starting: true, present: !!person.present });
   }
@@ -6202,12 +6895,12 @@ function bondsPrompt(view, { user = "", present = [], naming = false, at = null,
   const fields = view.fields || [];
   if (!fields.length)
     return "";
-  const name = squash2(user) || "{{user}}";
+  const name = squash3(user) || "{{user}}";
   const here = (Array.isArray(present) ? present : []).filter((item) => typeof item === "string" && item.trim());
   const aside = setAside(view.people, view.tracked ?? fields, { at, here, askers });
-  const ranked = view.people.filter((person) => !aside.includes(person)).sort((a, b) => Number(here.some((item) => sameOne(item, b.name))) - Number(here.some((item) => sameOne(item, a.name))) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
+  const ranked = view.people.filter((person) => !aside.includes(person)).sort((a, b) => Number(here.some((item) => isCalled(b, item))) - Number(here.some((item) => isCalled(a, item))) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
   const starting = startingPeople(view.people, here.map((item) => ({ name: item, present: true }))).slice(0, PROMPT2.people);
-  const listed = ranked.slice(0, Math.max(PROMPT2.people - starting.length, ranked.filter((person) => here.some((item) => sameOne(item, person.name))).length));
+  const listed = ranked.slice(0, Math.max(PROMPT2.people - starting.length, ranked.filter((person) => here.some((item) => isCalled(person, item))).length));
   const lines = [], people = shownPeople({ ...view, people: listed }), told = (at) => at < 0 ? "earlier" : `reply ${at}`;
   for (const person of people) {
     lines.push(personLine(person, fields));
@@ -6240,7 +6933,7 @@ function bondsPrompt(view, { user = "", present = [], naming = false, at = null,
     ] : [],
     ...overall ? standingMoves(overall, name) : [],
     ...counted.length < fields.length ? ["- A tracker kept in words is written once the story shows it, and again only when it changes, with the reason."] : [],
-    `When something changed, add this ${BLOCK_PLACEMENT}, one line for each change, with the reason in brackets:`,
+    `When something changed, add this ${BLOCK_PLACEMENT}, one line for each character and tracker that moved, with the reason in brackets:`,
     "<!--",
     "<Bonds_Update>",
     ...counted.length ? [`Name.Start: ${first} (why these numbers fit them)`, "Name.Field: +1 (what in this reply moved them)"] : [],
@@ -6291,7 +6984,8 @@ var EXACT = new Set([
   "layout.enabled",
   "writing.enabled",
   "writing.note",
-  "writing.window"
+  "writing.window",
+  "writing.own"
 ]);
 var carried = (key) => typeof key === "string" && (EXACT.has(key) || /^blockStack\.overrides\.[^.]+\.visibility$/.test(key));
 function preferencesOf(serialized) {
@@ -6419,7 +7113,7 @@ function keepOwnSettings(serialized, settings) {
 
 // upstream/ui/portrait-model.js
 var pixelLimit = 40000000;
-var fits = (width, height) => width > 0 && height > 0 && width * height <= pixelLimit;
+var fits2 = (width, height) => width > 0 && height > 0 && width * height <= pixelLimit;
 var word = (bytes, pos) => bytes.charCodeAt(pos) * 256 + bytes.charCodeAt(pos + 1);
 var big32 = (bytes, pos) => word(bytes, pos) * 65536 + word(bytes, pos + 2);
 var little24 = (bytes, pos) => bytes.charCodeAt(pos) + bytes.charCodeAt(pos + 1) * 256 + bytes.charCodeAt(pos + 2) * 65536;
@@ -6429,7 +7123,7 @@ function validPng(bytes) {
 \x1A
 `) || big32(bytes, 8) !== 13 || bytes.slice(12, 16) !== "IHDR")
     return false;
-  if (!fits(big32(bytes, 16), big32(bytes, 20)))
+  if (!fits2(big32(bytes, 16), big32(bytes, 20)))
     return false;
   let pixels = false;
   for (let pos = 33;pos + 12 <= bytes.length; ) {
@@ -6459,7 +7153,7 @@ function validJpeg(bytes) {
     if (marker === 218)
       return size >= 6 && frame && pos + size < bytes.length - 2;
     if (marker >= 192 && marker <= 207 && ![196, 200, 204].includes(marker)) {
-      if (size < 8 || !fits(word(bytes, pos + 5), word(bytes, pos + 3)))
+      if (size < 8 || !fits2(word(bytes, pos + 5), word(bytes, pos + 3)))
         return false;
       frame = true;
     }
@@ -6479,19 +7173,19 @@ function validWebp(bytes) {
     if (pos > bytes.length)
       return false;
     if (tag === "VP8 ") {
-      if (size < 11 || bytes.slice(data + 3, data + 6) !== "\x9D\x01*" || !fits(little24(bytes, data + 6) & 16383, little24(bytes, data + 8) & 16383))
+      if (size < 11 || bytes.slice(data + 3, data + 6) !== "\x9D\x01*" || !fits2(little24(bytes, data + 6) & 16383, little24(bytes, data + 8) & 16383))
         return false;
       pixels = true;
     } else if (tag === "VP8L") {
       const dims = little32(bytes, data + 1);
-      if (size <= 5 || bytes.charCodeAt(data) !== 47 || !fits((dims & 16383) + 1, (dims >>> 14 & 16383) + 1))
+      if (size <= 5 || bytes.charCodeAt(data) !== 47 || !fits2((dims & 16383) + 1, (dims >>> 14 & 16383) + 1))
         return false;
       pixels = true;
     } else if (tag === "VP8X") {
-      if (size !== 10 || !fits(little24(bytes, data + 4) + 1, little24(bytes, data + 7) + 1))
+      if (size !== 10 || !fits2(little24(bytes, data + 4) + 1, little24(bytes, data + 7) + 1))
         return false;
     } else if (tag === "ANMF") {
-      if (size <= 24 || !fits(little24(bytes, data + 6) + 1, little24(bytes, data + 9) + 1))
+      if (size <= 24 || !fits2(little24(bytes, data + 6) + 1, little24(bytes, data + 9) + 1))
         return false;
       pixels = true;
     }
@@ -6544,15 +7238,15 @@ var ABILITY_TEXT = Object.freeze([
 var ABILITY_TYPES = Object.freeze(["Spell", "Barrier", "Aura", "Blessing", "Curse", "Sword art", "Technique", "Passive", "Ritual"]);
 var HISTORY_KINDS = ["learned", "revealed", "changed", "lost", "regained", "edited", "lore"];
 var isRecord4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-var squash3 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/[ \t]+/g, " ").trim();
-var line2 = (text) => squash3(text).replace(/\s*\n\s*/g, " ");
+var squash4 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/[ \t]+/g, " ").trim();
+var line2 = (text) => squash4(text).replace(/\s*\n\s*/g, " ");
 var clip3 = (text, max) => {
-  const value = squash3(text);
+  const value = squash4(text);
   return value.length > max ? `${value.slice(0, max - 1).trimEnd()}\u2026` : value;
 };
 var lines = (text, max) => clip3(String(text ?? "").replace(/\r\n?/g, `
 `).split(`
-`).map(squash3).filter(Boolean).join(`
+`).map(squash4).filter(Boolean).join(`
 `), max);
 var fold3 = (text) => line2(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
 var words5 = (text) => fold3(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
@@ -6726,7 +7420,7 @@ function normalizeAbilities(value, { strict = false } = {}) {
 var sameAbility = (a, b) => fold3(a) === fold3(b);
 var core = (name) => {
   const said = line2(name).replace(/\s*\([^()]*\)\s*$/, "");
-  return said.replace(/^the\s+/i, "").replace(/\s+(?:spell|skill|technique|ability)$/i, "") || said;
+  return said.replace(/^the\s+/i, "").replace(/^(?:spell|ability|technique|skill)\s+(?!of\b)(?=\S)/i, "").replace(/\s+(?:spell|skill|technique|ability)$/i, "") || said;
 };
 var likeAbility = (a, b) => sameItem(core(a), core(b));
 function findAbility(items, name) {
@@ -6768,12 +7462,13 @@ var REPORT_LABELS = [
   ["owner", /^(?:who|whose|owner|user|caster|wielder|character)$/],
   ["name", /^(?:name|new name|now called|renamed(?: to)?)$/]
 ];
+var keepsWord = (label, value) => /^(?:cooldown|duration|range)$/i.test(squash4(label)) ? `${squash4(label).replace(/^./, (first) => first.toUpperCase())}: ${value}` : value;
 var labelOf = (raw) => {
-  const key = squash3(raw).toLowerCase().replace(/[*_`]/g, "");
+  const key = squash4(raw).toLowerCase().replace(/[*_`]/g, "");
   return LABELS.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
 var reportLabel = (raw) => {
-  const key = squash3(raw).toLowerCase();
+  const key = squash4(raw).toLowerCase();
   return labelOf(raw) || REPORT_LABELS.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
 var PLACEHOLDER = /^(?:names?|ability|ability name|new ability|skill|spell|\[[^\]]*\]|character name|who)$/i;
@@ -6795,6 +7490,8 @@ var VERBS = {
   activated: "used",
   invoked: "used",
   triggered: "used",
+  attempted: "used",
+  tried: "used",
   revealed: "revealed",
   reveal: "revealed",
   "known to": "revealed",
@@ -6840,28 +7537,104 @@ var seals = (op, verb, reason, limits = "") => {
 };
 var VERB_ALT = Object.keys(VERBS).sort((a, b) => b.length - a.length).join("|");
 var VERB = new RegExp(`^\\s*(?:[-*\u2022]\\s*)?(?:(.{1,40}?)\\.)?\\**(${VERB_ALT})\\**\\s*:\\s*(.+)$`, "i");
+var PRESENT = { learns: "learned", gains: "gained", unlocks: "unlocked", acquires: "acquired", awakens: "awakened", uses: "used", use: "used", casts: "cast", activates: "activated", invokes: "invoked", triggers: "triggered", reveals: "revealed", shows: "showed", changes: "changed", improves: "improved", upgrades: "upgraded", weakens: "weakened", strengthens: "strengthened", updates: "updated", evolves: "evolved", loses: "lost", forgets: "forgot", regains: "regained", recovers: "recovered" };
+var NOUN = "(?:abilit(?:y|ies)|spells?|skills?|powers?|techniques?|blessings?|curses?|rituals?)";
+var DONE = Object.keys(VERBS).filter((verb) => !/^(?:new|abilit|known|level)/.test(verb)).concat(Object.keys(PRESENT)).sort((a, b) => b.length - a.length).join("|");
+var PART = "(?:Type|Level|Rank|Tier|Mastery|Does|Effects?|Description|Pros?|Strengths?|Cons?|Drawbacks?|Weakness(?:es)?|Costs?|Limits?|Limitations?|Cooldown|Range|Duration|Known [Tt]o|Seen [Bb]y|Witnesse[ds](?: [Bb]y)?|Why|Reason|Status)";
+var VERB_FIRST = new RegExp(`^(?:new\\s+)?(?:${NOUN}\\s+)?(${VERB_ALT}|${DONE})(?:\\s+${NOUN})?\\s*(?:[:|]|\\s[-\u2013\u2014]\\s|\u2192|->)\\s*(\\S.*)$`, "i");
+var VERB_ALONE = new RegExp(`^(?:new\\s+)?(?:${NOUN}\\s+)?(${VERB_ALT}|${DONE})(?:\\s+${NOUN})?\\s*:\\s*$`, "i");
+var VERB_LAST = new RegExp(`^(\\S.{1,60}?)\\s*(?:[:|(.]|\\s[-\u2013\u2014]\\s|\\s(?:(?:(?:was|is|has been|got|gets|has)(?: now)?|now)\\s)?)\\s*(${DONE}|known(?= to\\b))(?![\\p{L}\\d])\\)?\\s*(.*)$`, "iu");
+var VERB_PLAIN = new RegExp(`^(${DONE})\\s+(?=\\S)(?:${NOUN}\\s+)?(\\S.*)$`, "i");
+var WHO_FIRST = new RegExp(`^(\\p{Lu}[\\p{L}'\u2019-]*(?:\\s\\p{Lu}[\\p{L}'\u2019-]*){0,2})\\s+(${DONE})\\s*(?::\\s*|\\s)(?:${NOUN}\\s+)?(\\S.*)$`, "iu");
+var PARTS_INLINE = new RegExp(`\\s*[,;]\\s*(?=${PART}\\s*:)`, "g");
+var PARTS_AFTER = new RegExp(`^([^|:]{2,60}?)\\s*(?:[:.]|\\s[-\u2013\u2014]\\s)\\s*(?=${PART}\\s*:)`);
+var STATUS = new RegExp(`^(?:(?:changed|updated)\\s*:\\s*)?([^|:]{2,60}?)\\s*\\|\\s*(?:status|state)\\s*:\\s*(${DONE})(?![\\p{L}\\d])\\s*(.*)$`, "iu");
+var past = (verb) => {
+  const said = PRESENT[verb.toLowerCase()] || verb.toLowerCase();
+  return said === "known" ? "revealed" : said;
+};
+var EXTRA = /^(?:on|against|at|in front of|to|for)\b/i;
+var KNOWS_OF = new RegExp(`^(?:(?:${VERB_ALT})\\s*:\\s*)?([^|:]{2,80}?)\\s+(?:now\\s+)?(?:knows?|learn(?:ed|s|t)?|found out|(?:is|are|became|becomes)(?: now)? aware)\\s+(?:about|of)\\s+([^|]{2,80}?)\\s*(\\|.*)?$`, "iu");
+var PART_IS = /^(?:(?:changed|updated)\s*:\s*)?([^|:]{2,60}?)(?:['\u2019]s)?\s+(type|level|rank|cost|limitations?|drawbacks?|effects?)\s*(?::|\s(?:is|are)(?: now)?\s|\snow\s)\s*([^|]+)(\|.*)?$/i;
+function inForm(row) {
+  const told = KNOWS_OF.exec(row);
+  if (told && /^(?:\p{Lu}|every|the |both |all )/u.test(told[1]) && !/^(?:it|its|this|that|these|those|him|her|his|them|their|what|how|where|when|why|who)\b/i.test(told[2]))
+    return `revealed: ${told[2]} | Known to: ${told[1]} ${told[3] ?? ""}`.trim();
+  const part = PART_IS.exec(row);
+  if (part && !VERB.test(`${part[1]}: x`) && !/^(?:changed|updated)$/i.test(part[1]))
+    return `changed: ${part[1]} | ${part[2]}: ${part[3]} ${part[4] ?? ""}`.trim();
+  const text = row.replace(PARTS_INLINE, " | ").replace(PARTS_AFTER, (whole, name) => VERB.test(`${name}: x`) ? whole : `${name} | `);
+  const status = STATUS.exec(text);
+  if (status)
+    return `${past(status[2])}: ${status[1]}${status[3] ? status[3].startsWith("|") ? ` ${status[3]}` : ` | Why: ${status[3]}` : ""}`;
+  if (VERB.test(text))
+    return text;
+  const cells = text.split("|").map(squash4);
+  if (cells.length > 2 && cells.every((cell) => reportLabel(cell) || /^(?:verb|action|report|change|event|ability|abilities|spell|what)$/i.test(cell)))
+    return "";
+  let match = VERB_FIRST.exec(text);
+  if (match)
+    return `${past(match[1])}: ${match[2]}`;
+  match = WHO_FIRST.exec(text);
+  if (match && match[1].split(" ").every((word) => /^\p{Lu}/u.test(word)) && /^["'\u201C\u2018]?\p{Lu}/u.test(match[3]) && !/^(?:on|against|to|for|at|in|by)\b/i.test(match[3]))
+    return `${match[1]}.${past(match[2])}: ${match[3]}`;
+  match = VERB_LAST.exec(text);
+  if (match && /^(?:$|[|:(,\u2013\u2014-]|(?:on|against|at|in|to|for|by|until|while|after|twice|again|because)\b)/i.test(match[3]) && !/^(?:(?:the )?player|you|i|he|she|they|it)$/i.test(match[1])) {
+    const verb = past(match[2]), rest = match[3], after = rest.replace(/^[:(,\u2013\u2014-]\s*/, "").replace(/^to:\s*/i, "to ").replace(/^\(?([^()|]*)\)(?=\s*(?:\||$))/, "$1");
+    const by = /^by\s+([^|]+)(.*)$/i.exec(after);
+    if (!rest || rest.startsWith("|"))
+      return `${verb}: ${match[1]} ${rest}`.trim();
+    if (by && VERBS[verb] === "used")
+      return `${verb}: ${match[1]} | Owner: ${by[1]}${by[2]}`;
+    return EXTRA.test(after) && ["used", "revealed"].includes(VERBS[verb]) ? `${verb}: ${match[1]} ${after}` : `${verb}: ${match[1]} | Why: ${after}`;
+  }
+  match = VERB_PLAIN.exec(text);
+  if (match)
+    return `${past(match[1])}: ${match[2]}`;
+  if (cells.length > 1 && cells[0].split(/\s+/).length <= 8) {
+    const labels = cells.slice(1).map((cell) => reportLabel(/^([^:]{1,30}):\s*\S/.exec(cell)?.[1] || ""));
+    if (labels.some((key) => ["type", "level", "does", "cost", "limits", "pros", "drawbacks"].includes(key)))
+      return `changed: ${text}`;
+    if (labels[0] === "known")
+      return `revealed: ${text}`;
+  }
+  return null;
+}
+var LEVEL = /^(?:novice|beginner|apprentice|initiate|basic|intermediate|adept|skilled|advanced|proficient|expert|master(?:y|ed)?|grand ?master|legendary|(?:level|lv\.?|rank|tier|grade)\s*\w+[+-]?|\d+\s*\/\s*\d+|[sabcdef][+-]?[- ]rank)$/i;
+var levelIn = (text) => {
+  const said = squash4(lastStep(text)).replace(/^(?:level(?:l?ed)? up\s*)?(?:from .{1,30}?\s+)?(?:(?:is |are )?(?:now|to|at)\s+)?(?:an?\s+)?/i, "").replace(/^level:?\s+(?=\p{L})/iu, "").replace(/\.$/, "");
+  return LEVEL.test(said) ? said : "";
+};
+var SAME = /^(?:(?:the |still the )?same(?: as (?:before|above|ever))?|unchanged|no change|as before|not changed)\.?$/i;
+var NONE_USED = /^\(?(?:none|nothing|no (?:new |other )?(?:abilit(?:y|ies)|spells?|powers?|skills?|one))(?:\s+(?:used|this|new|yet|here|cast|learned|learnt|lost|gained|changed|revealed|else|was|were|has|have|in|so)\b[^:|]*)?\)?[.!]?$/i;
 var TEMPLATE_WORDS = /^(?:what it does|what it costs|when it cannot be used|the new (?:cost|level|name)|what changed it|(?:where it falls short and )?what it takes from .{1,80}|what makes it strong|where it falls short|who already knows.*|what for.*|how they learned of it|why)$/i;
 var NONE = /^(?:none|nothing|no|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
-var lastStep = (value) => /\u2192|[-=]>/.test(value) ? squash3(value.split(/\u2192|[-=]>/).at(-1)) || value : value;
+var lastStep = (value) => /\u2192|[-=]>/.test(value) ? squash4(value.split(/\u2192|[-=]>/).at(-1)) || value : value;
 var trailingReason = (value) => {
   const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
-  return match ? [squash3(match[1]), squash3(match[2])] : [squash3(value), ""];
+  return match ? [squash4(match[1]), squash4(match[2])] : [squash4(value), ""];
 };
 var realName = (name) => name && !PLACEHOLDER.test(name) && /\p{L}/u.test(name);
-var unmark = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
 var HAS_NONE = /^[^\p{L}]*(?:none|nothing|no (?:recorded )?abilities)/iu;
 var EMPTY_LINE = /^["'\u201C\u201D\u2018\u2019]*(?:none|nothing|no changes?|no (?:new |recorded )?abilities(?: yet)?|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
 var TYPE_WORDS = /^(?:spell|skill|technique|passive|talent|ritual|art|power|ability|curse|blessing|cantrip|trait|perk|stance|magic|martial art|aura|summon(?:ing)?|enchantment|charm|hex|prayer|miracle|style)s?$/i;
 var typeOrReason = (inside) => TYPE_WORDS.test(inside) || /^[\p{Lu}]/u.test(inside) && inside.split(/\s+/).length <= 2 && TYPE_WORDS.test(inside.split(/\s+/).at(-1)) ? "type" : "reason";
 var NOT_A_PERSON = /^(?:who|which|that|after|when|while|because|since|as|by|in|at|on|from|during|through)\b/i;
-var NOBODY3 = /^(?:no[ -]?one|nobody|none)\b|^(?:her|him|it|one|my|your|them)sel(?:f|ves)$|^(?:niemand|keiner|nadie|personne|nessuno|ningu[\u00E9e]m|nikt|hi\u00E7 ?kimse|\u043D\u0438\u043A\u0442\u043E|\u043D\u0456\u0445\u0442\u043E|\u8AB0\u3082|\u65E0\u4EBA|\u6CA1\u6709\u4EBA|\u6C92\u6709\u4EBA|\uC544\uBB34\uB3C4)$/iu;
+var NOBODY4 = /^(?:no[ -]?one|nobody|none)\b|^(?:her|him|it|one|my|your|them)sel(?:f|ves)$|^(?:niemand|keiner|nadie|personne|nessuno|ningu[\u00E9e]m|nikt|hi\u00E7 ?kimse|\u043D\u0438\u043A\u0442\u043E|\u043D\u0456\u0445\u0442\u043E|\u8AB0\u3082|\u65E0\u4EBA|\u6CA1\u6709\u4EBA|\u6C92\u6709\u4EBA|\uC544\uBB34\uB3C4)$/iu;
 var DID = /\s+(?:both |all |each |then |also )?(?:saw|sees?|seen|watched|watches|witness(?:ed|es)?|felt|feels?|heard|hears?|noticed|notices?|learn(?:ed|s|t)?|knows?|knew|was|were|is|are|has|have|had|looked|stood)\b.*$/u;
-var UNSURE = /^(?:[\p{L}'\u2019]+ )?(?:(?:is|still|yet|currently) )*(?:un(?:known|clear|confirmed|certain|disclosed|revealed|determined|noticed)|secret|hidden|private)(?: (?:to|by|at|so|yet|for|as|whether|if)\b.*)?$|\b(?:unaware|oblivious|clueless|not|never|\p{L}+n['\u2019]t)(?!\p{L})|^(?:maybe|perhaps|possibly|presumably|probably|likely|potentially)\b/iu;
-var MISSED = /[^,\uFF0C\u3001;\uFF1B(|]{0,80}\(\s*(?:(?:is|was|still|remains?|remained) )*(?:unaware|oblivious|clueless|asleep|unconscious|not aware|did(?:n['\u2019]t| not) (?:see|notice|feel|hear)|saw nothing|noticed nothing)\b[^()]*\)/gi;
-var people = (text) => text.replace(/\bn\/a\b/gi, " ").replace(MISSED, " ").replace(/\([^()]*\)/g, " ").replace(/\s+[-\u2013\u2014]\s+(?=\p{Ll}).*$/u, "").split(/\s*(?:[,\uFF0C\u3001;\uFF1B/]|->|\u2192|=>|\u21D2|\bas well as\b|\band\b|&|\+)\s*/i).map((who) => line2(who).replace(/^(?:(?:only|just|both(?! of\b)|then|also|even|or|finally)\s+)+(?=\S)/i, "").replace(DID, "").replace(/^(?:no[ -]?one|nobody|none)(?: else)? (?:but|except(?: for)?|besides|other than|apart from|aside from)\s+/i, "").replace(/\s+(?:only|alone|so far|for now|at present|himself|herself|themselves)$/i, "")).filter((who) => who && !NOBODY3.test(who) && !UNSURE.test(who));
-var THERE = /^(?:(?:every(?:one|body)|all)(?: else)? (?:of (?:them|those|the)\b|(?:who|that|present|there|here|around|nearby|close|within|watching|gathered)\b|in (?:the|this|that) (?:scene|room|house|hall|carriage|cell|shop|tavern|inn|building)\b|at (?:the|this|that) (?:table|scene|gate)\b).*|both(?: of them)?|(?:all )?(?:the )?(?:two|three|four|five) of them|those (?:present|there|nearby|around).*|(?:the )?(?:people|characters) (?:present|there).*|(?:the )?(?:others|rest)(?: present| there)?|the (?:whole |entire )?(?:room|party|table|group))$/i;
-var knowers = (value) => people(squash3(value)).filter((who) => !NOT_A_PERSON.test(who) && (who.split(/\s+/).length <= 4 || THERE.test(who)) && !NONE.test(who) && !PLACEHOLDER.test(who)).slice(0, ABILITY_LIMITS.known);
-var nameEnds = (text) => [...text.matchAll(/\s+[-\u2013\u2014]\s+|:\s+/g)].map((mark) => ({ at: mark.index, next: mark.index + mark[0].length })).filter(({ at, next }) => at > 1 && next < text.length);
+var UNSURE2 = /^(?:[\p{L}'\u2019]+ )?(?:(?:is|still|yet|currently) )*(?:un(?:known|clear|confirmed|certain|disclosed|revealed|determined|noticed)|secret|hidden|private)(?: (?:to|by|at|so|yet|for|as|whether|if)\b.*)?$|\b(?:unaware|oblivious|clueless|suspects?|not|never|\p{L}+n['\u2019]t)(?!\p{L})|^(?:maybe|perhaps|possibly|presumably|probably|likely|potentially)\b|\?$/iu;
+var MISSED = /[^,\uFF0C\u3001;\uFF1B(|]{0,80}\(\s*(?:(?:is|was|still|remains?|remained|only|just|merely) )*(?:suspects?\b|suspicious|guess(?:es|ed)?\b|unaware|oblivious|clueless|asleep|unconscious|maybe\b|perhaps\b|possibly\b|probably\b|unsure\b|uncertain\b|\?|not aware|did(?:n['\u2019]t| not) (?:see|notice|feel|hear)|saw nothing|noticed nothing)\b[^()]*\)/gi;
+var FROM = /^(\p{Lu}(?!he\b)[\p{L}'\u2019-]+(?:\s\p{Lu}[\p{L}'\u2019-]+)*)\s+(?:from|at|through|across|in|near|behind|over|out of|while|when|as)\s+\p{Ll}.*$/u;
+var people = (text) => text.replace(/\bn\/a\b/gi, " ").replace(MISSED, " ").replace(/\([^()]*\)/g, " ").replace(/\s+[-\u2013\u2014]\s+(?=\p{Ll}).*$/u, "").split(/\s*(?:[,\uFF0C\u3001;\uFF1B/]|->|\u2192|=>|\u21D2|\bas well as\b|\band\b|&|\+)\s*/i).map((who) => line2(who).replace(/^[\s"\u201C\u201D\u2018'\[]+|[\s"\u201C\u201D\u2019'\]]+$/g, "").replace(FROM, "$1").replace(/^(?:(?:only|just|both(?! of\b)|then|also|even|or|finally)\s+)+(?=\S)/i, "").replace(DID, "").replace(/^(?:no[ -]?one|nobody|none)(?: else)? (?:but|except(?: for)?|besides|other than|apart from|aside from)\s+/i, "").replace(/\s+(?:only|alone|so far|for now|at present|himself|herself|themselves)$/i, "")).filter((who) => who && !NOBODY4.test(who) && !UNSURE2.test(who));
+var THERE = /^(?:(?:every(?:one|body)|all)(?: else)? (?:of (?:them|those|the)\b|(?:who|that|present|there|here|around|nearby|close|within|watching|gathered)\b|in (?:the|this|that) (?:scene|room|house|hall|carriage|cell|shop|tavern|inn|building)\b|at (?:the|this|that) (?:table|scene|gate)\b).*|both(?: of them)?|(?:all )?(?:the )?(?:two|three|four|five) of them|all (?:two|three|four|five|six)(?: present)?|those (?:present|there|nearby|around).*|(?:the )?(?:people|characters) (?:present|there).*|(?:the )?(?:others|rest)(?: present| there)?|the (?:whole |entire )?(?:room|party|table|group))$/i;
+var BUT = /^(.*?)\b(?:every(?:one|body)|all)\b([^,;|]{0,30}?)\s(?:except|but|besides|save|apart from|other than|aside from|excluding|minus)(?:\s+for)?\s+(.+)$/i;
+var knowers = (value) => {
+  const but = BUT.exec(squash4(value).replace(/^\[([^\[\]]*)\]$/, "$1")), left = but ? named3(but[3]) : [];
+  return but && left.length ? [...named3(but[1]), `everyone present except ${left.join(" + ")}`] : named3(value);
+};
+var named3 = (value) => people(squash4(value).replace(/^\[([^\[\]]*)\]$/, "$1")).filter((who) => !NOT_A_PERSON.test(who) && (who.split(/\s+/).length <= 4 || THERE.test(who)) && !NONE.test(who) && !PLACEHOLDER.test(who)).slice(0, ABILITY_LIMITS.known);
+var peopleOnly = (text) => NOBODY4.test(text) || /^(?:every(?:one|body)|all)$/i.test(text) || THERE.test(text) || text.split(/\s*(?:[,;&]|\band\b)\s*/).filter(Boolean).every((who) => /^(?:the\s+|old\s+|only\s+)?\p{Lu}[\p{L}'\u2019.-]*(?:\s+(?:of\s+|the\s+)?\p{Lu}[\p{L}'\u2019.-]*){0,3}(?:\s*\([^()]*\))?$/u.test(who));
+var nameEnds = (text) => [...text.matchAll(/\s+[-\u2013\u2014]\s+|:\s+/g)].map((mark) => ({ at: mark.index, next: mark.index + mark[0].length })).filter(({ at, next }) => at > 1 && next < text.length).slice(0, 12);
 var isType = (text) => TYPE_WORDS.test(text) || ABILITY_TYPES.some((type) => type.toLowerCase() === text.toLowerCase());
 var SMALL_WORD = /^(?:of|the|and|to|in|no|de|du|la|le|des|del|von|der)$/;
 var titled = (text) => {
@@ -6873,18 +7646,30 @@ function newName(text, does, parts) {
   const ends = nameEnds(text), end = ends.find((mark, n) => !goesOn(text.slice(mark.next, ends[n + 1]?.at)));
   return end ? [text.slice(0, end.at), text.slice(end.next)] : [text, ""];
 }
+var TIMES = /\s*\(?(?:[x\u00D7]\s*\d+|\d+\s*(?:[x\u00D7]|times)|once(?: more)?|twice|thrice|(?:two|three|four|five|several|many|a few) times|again)\)?$/i;
 var SHOWN = /^(?:[-*\u2022]\s*)?reveal(?:ed)?\s*:.*(?:->|\u2192|=>|\u21D2)/i;
 function reportRows(body) {
   const rows = [];
+  let heading = "";
   for (const raw of plainWidth(body).replace(/\r\n?/g, `
 `).split(`
-`).flatMap((text) => unmark(text.replace(/<[^<>]*>/g, "")).split(new RegExp(`;\\s*(?=(?:${VERB_ALT})\\s*:)`, "i")))) {
-    const row = raw.trim(), pair = /^(?:[-*\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
+`).flatMap((text) => bareRow(text).split(new RegExp(`;\\s*(?=(?:${VERB_ALT})\\s*:)`, "i")))) {
+    const alone = VERB_ALONE.exec(raw.trim());
+    if (alone) {
+      heading = past(alone[1]);
+      continue;
+    }
+    const listed = raw.trim(), row = heading && listed && !/^\p{Ll}/u.test(listed) && !VERB.test(listed) && !VERB_FIRST.test(listed) && !(rows.length && VERB.test(rows.at(-1)) && reportLabel(/^([^:|]{1,30}):/.exec(listed)?.[1] || "")) ? `${heading}: ${listed}` : listed;
+    if (row === listed && VERB.test(row))
+      heading = "";
+    const pair = /^(?:[-*\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
     const goesOn = pair && rows.length && VERB.test(rows.at(-1)) && reportLabel(pair[1]) && (!VERB.test(row) || /^known to$/i.test(pair[1]) && !/\u2192|[-=]>/.test(pair[2]));
     if (goesOn)
       rows[rows.length - 1] += ` | ${row.replace(/^[-*\u2022]\s*/, "")}`;
     else if (row && rows.length && SHOWN.test(rows.at(-1)) && !VERB.test(row) && !row.includes(":") && /^(?:[-*\u2022]\s*)?(?:the\s+)?\p{Lu}/u.test(row) && people(row.replace(/^[-*\u2022]\s*/, "")).every((who) => who.split(/\s+/).length <= 4))
       rows[rows.length - 1] += `${/(?:>|\u2192|\u21D2)\s*$/.test(rows.at(-1)) ? "" : ","} ${row.replace(/^[-*\u2022]\s*/, "")}`;
+    else if (row && rows.length && /^\p{Ll}/u.test(row) && !/[:|]/.test(row) && VERB.test(rows.at(-1)) && !VERB_PLAIN.test(row))
+      rows[rows.length - 1] += ` ${row}`;
     else if (row)
       rows.push(row);
   }
@@ -6893,45 +7678,86 @@ function reportRows(body) {
 function abilityOps(body, dropped) {
   const ops = [];
   for (const plain of reportRows(body)) {
+    if (!plain)
+      continue;
     if (EMPTY_LINE.test(plain)) {
       if (HAS_NONE.test(plain))
         ops.push({ op: "checked", name: "" });
       continue;
     }
-    const match = VERB.exec(plain);
+    if (/^(?:[^\s:|]+ ){1,4}(?:has|have|possess(?:es)?) no (?:[\p{L}-]+ ){0,2}abilities\b[^:|]*$/iu.test(plain)) {
+      ops.push({ op: "checked", name: "" });
+      continue;
+    }
+    if (saysNoNews(plain) || NONE_USED.test(plain))
+      continue;
+    const stated = inForm(plain);
+    if (stated === "")
+      continue;
+    const match = stated ? VERB.exec(stated) : null;
     if (!match) {
       dropped.count++;
       continue;
     }
+    const unsaid = stated.startsWith("changed: ") && !VERB.test(plain) && /\|\s*(?:type|does|effects?|description)\s*:/i.test(stated);
     const verb = match[2].toLowerCase(), op = VERBS[verb];
-    const parts = match[3].split("|").map(squash3);
-    let head = parts.shift() || "", reason = "", known = null, alone = false;
-    const fields = {}, owner = [match[1] ? squash3(match[1]) : ""].filter(Boolean);
+    const parts = match[3].split("|").map(squash4);
+    let head = (parts.shift() || "").replace(/^\[([^\[\]]*)\]$/, (whole, inside) => PLACEHOLDER.test(squash4(inside)) || TEMPLATE_WORDS.test(squash4(inside)) ? whole : squash4(inside)), reason = "", known = null, alone = false;
+    const fields = {}, owner = [match[1] ? squash4(match[1]) : ""].filter(Boolean);
+    const bare = [];
+    let same = false;
     for (const part of parts) {
-      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? reportLabel(pair[1]) : "", value = pair ? squash3(pair[2]) : "";
-      if (key && (!value || TEMPLATE_WORDS.test(value) || /^\[[^\]]*\]$/.test(value)))
+      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), by = pair && /^by$/i.test(pair[1]);
+      const key = by ? op === "revealed" ? "known" : op === "used" ? "owner" : "" : pair ? reportLabel(pair[1]) : "", value = pair ? squash4(pair[2]) : "";
+      if (key && (!value || TEMPLATE_WORDS.test(value) || key !== "known" && /^\[[^\]]*\]$/.test(value) || SAME.test(value))) {
+        same ||= SAME.test(value);
         continue;
-      if (key === "why")
+      }
+      if (key === "why" || key === "does" && op === "used" && !reason)
         reason = value;
       else if (key === "known" || key === "owner" && op === "revealed")
-        [known, alone] = [knowers(value), !people(value).length];
+        [known, alone] = [[...new Set([...known ?? [], ...knowers(value)])], !known?.length && !people(value).length];
       else if (key === "owner")
         owner.push(value);
-      else if (key === "drawbacks" && fields.drawbacks && !NONE.test(fields.drawbacks)) {
-        if (!NONE.test(value))
-          fields.drawbacks += `
-${value}`;
-      } else if (key)
-        fields[key] = value;
-      else if (op === "learned" && !fields.does && !TEMPLATE_WORDS.test(part))
-        fields.does = part;
-      else if (op === "revealed" && /->|\u2192|=>|\u21D2/.test(head) && /^(?:the\s+)?\p{Lu}/u.test(part) && people(part).every((who) => who.split(/\s+/).length <= 4))
+      else if (key) {
+        const text = key === "limits" && !NONE.test(value) ? keepsWord(pair[1], value) : value;
+        if (!["does", "pros", "drawbacks", "cost", "limits"].includes(key) || !fields[key] || NONE.test(fields[key]))
+          fields[key] = text;
+        else if (!NONE.test(value))
+          fields[key] += `
+${text}`;
+      } else if (["learned", "changed", "used"].includes(op)) {
+        if (part && !TEMPLATE_WORDS.test(part) && !SAME.test(part) && !NONE.test(part))
+          bare.push(part);
+      } else if (op === "revealed" && /->|\u2192|=>|\u21D2/.test(head) && /^(?:the\s+)?\p{Lu}/u.test(part) && people(part).every((who) => who.split(/\s+/).length <= 4))
         head += `, ${part}`;
+      else if (op === "revealed" && !known && !/->|\u2192|=>|\u21D2|\sto\s/.test(head) && peopleOnly(part))
+        known = knowers(part);
+      else if (op === "revealed" && !reason && part && !TEMPLATE_WORDS.test(part))
+        reason = part;
+    }
+    for (const part of bare) {
+      const level = levelIn(part);
+      if (op === "used") {
+        if (!known && peopleOnly(part)) {
+          known = knowers(part);
+        } else if (!reason)
+          reason = part;
+      } else if (level && !fields.level)
+        fields.level = level;
+      else if (op === "changed") {
+        if (!reason)
+          reason = part;
+      } else if (isType(part) && !fields.type)
+        fields.type = part;
+      else
+        fields.does = fields.does ? `${fields.does}
+${part}` : part;
     }
     if (op === "used" && known)
       known = known.map((who) => /^(?:every(?:one|body)|all)$/i.test(who) ? "everyone present" : who);
     const mine = owner.length ? { owner: clip3(owner.at(-1), ABILITY_LIMITS.knownName) } : {};
-    if (NONE.test(head) || EMPTY_LINE.test(head)) {
+    if (NONE.test(head) || EMPTY_LINE.test(head) || NONE_USED.test(head)) {
       if (op === "learned")
         ops.push({ op: "checked", name: "" });
       continue;
@@ -6941,13 +7767,13 @@ ${value}`;
     if (op === "revealed") {
       const [rest, why] = trailingReason(head);
       const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(rest);
-      const splitBy = (pattern) => [...rest.matchAll(pattern)].map((found) => [rest.slice(0, found.index), rest.slice(found.index + found[0].length)]).reverse();
+      const splitBy = (pattern) => [...rest.matchAll(pattern)].map((found) => [rest.slice(0, found.index), rest.slice(found.index + found[0].length)]).reverse().slice(0, 12);
       const splits = known?.length ? [[rest, known.join(", ")]] : arrow ? [[arrow[1], arrow[2]]] : [...splitBy(/\s+to\s+/gi), ...splitBy(/\s+[-\u2013\u2014]\s+|\s*:\s+/g)];
       const candidates = [];
       if (alone && !arrow || splits.length && !people(splits[0][1]).length)
         continue;
       for (const [left, right] of splits) {
-        const name = clip3(squash3(left).replace(/\s*\([^()]*\)\s*$/, ""), ABILITY_LIMITS.name);
+        const name = clip3(squash4(left).replace(/\s*\([^()]*\)\s*$/, ""), ABILITY_LIMITS.name);
         const who = people(right).filter((item) => !NOT_A_PERSON.test(item) && (item.split(/\s+/).length <= 4 || THERE.test(item)));
         if (realName(name) && who.length && !who.some((item) => PLACEHOLDER.test(item)))
           candidates.push({ name, who: who.slice(0, ABILITY_LIMITS.known) });
@@ -6959,21 +7785,52 @@ ${value}`;
       ops.push({ op, name: candidates[0].name, who: candidates[0].who, ...candidates.some((item) => item.who.some((who) => THERE.test(who))) ? { there: true } : {}, ...candidates.length > 1 ? { candidates } : {}, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...mine });
       continue;
     }
-    const list = (op === "learned" || op === "used") && !Object.keys(fields).length && !/[():]/.test(head) ? head.split(/\s*[,\uFF0C\u3001]\s*/).filter(Boolean) : [];
-    if (list.length > 1 && list.every((item) => realName(item) && item.split(/\s+/).length <= 4)) {
+    const kind = /^([\p{L} ]{3,20}?)\s*(?::|\s[-\u2013\u2014]\s)\s*(\S.*)$/u.exec(head);
+    if (kind && isType(kind[1])) {
+      head = kind[2];
+      if ((op === "learned" || unsaid) && !fields.type)
+        fields.type = kind[1];
+    }
+    if (op === "learned") {
+      const said = /^([^,\uFF0C:]{2,60}),\s+((?:an?|which|that|lets?|allows?|allowing|able|used|it|his|her|their|my|your)\s.+)$/.exec(head);
+      if (said) {
+        head = said[1];
+        fields.does = fields.does ? `${said[2]}
+${fields.does}` : said[2];
+      }
+    }
+    const several = op === "learned" && Object.keys(fields).every((key) => key === "type" || key === "level") || op === "used" && !Object.keys(fields).length;
+    const list = several && !/[():]/.test(head) ? head.split(/\s*[,\uFF0C\u3001;]\s*/).map((item) => item.replace(/^and\s+/i, "")).filter(Boolean) : [];
+    if (list.length > 1 && list.every((item) => realName(item) && item.split(/\s+/).length <= 4 && (op === "used" ? !/\s(?:on|against|to|for|at|in)\s/i.test(item) : !Object.keys(fields).length || titled(item)))) {
+      const shared = Object.fromEntries(Object.entries(fields).filter(([, value]) => !NONE.test(value)).map(([key, value]) => [key, clip3(key === "level" ? lastStep(value) : value, ABILITY_LIMITS[key])]));
       for (const item of list)
-        ops.push({ op, name: clip3(item.replace(/^and\s+/i, ""), ABILITY_LIMITS.name), reason: clip3(reason, ABILITY_LIMITS.reason), ...op === "learned" ? { fields: {} } : {}, ...known ? { known } : {}, ...op === "used" && known?.some((who) => THERE.test(who)) ? { there: true } : {}, ...mine });
+        ops.push({ op, name: clip3(item, ABILITY_LIMITS.name), reason: clip3(reason, ABILITY_LIMITS.reason), ...op === "learned" ? { fields: { ...shared } } : {}, ...known ? { known } : {}, ...op === "used" && known?.some((who) => THERE.test(who)) ? { there: true } : {}, ...mine });
       continue;
     }
     if (op === "used")
       head = head.replace(/\s*(?:->|\u2192|=>|\u21D2)\s*/, " on ");
+    if (op === "changed") {
+      const steps = /^(.+?)(?:\s*(?::|,|\(|\s[-\u2013\u2014]\s)\s*(?:level:?\s+)?(?:from\s+)?|\s+(?:from\s+)?)([^:,()\u2192]{1,24}?)\s*(?:\u2192|[-=]>|\s+to\s+)\s*([^\u2192()]{1,24})\)?$/i.exec(head), to = /^(.+?)\s*(?:\u2192|[-=]>|[:,(]|\s[-\u2013\u2014]\s|\sto\s|\sis now\s|\snow\s)\s*([^\u2192()]{1,40})\)?$/i.exec(head);
+      if (steps && LEVEL.test(squash4(steps[2])) && levelIn(steps[3])) {
+        head = steps[1];
+        fields.level ||= levelIn(steps[3]);
+      } else if (to && levelIn(to[2])) {
+        head = to[1];
+        fields.level ||= levelIn(to[2]);
+      } else if (to && /\u2192|[-=]>/.test(head) && titled(squash4(to[2])) && !fields.name) {
+        head = to[1];
+        fields.name = squash4(to[2]);
+      }
+    }
     let [name0, why] = op === "learned" || op === "changed" ? [head, ""] : trailingReason(head);
+    if (isType(why) || LEVEL.test(why))
+      why = "";
     name0 = name0.replace(/\s*\(([^()]*)\)\s*$/, (whole, inside) => {
-      const kind = typeOrReason(squash3(inside));
+      const kind = typeOrReason(squash4(inside));
       if (op === "learned" && kind === "type" && !fields.type)
-        fields.type = squash3(inside);
+        fields.type = squash4(inside);
       else if (kind === "reason" && !why)
-        why = squash3(inside);
+        why = squash4(inside);
       return "";
     });
     const given = reason || why, ends = nameEnds(name0), longer = [];
@@ -6987,10 +7844,10 @@ ${value}`;
       longer.push([name0, ""], ...ends.slice(1).reverse().map((end) => [name0.slice(0, end.at), name0.slice(end.next)]));
       form = titled(name0.slice(ends[0].next, ends[1]?.at));
       if (!why)
-        why = squash3(name0.slice(ends[0].next));
+        why = squash4(name0.slice(ends[0].next));
       name0 = name0.slice(0, ends[0].at);
     }
-    const name = clip3(name0, ABILITY_LIMITS.name);
+    const name = clip3(name0.replace(/^["\u201C\u201D\u00AB]+|["\u201C\u201D\u00BB]+$/g, ""), ABILITY_LIMITS.name);
     if (!realName(name)) {
       dropped.count++;
       continue;
@@ -6998,9 +7855,9 @@ ${value}`;
     const entry = { op, name, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...known ? { known } : {}, ...op === "used" && known?.some((who) => THERE.test(who)) ? { there: true } : {}, ...mine };
     if (seals(op, verb, entry.reason, fields.limits))
       entry.sealed = true;
-    const usedOn = (called) => op === "used" ? /^(.+?)\s+((?:on|against|to|for|at|in front of)\s+.+)$/i.exec(called) : null, on = usedOn(name);
+    const usedOn = (called) => op === "used" ? /^(.+?)\s+((?:on|against|to|for|at|in front of|in|near|around|through|from|with|while|before|after|during|when|and then|then|as)\s+.+)$/i.exec(called) : null, on = usedOn(name);
     if (on) {
-      entry.short = squash3(on[1]);
+      entry.short = squash4(on[1]);
       entry.on = clip3(on[2], ABILITY_LIMITS.reason);
       if (!known && /^in front of\s/i.test(on[2])) {
         entry.known = knowers(on[2].replace(/^in front of\s+/i, ""));
@@ -7011,7 +7868,7 @@ ${value}`;
     if (longer.length) {
       entry.tries = longer.flatMap(([called, rest]) => {
         const at = usedOn(called);
-        return [[called, rest], ...at ? [[squash3(at[1]), squash3(at[2])]] : []];
+        return [[called, rest], ...at ? [[squash4(at[1]), squash4(at[2])]] : []];
       }).map(([called, rest]) => {
         const because = clip3(given || rest, ABILITY_LIMITS.reason);
         return { name: clip3(called, ABILITY_LIMITS.name), reason: because, sealed: seals(op, verb, because, fields.limits) };
@@ -7040,10 +7897,13 @@ ${value}`;
         entry.fields[key] = key === "type" ? clip3(value, ABILITY_LIMITS.type) : key === "level" ? clip3(value, ABILITY_LIMITS.level) : clip3(value, key === "does" ? ABILITY_LIMITS.does : ABILITY_LIMITS.field);
       }
       if (op === "changed") {
-        if (verb !== "changed" && verb !== "updated")
+        if (unsaid)
+          entry.fresh = true;
+        else if (verb !== "changed" && verb !== "updated" || entry.reason)
           entry.how = verb.charAt(0).toUpperCase() + verb.slice(1);
-        if (!Object.keys(entry.fields).length && !entry.newName && !known && !entry.sealed && !(entry.how && entry.reason)) {
-          dropped.count++;
+        if (!Object.keys(entry.fields).length && !entry.newName && !known && !entry.sealed && !entry.how) {
+          if (!same)
+            dropped.count++;
           continue;
         }
       }
@@ -7095,9 +7955,10 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
   const isPlayer = (who) => isPlayerName(who, names) || words5(who).length > 0 && words5(who).every((word) => personaWords.has(word));
   view.started = filled === true || filled === null && view.items.length > 0 || list.some((reply) => reply && !skip.has(reply.key) && Array.isArray(reply.ops) && reply.ops.some((op) => op?.op !== "named"));
   const everyday = [], used = new Map, book = nameBook();
+  const left = (item) => / except (.+)$/i.exec(item)?.[1].split(" + ") ?? [];
   const tell = (ability, named, index = -1) => {
     const there = named.some((item) => THERE.test(item)) && typeof presentAt === "function" ? presentAt(index) : null;
-    const who = Array.isArray(there) && there.length ? [...new Set(named.flatMap((item) => THERE.test(item) ? there : [item]))] : named;
+    const who = Array.isArray(there) && there.length ? [...new Set(named.flatMap((item) => THERE.test(item) ? there.filter((name) => !left(item).some((other) => sameName(other, name) || byShorterName([name], other, (one) => one))) : [item]))] : named;
     const everyone = who.some((item) => GROUP.test(item));
     const people = who.filter((item) => !GROUP.test(item) && !/^(?:you|me|myself|yourself|the player|\{\{user\}\})$/i.test(item) && !isPlayer(item));
     const knows = (list, name) => list.some((other) => sameName(other, name)) || list.filter((other) => byShorterName([name], other, (item) => item)).length === 1 || !!byShorterName(list, name, (item) => item);
@@ -7123,8 +7984,28 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
     }
     let changed = false;
     book.open(reply.index);
-    const fresh = reply.ops.filter((op) => op?.op === "learned" && typeof op.name === "string" && !view.items.some((item) => likeAbility(item.name, op.name)));
-    for (let op of fresh.length ? [...fresh, ...reply.ops.filter((op) => !fresh.includes(op))] : reply.ops) {
+    const said = reply.ops.map((op) => op?.op === "changed" && op.fresh === true && typeof op.name === "string" && !findAbility(view.items, op.name) ? { ...op, op: "learned" } : op);
+    const fresh = said.filter((op) => op?.op === "learned" && typeof op.name === "string" && !view.items.some((item) => likeAbility(item.name, op.name)));
+    const kept = (name) => findAbility(view.items, name) || fresh.some((op) => likeAbility(op.name, name));
+    const apart = (op) => {
+      if (!op || !["used", "lost", "regained", "changed", "revealed"].includes(op.op) || typeof op.name !== "string")
+        return [op];
+      const names = [op.short, op.name, ...(op.tries ?? []).map((item) => item.name), ...(op.candidates ?? []).map((item) => item.name)].filter(Boolean);
+      if (names.some(kept))
+        return [op];
+      for (const name of names) {
+        const parts = name.replace(TIMES, "").split(/\s*(?:[,;&+]|\band\b)\s*/i).map((part) => part.replace(TIMES, "")).filter(Boolean);
+        if (!parts.some(kept))
+          continue;
+        const who = op.candidates?.find((item) => item.name === name)?.who, rest = { ...op };
+        for (const key of ["short", "on", "tries", "candidates", "form"])
+          delete rest[key];
+        return parts.filter((part) => kept(part) || titled(part)).map((part) => ({ ...rest, name: part, ...who ? { who } : {}, ...!rest.reason && op.on ? { reason: op.on } : {} }));
+      }
+      return [op];
+    };
+    const rest = said.filter((op) => !fresh.includes(op)).flatMap(apart);
+    for (let op of [...fresh, ...rest]) {
       if (!op || typeof op.name !== "string" || op.op === "checked")
         continue;
       if (op.op === "named") {
@@ -7142,6 +8023,8 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
         }
         continue;
       }
+      if (typeof op.owner === "string" && view.items.some((item) => sameAbility(item.name, op.owner)))
+        op = { op: op.op, name: op.owner, reason: op.reason || op.name, ...op.known ? { known: op.known } : {}, ...op.fields ? { fields: op.fields } : {}, ...op.sealed ? { sealed: true } : {} };
       if (typeof op.owner === "string" && op.owner && !/^(?:you|me|the player|player|\{\{user\}\})$/i.test(op.owner) && !isPlayer(op.owner)) {
         view.dropped++;
         continue;
@@ -7225,6 +8108,12 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
           continue;
         remember(ability, { kind: "revealed", at, text: told.everyone ? "Revealed to everyone" : `Revealed to ${told.added.join(", ")}`, ...op.reason ? { reason: op.reason } : {} });
       } else if (op.op === "changed") {
+        const step = /^([+-])\s*(\d{1,3})$/.exec(op.fields?.level ?? ""), had = /\d+(?!.*\d)/.exec(ability.level?.replace(/\/.*$/, "") ?? "");
+        if (step) {
+          const others = { ...op.fields };
+          delete others.level;
+          op = { ...op, how: op.how || "Changed", fields: had ? { ...others, level: ability.level.replace(had[0], String(Math.max(0, Number(had[0]) + Number(`${step[1]}${step[2]}`)))) } : others };
+        }
         const set = Object.entries(op.fields).filter(([key, value]) => Object.hasOwn(FIELD_NAMES, key) && ability[key] !== value);
         const renamed = op.newName && !view.items.some((item) => item !== ability && sameAbility(item.name, op.newName)) && op.newName !== ability.name ? ability.name : "";
         const told = tell(ability, Array.isArray(op.known) ? op.known : [], reply.index);
@@ -7822,10 +8711,10 @@ function setBodyProjector(fn) {
 
 // upstream/ui/body-tracking.js
 var BODY_ABSORBED_MAX = 20000;
-var LIMITS2 = Object.freeze({ ops: 24, note: 200 });
-var squash4 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
-var fold5 = (value) => squash4(value).normalize("NFKC").toLowerCase().replace(/[\u2019']/g, "").replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
-var sameName2 = (a, b) => (fold5(a) || squash4(a)) === (fold5(b) || squash4(b));
+var LIMITS2 = Object.freeze({ ops: 48, note: 200 });
+var squash5 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var fold5 = (value) => squash5(value).normalize("NFKC").toLowerCase().replace(/[\u2019']/g, "").replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+var sameName2 = (a, b) => (fold5(a) || squash5(a)) === (fold5(b) || squash5(b));
 var plainMarks = (text) => text.replace(/[\uFF10-\uFF19\uFF1A\uFF5C\uFF0B\uFF0F\uFF05\uFF0D]/g, (mark) => String.fromCharCode(mark.charCodeAt(0) - 65248));
 var PART_WORDS2 = [
   ["brain", "organs", "brain"],
@@ -7849,12 +8738,15 @@ var PART_WORDS2 = [
   ["nose", "regions", "head"],
   ["scalp", "regions", "head"],
   ["forehead", "regions", "head"],
+  ...["ear", "mouth", "lip", "cheek", "temple", "throat", "chin", "brow", "eyebrow", "tongue", "teeth", "tooth", "nape"].map((word) => [word, "regions", "head"]),
   ["thorax", "regions", "thorax"],
   ["chest", "regions", "thorax"],
   ["torso", "regions", "thorax"],
   ["ribs", "regions", "thorax"],
   ["back", "regions", "thorax"],
   ["upper body", "regions", "thorax"],
+  ...["rib", "rib cage", "ribcage", "collarbone", "clavicle", "spine", "sternum", "breastbone", "breast", "shoulder blade"].map((word) => [word, "regions", "thorax"]),
+  ...["groin", "buttock", "tailbone", "flank", "navel", "midriff"].map((word) => [word, "regions", "stomach"]),
   ["abdomen", "regions", "stomach"],
   ["belly", "regions", "stomach"],
   ["gut", "regions", "stomach"],
@@ -7864,7 +8756,7 @@ var PART_WORDS2 = [
   ["pelvis", "regions", "stomach"],
   ["side", "regions", "stomach"]
 ];
-var LIMB_WORDS = { arm: ["arm", "hand", "wrist", "forearm", "elbow", "shoulder", "fingers", "finger", "palm", "knuckles", "upper arm"], leg: ["leg", "foot", "ankle", "knee", "thigh", "shin", "calf", "heel", "toes", "toe", "hamstring"] };
+var LIMB_WORDS = { arm: ["arm", "hand", "wrist", "forearm", "elbow", "shoulder", "fingers", "finger", "palm", "knuckles", "knuckle", "upper arm", "thumb", "index finger", "middle finger", "ring finger", "little finger", "pinky", "bicep", "biceps", "triceps", "armpit"], leg: ["leg", "foot", "ankle", "knee", "thigh", "shin", "calf", "heel", "toes", "toe", "big toe", "sole", "instep", "hamstring"] };
 var PAIRS2 = [
   ...["arms", "hands", "wrists", "forearms", "elbows", "shoulders", "palms", "upper arms"].map((word) => [word, "regions", "arm"]),
   ...["legs", "feet", "ankles", "knees", "thighs", "shins", "calves", "heels", "hamstrings"].map((word) => [word, "regions", "leg"]),
@@ -7920,11 +8812,11 @@ var CONDITION_WORDS = {
   treated: "treated",
   stitched: "treated"
 };
-var LABEL = Object.fromEntries([...BODY_REGIONS, ...BODY_ORGANS].map((item) => [item.id, item.label]));
-var LEVEL = Object.fromEntries(INJURY_LEVELS.map((item) => [item.id, item]));
+var LABEL2 = Object.fromEntries([...BODY_REGIONS, ...BODY_ORGANS].map((item) => [item.id, item.label]));
+var LEVEL2 = Object.fromEntries(INJURY_LEVELS.map((item) => [item.id, item]));
 var CONDITION2 = Object.fromEntries(BODY_CONDITIONS.map((item) => [item.id, item.label]));
 function bodyPart(name) {
-  const words = fold5(name).replace(/^(?:the|his|her|their|my|your)\s+/, "");
+  const words = fold5(name.replace(/^\s*(L|R)\b\.?(?=\s)/, (_, side) => side === "L" ? "left" : "right")).replace(/^(?:the|his|her|their|my|your)\s+/, "");
   if (!words)
     return null;
   for (const [word, kind, id] of PART_WORDS2)
@@ -7944,6 +8836,9 @@ function bodyParts(name) {
   const one = bodyPart(name);
   if (one)
     return [one];
+  const joined = /^\s*((?:left|right|[LR]\.?)\s+)([\p{L} ]+?)\s*\/\s*([\p{L} ]+?)\s*$/iu.exec(name), halves = joined ? [joined[2], joined[3]].map((word) => bodyPart(joined[1] + word)) : [];
+  if (halves.length && halves.every((part) => part?.id === halves[0]?.id && part))
+    return [halves[0]];
   const words = fold5(name.replace(/[&+/,]/g, " and ")).replace(/^(?:the|his|her|their|my|your)\s+/, ""), said = words.replace(/^(?:both(?: of)?(?: the| his| her| their)?|left and right|right and left|two)\s+/, "");
   const pair = PAIRS2.find(([word]) => said === word || said !== words && said === (word === "feet" ? "foot" : word === "calves" ? "calf" : word.slice(0, -1)));
   if (pair)
@@ -7955,6 +8850,16 @@ var STEP = /\s*(?:[-\u2013\u2014=]+>|\u2192|\u21D2|\u2794|\u279C)\s*/;
 var lastStep2 = (text) => String(text ?? "").split(STEP).filter((part) => part.trim()).at(-1) ?? "";
 var NOT = "(?:not|never|no longer|isnt|arent|wasnt)(?: yet| really)?";
 var NEARLY = `(?:nearly|almost|mostly|largely|partly|partially|half|barely|somewhat|${NOT} (?:fully|completely|entirely|totally|quite))`;
+var HAPPENED = [
+  [/\b(?:amputated|gone|(?:cut|torn|ripped|bitten|chopped|hacked) off|no more)\b/, "lost"],
+  [/\b(?:crushed|mangled|shattered|shredded|impaled)\b/, "severe"],
+  [/\b(?:cut|gash(?:ed)?|slash(?:ed)?|lacerat\w+|sprain(?:ed)?|dislocat\w+|stab(?:bed)?(?: wound)?|pierced|punctured|torn|shot|bitten|fractured?|broken|wound|injury)\b/, "injured"],
+  [/\b(?:mild(?:ly)?|slight(?:ly)?|small|shallow|bruis\w+|scratch\w*|scrap(?:ed|e|es)|graz(?:ed|e)|swollen|stiff|numb|tender|aching|aches|stinging|tingling|chafed|strained|scab\w*)\b/, "light"]
+];
+var happenedTo = (text) => {
+  const value = fold5(lastStep2(text));
+  return DENIED.test(value) ? null : (HAPPENED.find(([pattern, id]) => id === "light" && /\b(?:mild|slight|small|shallow)/.test(value) && pattern.test(value)) ?? HAPPENED.find(([pattern]) => pattern.test(value)))?.[1] ?? null;
+};
 var LEVEL_NEAR = { healthy: "light", lost: "critical" };
 var LEVEL_DENIED = { healthy: "injured", light: "healthy", injured: "healthy", severe: "injured", critical: "severe", lost: null };
 var LEVEL_READ = LEVEL_WORDS.map(([word, id]) => [new RegExp(`(?:\\b(${NEARLY})(?: fully| completely| entirely)? |\\b(${NOT}) )?\\b${word}\\b( (?:partly|partially|mostly|halfway|somewhat)\\b)?`, "g"), id, word]);
@@ -8010,33 +8915,117 @@ function meterOf(text) {
   return { value: sign && sign !== "+" ? -value : value, max: percent ? null : max, ...percent ? { percent } : {}, ...sign ? { change: true } : {} };
 }
 var NEXT_RESOURCE = /[,;\u060C\uFF0C\u3001\uFF1B]\s*(?:and\s+)?(?=[^\d\s:+-][^:,;]{0,39}?(?::\s*[-+\u2212]?\d|\s\d[\d.,]*\s*\/\s*\d))/iu;
+function meterSaid(text) {
+  const said = squash5(text).toLowerCase().replace(/[.!]+$/, "").replace(/(\d)\s+(?:out )?of\s+(?:the\s+)?(?=\d)/, "$1/");
+  if (/^(?:fully |completely |all |entirely )?(?:depleted|empty|drained|spent|used up|run dry|gone|none|zero)$/.test(said))
+    return { value: 0 };
+  if (/^(?:now |back to |at )?(?:fully |completely |entirely )?(?:full|restored|recovered|replenished|refilled|recharged|max(?:ed|imum)?|topped (?:up|off))$/.test(said))
+    return { value: 100, percent: true };
+  if (/^(?:about |around )?(?:half|halved|half(?:way)? (?:full|empty|gone))$/.test(said))
+    return { value: 50, percent: true };
+  const down = /^(?:spent|used|lost|drained|cost|(?:reduced|decreased|lowered|dropped|down|fell) by|minus)\s+(\d[\d.,]*\s*%?)(?=\s|$)/.exec(said), up = down ? null : /^(?:recovered|regained|restored|gained|(?:increased|raised|up|rose|recovered) by|plus)\s+(\d[\d.,]*\s*%?)(?=\s|$)/.exec(said);
+  if (down || up)
+    return meterOf(`${down ? "-" : "+"}${(down ?? up)[1]}`);
+  const now = /^(?:(?:now |back )?(?:down|up|dropped|reduced|rose|raised|restored|recovered|fell)(?: back)? (?:to|at)|now(?: at)?|at|about|around|roughly|~)\s*(\d.*)$/.exec(said);
+  return meterOf(now ? now[1] : said);
+}
 var TEMPLATE = /^\W*(?:(?:body )?part\s*:\s*level\b|resource(?: name)?\s*\+?\s*:\s*(?:name |new )*value\b)/i;
-function bodyOps(line) {
+var SAME2 = /^(?:(?:still |the )*same(?: as before)?|(?:still )?unchanged|no changes?|as before|stable)\.?$/i;
+var NO_HARM = /^(?:no (?:new |visible |other )*(?:injur(?:y|ies)|wounds?|damage)|unhurt|uninjured|unharmed)\.?$/i;
+var WHOLE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:(?:whole|full|entire) body|body|all(?: (?:body )?parts)?|every(?:thing|where| part))$/i;
+var VAGUE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:overall|general|condition|health|state|status)(?: (?:condition|state|health))?$/i;
+var FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|state|notes?|looks?(?: like)?|appearance|description|now)\s*(?:[:=]\s*|\s+(?=(?:healthy|light|injured|severe|critical|lost|bleeding|fracture|infection|burn|bandaged|treated|healing|none)\b))/i;
+function partSaid(rest) {
+  const [first = "", ...more] = rest.split("|").map((part) => squash5(part).replace(FIELD_NAME, ""));
+  if (SAME2.test(first) && more.every((part) => !part || SAME2.test(part)))
+    return { same: true };
+  const pieces = lastStep2(first).split(/\s*[,;()\uFF0C\u3001\uFF1B\uFF08\uFF09]\s*|\s+[-\u2013\u2014]\s+/).map((piece) => piece.replace(/^[-\u2013\u2014]\s*/, "")).filter(Boolean), level = levelOf(first) ?? null;
+  const listed = more.length ? conditionsOf(more[0]) : [], none = !more.length || /^(?:none|no|clear|nothing|-+)?$/i.test(more[0]), as = SAME2.test(more[0] ?? "");
+  const isNote = !none && !as && more.length === 1 && !listed.length && !conditionEnds(more[0]).length;
+  const told = conditionsOf(first), conditions = [...new Set([...listed, ...told])];
+  let note = squash5((isNote ? more : more.slice(1)).join(" | ")).replace(FIELD_NAME, "");
+  if (/^(?:none|n\/a|-+)$/i.test(note) || SAME2.test(note))
+    note = "";
+  const own = pieces.filter((piece) => !levelOf(piece) && !conditionsOf(piece).length && !conditionEnds(piece).length && !/^(?:none|no|clear|now)$/i.test(piece));
+  if (!note && level && own.length)
+    note = own.join(", ");
+  const ends = [...conditionEnds(first), ...conditionEnds(more[0] ?? "")], guess = level ? null : happenedTo(first);
+  if (!level && !guess && !told.length && !ends.length && !as && !listed.length)
+    return null;
+  if (guess && !note)
+    note = squash5(first);
+  return { severity: level ?? guess ?? "injured", ...level || guess && !told.length ? {} : { keep: true }, conditions, ...as || !level && !guess && !conditions.length ? { stay: true } : {}, ...ends.length ? { ends } : {}, note: note.slice(0, LIMITS2.note) };
+}
+function conditionEnds(text) {
+  const value = fold5(lastStep2(text)), found = [];
+  if (!DENIED.test(value) && !new RegExp(OVER).test(value))
+    return found;
+  for (const [match] of value.matchAll(/[^ ]+/g)) {
+    const id = CONDITION_WORDS[match];
+    if (id && !found.includes(id) && !conditionsOf(text).includes(id))
+      found.push(id);
+  }
+  return found;
+}
+function bodyOps(given, names = []) {
+  let line = given;
+  if (!/^[^:|]{1,60}:/.test(line)) {
+    const cut = /^\s*([^:|=]{1,60}?)\s*(?:\||=|\s[-\u2013\u2014]\s)\s*(.+)$/.exec(line), amount = /^\s*(\p{L}[^\d:|=+\u2212-]{0,38}?)\s+([-+\u2212]?\d.*)$/u.exec(line);
+    if (cut && bodyParts(cut[1]).length)
+      line = `${cut[1]}: ${cut[2].replace(/\s+[-\u2013\u2014]\s+/g, " | ")}`;
+    else if (amount && !bodyParts(amount[1]).length)
+      line = `${amount[1]}: ${amount[2]}`;
+  }
   const match = /^\s*(?:[-*\u2022]\s*)?([^:|]{1,60}?)\s*:\s*(.+?)\s*$/.exec(line);
   if (!match)
     return [];
-  const [, name, rest] = match;
-  const inner = /^(?:(?:body )?part|resources?(?: name)?)$/i.test(squash4(name)) && /^([^|:]{1,40}?)\s*(?:[|:]\s*|\s(?=[-+\u2212]?\d))(.+)$/.exec(rest);
+  let [, name, rest] = match;
+  const inner = /^(?:(?:body )?part|resources?(?: name)?)$/i.test(squash5(name)) && /^([^|:]{1,40}?)\s*(?:[|:]\s*|\s(?=[-+\u2212]?\d))(.+)$/.exec(rest);
   if (inner)
-    return bodyOps(`${inner[1]}: ${inner[2]}`);
-  const added = /^resource\s*\+$/i.test(squash4(name)) && /^(.{1,40}?)\s*:?\s+(\d[\d,.]*)\s*\/\s*(\d[\d,.]*)\s*([\p{L}\p{M}%]{0,8})(?:\s*[|(\uFF08,;\uFF0C\uFF1B].*)?$/u.exec(squash4(rest));
+    return bodyOps(`${inner[1]}: ${inner[2]}`, names);
+  const added = /^(?:resource\s*\+|new resource|resource added)$/i.test(squash5(name)) && /^(.{1,40}?)\s*[:|]?\s+(\d[\d,.]*)(?:\s*\/\s*(\d[\d,.]*))?\s*([\p{L}\p{M}%]{0,8})(?:\s*[|(\uFF08,;\uFF0C\uFF1B].*)?$/u.exec(squash5(rest));
   if (added) {
-    const value = number(added[2]), max = number(added[3]);
-    return value === null || !max ? [] : [{ op: "resource+", label: squash4(added[1]), value, max, unit: added[4] || "" }];
+    const value = number(added[2]), max = number(added[3] ?? added[2]);
+    return value === null || !max ? [] : [{ op: "resource+", label: squash5(added[1]), value, max, unit: added[4] || "" }];
+  }
+  const owned = /^([^.:]{1,40}?)(?:\.\s*|['\u2019]s\s+|\s+[-\u2013\u2014]\s+)(\S.*)$/.exec(name);
+  if (owned && !/^[LR]$/.test(owned[1]) && bodyParts(owned[2]).length) {
+    if (!names.some((own) => fold5(own) === fold5(owned[1])))
+      return [];
+    name = owned[2];
+  }
+  const marked = /^(.+?)\s*\(([^()]+)\)$/.exec(name);
+  if (marked && !bodyParts(name).length && bodyParts(marked[1]).length) {
+    name = marked[1];
+    if (levelOf(marked[2]))
+      rest = `${marked[2]} | ${rest.replace(/^([^|,;]+)[,;]\s*/, "$1 | ")}`;
   }
   const parts = bodyParts(name);
-  const [levelText = "", conditionText = "", ...noteParts] = rest.split("|").map(squash4);
-  const severity = parts.length ? levelOf(levelText) : null;
-  if (severity || parts.length === 1) {
-    if (!severity)
+  if (parts.length || WHOLE.test(squash5(name))) {
+    const said = partSaid(rest);
+    if (!said)
       return [];
-    return parts.map((part) => ({ op: "part", kind: part.kind, id: part.id, severity, conditions: conditionText ? conditionsOf(conditionText) : [], note: squash4(noteParts.join(" | ")).slice(0, LIMITS2.note) }));
+    if (said.same)
+      return [{ op: "same" }];
+    if (parts.length)
+      return parts.map((part) => ({ op: "part", kind: part.kind, id: part.id, ...said }));
+    if (said.keep || said.stay || said.severity === "lost")
+      return [];
+    return [...BODY_REGIONS.map((item) => ["regions", item.id]), ...said.severity === "healthy" ? BODY_ORGANS.map((item) => ["organs", item.id]) : []].map(([kind, id]) => ({ op: "part", kind, id, ...said, ...said.severity === "healthy" ? { note: "" } : {}, all: true }));
   }
-  const [first, ...others] = squash4(rest.split("|")[0].replace(/[(\uFF08][^()\uFF08\uFF09]*(?:[)\uFF09]|$)/g, " ")).split(NEXT_RESOURCE);
-  const meter = meterOf(first);
-  return [...meter ? [{ op: "resource", label: squash4(name), ...meter }] : [], ...others.flatMap((other) => bodyOps(/^[^\d:]+:/.test(other) ? other : other.replace(/\s+(?=\d)/, ": ")))];
+  if (VAGUE.test(squash5(name)) && levelOf(rest.split("|")[0]) === "healthy")
+    return [{ op: "same" }];
+  if (SAME2.test(squash5(rest.split("|")[0])))
+    return [{ op: "same" }];
+  const cells = rest.split("|").map(squash5), [first, ...others] = squash5(cells[0].replace(/[(\uFF08][^()\uFF08\uFF09]*(?:[)\uFF09]|$)/g, " ")).split(NEXT_RESOURCE);
+  const meter = meterOf(first) ?? meterSaid(first);
+  return [
+    ...meter ? [{ op: "resource", label: squash5(name), ...meter }] : [],
+    ...others.flatMap((other) => bodyOps(/^[^\d:]+:/.test(other) ? other : other.replace(/\s+(?=\d)/, ": "), names)),
+    ...cells.slice(1).filter((cell) => /^[^\d:]{1,40}:\s*[-+\u2212]?\d[\d.,]*\s*(?:\/\s*\d[\d.,]*)?/.test(cell)).flatMap((cell) => bodyOps(cell, names))
+  ];
 }
-function parseBodyReply(text) {
+function parseBodyReply(text, { names = [] } = {}) {
   const located = locateHiddenBlocks(text);
   const found = located?.found.filter((item) => item.name === "Body_Update");
   if (!found?.length)
@@ -8047,12 +9036,12 @@ function parseBodyReply(text) {
     const ops = [];
     for (const raw of String(block.body).split(`
 `)) {
-      const line = plainMarks(raw);
-      if (!line.trim() || /^\s*no changes?\.?\s*$/i.test(line) || TEMPLATE.test(line))
+      const line = plainRow(plainMarks(raw));
+      if (!line || saysNoNews(line) || NO_HARM.test(line) || TEMPLATE.test(line) || /^(?:treatment so far|protective gear)\s*:/i.test(line))
         continue;
-      const read = bodyOps(line);
+      const read = bodyOps(line, names);
       if (read.length)
-        ops.push(...read);
+        ops.push(...read.filter((op) => op.op !== "same"));
       else
         dropped++;
     }
@@ -8081,6 +9070,12 @@ function replacedTail(list, tail) {
   const tailKeys = Array.isArray(tail?.keys) ? tail.keys.filter((key) => typeof key === "string") : [];
   return Number.isSafeInteger(tail?.index) && tailKeys.length && !tailKeys.some((key) => present.has(key)) ? tail.index : -1;
 }
+var isHurt = (record) => !!record && !!record.severity && record.severity !== "healthy" && record.severity !== UNASSESSED.id;
+var skipsPart = (op, record) => op.all === true && (op.severity === "healthy" ? !isHurt(record) || record.severity === "lost" : isHurt(record));
+function partAfter(op, record) {
+  const own = (Array.isArray(op.conditions) ? op.conditions : []).filter((id) => Object.hasOwn(CONDITION2, id)), before = record?.conditions ?? [], ends = op.ends ?? [];
+  return { severity: op.keep && isHurt(record) ? record.severity : op.severity, conditions: op.stay ? [...new Set([...before, ...own])].filter((id) => !ends.includes(id)) : own };
+}
 function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
   const base = stored && typeof stored === "object" ? stored : storedBody({});
   const view = {
@@ -8107,15 +9102,16 @@ function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
     for (const op of reply.ops) {
       if (op?.op === "part") {
         const record = view[op.kind]?.find((item) => item.id === op.id);
-        if (!record)
+        if (!record || skipsPart(op, record))
           continue;
-        record.severity = op.severity;
-        record.conditions = op.conditions.filter((id) => Object.hasOwn(CONDITION2, id));
-        record.note = op.severity === "healthy" && !op.note ? "" : op.note || record.note;
+        const now = partAfter(op, record);
+        record.severity = now.severity;
+        record.conditions = now.conditions;
+        record.note = now.severity === "healthy" && !op.note ? "" : op.note || record.note;
         record.updatedAt = at;
         changed = true;
       } else if (op?.op === "resource") {
-        const tracker = view.trackers.find((item) => sameName2(item.label, op.label));
+        const bare = op.label.replace(/\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]\s*$/, ""), tracker = view.trackers.find((item) => sameName2(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find((item) => sameName2(item.label, bare)) : null);
         if (!tracker) {
           view.events.push({ kind: "unknown-resource", at, name: op.label });
           continue;
@@ -8156,7 +9152,7 @@ function bodyHistory(replies, { limit = BODY_HISTORY_MAX, stored = null, absorbe
   const replacedAt = replacedTail(list, tail);
   const record = (kind, id) => {
     const item = (kind === "regions" || kind === "organs") && Array.isArray(stored?.[kind]) ? stored[kind].find((entry) => entry?.id === id) : null;
-    return item && Object.hasOwn(LEVEL, item.severity) ? { severity: item.severity, conditions: Array.isArray(item.conditions) ? item.conditions.filter((c) => Object.hasOwn(CONDITION2, c)) : [], note: squash4(item.note).slice(0, LIMITS2.note) } : undefined;
+    return item && Object.hasOwn(LEVEL2, item.severity) ? { severity: item.severity, conditions: Array.isArray(item.conditions) ? item.conditions.filter((c) => Object.hasOwn(CONDITION2, c)) : [], note: squash5(item.note).slice(0, LIMITS2.note) } : undefined;
   };
   const last = new Map, out = [];
   for (const reply of list) {
@@ -8164,7 +9160,7 @@ function bodyHistory(replies, { limit = BODY_HISTORY_MAX, stored = null, absorbe
       continue;
     const parts = new Map;
     for (const op of reply.ops) {
-      if (op?.op !== "part" || op.kind !== "regions" && op.kind !== "organs" || !Object.hasOwn(LABEL, op.id) || !Object.hasOwn(LEVEL, op.severity))
+      if (op?.op !== "part" || op.kind !== "regions" && op.kind !== "organs" || !Object.hasOwn(LABEL2, op.id) || !Object.hasOwn(LEVEL2, op.severity))
         continue;
       const key = `${op.kind}:${op.id}`;
       parts.delete(key);
@@ -8173,13 +9169,14 @@ function bodyHistory(replies, { limit = BODY_HISTORY_MAX, stored = null, absorbe
     for (const [key, op] of parts) {
       const said = last.get(key), old = skip.has(reply.key);
       const before = said && (old || !said.old) ? said : old ? undefined : record(op.kind, op.id) ?? said;
-      const conditions = (Array.isArray(op.conditions) ? op.conditions : []).filter((id) => Object.hasOwn(CONDITION2, id));
-      const note = squash4(op.note).slice(0, LIMITS2.note);
-      last.set(key, { severity: op.severity, conditions, note, old });
-      const unchanged = before ? before.severity === op.severity && before.conditions.join() === conditions.join() && before.note === note : op.severity === "healthy" && !conditions.length;
+      if (skipsPart(op, before))
+        continue;
+      const { severity, conditions } = partAfter(op, before), note = squash5(op.note).slice(0, LIMITS2.note);
+      last.set(key, { severity, conditions, note, old });
+      const unchanged = before ? before.severity === severity && before.conditions.join() === conditions.join() && before.note === note : severity === "healthy" && !conditions.length;
       if (unchanged)
         continue;
-      out.push({ at: reply.index + 1, kind: op.kind, id: op.id, label: LABEL[op.id], from: before?.severity ?? null, was: before ? [...before.conditions] : [], severity: op.severity, conditions, note });
+      out.push({ at: reply.index + 1, kind: op.kind, id: op.id, label: LABEL2[op.id], from: before?.severity ?? null, was: before ? [...before.conditions] : [], severity, conditions, note });
     }
   }
   return out.slice(-Math.max(1, Number(limit) || 1));
@@ -8191,21 +9188,32 @@ function bodyValues(view) {
   return out;
 }
 var partLine = (item) => {
-  const level = LEVEL[item.severity]?.label ?? item.severity;
+  const level = LEVEL2[item.severity]?.label ?? item.severity;
   const conditions = (item.conditions || []).map((id) => CONDITION2[id] ?? id).join(", ");
-  return `${LABEL[item.id] ?? item.id}: ${level}${conditions ? ` | ${conditions}` : ""}${item.note ? ` | ${item.note}` : ""}`;
+  return `${LABEL2[item.id] ?? item.id}: ${level}${conditions ? ` | ${conditions}` : ""}${item.note ? ` | ${item.note}` : ""}`;
 };
 function bodyPrompt(view, { user = "", tracking = true } = {}) {
-  const who = squash4(user) || "the player";
+  const who = squash5(user) || "the player";
   const parts = [...view?.regions || [], ...view?.organs || []];
   const hurt = parts.filter((item) => item.severity && !["healthy", UNASSESSED.id].includes(item.severity) || item.conditions?.length);
   const trackers = view?.trackers || [];
+  const short = (value, max) => {
+    const text = squash5(value).replace(/[;|]+/g, ",");
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text;
+  };
+  const care = hurt.filter((item) => squash5(item.treatment)).slice(0, 8).map((item) => `${LABEL2[item.id] ?? item.id}: ${short(item.treatment, 120)}`);
+  const gear = (view?.armor || []).filter((item) => squash5(item?.name)).slice(0, 12).map((item) => {
+    const share = item.max > 0 ? Math.round(Math.max(0, Math.min(1, item.condition / item.max)) * 100) : 100;
+    return `${short(item.name, 80)} (${[LABEL2[item.slot] ?? squash5(item.slot).replaceAll("_", " "), share < 100 ? share ? `${share}% intact` : "broken" : "", short(item.notes, 100)].filter(Boolean).join("; ")})`;
+  });
   const lines = [
     `Body State: ${who}'s body as the story has left it, carried between replies. It is a continuity record: keep the story consistent with it, and where it disagrees with events the chat has shown, those events win.`,
     "<Current_Body>",
     hurt.length ? hurt.map(partLine).join(`
 `) : `No injuries on record: ${who} is unhurt.`,
     ...trackers.length ? [`Resources: ${trackers.map((item) => `${item.label} ${Math.round(item.value)}/${Math.round(item.max)}${item.unit ? ` ${item.unit}` : ""}`).join(", ")}`] : [],
+    ...care.length ? [`Treatment so far: ${care.join("; ")}`] : [],
+    ...gear.length ? [`Protective gear: ${gear.join(", ")}`] : [],
     "</Current_Body>"
   ];
   if (!tracking)
@@ -8255,12 +9263,12 @@ var BUILTIN_BLOCKS = Object.freeze(["world", "inventory", "quests", "body", "cha
 var BUILTIN = new Set(BUILTIN_BLOCKS);
 var LIMITS3 = Object.freeze({ chatter: 8, rows: 60, label: 60, text: 400, free: 1200, carried: 700, about: 2000, template: 16000 });
 var isRecord6 = (value) => value && typeof value === "object" && !Array.isArray(value);
-var squash5 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var squash6 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 var clip4 = (value, max = LIMITS3.text) => {
-  const text = squash5(value);
+  const text = squash6(value);
   return text.length > max ? text.slice(0, max - 1).trim() + "\u2026" : text;
 };
-var fold6 = (value) => squash5(value).normalize("NFKC").toLowerCase();
+var fold6 = (value) => squash6(value).normalize("NFKC").toLowerCase();
 var tagOk = (tag) => typeof tag === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(tag);
 var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var clipLines = (value, max) => {
@@ -8294,7 +9302,7 @@ function keptBlocks(values) {
     if (own) {
       const tag = tags.get(own);
       if (tagOk(tag))
-        result.push({ id, tag, label: squash5(own.label) || tag, kind: own.kind === "text" ? "text" : "fields", content: String(own.content ?? ""), desc: squash5(own.desc), custom: true, hidden });
+        result.push({ id, tag, label: squash6(own.label) || tag, kind: own.kind === "text" ? "text" : "fields", content: String(own.content ?? ""), desc: squash6(own.desc), custom: true, hidden });
       continue;
     }
     result.push({ id, tag: PANEL_TAGS[id] ?? null, custom: false, hidden });
@@ -8307,7 +9315,7 @@ var panelBlocks = (values) => keptBlocks(values).filter((block) => block.custom 
 var BAR_BLOCKS = Object.freeze(["chatter", "bonds"]);
 var OPENS = "([{\uFF08\uFF3B\u3010\u300C";
 var CLOSES = ")]}\uFF09\uFF3D\u3011\u300D";
-function cutAt(line, marks = ":\uFF1A") {
+function cutAt2(line, marks = ":\uFF1A") {
   for (let at = 0, depth = 0;at < line.length && at <= 120; at++) {
     const mark = line[at];
     if (OPENS.includes(mark))
@@ -8320,7 +9328,7 @@ function cutAt(line, marks = ":\uFF1A") {
   return -1;
 }
 var BULLET = /^\s*(?:[-*\u2022\u2023\u25E6\u30FB>]\s+|\d{1,3}[.)\u3001]\s*(?=\D))+/;
-var undressed = (text) => squash5(text.replace(BULLET, "").replace(/\*+|_{2,}|`+/g, ""));
+var undressed = (text) => squash6(text.replace(BULLET, "").replace(/\*+|_{2,}|`+/g, ""));
 var bareLabel = (text) => {
   const plain = undressed(text), inner = /^(?:_([^_]+)_|\[([^[\]]+)\]|"([^"]+)"|\u201C([^\u201C\u201D]+)\u201D|\u300C([^\u300C\u300D]+)\u300D|\u3010([^\u3010\u3011]+)\u3011)$/.exec(plain);
   return inner ? inner.slice(1).find(Boolean).trim() : plain;
@@ -8329,13 +9337,15 @@ function split(line, marks) {
   const hour = /^\s*(?:[-*\u2022]\s+)?(\d{1,2}[:\uFF1A]\d{2}(?:\s?[ap]m)?)\s*[-\u2013\u2014=]\s*(\S.*)$/i.exec(line);
   if (hour)
     return { label: hour[1], value: hour[2].trim() };
-  const at = cutAt(line, marks);
+  const at = cutAt2(line, marks);
   if (at < 0)
     return null;
   const raw = line.slice(0, at), open = /^\s*(?:[-\u2022\u2023\u25E6\u30FB>]\s+|\d{1,3}[.)]\s+)?([*_`]{1,3})(?!\s)/.exec(raw)?.[1], label = bareLabel(raw);
   let value = line.slice(at + 1).trim();
   if (open && value.startsWith(open) && !raw.trimEnd().endsWith(open))
     value = value.slice(open.length).trim();
+  else if (open && value.endsWith(open) && !raw.trimEnd().endsWith(open) && value.split(open).length === 2)
+    value = value.slice(0, -open.length).trim();
   return label && label.length <= LIMITS3.label ? { label, value } : null;
 }
 var FENCE = /^(?:```|~~~)/;
@@ -8343,8 +9353,8 @@ var lines2 = (body) => String(body ?? "").replace(/\r\n?/g, `
 `).split(`
 `).map((line) => line.trim()).filter((line) => line && !line.startsWith("<!--") && !line.endsWith("-->") && !FENCE.test(line));
 var remark = (text) => text.length > 80 ? null : text.replace(/[\s"'\u201C\u201D()[\]{}\uFF08\uFF09\u300C\u300D*_.\u2026\u2014\u2013\u3002-]+/g, " ").trim().toLowerCase();
-var NOTHING = /^(?:none|nothing|no ?(?:one|body)(?: else)?(?: (?:is )?(?:here|present|around|nearby|in the (?:scene|room)))?|n\/a|empty|no thoughts?|brak|nikt|nic|\u306A\u3057|\u7121\u3057|\u65E0|\u7121|\u6CA1\u6709|\u6C92\u6709)?$/;
-var SAME = /^(?:=|same(?: as (?:before|above|last(?: time)?))?|unchanged|no changes?|as before|bez zmian|\u5909\u5316\u306A\u3057|\u5909\u308F\u3089\u305A|\u4E0D\u53D8|\u4E0D\u8B8A|\u6CA1\u6709\u53D8\u5316)$/;
+var NOTHING = /^(?:none|nothing|no ?(?:one|body)(?: else)?(?: (?:is )?(?:here|present|around|nearby|in the (?:scene|room)))?|n\/a|empty|no thoughts?|no (?:other )?(?:npcs?|characters?|others|people)(?: (?:is|are))?(?: (?:here|present|around|nearby|in (?:the|this) (?:scene|room)))?|brak|nikt|nic|\u306A\u3057|\u7121\u3057|\u65E0|\u7121|\u6CA1\u6709|\u6C92\u6709)?$/;
+var SAME3 = /^(?:=|same(?: as (?:before|above|last(?: time)?))?|unchanged|no changes?|as before|bez zmian|\u5909\u5316\u306A\u3057|\u5909\u308F\u3089\u305A|\u4E0D\u53D8|\u4E0D\u8B8A|\u6CA1\u6709\u53D8\u5316)$/;
 var REST = /^(?:the )?(?:rest|others?|everything else|all others?)(?: (?:is|are|stays?|remains?))?(?: the)? (?:same|unchanged|as before)$/;
 var saysNothing = (text) => {
   const said = remark(text);
@@ -8352,7 +9362,7 @@ var saysNothing = (text) => {
 };
 var saysSame = (text) => {
   const said = remark(text);
-  return said !== null && SAME.test(said);
+  return said !== null && SAME3.test(said);
 };
 var COMMENT = /<!--|-->/g;
 var filled = (text, { user = "", char = "" } = {}) => String(text ?? "").replace(/\{\{\s*(user|char)\s*\}\}/gi, (all, who) => (who.toLowerCase() === "user" ? user : char) || all);
@@ -8360,19 +9370,19 @@ var plainWords = (text, tag) => String(text ?? "").replace(COMMENT, " ").replace
 var bracketed = (text) => /^\[[^\]]*\]$|^<[^>]*>$/.test(text);
 function fieldsOf(content, tag = "", names = {}) {
   let rows = lines2(plainWords(filled(content, names), tag));
-  if (rows.length === 1 && cutAt(rows[0], ":\uFF1A=\uFF1D") < 0 && !rows[0].includes("[")) {
-    const parts = rows[0].split(/[,;\u3001\uFF0C\uFF1B]/).map(squash5).filter(Boolean);
+  if (rows.length === 1 && cutAt2(rows[0], ":\uFF1A=\uFF1D") < 0 && !rows[0].includes("[")) {
+    const parts = rows[0].split(/[,;\u3001\uFF0C\uFF1B]/).map(squash6).filter(Boolean);
     if (parts.length > 1 && parts.every((part) => part.length <= 30))
       rows = parts;
   } else if (rows.length === 1 && !rows[0].includes("[")) {
     const parts = rows[0].split(/[,;\u3001\uFF0C\uFF1B]\s*/).filter(Boolean);
-    if (parts.length > 1 && parts.every((part) => cutAt(part, ":\uFF1A=\uFF1D") > 0))
+    if (parts.length > 1 && parts.every((part) => cutAt2(part, ":\uFF1A=\uFF1D") > 0))
       rows = parts;
   }
   const fields = [];
   for (const row of rows) {
     const own = /^\s*(?:[-*\u2022]\s+)?(\[[^\]]*\]|<[^>]*>)\s*(?:[:\uFF1A=\uFF1D]\s*(.*))?$/.exec(row), cut = own ? { label: own[1], value: own[2] ?? "" } : split(row, ":\uFF1A=\uFF1D");
-    const label = cut ? cut.label : clip4(undressed(row), LIMITS3.label), said = squash5(cut?.value);
+    const label = cut ? cut.label : clip4(undressed(row), LIMITS3.label), said = squash6(cut?.value);
     if (!label || fields.some((item) => fold6(item.label) === fold6(label)))
       continue;
     fields.push({ label, start: said && !bracketed(said) ? clip4(said) : "", hint: bracketed(said) && said.length > 2 ? clip4(said, 160) : "", open: !!own });
@@ -8416,13 +9426,41 @@ var isPlayer = (name, players) => {
     return !!how && !weak && !marked;
   });
 };
+function byDash(line, dashes) {
+  const match = /^\s*(?:([-*\u2022])\s+)?([*_]{0,3}\p{Lu}[^:\uFF1A|\u2192>=\u2013\u2014!?]{0,60}?[*_]{0,3})\s*(?:(->|\u2192|=>|\u21D2)|\s[-\u2013\u2014=]\s|\s?\|)\s*(\S.*)$/u.exec(line);
+  return match && (match[3] || match[1] && (dashes || /^[^-\u2013\u2014=]*\|/.test(line))) && titled2(undressed(match[2]).replace(/\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]$/, ""), []) ? { label: undressed(match[2]), value: match[4] } : null;
+}
+var HEADING = /^\s*(?:[-*\u2022]\s+)?(?:#{1,6}\s+([^#:\uFF1A]{1,60}?)|\*\*([^*:\uFF1A]{1,60})\*\*|\[([^\]:\uFF1A]{1,60})\])\s*$/u;
+var headed = (line) => {
+  const match = HEADING.exec(line), name = match && undressed(match[1] ?? match[2] ?? match[3]);
+  return name && !/[.!?\u2026,]$/.test(name) && titled2(name, []) ? name : "";
+};
+var NAMED = /^(\s*(?:[-*\u2022]\s+)?)(?:name|character|npc|who)\s*[:\uFF1A]\s*([^|:\uFF1A]{1,60}?)\s*(?:[|,;]\s*(?:(?:inner |private )?thoughts?\s*[:\uFF1A])|$)\s*/iu;
+var THOUGHT = /^\s*(?:[-*\u2022]\s+)?(?:inner |private )?thoughts?\s*[:\uFF1A]\s*/iu;
+var thinker = (label) => label.replace(/(?:\s+(?:thinks?|thinking|muses)|['\u2019]s?\s+(?:inner\s+|private\s+)?thoughts?)$/iu, "");
+var EXAMPLE = /^\[?what they really think\b/i;
 function parseChatter(body, players = [], speaker = "") {
-  const result = [], all = lines2(body), said = speaker ? all.map((line) => split(line)?.label).filter((label) => label && nameLike(label)) : [];
+  const all = lines2(body).map((line) => line.replace(NAMED, "$1$2: ")).flatMap((line) => line.split(/\s*[;|]\s*(?=\p{Lu}[\p{L}'\u2019-]{0,30}(?: \p{Lu}[\p{L}'\u2019-]{0,30}){0,2}\s*[:\uFF1A]\s+["\u201C*]?\p{Lu})/u));
+  const result = [], dashes = !speaker && !all.some((line) => {
+    const cut = split(line);
+    return cut && nameLike(cut.label);
+  }), cutOf = (line) => split(line) ?? byDash(line, dashes), said = speaker ? all.map((line) => cutOf(line)?.label).filter((label) => label && nameLike(label)) : [];
   if (said.some((label) => compareNames(label, speaker).how))
     speaker = "";
   let waiting = "";
-  for (const line of all) {
-    const cut = split(line), name = cut && nameLike(cut.label, result.map((item) => item.name)) ? cut.label : waiting || BULLET.test(line) ? "" : speaker, text = squash5(name && name === cut?.label ? cut.value : line.replace(BULLET, ""));
+  for (let line of all) {
+    const heading = headed(line);
+    if (heading) {
+      waiting = heading;
+      continue;
+    }
+    if (THOUGHT.test(line) && (waiting || result.length))
+      line = line.replace(THOUGHT, "");
+    const cut = cutOf(line), name = cut && nameLike(cut.label, result.map((item) => item.name)) ? cut.label : waiting || BULLET.test(line) ? "" : speaker, text = squash6(name && name === cut?.label ? cut.value : line.replace(BULLET, ""));
+    if (EXAMPLE.test(text) || name && saysSame(text)) {
+      waiting = "";
+      continue;
+    }
     if (name && !text) {
       waiting = saysNothing(name) ? "" : name;
       continue;
@@ -8435,19 +9473,41 @@ function parseChatter(body, players = [], speaker = "") {
       result.at(-1).text = clip4(`${result.at(-1).text} ${text}`);
       continue;
     }
-    result.push({ name: name || waiting, text: clip4(text) });
+    result.push({ name: thinker(name || waiting), text: clip4(text) });
     waiting = "";
   }
-  const bare = (text) => text.replace(/^(\*{1,3}|_{1,3})([^\s*_](?:[^*_]*[^\s*_])?)\1$/, "$2").replace(/^["\u201C\u300C]([^"\u201C\u201D\u300C\u300D]*)["\u201D\u300D]?$/, "$1").trim();
+  const bare = (text) => text.replace(/^(\*{1,3}|_{1,3})([^\s*_](?:[^*_]*[^\s*_])?)\1$/, "$2").replace(/^["\u201C\u300C]([^"\u201C\u201D\u300C\u300D]*)["\u201D\u300D]?$/, "$1").replace(/^\[([^[\]]*)\]$/, "$1").trim();
   return result.filter((item) => !(item.name && players.length && isPlayer(item.name, players))).slice(0, LIMITS3.chatter).map((item) => ({ ...item, text: bare(item.text) }));
 }
-function parseRows(body) {
+function jsonLines(body) {
+  const text = String(body ?? "").replace(/```(?:json)?/gi, "").trim();
+  if (!/^\{[^]*\}$/.test(text))
+    return null;
+  try {
+    return Object.entries(JSON.parse(text)).map(([label, value]) => `${label}: ${isRecord6(value) || Array.isArray(value) ? Object.values(value).join(", ") : value}`);
+  } catch {
+    return null;
+  }
+}
+function rowLines(body, labels) {
+  const all = jsonLines(body) ?? lines2(body).filter((line) => !(line.includes("-") && /^[\s|:+-]+$/.test(line))).map((line) => line.startsWith("|") ? line.replace(/^\|\s*|\s*\|$/g, "") : line);
+  const names = labels.map(escape).sort((a, b) => b.length - a.length).join("|");
+  const ahead = names && new RegExp(`\\s*[|;,]\\s*(?=[*"]{0,2}(?:${names})[*"]{0,2}\\s*[:\uFF1A])`, "iu"), start = names && new RegExp(`^(?:[-*\u2022]\\s+)?[*"]{0,2}(${names})[*"]{0,2}\\s*(?:[|=\uFF1D]|->|\u2192|=>|[-\u2013\u2014](?=\\s)|\\s(?=[\\d+\u2212-]))\\s*(\\S.*)$`, "iu");
+  return all.flatMap((line) => ahead ? line.split(ahead) : [line]).map((line) => {
+    const found = start ? start.exec(line) : null;
+    if (found)
+      return `${found[1]}: ${found[2]}`;
+    const pair = cutAt2(line) < 0 && /^((?:[-*\u2022]\s+)?[^|]{1,60}?)\s*\|\s*([^|]+)$/.exec(line);
+    return !pair ? line : /^(?:name|field|item|label|what)$/i.test(undressed(pair[1])) ? "" : `${pair[1]}: ${pair[2]}`;
+  }).filter(Boolean);
+}
+function parseRows(body, labels = []) {
   const rows = [];
   let listed = false;
-  for (const line of lines2(body)) {
+  for (const line of rowLines(body, labels)) {
     const cut = split(line), last = rows.at(-1);
     if (cut) {
-      rows.push({ label: cut.label, value: clip4(cut.value) });
+      rows.push({ label: cut.label, value: clip4(cut.value.replace(/^"([^"]*)"\s*,?$/, "$1")) });
       listed = !cut.value;
       continue;
     }
@@ -8468,7 +9528,20 @@ function parseRows(body) {
 var storyReply = (message) => isStoryReply(message) && typeof message.mes === "string";
 var templated = (value) => bracketed(value) && /value|text/i.test(value);
 function readCustom(chat, block, latest, skip, names) {
-  const text = block.kind === "text", fields = text ? [] : fieldsOf(block.content, block.tag, names), named = fields.filter((item) => !item.open), open = !text && isOpen(fields), ours = new Set(named.map((item) => fold6(item.label))), found = new Map;
+  const text = block.kind === "text", fields = text ? [] : fieldsOf(block.content, block.tag, names), named = fields.filter((item) => !item.open), open = !text && isOpen(fields), found = new Map, labels = named.map((item) => item.label);
+  const alone = (label) => fold6(label).replace(/\([^()]*\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const fieldFor = (label) => {
+    const exact = named.find((item) => fold6(item.label) === fold6(label)) ?? named.find((item) => alone(item.label) === alone(label));
+    if (exact || open || !alone(label))
+      return exact ?? null;
+    const said = alone(label).split(" "), close = named.filter((item) => {
+      const own = alone(item.label).split(" ");
+      return own.every((word) => said.includes(word)) || said.every((word) => own.includes(word));
+    });
+    return close.length === 1 ? close[0] : null;
+  };
+  const newest = (value) => value.replace(/\s*\((?:was|from|previously|before|formerly)\b[^()]*\)$/i, "").replace(/^[+\-\u2212]?\d[^\u2192>]*(?:->|\u2192|=>)\s*(?=[+\-\u2212]?\d)/, "");
+  const hinted = (item, value) => !!item?.hint && fold6(value) === fold6(item.hint);
   let at = -1, own = null, rest = false;
   const pending = () => text || named.some((item) => !found.has(fold6(item.label))) || open && (!own || rest || own.some((row) => row.same));
   for (let index = latest;index >= 0 && pending(); index--) {
@@ -8483,15 +9556,22 @@ function readCustom(chat, block, latest, skip, names) {
         continue;
       return { at: index, rows: null, text: said };
     }
-    const said = parseRows(body).filter((row) => !templated(row.value)), told = said.filter((row) => row.value && !saysSame(row.value));
+    const said = parseRows(body, labels).filter((row) => !templated(row.value) && !hinted(fieldFor(row.label), row.value)), told = said.filter((row) => row.value && !saysSame(row.value));
     if (at < 0 && told.length)
       at = index;
-    for (const row of told)
-      if (ours.has(fold6(row.label)) && !found.has(fold6(row.label)))
-        found.set(fold6(row.label), row.value);
+    const here = new Map;
+    for (const exact of [false, true])
+      for (const row of told) {
+        const item = row.label && fieldFor(row.label);
+        if (item && fold6(item.label) === fold6(row.label) === exact)
+          here.set(fold6(item.label), newest(row.value));
+      }
+    for (const [label, value] of here)
+      if (!found.has(label))
+        found.set(label, value);
     if (!open)
       continue;
-    const loose = said.filter((row) => row.value && !ours.has(fold6(row.label)));
+    const loose = said.filter((row) => row.value && !(row.label && fieldFor(row.label)));
     if (!own) {
       if (!loose.length || loose.every((row) => !row.label && saysSame(row.value)))
         continue;
@@ -8540,7 +9620,7 @@ function readPanels(chat, blocks, { skip = -1, players = [], names = {} } = {}) 
 var rowText = (rows) => rows.map((row) => row.label ? `${row.label}: ${row.value}` : row.value).join("; ");
 var sentence = (text) => /[.!?\u2026]$/.test(text) ? text : `${text}.`;
 function panelPrompt(blocks, { user = "", char = "", previous = null, notebook = false, chatter = "" } = {}) {
-  const who = squash5(user) || "{{user}}", names = { user: squash5(user), char: squash5(char) }, skeleton = [], rules = [];
+  const who = squash6(user) || "{{user}}", names = { user: squash6(user), char: squash6(char) }, skeleton = [], rules = [];
   for (const block of blocks) {
     if (block.id === "chatter") {
       const own = clipLines(plainWords(filled(chatter, names), PANEL_TAGS.chatter), LIMITS3.template);
@@ -8548,7 +9628,7 @@ function panelPrompt(blocks, { user = "", char = "", previous = null, notebook =
       if (own)
         rules.push(`Character thoughts (<NPC_Inner_Chatter>): fill it in as it says, one line for each, and start every line with "- ". Never ${who}'s own thoughts, and nobody acts on these thoughts as if ${who} had heard them. Call everyone what the lists call them, never by a name ${who} has not learned${notebook ? ", and never let one tell a truth the Author's Notebook still hides" : ""}.`);
       else
-        rules.push(`Character thoughts (<NPC_Inner_Chatter>): what the characters in the scene really think with their public face dropped: what they feel, want, regret, remember, side with or hold against someone. One line each that starts with "- ", 30 words at most, different from what they show. A thought is private: nobody hears it, so none answers another. With nobody there, None. Never ${who}'s own thoughts. Nobody acts on these thoughts as if ${who} had heard them. Call everyone what the lists call them, never by a name ${who} has not learned${notebook ? ", and never let one tell a truth the Author's Notebook still hides" : ""}.`);
+        rules.push(`Character thoughts (<NPC_Inner_Chatter>): what the characters in the scene really think with their public face dropped: what they feel, want, regret, remember, side with or hold against someone. One line for every one of them, up to ${LIMITS3.chatter}, that starts with "- ", 30 words at most, different from what they show. A thought is private: nobody hears it, so none answers another. With nobody there, None. Never ${who}'s own thoughts. Nobody acts on these thoughts as if ${who} had heard them. Call everyone what the lists call them, never by a name ${who} has not learned${notebook ? ", and never let one tell a truth the Author's Notebook still hides" : ""}.`);
       const last = previous?.chatter;
       if (Array.isArray(last) && last.length)
         rules.push(`The thoughts from the last reply, for continuity only; write new ones, never copy or repeat them: ${last.map((item) => item.name ? `${item.name}: ${item.text}` : item.text).join(" | ")}`);
@@ -8557,7 +9637,7 @@ function panelPrompt(blocks, { user = "", char = "", previous = null, notebook =
       const template = text ? clipLines(plainWords(filled(block.content, names), block.tag), LIMITS3.template) || "[text]" : fields.length ? fields.map((item) => `${item.label}: ${item.hint || "[value]"}`).join(`
 `) : "[Name]: [value]";
       skeleton.push(`<${block.tag}>`, template, `</${block.tag}>`);
-      const about = clip4(plainWords(filled(block.desc, names), block.tag), LIMITS3.about), label = squash5(plainWords(filled(block.label, names), block.tag)) || block.tag;
+      const about = clip4(plainWords(filled(block.desc, names), block.tag), LIMITS3.about), label = squash6(plainWords(filled(block.label, names), block.tag)) || block.tag;
       const rule = [`${label} (<${block.tag}>)${about ? `: ${sentence(about)}` : ":"}`];
       if (text) {
         rule.push(block.content.trim() ? "Fill it in as it says." : "A few plain lines.");
@@ -8859,14 +9939,15 @@ function createBodyReader() {
     const replies = [];
     if (!Array.isArray(chat))
       return replies;
+    const names = [...new Set(chat.filter((message) => message?.is_user && typeof message.name === "string" && message.name.trim()).map((message) => message.name.trim()))].slice(-6), who = names.join("|");
     for (let index = 0;index < chat.length; index++) {
       const message = chat[index];
       if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
         continue;
       let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Body_Update/i.test(message.mes) ? parseBodyReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? bodyReplyEntries(message, parsed, 0) : [] };
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id || cached.who !== who) {
+        const parsed = /Body_Update/i.test(message.mes) ? parseBodyReply(message.mes, { names }) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, who, entries: parsed ? bodyReplyEntries(message, parsed, 0) : [] };
         cache.set(message, cached);
       }
       for (const entry of cached.entries)
@@ -8929,7 +10010,7 @@ function attachBody({ getContext, currentScope, storage, isReleaseSelected }) {
 
 // upstream/ui/story-due.js
 var DAY2 = 1440;
-var squash6 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var squash7 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 var escape2 = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var storyDay = (value) => {
   const match = /\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(String(value ?? ""));
@@ -8973,10 +10054,10 @@ function dueStands(due, now) {
   return { left, minutes, night, passed: left !== null && (left < 0 || minutes !== null && minutes < 0) };
 }
 var spanText = (minutes) => minutes < 90 ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : `about ${Math.round(minutes / 60)} hours`;
-var ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-var TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-var COMPOUND = new RegExp(`\\b(${TENS.join("|")})(?:[\\s-]+(${ONES.slice(0, 9).join("|")}))?\\b`, "gi");
-var SMALL = new RegExp(`\\b(${ONES.join("|")})\\b(?=\\s*(?:(?:-|\u2013|to|or)\\s*\\w+\\s+)?(?:more\\s+|full\\s+|whole\\s+)?(?:minute|hour|day|night|week|fortnight|month|year)s?\\b)`, "gi");
+var ONES2 = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+var TENS2 = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+var COMPOUND = new RegExp(`\\b(${TENS2.join("|")})(?:[\\s-]+(${ONES2.slice(0, 9).join("|")}))?\\b`, "gi");
+var SMALL = new RegExp(`\\b(${ONES2.join("|")})\\b(?=\\s*(?:(?:-|\u2013|to|or)\\s*\\w+\\s+)?(?:more\\s+|full\\s+|whole\\s+)?(?:minute|hour|day|night|week|fortnight|month|year)s?\\b)`, "gi");
 var ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 var ORDINAL = new RegExp(`\\b(${ORDINALS.join("|")})(\\s+(?:day\\s+)?of\\s+(?:(?:this|next|the)\\s+month|${MONTHS.join("|")})\\b)`, "gi");
 var SHORT_MONTH = /\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b\.?(?=\s+\d)|(?<=\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b\.?/gi;
@@ -8985,20 +10066,20 @@ var NTH = "(\\d{1,2})(?:st|nd|rd|th)";
 var MONTH = MONTHS.join("|");
 var YEAR_AFTER = "(?:\\s*,?\\s*(?:of\\s+)?(?:year\\s+\\d{1,6}|[1-9]\\d{2,5}\\b(?!\\s*:)|\\d{1,6}\\s*(?:AD|BC|BCE|CE|AC|AE|AF|AR|AS)\\b))?";
 function plainWhen(value) {
-  let text = squash6(value).replace(/[\u2019\u2018]/g, "'");
-  text = text.replace(COMPOUND, (_, tens, one) => String((TENS.indexOf(tens.toLowerCase()) + 2) * 10 + (one ? ONES.indexOf(one.toLowerCase()) + 1 : 0)));
+  let text = squash7(value).replace(/[\u2019\u2018]/g, "'").replace(/\b(\d{1,4})\s?(h|hrs?|d|wks?|mins?)\b(?![:'])/gi, (_, count, unit) => `${count} ${{ h: "hours", d: "days", w: "weeks", m: "minutes" }[unit[0].toLowerCase()]}`);
+  text = text.replace(COMPOUND, (_, tens, one) => String((TENS2.indexOf(tens.toLowerCase()) + 2) * 10 + (one ? ONES2.indexOf(one.toLowerCase()) + 1 : 0)));
   text = text.replace(/(?<!\b(?:in|within|after|about|next|least|most)\s)\bone (day|night|evening|morning)\b(?!\s+(?:from now|later|hence))/gi, "some $1");
   text = text.replace(/\ban? (minute|hour|day|night|week|month|year) or (?:two|so)\b/gi, "2 $1s").replace(/\b(?:the )?(?:next|coming|following) (days|weeks|months)\b/gi, (_, unit) => `${unit.toLowerCase() === "days" ? 5 : 3} ${unit}`);
   text = text.replace(ORDINAL, (_, word, rest) => `${ORDINALS.indexOf(word.toLowerCase()) + 1}th${rest}`);
   text = text.replace(SHORT_MONTH, (word) => MONTHS.find((month) => month.startsWith(word.toLowerCase().slice(0, 3))));
-  text = text.replace(SMALL, (word) => String(ONES.indexOf(word.toLowerCase()) + 1));
+  text = text.replace(SMALL, (word) => String(ONES2.indexOf(word.toLowerCase()) + 1));
   const units = "(?=\\s+(?:more\\s+|full\\s+|whole\\s+)?(?:minute|hour|day|night|week|fortnight|month|year)s?\\b)";
   text = text.replace(/\b(?:a|the|the next|next)?\s*(?:couple(?: of)?|pair of)(?=\s+(?:more\s+)?(?:minute|hour|day|night|week|month|year)s?\b)/gi, " 2").replace(new RegExp(`\\b(?:a |the next |the coming |next |the )?(?:few|handful of)${units}`, "gi"), " 3").replace(new RegExp(`\\bseveral${units}`, "gi"), "4");
   const to = "\\s*(?:-|\u2013|\u2014|\\bto\\b|\\band\\b|\\bor\\b|\\bthrough\\b|\\buntil\\b|\\btill\\b)\\s*";
   const clock = "\\d{1,2}(?::\\d{2})(?:\\s*[ap]\\.?m\\.?)?";
   const n = "\\d{1,2}(?:st|nd|rd|th)?", w = "(?:(?:from|between)\\s+)?(?:the\\s+)?";
   text = text.replace(new RegExp(`(?:(?:from|between)\\s+)?\\b${clock}${to}(${clock})`, "gi"), "$1").replace(new RegExp(`${w}\\bdays?\\s+(\\d{1,6})${to}(?:day\\s+)?(\\d{1,6})\\b(?!\\s*:)`, "gi"), "Day $2").replace(new RegExp(`${w}\\b(?:${MONTH})\\s+${n}${to}(?:the\\s+)?((?:${MONTH})\\s+${n})(?![\\w:])`, "gi"), "$1").replace(new RegExp(`${w}\\b(${MONTH})\\s+${n}${to}(?:the\\s+)?(${n})(?![\\w:])`, "gi"), "$1 $2").replace(new RegExp(`${w}\\b${n}(?:\\s+(?:of\\s+)?(?:${MONTH}))?${to}(?:the\\s+)?(${n}\\s+(?:of\\s+)?(?:${MONTH}))\\b`, "gi"), "$1").replace(new RegExp(`${w}\\b\\d{1,2}(?:st|nd|rd|th)${to}(?:the\\s+)?(\\d{1,2}(?:st|nd|rd|th))\\b`, "gi"), "the $1").replace(new RegExp(`\\b\\d{1,4}${to}(\\d{1,4})${units}`, "gi"), "$1");
-  return squash6(text);
+  return squash7(text);
 }
 function findDate(text, planted) {
   const own = planted.month && !MONTHS.includes(planted.month.toLowerCase()) ? `|${escape2(planted.month)}` : "";
@@ -9027,10 +10108,10 @@ function findDate(text, planted) {
   return null;
 }
 var TIED = /^\s*(?:after|before|of|from|following|since|past|prior to|as|that|when|once|until)\b(?!\s+(?:now|today|this|that|then)\b)/i;
-var SPAN = new RegExp(`\\b(?:(\\d{1,4})|(?:the |this )?(?:next|coming|following)|an?|the|this)\\s+(?:more\\s+|full\\s+|whole\\s+|next\\s+|coming\\s+)?(${Object.keys(UNIT_DAYS).join("|")})s?\\b(?!'(?!\\s+time))`, "gi");
-var HOURS = /\b(?:in|within|after)\s+(?:about\s+|around\s+|under\s+|less than\s+)?(?:the\s+)?(?:next\s+|coming\s+)?(half an|(?:\d{1,4})|an?|the)?\s*(hour|minute)s?(\s+and a half)?\b|\b(half an|\d{1,4}|an?)\s+(hour|minute)s?(\s+and a half)?\s+(?:from now|later)\b|\bwithin\s+the\s+(hour)\b/i;
+var SPAN2 = new RegExp(`\\b(?:(\\d{1,4})|(?:the |this )?(?:next|coming|following)|an?|the|this)\\s+(?:more\\s+|full\\s+|whole\\s+|next\\s+|coming\\s+)?(${Object.keys(UNIT_DAYS).join("|")})s?\\b(?!'(?!s?\\s+time))`, "gi");
+var HOURS2 = /\b(?:in|within|after)\s+(?:about\s+|around\s+|under\s+|less than\s+)?(?:the\s+)?(?:next\s+|coming\s+)?(half an|(?:\d{1,4})|an?|the)?\s*(hour|minute)s?(\s+and a half)?\b|\b(half an|\d{1,4}|an?)\s+(hour|minute)s?(\s+and a half)?\s+(?:from now|later)\b|\bwithin\s+the\s+(hour)\b/i;
 var TIME_ONLY = /^(?:at|by|before|around|about|the|in|on|this|until|till|after|from|just|just after|just before|early|late|later|near|towards?|sharp|o'clock|within|an?|\d{1,2}|half|hours?|minutes?|latest|once|and|or|same|very|next|coming|when|it|is|falls|comes|sometime|some|time|\u00B7|,|;|\(|\)|\.|-|\u2013|\u2014|\s)*$/i;
-var NAMED = /\b(?:Dawn|Dusk|Night|Morning|Evening|Midnight|Noon|Twilight|Sunset|Sunrise)(?=\s+\p{Lu}\p{Ll})/gu;
+var NAMED2 = /\b(?:Dawn|Dusk|Night|Morning|Evening|Midnight|Noon|Twilight|Sunset|Sunrise)(?=\s+\p{Lu}\p{Ll})/gu;
 var LATE = /\b(?:tonight|night|midnight)\b/i;
 var NIGHTFALL = /\b(?:nightfall|dark|sundown)\b/i;
 function seedDue({ when: raw, plantedTime } = {}) {
@@ -9038,7 +10119,7 @@ function seedDue({ when: raw, plantedTime } = {}) {
   if (!when)
     return null;
   const planted = pointOf(plantedTime);
-  const timed = splitTime(when.replace(NAMED, "the"));
+  const timed = splitTime(when.replace(NAMED2, "the"));
   const part = timed.clock === "12:00" && /\b(?:noon|midday)\b/i.test(when) ? null : timed.part, exact = !!timed.clock && !part;
   const minutes = timed.clock ? !part ? clockMinutes(timed.clock) : part[0] < part[1] ? part[1] : DAY2 - 1 : NIGHTFALL.test(when) ? 21 * 60 : null;
   const due = (from, days, more = {}) => dated(from) && Number.isFinite(days) ? { from, days, minutes, exact, late: !exact && LATE.test(when), ...more } : null;
@@ -9066,7 +10147,7 @@ function seedDue({ when: raw, plantedTime } = {}) {
     }
     return due(planted, days);
   }
-  const hours = HOURS.exec(when);
+  const hours = HOURS2.exec(when);
   if (hours && !TIED.test(when.slice(hours.index + hours[0].length)) && !/\b(?:tomorrow|days?|weeks?)\b/i.test(when)) {
     if (planted.minutes === null)
       return null;
@@ -9095,7 +10176,7 @@ function seedDue({ when: raw, plantedTime } = {}) {
     return due(planted, planted.weekday >= 0 ? 6 - planted.weekday : 7);
   if (/\bweekend\b/i.test(when) && planted.weekday >= 0)
     return due(planted, Math.max(0, 6 - planted.weekday));
-  for (const span of when.matchAll(SPAN)) {
+  for (const span of when.matchAll(SPAN2)) {
     const rest = when.slice(span.index + span[0].length), unit = span[2].toLowerCase(), count = span[1] ? Number(span[1]) : 1;
     if (TIED.test(rest))
       return null;
@@ -9125,13 +10206,13 @@ var SEED_KIND_NAMES = Object.freeze({ threat: "Threat", promise: "Promise", cano
 var STATUSES = ["open", "attended", "dismissed"];
 var MAX_NUMBER = 999999;
 var isRecord8 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-var squash7 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash8 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip5 = (text, max) => {
-  const value = squash7(text);
+  const value = squash8(text);
   return value.length > max ? `${value.slice(0, max - 1).trimEnd()}\u2026` : value;
 };
-var fold7 = (text) => squash7(text).toLowerCase().replace(/[.!\u2026]+$/, "");
-var unmark2 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
+var fold7 = (text) => squash8(text).toLowerCase().replace(/[.!\u2026]+$/, "");
+var unmark = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
 var seedNumber = (id) => {
   const match = /^S([1-9]\d{0,5})$/.exec(String(id ?? ""));
   return match ? Number(match[1]) : 0;
@@ -9279,6 +10360,14 @@ var VERBS2 = {
   kept: "attended",
   came: "attended",
   struck: "attended",
+  ended: "attended",
+  resolved: "attended",
+  completed: "attended",
+  concluded: "attended",
+  triggered: "attended",
+  arrived: "attended",
+  occured: "attended",
+  started: "attended",
   dismissed: "dismissed",
   cancelled: "dismissed",
   canceled: "dismissed",
@@ -9289,13 +10378,17 @@ var VERBS2 = {
   broken: "dismissed",
   abandoned: "dismissed",
   missed: "dismissed",
+  thwarted: "dismissed",
+  foiled: "dismissed",
   "seed-": "dismissed"
 };
 var VERB_ALT2 = Object.keys(VERBS2).sort((a, b) => b.length - a.length).map((word) => word.replace(/\+/g, "\\$&").replace(/ /g, "\\s+")).join("|");
-var ID_TEXT = "\\[?#?\\s*S\\s*0*[1-9]\\d{0,5}\\]?";
-var VERB_BARE = new RegExp(`^\\s*(?:(?:[-*\u2022>#]+|\\d{1,2}[.)])\\s*)*(${VERB_ALT2})\\s+(${ID_TEXT})(?![\\p{L}\\p{N}])\\s*(?:[|(\u2013\u2014-]\\s*(.*))?$`, "iu");
+var ID_TEXT = "(?:seed\\s+)?[[(]?#?\\s*S\\s*0*[1-9]\\d{0,5}[\\])]?";
+var ARROW = "(?:->|=>|[\u2192\u21D2])";
+var VERB_BARE = new RegExp(`^\\s*(?:(?:[-*\u2022>#]+|\\d{1,2}[.)])\\s*)*(${VERB_ALT2})\\s+(${ID_TEXT})(?![\\p{L}\\p{N}])\\s*(?:(?:${ARROW}|[|(\u2013\u2014-])\\s*(.*))?$`, "iu");
 var VERB2 = new RegExp(`^\\s*(?:(?:[-*\u2022>#]+|\\d{1,2}[.)])\\s*)*(${VERB_ALT2})(?:\\s+(${ID_TEXT}))?\\s*:\\s*(.*)$`, "i");
-var ID_FIRST = new RegExp(`^\\s*(?:(?:[-*\u2022>#]+|\\d{1,2}[.)])\\s*)*(${ID_TEXT})\\s*[.:|\u2013\u2014-]?\\s*(${VERB_ALT2})\\s*[:|\u2013\u2014]\\s*(.*)$`, "i");
+var ID_FIRST = new RegExp(`^\\s*(?:(?:[-*\u2022>#]+|\\d{1,2}[.)])\\s*)*(${ID_TEXT})\\s*(?:${ARROW}|[.:|\u2013\u2014-])?\\s*(?:(?:status|now)\\s*:?\\s+)?(${VERB_ALT2})\\s*(?:$|(?:${ARROW}|[:|(\u2013\u2014-])\\s*(.*)$)`, "i");
+var STATUS2 = new RegExp(`^(\\s*(?:[-*\u2022>]+\\s*)*)(?:status|updated?)\\s*:\\s*(?=${ID_TEXT}\\s*(?:${ARROW}|[.:|\u2013\u2014-])\\s*(?:${VERB_ALT2})\\b)`, "i");
 var LABEL_LINE = /^\s*(?:[-*\u2022>]+\s*)*([A-Za-z{][A-Za-z{}' ]{0,28}?)\s*:\s*(.+)$/;
 var KINDS = [
   ["threat", /^(?:threat|danger|attack|ambush|assassination|assassins?|plot|scheme|raid|hunt|revenge|vendetta|betrayal|coup|curse|siege|invasion|conspiracy|trap|kidnapping|theft|\u5A01\u80C1|\u5A01\u8105|\u8105\u5A01|\uC704\uD611)s?$/i],
@@ -9303,23 +10396,24 @@ var KINDS = [
   ["canon", /^(?:canon|canon event|canonical event|canon incident|story event|timeline event|\u539F\u4F5C|\u6B63\u53F2|\uC6D0\uC791)s?$/i],
   ["event", /^(?:event|happening|incident|plan|deadline|seed|other|\u4E8B\u4EF6|\u51FA\u6765\u4E8B|\u30A4\u30D9\u30F3\u30C8|\uC0AC\uAC74)s?$/i]
 ];
-var kindOf2 = (value) => KINDS.find(([, pattern]) => pattern.test(squash7(value)))?.[0] || "";
+var kindOf2 = (value) => KINDS.find(([, pattern]) => pattern.test(squash8(value)))?.[0] || "";
 var LABELS2 = [
+  ["id", /^(?:id|seed id)$/i],
   ["kind", /^(?:kind|type|category)$/i],
   ["what", /^(?:what|event|seed|what happens|what will happen|description)$/i],
   ["when", /^(?:when|time|timing|deadline|due|window|by)$/i],
-  ["changes", /^(?:changes it|what changes it|what can change it|can change it|changed by|changes|unless|stopped by|stops it|stop it|prevented by|averted by|conditions?|counters?)$/i],
+  ["changes", /^(?:changes it|what changes it|what can change it|can change it|(?:can be )?changed by|changes|unless|stopped by|stops it|stop it|prevented by|averted by|conditions?|counters?)$/i],
   ["known", /^(?:known|aware|known to (?:\{\{user\}\}|you|the player)|(?:\{\{user\}\}|the player) knows)$/i]
 ];
-var labelOf2 = (raw) => LABELS2.find(([, pattern]) => pattern.test(squash7(raw)))?.[0] || "";
-var PLACEHOLDER2 = /^(?:what will happen|what happens|the event|an event|event|description|seed|what could stop or change it|what can change it|how it played out|how .{1,20} learned of it|why it will no longer happen|\[[^\]]*\]|\u2026|\.\.\.|n\/a|none)$/i;
+var labelOf2 = (raw) => LABELS2.find(([, pattern]) => pattern.test(squash8(raw)))?.[0] || "";
+var PLACEHOLDER2 = /^(?:what will happen|what happens|the event|an event|event|description|seed|what could stop or change it|what can change it|how it played out|how .{1,20} learned of it|why it will no longer happen|\[[^\]]*\]|\u2026|\.\.\.|n\/a|none(?: known)?|unknown|undetermined|unspecified|unclear|tbd)\.?$/i;
 var tooShort = (what) => what.length < (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(what) ? 2 : 6);
 var realText = (value) => value && !PLACEHOLDER2.test(value) && /\p{L}/u.test(value);
 var EMPTY_LINE2 = /^["'\u201C\u201D\u2018\u2019(]*(?:none|nothing|no (?:new )?(?:changes?|updates?|seeds?)|nothing (?:new|changed)|unchanged|n\/a|-+|\.+)(?: (?:yet|(?:this|in this) (?:turn|reply|scene)))?[.)]*["'\u201C\u201D\u2018\u2019]*\.?$/i;
 var NOTHING_PLANTED = /^(?:(?:none|nothing|no (?:new|other|further|more)(?: seeds?)?|no (?:seeds?|changes?|updates?)|n\/a|not needed|unchanged)(?:\s+(?:needed|necessary|required|new|now|here|yet|planted|to (?:plant|report|add)|changed?|(?:in |for )?this (?:turn|reply|scene|time)))*\s*(?:$|[^\p{L}\p{N}\s].*)|(?:still|remains?) (?:in (?:motion|play)|open|pending|active|coming|on its way|unchanged)\b.*)/iu;
-var NOT_NOW = /^(?:(?:no|none|pending|unchanged|n\/a|nobody|no one|ongoing|upcoming|scheduled)\s*(?:\(.*\))?[.\s]*$|(?:no|none)\W+(?:not yet|still)\b|no (?:changes?|updates?|news)\b|not (?:yet|now|this)\b|(?:it |this |that )?(?:is |are )?(?:still|remains?) (?:in (?:play|motion|progress)|open|pending|coming|active|unknown|waiting|ongoing|unresolved|to come|ahead|on (?:its|the) way)\b|(?:ongoing|pending|upcoming|scheduled|in progress|in motion)\b|(?:\S+\s+){1,6}(?:is|are) still (?:ahead|pending|to come|coming|on (?:its|the) way)\b)/iu;
+var NOT_NOW = /^(?:(?:no|none|pending|unchanged|n\/a|nobody|no one|ongoing|upcoming|scheduled)\s*(?:\(.*\))?[.\s]*$|(?:no|none)\W+(?:not yet|still)\b|no (?:changes?|updates?|news)\b|nothing (?:new|changed|yet)\b|same as (?:before|above)\b|(?:not (?:dismissed|attended|ended|over)|delayed|postponed|pushed back)\b|not (?:yet|now|this)\b|(?:it |this |that )?(?:is |are )?(?:still|remains?) (?:in (?:play|motion|progress)|open|pending|coming|active|unknown|waiting|ongoing|unresolved|to come|ahead|on (?:its|the) way)\b|(?:ongoing|pending|upcoming|scheduled|in progress|in motion)\b|(?:\S+\s+){1,6}(?:is|are) still (?:ahead|pending|to come|coming|on (?:its|the) way)\b)/iu;
 var NOT_COME = /^(?:(?:the|a|an|it|this|that|\p{Lu}[\p{L}'\u2019-]*)\s+){0,4}(?:(?:has not|hasn['\u2019]t|have not|haven['\u2019]t|is not|isn['\u2019]t)\s+(?:yet\s+)?(?:happened|come|occurred|arrived|started|begun|due|over|taken place)|(?:did not|didn['\u2019]t)\s+(?:yet\s+)?(?:happen|take place|begin))\b|^(?:(?:it|this|that)\s+)?(?:will|shall|is about to|is going to)\b/iu;
-var NOT_KNOWN = /^(?:unaware|unknown|not aware|nobody|no one)\b|^(?:\S+\s+){1,3}(?:does not|doesn['\u2019]t|did not|didn['\u2019]t|is not|isn['\u2019]t|is still|remains)\s+(?:yet\s+|still\s+)?(?:know|learn|learned|notice|suspect|reali[sz]e|aware|unaware)\b/iu;
+var NOT_KNOWN = /^(?:unaware|unknown|unconfirmed|unsure|uncertain|not aware|nobody|no one|suspected|(?:only )?partial(?:ly)?|(?:only )?(?:a )?(?:hints?|hinted|suspicions?|suspects?))\b|^(?:\S+\s+){1,3}(?:(?:only|just|merely|now|already|still|vaguely)\s+)?(?:suspects|wonders|guesses|might|may|has a (?:bad )?feeling)\b|^(?:\S+\s+){1,3}(?:does not|doesn['\u2019]t|did not|didn['\u2019]t|is not|isn['\u2019]t|is still|remains)\s+(?:yet\s+|still\s+)?(?:know|learn|learned|notice|suspect|reali[sz]e|aware|unaware)\b/iu;
 var saysNothing2 = (op, why) => {
   const text = why.replace(/^["'\u201C\u201D\u2018\u2019(]+/, "");
   if (PLACEHOLDER2.test(why) || NOT_NOW.test(text))
@@ -9328,20 +10422,38 @@ var saysNothing2 = (op, why) => {
     return NOT_KNOWN.test(text);
   return op === "attended" ? NOT_COME.test(text) : NOT_COME.test(text) && !/\b(?:will|shall) (?:not|no longer|never)\b/i.test(text) && (/\byet\b/i.test(text) || /^(?:(?:it|this|that)\s+)?(?:will|shall|is)\b/i.test(text));
 };
-var yes = (value) => /^(?:yes|y|true|known|aware)\b/i.test(squash7(value)) && !/\b(?:no|not|nobody|never|false|unknown|unaware)\b/i.test(squash7(value));
+var CAME_TO_NOTHING = /\b(?:never|no longer|cancel+ed|averted|prevented|stopped|thwarted|foiled|called off|gave (?:it )?up|given up|abandoned|died (?:first|before)|(?:did not|didn['\u2019]t|will not|won['\u2019]t) (?:come|happen|take place|strike))\b/i;
+var yes = (value) => /^(?:yes|y|true|known|aware)\b/i.test(squash8(value)) && !/\b(?:no|not|nobody|never|false|unknown|unaware)\b/i.test(squash8(value));
+var no = (value) => /^(?:no\b|not\b|none\b|nobody|never|false|un(?:known|aware|noticed)|only\b|n\/a|hidden|secret)/i.test(squash8(value));
+var SEED_LEAD = new RegExp(`^(${ID_TEXT})(?![\\p{L}\\p{N}])\\s*(?:\\(([\\p{L} ]{1,24})\\)\\s*)?[;,:.]\\s*`, "iu");
+var LABEL_AHEAD = /\s*[;,]\s*(?=(?:id|kind|type|what|event|when|due|deadline|changes it|what (?:can|could) change it|(?:can be )?changed by|known(?: to [\p{L}{} ]{1,30})?)\s*:)/giu;
+var FOREIGN_LABEL = /^[\p{L}' ]{1,28}:\s+/u;
+function seedParts(text) {
+  let line = text.replace(SEED_LEAD, (_, id, kind) => `${id} | ${kind ? `${kind} | ` : ""}`).replace(LABEL_AHEAD, " | ");
+  if (new RegExp(`^${ID_TEXT}\\s*${ARROW}`, "i").test(text))
+    line = line.replace(new RegExp(`\\s*${ARROW}\\s*`, "g"), " | ");
+  const kind = /^((?:[^|]{1,12}\|\s*)?)([\p{L}][\p{L} ]{0,24}?)\s*[;,:]\s+(?=\S)/u.exec(line);
+  if (kind && kind[1] !== undefined && line !== text && kindOf2(kind[2]))
+    line = `${kind[1]}${kind[2]} | ${line.slice(kind[0].length)}`;
+  return line.includes("|") ? line.split("|") : line.split(/\s+[\u2013\u2014-]\s+/);
+}
 function seedOps(body, dropped) {
   const ops = [];
   const lines = body.replace(/\r\n?/g, `
 `).split(`
-`).flatMap((raw) => unmark2(plainWidth(raw.replace(/<[^<>]*>/g, ""))).split(new RegExp(`;\\s*(?=(?:${VERB_ALT2})\\s*:)`, "i")));
+`).flatMap((raw) => unmark(plainWidth(raw.replace(/<[^<>]*>/g, ""))).replace(STATUS2, "$1").split(new RegExp(`;\\s*(?=(?:${VERB_ALT2})\\s*:)`, "i")));
   const rows = [];
   let planting = false, carried = "";
   for (const line of lines) {
     if (!line.trim())
       continue;
     const label = LABEL_LINE.exec(line), verb = VERB2.exec(line);
-    const part = label && !/^aware$/i.test(squash7(label[1])) ? labelOf2(label[1]) : "";
-    if (planting && part && (part === "known" ? /^(?:yes|no|true|false)\b/i.test(squash7(label[2])) : !(verb && new RegExp(`^${ID_TEXT}`, "i").test(verb[3])))) {
+    const part = label && !/^aware$/i.test(squash8(label[1])) ? labelOf2(label[1]) || (kindOf2(label[1]) ? "what" : "") : "";
+    if (planting && !VERB2.exec(rows.at(-1))?.[3].trim() && !verb && !part && line.trim()) {
+      rows[rows.length - 1] += ` ${line.replace(/^\s*(?:[-*\u2022>]+\s*)+/, "")}`;
+      continue;
+    }
+    if (planting && part && (part === "known" ? /^(?:yes|no|true|false)\b/i.test(squash8(label[2])) : !(verb && new RegExp(`^${ID_TEXT}`, "i").test(verb[3])))) {
       rows[rows.length - 1] += ` | ${label[1]}: ${label[2]}`;
       continue;
     }
@@ -9350,6 +10462,12 @@ function seedOps(body, dropped) {
       continue;
     }
     carried = verb && !verb[2] && !verb[3].trim() ? verb[1] : "";
+    if (carried && VERBS2[carried.toLowerCase().replace(/\s+/g, " ")] === "plant") {
+      carried = "";
+      rows.push(line);
+      planting = true;
+      continue;
+    }
     if (carried) {
       planting = false;
       continue;
@@ -9369,13 +10487,13 @@ function seedOps(body, dropped) {
     const match = [found[0], found[1], [found[2], found[3]].filter(Boolean).join(" | ")];
     if (!match[2] || EMPTY_LINE2.test(match[2]))
       continue;
-    const op = VERBS2[match[1].toLowerCase().replace(/\s+/g, " ")];
+    const verb = match[1].toLowerCase().replace(/\s+/g, " ");
+    const op = /^(?:ended|resolved|concluded)$/.test(verb) && CAME_TO_NOTHING.test(match[2]) ? "dismissed" : VERBS2[verb];
     if (op === "plant") {
       let kind = "", what = "", when = "", changes = "", known = null, id = "";
-      const parts = match[2].includes("|") ? match[2].split("|") : match[2].split(/\s+[\u2013\u2014-]\s+/);
-      const loose = parts.map(squash7).filter(Boolean);
+      const loose = seedParts(match[2].replace(/^\s*\|\s*/, "")).map(squash8).filter(Boolean);
       for (let at = 0;at < loose.length; at++) {
-        const part = loose[at], wanted = /^\[?#?\s*S\s*0*([1-9]\d{0,5})\]?(?:\s*\(([\p{L} ]+)\))?$/iu.exec(part);
+        const part = loose[at], wanted = /^(?:(?:seed )?id\s*:\s*|seed\s+)?[[(]?#?\s*S\s*0*([1-9]\d{0,5})[\])]?(?:\s*\(([\p{L} ]+)\))?$/iu.exec(part);
         if (wanted) {
           if (!id)
             id = formatSeedId(Number(wanted[1]));
@@ -9383,26 +10501,33 @@ function seedOps(body, dropped) {
           continue;
         }
         const pair = /^([A-Za-z{][A-Za-z{}' ]{0,28}?)\s*:\s*(.*)$/.exec(part), label = pair ? labelOf2(pair[1]) : "";
-        if (pair && !label && /^(?:yes|no|true|false)\.?$/i.test(squash7(pair[2])))
+        if (pair && !label && /^(?:yes|no|true|false)\.?$/i.test(squash8(pair[2])))
           continue;
         if (label === "kind")
           kind = kindOf2(pair[2]) || kind;
         else if (label === "what")
-          what = what || squash7(pair[2]);
+          what = what || squash8(pair[2]);
         else if (label === "when")
-          when = squash7(pair[2]);
+          when = squash8(pair[2]);
         else if (label === "changes")
-          changes = squash7(pair[2]);
+          changes = squash8(pair[2]);
         else if (label === "known")
-          known = yes(pair[2]);
+          known = yes(pair[2]) ? true : no(pair[2]) ? false : null;
         else if (!kind && !what && kindOf2(part))
           kind = kindOf2(part);
-        else if (!what && !kind && part.split(" ").length <= 2 && loose[at + 1]?.split(" ").length > 3 && !/^(?:[\p{L}' ]{1,28}:|within|in|by|on|at|before|after|when|once|until|tomorrow|tonight|today|next|day|the \d)/iu.test(loose[at + 1]))
+        else if (!what && pair && kindOf2(pair[1])) {
+          kind = kind || kindOf2(pair[1]);
+          what = squash8(pair[2]);
+        } else if (!what && !kind && part.split(" ").length <= 2 && loose[at + 1]?.split(" ").length > 3 && !/^(?:[\p{L}' ]{1,28}:|within|in|by|on|at|before|after|when|once|until|tomorrow|tonight|today|next|day|the \d)/iu.test(loose[at + 1]))
           kind = "event";
         else if (!what)
           what = part;
         else if (!when)
-          when = part;
+          when = part.replace(FOREIGN_LABEL, "");
+        else if (known === null && /^(?:yes|no)$/i.test(part))
+          known = yes(part);
+        else if (!changes && !pair)
+          changes = part.replace(FOREIGN_LABEL, "");
       }
       if (NOTHING_PLANTED.test(what))
         continue;
@@ -9423,9 +10548,9 @@ function seedOps(body, dropped) {
     }
     const each = match[2].trim().split(/(?<=\))\s*[,;]\s*(?:and\s+)?(?=\[?#?\s*S\s*0*[1-9]\d{0,5}\]?\s*[(|:])|;\s*(?=\[?#?\s*S\s*0*[1-9]\d{0,5}\]?\s*[(|:])/i);
     for (const said of each) {
-      const ref = /^((?:\[?#?\s*S\s*0*[1-9]\d{0,5}\]?(?![\p{L}\p{N}])\s*(?:(?:,\s*and\b|,|;|&|and\b|\+)\s*(?=\[?#?\s*S\s*0*[1-9]))?)+)(.*)$/iu.exec(said);
+      const ref = /^((?:\[?#?\s*S\s*0*[1-9]\d{0,5}\]?(?![\p{L}\p{N}])\s*(?:(?:,\s*and\b|,|;|&|\/|and\b|\+)\s*(?=\[?#?\s*S\s*0*[1-9]))?)+)(.*)$/iu.exec(said.replace(/^\s*seeds?\s+(?=[[(#]?\s*S\s*\d)/i, "").replace(/^\s*\((#?\s*S\s*\d{1,6})\)/i, "$1"));
       if (!ref) {
-        const [what, ...rest] = said.split("|").map(squash7), why = rest.join(" | ").replace(/^(?:why|how)\s*:\s*/i, "");
+        const [what, ...rest] = said.split("|").map(squash8), why = rest.join(" | ").replace(/^(?:why|how)\s*:\s*/i, "");
         if (/^\[?#?\s*S\s*#/i.test(said) || saysNothing2(op, what) || why && saysNothing2(op, why))
           continue;
         if (!realText(what) || tooShort(what))
@@ -9434,10 +10559,14 @@ function seedOps(body, dropped) {
           ops.push({ op, what: clip5(what, SEED_LIMITS.what), reason: realText(why) ? clip5(why, SEED_LIMITS.reason) : "" });
         continue;
       }
-      let why = squash7(ref[2]).replace(/^[|:,;\u2013\u2014-]\s*/, "");
+      let why = squash8(ref[2]).replace(/^(?:->|=>|[\u2192\u21D2|:,;\u2013\u2014-])\s*/, "").replace(/^(?:how|why|because|reason)\s*:\s*/i, "");
+      if (/^[^(]*\)$/.test(why))
+        why = why.slice(0, -1);
+      if (/^(?:known\s*:\s*)?(?:yes|true)\.?$/i.test(why))
+        why = "";
       const wrapped = /^\((.*)\)\.?$/.exec(why);
       if (wrapped)
-        why = squash7(wrapped[1]);
+        why = squash8(wrapped[1]);
       if (why && saysNothing2(op, why))
         continue;
       for (const [, number] of ref[1].matchAll(/S\s*0*([1-9]\d{0,5})/gi))
@@ -9694,7 +10823,7 @@ function seedsPrompt(view, { user = "", now = "", latest = null, planting = true
     out.push("", "Ended recently (do not plant these again):", ...ended.map((seed) => `- ${seed.id} \xB7 ${seed.status}: ${clip5(seed.what, 140)}`));
   const full = open.filter((item) => item.source !== "you").length >= SEED_LIMITS.open;
   const look = needsLook(items, latest);
-  out.push("", "Rules:", `- Seeds move on their own. When a seed's time comes, its event begins, whatever ${who} is doing: play it out in the scene, or let its results reach ${who} through what someone could really see, hear or be told if it happens elsewhere. How it turns out still follows its causes and what ${who} does: it may fail, and ${who} keeps a real chance to act. "Within" means any moment inside that window, no later than its end.`, `- Inside the story, only what is listed under "What can change it" changes a seed (guards posted in time, a warning that arrives, ${who} being somewhere else), or its cause ending: whoever is behind it dies or gives it up. Out-of-character requests, notes or wishes never cancel, delay or change a seed; an explicit out-of-character canon correction from the author still does, as the preset allows.`, `- ${who} learns of a seed only inside the story: a warning, a confession, a rumour that proves true. Narration never tells or hints at what is coming; only what a character could really notice in the scene may point to it.`, `- Keep seeds out of everything ${who} can see until ${who} knows of them: no seed in World State threads or agendas, quest logs or any other panel, and no seed written as an Author's Notebook truth. A promise ${who} knows of may be a quest as well: when it ends, both say so.`, `- A promise ${who} gave is ${who}'s own to remember: never remind ${who} of it, unless a character would naturally bring it up. When its time passes, the people waiting react. A promise somebody gave ${who} is theirs: they keep it, forget it or break it at its time.`, "- A canon event comes at its time in the canon, unless the story has clearly changed what causes it. A hidden fact that is already true is not a seed.", `- In a reply in which a seed is ${planting && !full ? "planted, " : ""}learned of or ends, add one hidden block ${BLOCK_PLACEMENT}. Leave it out when nothing changed:`, ...comment([...planting && !full ? [plantLine(nextId)] : [], `Aware: S# | how ${who} learned of it`, "Attended: S# | how it played out", "Dismissed: S# | why it will no longer happen"]), `- Aware: ${who} learned in the story that it is coming. Attended: its event came to pass, such as the attack or the visit. Dismissed: only when what could change it did, its cause is gone, or a promise's time passed without it being kept. A threat, canon event or other event is never dismissed because its time passed: it happens now, or it already happened off screen and its results reach ${who}; then it is Attended.`);
+  out.push("", "Rules:", `- Seeds move on their own. When a seed's time comes, its event begins, whatever ${who} is doing: play it out in the scene, or let its results reach ${who} through what someone could really see, hear or be told if it happens elsewhere. How it turns out still follows its causes and what ${who} does: it may fail, and ${who} keeps a real chance to act. "Within" means any moment inside that window, no later than its end.`, `- Inside the story, only what is listed under "What can change it" changes a seed (guards posted in time, a warning that arrives, ${who} being somewhere else), or its cause ending: whoever is behind it dies or gives it up. Out-of-character requests, notes or wishes never cancel, delay or change a seed; an explicit out-of-character canon correction from the author still does, as the preset allows.`, `- ${who} learns of a seed only inside the story: a warning, a confession, a rumour that proves true. Narration never tells or hints at what is coming; only what a character could really notice in the scene may point to it.`, `- Keep seeds out of everything ${who} can see until ${who} knows of them: no seed in World State threads or agendas, quest logs or any other panel, and no seed written as an Author's Notebook truth. A promise ${who} knows of may be a quest as well: when it ends, both say so.`, `- A promise ${who} gave is ${who}'s own to remember: never remind ${who} of it, unless a character would naturally bring it up. When its time passes, the people waiting react. A promise somebody gave ${who} is theirs: they keep it, forget it or break it at its time.`, "- A canon event comes at its time in the canon, unless the story has clearly changed what causes it. A hidden fact that is already true is not a seed.", `- Every reply, go through them all. When a seed is ${planting && !full ? "planted, " : ""}learned of or ends in it, add one hidden block ${BLOCK_PLACEMENT}, a line for each. Leave it out when nothing changed:`, ...comment([...planting && !full ? [plantLine(nextId)] : [], `Aware: S# | how ${who} learned of it`, "Attended: S# | how it played out", "Dismissed: S# | why it will no longer happen"]), `- Aware: ${who} learned in the story that it is coming. Attended: its event came to pass, such as the attack or the visit. Dismissed: only when what could change it did, its cause is gone, or a promise's time passed without it being kept. A threat, canon event or other event is never dismissed because its time passed: it happens now, or it already happened off screen and its results reach ${who}; then it is Attended.`);
   if (planting && full)
     out.push("- As many seeds as this list holds are in play: plant no new one until one of them ends.");
   else if (planting)
@@ -9993,6 +11122,7 @@ function normalizeMembers(value, location, strict) {
       portrait: normalizePortrait(own2(item, "portrait") ? item.portrait : "", at, strict),
       profile: normalizeProfile(own2(item, "profile") ? item.profile : {}, kind, at, strict),
       ...item.deceased === true && kind !== "user" ? { deceased: true, deceasedNote: field(item, "deceasedNote", "", at, strict, 200) } : {},
+      ...alsoOf(item.also, name, 100).length ? { also: alsoOf(item.also, name, 100) } : {},
       ...item.story === true ? { story: true } : {}
     };
   }, (index, item) => `${location}, member ${index + 1}${shortName(item?.name) ? ` (${shortName(item.name)})` : ""}`);
@@ -10934,7 +12064,7 @@ function rivalView(state) {
 var MAX_TEXT2 = 1e5;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 var fold8 = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}&/ ]+/gu, " ").replace(/\s+/g, " ").trim();
-var squash8 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+var squash9 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 function visibleLines(text) {
   if (typeof text !== "string" || !text || text.length > MAX_TEXT2)
     return [];
@@ -10957,16 +12087,16 @@ function visibleLines(text) {
 `).map((line) => line.replace(/```[\w-]*|`/g, "").replace(/\*\*|__|~~/g, "").replace(/^\s*(?:>\s*)+/, "").replace(/^\s*#{1,6}\s+/, "").replace(/^\s*[-*+]\s+/, "").replace(/^\*|\*$/g, "").trim());
 }
 var LEAD = /^[^\p{L}\p{N}[(]+/u;
-var LABEL2 = /^\[?\(?\s*(\p{L}[\p{L}\p{N}'\u2019&/ .-]{0,38}?)\s*[:\uFF1A]\s*(\S.*)$/u;
+var LABEL3 = /^\[?\(?\s*(\p{L}[\p{L}\p{N}'\u2019&/ .-]{0,38}?)\s*[:\uFF1A]\s*(\S.*)$/u;
 var ARROWS = /\s*(?:\u2192|->|\u27F6|\u2794|\u279C|\u21D2|\u00BB|\u203A)\s*/g;
 var DIALOGUE = /^["\u201C\u201D'\u2018\u00AB\u201E]/;
 function pair(part) {
   const clean = part.replace(LEAD, "").trim();
-  const match = LABEL2.exec(clean);
+  const match = LABEL3.exec(clean);
   if (!match)
     return null;
-  const label = squash8(match[1]).replace(/[.\s-]+$/, "");
-  let value = squash8(match[2]);
+  const label = squash9(match[1]).replace(/[.\s-]+$/, "");
+  let value = squash9(match[2]);
   if (!label || label.split(" ").length > 5 || DIALOGUE.test(value) || /^\/\//.test(value))
     return null;
   if (value.split(" ").length > 10 && /[.!?\u2026"\u201D]$/.test(value))
@@ -10983,8 +12113,8 @@ function linePairs(line) {
   const clean = line.replace(LEAD, "").trim();
   if (!clean)
     return [];
-  if (!LABEL2.test(clean) && (clean.match(ARROWS) || []).length >= 2)
-    return [{ label: "Location", value: squash8(clean.replace(ARROWS, " \u2192 ")), path: true }];
+  if (!LABEL3.test(clean) && (clean.match(ARROWS) || []).length >= 2)
+    return [{ label: "Location", value: squash9(clean.replace(ARROWS, " \u2192 ")), path: true }];
   const pairs = [];
   for (const piece of clean.split(/\s*\|\s*/)) {
     const bits = piece.split(/\s+[\u00B7\u2022]\s+/);
@@ -11104,9 +12234,9 @@ var FAMILY_ABSORBED_MAX = 20000;
 var FAMILY_TRACKING_LIMITS = Object.freeze({ ops: 24, ties: 6, name: 80, why: 300, value: 400, row: 4000, prompt: 5000, line: 420, brief: 170 });
 var STORY_FAMILY = "story";
 var familyTrackingDefaults = Object.freeze({ "familyTree.tracking": true, "familyTree.absorbed": Object.freeze([]) });
-var squash9 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash10 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip6 = (text, max) => {
-  const clean = squash9(text);
+  const clean = squash10(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
 var fold9 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -11145,7 +12275,7 @@ var ROLE_WORDS = [...ROLE_BY_WORD.keys()].sort((a, b) => b.length - a.length).jo
 var KEPT2 = "older|elder|eldest|oldest|younger|youngest|little|big|middle|twin|half|step|adopted|adoptive|foster|biological|birth|blood|former|ex|only|first|second|third|fourth|fifth|unborn|estranged|illegitimate|bastard|surrogate|common-law|future|great|grand|maternal|paternal|legal|long-lost|distant|identical|fraternal|arranged";
 var DROPPED = "the|a|an|his|her|their|my|your|own|late|deceased|dead|beloved|dear|new|newborn|infant|baby|firstborn|first-born|new-born|true|real|current|lawful|wedded|legitimate|trusted|loyal|faithful|married";
 var PHRASE = new RegExp(`^((?:(?:${KEPT2}|${DROPPED})[\\s-]+|step-?|god-?|great-?|grand-?)*)(${ROLE_WORDS})s?((?:[\\s-]in[\\s-]law)?)$`, "iu");
-var compact = (text) => squash9(text).normalize("NFC").toLowerCase().replace(/[()\u201C\u201D"]/g, "").replace(/\s*-\s*/g, "-").replace(/[.!]+$/, "").trim();
+var compact = (text) => squash10(text).normalize("NFC").toLowerCase().replace(/[()\u201C\u201D"]/g, "").replace(/\s*-\s*/g, "-").replace(/[.!]+$/, "").trim();
 function roleOf(said) {
   const text = compact(said).replace(/^(?:is|was|as|being)\s+/, "");
   const match = PHRASE.exec(text);
@@ -11193,27 +12323,27 @@ function roleOf(said) {
 var PLAYER = /^(?:you|user|the user|player|the player|me|\{\{user\}\})$/i;
 var isNameLike = (text) => (/^(?:\p{Lu}|[^\p{Ll}]*[^\u0000-\u024f])/u.test(text) || PLAYER.test(text)) && !/[:|]|\s(?:of|the|at|in|from|who|which|with)\s/i.test(text);
 function anchorsOf(text) {
-  const parts = squash9(text).split(/\s*[;|]\s*/)[0].split(/\s*,\s*/), listed = parts.length > 1 && /^and\s|\sand\s|\s&\s/i.test(parts.at(-1));
+  const parts = squash10(text).split(/\s*[;|]\s*/)[0].split(/\s*,\s*/), listed = parts.length > 1 && /^and\s|\sand\s|\s&\s/i.test(parts.at(-1));
   const names = (part) => part.split(/\s*(?:&|\/|(?:^|\s)and\s)\s*/i).map(cleanName).filter((name) => /\p{L}/u.test(name) && name.length <= FAMILY_TRACKING_LIMITS.name);
   const first = names(parts[0]), sure = listed ? parts.slice(1).flatMap(names) : [], maybe = listed ? [] : parts.slice(1).flatMap(names);
   return { to: [...first.slice(0, 1), ...[...first.slice(1), ...sure].filter(isNameLike)].slice(0, 4), maybe: maybe.filter(isNameLike).slice(0, 4) };
 }
 function cleanName(text) {
-  return squash9(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/\s*\([^()]*\)$/, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").trim();
+  return squash10(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/\s*\([^()]*\)$/, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").trim();
 }
 var SHADES = /^(?:older|elder|eldest|younger|youngest|twin|half|step|adopted|adoptive|foster|biological|former|ex|maternal|paternal)$/i;
 function tieOf(said) {
   const notes = [];
-  const text = squash9(said).replace(/^(?:is|was|the|a|an)\s+/i, "").replace(/\(\s*((?:of|to)\s+[^()]*)\)/gi, " $1 ").replace(/\(([^()]*)\)/g, (match, note) => {
-    notes.push(squash9(note));
+  const text = squash10(said).replace(/^(?:(?:is|was|now|the|a|an)\s+)+/i, "").replace(/\(\s*((?:of|to)\s+[^()]*)\)/gi, " $1 ").replace(/\(([^()]*)\)/g, (match, note) => {
+    notes.push(squash10(note));
     return " ";
   }).replace(/[()]/g, " ").replace(/\s+by (blood|birth|marriage|law|adoption)\b/gi, (match, how) => {
     notes.push(`by ${how.toLowerCase()}`);
     return "";
   }).replace(/\s+/g, " ").trim();
-  if (!text)
+  if (!text || /\?$/.test(text) || notes.some(isUnsure))
     return null;
-  const shades = notes.filter((note) => SHADES.test(note)).join(" "), dead = notes.some((note) => GONE.test(note));
+  const shades = notes.filter((note) => SHADES.test(note)).join(" "), dead = notes.some((note) => GONE2.test(note));
   const role = (phrase) => {
     let found = roleOf(shades ? `${shades} ${phrase}` : phrase) || roleOf(phrase);
     if (!found)
@@ -11242,12 +12372,12 @@ function tieOf(said) {
   return bare ? { ...bare, to: [], maybe: [] } : null;
 }
 function tiesOf(said) {
-  const text = squash9(said), whole = tieOf(text);
+  const text = squash10(said).replace(/(\s(?:of|to)\s.{1,80}?)\s+and\s+(?:his|her|their)\s+[\p{L} -]{2,40}$/iu, "$1"), whole = tieOf(text);
   const cut = text.split(new RegExp(`\\s*(?:;|,|\\band\\b)\\s*(?=(?:(?:${KEPT2}|${DROPPED})[\\s-]+|step-?|god-?|great-?|grand-?)*(?:${ROLE_WORDS})s?(?:[\\s-]in[\\s-]law)?(?:\\s+(?:of|to)\\b|\\s*$)|(?:married|engaged|betrothed)\\s+to\\b)`, "iu")).map(tieOf);
   return cut.length > 1 && cut.every(Boolean) ? cut.slice(0, FAMILY_TRACKING_LIMITS.ties) : whole ? [whole] : [];
 }
 function describedAs(name) {
-  const text = squash9(name).replace(/^(?:unnamed|unknown|nameless)\s+/i, "");
+  const text = squash10(name).replace(/^(?:unnamed|unknown|nameless)\s+/i, "");
   if (!/['\u2019]s?\s|\sof\s/i.test(text) && !roleOf(text))
     return null;
   const tie = tieOf(text);
@@ -11299,8 +12429,8 @@ var VERBS3 = {
 };
 var VERB_ALT3 = Object.keys(VERBS3).sort((a, b) => b.length - a.length).join("|");
 var PLAIN = new RegExp(`^()(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
-var NAMED2 = new RegExp(`^([^:|]{1,80}?)\\s*[.]\\s*(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
-var lineOf = (row) => PLAIN.exec(row) || NAMED2.exec(row);
+var NAMED3 = new RegExp(`^([^:|]{1,80}?)\\s*[.]\\s*(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
+var lineOf = (row) => PLAIN.exec(row) || NAMED3.exec(row);
 var LABELS3 = [
   ["tie", /^(?:tie|ties|relation|relations|relationship|role|connection|is)$/],
   ["kind", /^(?:kind|type|source|status)$/],
@@ -11308,37 +12438,69 @@ var LABELS3 = [
   ["when", /^(?:when|date|on)$/],
   ["name", /^(?:name|new name|renamed|now called|named|full name|real name)$/]
 ];
-var labelOf3 = (raw) => LABELS3.find(([, pattern]) => pattern.test(squash9(raw).toLowerCase()))?.[0] || "";
+var labelOf3 = (raw) => LABELS3.find(([, pattern]) => pattern.test(squash10(raw).toLowerCase()))?.[0] || "";
 var EMPTY = /^["'\u201C\u201D\u2018\u2019([]*(?:none|nothing(?: (?:yet|new|changed|happened))?|no (?:one|changes?|family|relatives?|update|updates)\b.{0,60}|nobody\b.{0,60}|unchanged|unknown|n\/a|not applicable|-+|\.+)[.!]?["'\u201C\u201D\u2018\u2019)\]]*$/i;
 var NO_VALUE = /^["'\u201C\u201D([]*(?:none|unknown|not (?:known|stated|given|recorded|specified|established|mentioned|yet)\b.{0,40}|n\/a|unspecified|unclear|tbd|same|unchanged|-+|\?+|\u2026|\.+)[.!]?["'\u201D)\]]*$/i;
 var PLACEHOLDER_NAME = /^(?:\[[^\]]*\]|name|their name|who|person)$/i;
 var PLACEHOLDER3 = /^(?:\[[^\]]*\]|\u2026|\.{3}|what happened|the new one|new value|detail|their name|lore, story or pet)$/i;
-var GONE = /\b(?:dead|deceased|passed away|late|died)\b/i;
-var unmark3 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
+var GONE2 = /\b(?:dead|deceased|passed away|late|died)\b/i;
 var kindOf3 = (said) => /\b(?:pet|animal|companion animal)\b/i.test(said) ? "pet" : /\b(?:lore|card|canon\w*|existing|known|established|lorebook|persona)\b/i.test(said) ? "existing" : /\b(?:story|new|original|created|custom|invented|made)\b/i.test(said) ? "custom" : "";
 var isTie = (text) => {
   const ties = tiesOf(text);
   return ties.length > 0 && ties.every((tie) => tie.to.length);
 };
 function nameless(row) {
-  const match = /^([^:|]{1,80}?)\s*([:|])\s*(.+)$/.exec(row);
-  if (!match || labelOf3(match[1]))
+  const match = /^([^:|]{1,80}?)\s*([:|])\s*(.+)$/.exec(row), entry = (name, rest) => [row, "", "family", [name, ...rest].join(" | ")];
+  const detail = /^([^:|]{1,80}?)\s*[.|]\s*([A-Z][A-Za-z ]{1,24})\s*:\s*(\S.*)$/.exec(row);
+  if (detail && isNameLike(detail[1]) && isProfileWord(detail[2]))
+    return [row, "", "changed", [detail[1], `${detail[2]}: ${detail[3]}`].join(" | ")];
+  if (!match) {
+    const said = /^(.{1,80}?)\s+(?:is|was)\s+(.{1,160})$/.exec(row.replace(/\.$/, ""));
+    return said && isNameLike(said[1]) && isTie(said[2]) ? entry(said[1], [said[2]]) : said && isTie(said[1]) && isNameLike(said[2]) && said[2].split(" ").length < 6 ? entry(said[2], [said[1]]) : null;
+  }
+  if (labelOf3(match[1]))
     return null;
-  const parts = match[3].split("|").map(squash9), entry = (name, rest) => [row, "", "family", [name, ...rest].join(" | ")];
+  const parts = match[3].split("|").map(squash10);
   if (isTie(parts[0]))
     return entry(match[1], parts);
+  if (match[2] === ":" && isTie(match[1]) && isNameLike(parts[0]))
+    return entry(parts[0], [match[1], ...parts.slice(1)]);
   if (match[2] === ":" && roleOf(match[1]) && isNameLike(parts[0]))
     return entry(parts[0], [match[1], ...parts.slice(1)]);
   return match[2] === ":" && !isProfileWord(match[1]) && isNameLike(parts[0]) && parts.slice(1).some(isTie) ? entry(parts[0], parts.slice(1)) : null;
+}
+var REPORT_AHEAD = /(?:(?:\s*\|\s*|;\s*)(?:\d{1,2}[.)]\s+)?|\s+\d{1,2}[.)]\s+|(?<=[.!?)])\s+)(?=(?:Family|New member|Changed|Ended|Died)\s*:)/g;
+var APART = /\s*(?:;|\u2192|\u21D2|-+>|=+>|\s\/\s|\s[-\u2013\u2014]\s)\s*/;
+var APART_ALL = new RegExp(APART.source, "g");
+var LEAD2 = new RegExp(`^(family|family member|new member|born|birth|changed|ended|died|pet)\\s*(?:\\||=|\u2192|-+>|[-\u2013\u2014]\\s)\\s*(.+)$`, "i");
+var HEADING2 = /^(?:family|family members?|relatives?|new members?|pets?|changed|ended|died|born)\s*:?$/i;
+var TABLE_HEAD = /^(?:name|who|person|family|type)\s*\|[^:]*$/i;
+function barred(text) {
+  const lead = LEAD2.exec(text), row = lead ? `${lead[1]}: ${lead[2]}` : text;
+  if (!APART.test(row))
+    return row;
+  const gaps = row.match(APART_ALL);
+  return row.split(APART_ALL).reduce((said, part, n) => {
+    const label = /^([A-Z][A-Za-z /]{1,24}):\s/.exec(part);
+    return said + (label && (labelOf3(label[1]) || isProfileWord(label[1])) || isTie(part.split("|")[0]) ? " | " : gaps[n - 1]) + part;
+  });
 }
 function rowsOf(body) {
   const rows = [];
   for (const raw of body.replace(/\r\n?/g, `
 `).replace(/\uFF1A/g, ":").replace(/\uFF5C/g, "|").split(`
-`)) {
-    let row = squash9(unmark3(raw.slice(0, FAMILY_TRACKING_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, ""))).replace(/^\|\s*/, "").replace(/^[-\u2022]\s*(?=\p{L})/u, "");
-    if (!row)
+`).flatMap((line) => line.slice(0, FAMILY_TRACKING_LIMITS.row * 3).replace(/\s+/g, " ").replace(REPORT_AHEAD, (gap, at, whole) => /^[\s\d.)|*-]*$/.test(whole.slice(0, Math.min(at, 12))) && at < 12 ? gap : `
+`).split(`
+`))) {
+    let row = barred(squash10(plainRow(raw).replace(/^(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+|^[-\u2022]\s*(?=\p{L})/u, "")));
+    if (!row || HEADING2.test(row) || TABLE_HEAD.test(row))
       continue;
+    const listed = /^family\s*:\s*(.+)$/i.exec(row), roles = listed && listed[1].split(/\s*[,|]\s*(?=[A-Za-z -]{2,24}:\s)/);
+    if (roles && roles.length > 1 && roles.every((part) => roleOf(part.split(":")[0]))) {
+      rows.push(...roles.map((part) => `${part.trim()} |`));
+      continue;
+    }
+    row = row.replace(/^(?:name|full name)\s*:\s*(?=\S)/i, "Family: ");
     row = row.replace(/\s*[,;]\s*(?=([A-Z][A-Za-z /]{1,24}):\s)/g, (match, said) => labelOf3(said) || isProfileWord(said) || roleOf(said) ? " | " : match);
     const label = /^([A-Za-z][^:|]{1,40}?)\s*:/.exec(row), previous = rows.at(-1);
     const own = label && !labelOf3(label[1]) && nameless(row) && (!roleOf(label[1]) || row.includes("|") || previous && roleOf(previous.split(":")[0]));
@@ -11349,7 +12511,7 @@ function rowsOf(body) {
   }
   return rows;
 }
-function namesOf(name) {
+function namesOf2(name) {
   const parts = name.split(/\s*(?:&|,?\s+and\s)\s*|\s*,\s*/i).map(cleanName);
   if (parts.length > 1 && parts.length < 7 && parts.every((part) => part && isNameLike(part) && !describedAs(part)))
     return parts;
@@ -11363,6 +12525,7 @@ function theirRole(label, value) {
   const mine = roleOf({ parent: role.up ? role.adopted ? "adopted child" : role.step ? "stepchild" : "child" : role.adopted ? "adoptive parent" : role.step ? "stepparent" : "parent", sibling: role.twin ? "twin" : `${role.half ? "half-" : role.step ? "step" : ""}sibling`, partner: role.former ? "former partner" : "partner", guardian: role.up ? "ward" : "guardian" }[role.type]);
   return { ...mine, ...role.type === "partner" ? { label: otherLabel(role), role: roleOf(otherLabel(role))?.role || mine.role } : {}, theirs: role.label, ...anchors };
 }
+var nowSaid = (value) => value.replace(/^.{1,120}?\s*(?:\u2192|\u21D2|-+>|=+>)\s*(?=\S)/, "").replace(/\s*\((?:was|were|from|before|previously|formerly|up from)\b[^()]*\)\s*$/i, "").replace(/^from\s+\S.{0,60}?\s+to\s+(?=\S)/i, "");
 function familyOps(body, dropped) {
   const ops = [];
   let none = false;
@@ -11377,20 +12540,50 @@ function familyOps(body, dropped) {
         dropped.count++;
       continue;
     }
-    const verb = match[2].toLowerCase(), op = VERBS3[verb], parts = match[3].split("|").map(squash9);
+    const verb = match[2].toLowerCase(), op = VERBS3[verb], parts = match[3].split("|").map(squash10);
     let name = (match[1] || parts.shift() || "").replace(/^name\s*:\s*/i, "");
     if (EMPTY.test(name) && !parts.some((part) => part && !NO_VALUE.test(part.replace(/^[^:]*:\s*/, "")))) {
       none = true;
       continue;
     }
     const fields = { ties: [], kind: ["pet", "new pet"].includes(verb) ? "pet" : "", why: "", when: "", newName: "", profile: [] };
-    let loose = "";
+    let loose = "", verdict = op, other = "";
+    const turned = op === "changed" && /^(.+?)\s+(?:has\s+|is\s+)?(?:turn(?:ed|s)|now)\s+(.+)$/i.exec(name);
+    if (turned && /\d|years? old/.test(numberAtEnd(` ${turned[2]}`))) {
+      name = turned[1];
+      parts.push(`Age: ${turned[2]}`);
+    }
+    if (op === "died") {
+      const cause = /^(.+?)(?:\s+[-\u2013\u2014]\s+|\s+(?:of|from|by|in|during)\s+(?=(?:an?|the|old|his|her|their|childbirth|battle)\b))(.+)$/.exec(name);
+      if (cause && !tiesOf(cause[2]).length && !tiesOf(name).length) {
+        name = cause[1];
+        parts.push(`Why: ${cause[2]}`);
+      }
+    }
+    const renamed = op === "changed" && /^([^\u2192\u21D2]{1,80}?)\s*(?:\u2192|\u21D2|-+>|=+>)\s*(.{1,80})$/.exec(name);
+    if (renamed && !/\d/.test(name) && isNameLike(renamed[2])) {
+      name = renamed[1];
+      fields.newName = cleanName(renamed[2]);
+    }
+    const aged = /^(.+?)(?:,\s*|\s*\(\s*)(\d{1,3}(?: years? old)?)\s*\)?$/.exec(name);
+    if (aged) {
+      name = aged[1];
+      parts.push(`Age: ${aged[2]}`);
+    }
+    if (/[\u2020\u271D\u2620]/u.test(name)) {
+      name = name.replace(/\s*[\u2020\u271D\u2620]\uFE0F?\s*/gu, " ");
+      fields.dead = true;
+    }
     const inBrackets = /^(.+?)\s*\(([^()]+)\)\s*\.?$/.exec(name), joined = /^([^,]{1,60}?)(?:,\s+|\s+[-\u2013\u2014]\s+|\s+is\s+)(.+)$/.exec(name);
     if (inBrackets) {
       name = inBrackets[1];
       const ties = tiesOf(inBrackets[2]);
       if (ties.length)
         fields.ties.push(...ties);
+      else if (GONE2.test(inBrackets[2]) && op !== "died")
+        fields.dead = true;
+      else if (/^[A-Za-z][A-Za-z ]{1,24}:\s/.test(inBrackets[2]))
+        parts.push(inBrackets[2]);
       else
         fields.why = inBrackets[2];
     } else if (joined && tiesOf(joined[2]).length) {
@@ -11400,7 +12593,37 @@ function familyOps(body, dropped) {
     for (const part of parts) {
       if (!part || PLACEHOLDER3.test(part))
         continue;
-      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf3(pair[1]) : "", value = squash9(pair ? pair[2] : part);
+      if (fields.kind === "pet" && /^(?:belongs to|owned by|property of) /i.test(part)) {
+        fields.ties.push({ ...roleOf("pet"), ...anchorsOf(part.replace(/^\S+ \S+ /, "")) });
+        continue;
+      }
+      if (fields.kind === "pet" && !part.includes(":") && part.split(" ").length < 4 && !tiesOf(part).some((tie) => tie.to.length) && !/\s(?:of|to)\s/i.test(part) && roleOf(part.split(" ").at(-1))?.type === "pet" && !/^pet$/i.test(part)) {
+        fields.profile.push(["Species", part]);
+        continue;
+      }
+      if (verb === "adopted" && /^by \S/i.test(part)) {
+        fields.ties.push({ ...roleOf("adopted child"), ...anchorsOf(part.slice(3)) });
+        continue;
+      }
+      if (/^(?:dead|deceased|late|passed away|no longer alive)$/i.test(part)) {
+        fields.dead = true;
+        continue;
+      }
+      const gone = op === "changed" && /^(?:has |was |is )?(?:died|passed away|killed|dead)\b[\s,]*(?:(?:of|from|in|by)\s+)?(.*)$/i.exec(part);
+      if (gone) {
+        fields.dead = true;
+        fields.why ||= clip6(gone[1], FAMILY_TRACKING_LIMITS.why);
+        continue;
+      }
+      if (op === "changed" && /^(?:status|state|condition|life|alive)\s*:\s*(?:alive|living|yes|survived|lives|returned)\b/i.test(part)) {
+        verdict = "alive";
+        continue;
+      }
+      if (op === "changed" && /^(?:\d+|[a-z]+(?:-[a-z]+)?) years? old$/i.test(part)) {
+        fields.profile.push(["Age", part]);
+        continue;
+      }
+      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf3(pair[1]) : "", value = squash10(pair ? pair[2] : part);
       if (!value || PLACEHOLDER3.test(value) || key !== "why" && NO_VALUE.test(value))
         continue;
       if (key === "tie" || !pair) {
@@ -11415,7 +12638,7 @@ function familyOps(body, dropped) {
           fields.why = clip6(value, FAMILY_TRACKING_LIMITS.why);
         continue;
       }
-      if (GONE.test(key === "kind" ? value : /^(?:condition|state|life|alive)$/i.test(pair[1]) ? value : "") || /^(?:deceased|dead|died|passed away)$/i.test(pair[1]) && !/^(?:no|not|false|alive)\b/i.test(value)) {
+      if (GONE2.test(key === "kind" ? value : /^(?:condition|state|life|alive)$/i.test(pair[1]) ? value : "") || /^(?:deceased|dead|died|passed away)$/i.test(pair[1]) && !/^(?:no|not|false|alive)\b/i.test(value)) {
         fields.dead = true;
         continue;
       }
@@ -11434,7 +12657,7 @@ function familyOps(body, dropped) {
         if (tie)
           fields.ties.push(tie);
       } else if (fields.profile.length < 24)
-        fields.profile.push([squash9(pair[1]).slice(0, 70), clip6(value.replace(/^.{1,120}?\s*(?:\u2192|\u21D2|-+>|=+>)\s*(?=\S)/, ""), FAMILY_TRACKING_LIMITS.value)]);
+        fields.profile.push([squash10(pair[1]).replace(/^(?:new|current)\s+/i, "").slice(0, 70), clip6(nowSaid(value), FAMILY_TRACKING_LIMITS.value)]);
     }
     if (loose && !fields.ties.length) {
       const pet = fields.kind === "pet" && /^(?:an?\s+|the\s+)?(.+?) (?:of|to) (.+)$/i.exec(loose);
@@ -11443,14 +12666,44 @@ function familyOps(body, dropped) {
       } else
         fields.why ||= clip6(loose, FAMILY_TRACKING_LIMITS.why);
     }
+    for (const pair of fields.profile) {
+      const cut = /^age$/i.test(pair[0]) && /^([^-\u2013\u2014(]{1,24}?)\s+[-\u2013\u2014]\s+(.+)$/.exec(pair[1]);
+      if (cut) {
+        pair[1] = cut[1];
+        fields.why ||= cut[2];
+      }
+    }
     name = cleanName(name.replace(/^the\s+(?=\p{Ll})/u, ""));
+    if (isNobody(name)) {
+      const tie = /^(?:none|no|nobody|n\/?a|-+)/i.test(name) ? null : fields.ties.find((item) => item.type !== "pet");
+      if (!tie) {
+        dropped.count++;
+        continue;
+      }
+      name = tie.to[0] ? `${tie.to[0]}'s ${tie.label.toLowerCase()}` : tie.label;
+    }
+    if (op === "changed" && fields.dead)
+      verdict = "died";
+    if (verdict === "died" && isUnsure(fields.why)) {
+      dropped.count++;
+      continue;
+    }
     if (PLACEHOLDER_NAME.test(name))
       continue;
     if (!/\p{L}/u.test(name) || name.length > FAMILY_TRACKING_LIMITS.name) {
       dropped.count++;
       continue;
     }
-    const people = namesOf(name), wedding = /^(?:married|wed|engaged|betrothed)$/.test(verb) && !fields.ties.length && { ...roleOf(/engaged|betrothed/.test(verb) ? "betrothed" : "spouse"), to: people.slice(1, 2), maybe: [] };
+    if (op === "changed" && verdict === op && !fields.profile.length && !fields.ties.length && !fields.newName) {
+      dropped.count++;
+      continue;
+    }
+    let people = namesOf2(name);
+    if (op === "ended" && people.length === 2 && !fields.ties.length) {
+      other = people[1];
+      people = people.slice(0, 1);
+    }
+    const wedding = /^(?:married|wed|engaged|betrothed)$/.test(verb) && !fields.ties.length && { ...roleOf(/engaged|betrothed/.test(verb) ? "betrothed" : "spouse"), to: people.slice(1, 2), maybe: [] };
     if (wedding) {
       ops.push({ op, name: people[0], verb, ...fields, ties: [wedding] });
       continue;
@@ -11465,7 +12718,7 @@ function familyOps(body, dropped) {
       });
     }
     for (const one of people)
-      ops.push({ op, name: one, verb, ...fields, ties });
+      ops.push({ op: verdict, name: one, verb, ...fields, ties, ...other ? { other } : {} });
   }
   return { ops, none };
 }
@@ -11608,10 +12861,10 @@ function fieldFor(template, said) {
   const text = fold9(said), exact = template.find((item) => fold9(item.label) === text || fold9(item.id) === text) || template.find((item) => item.label.split("/").some((part) => fold9(part) === text));
   if (exact)
     return exact.id;
-  const usual = PROFILE_NAMES.find(([, pattern]) => pattern.test(squash9(said).toLowerCase()))?.[0];
+  const usual = PROFILE_NAMES.find(([, pattern]) => pattern.test(squash10(said).toLowerCase()))?.[0];
   return usual && template.some((item) => item.id === usual) ? usual : "";
 }
-var isProfileWord = (said) => PROFILE_NAMES.some(([, pattern]) => pattern.test(squash9(said).toLowerCase()));
+var isProfileWord = (said) => PROFILE_NAMES.some(([, pattern]) => pattern.test(squash10(said).toLowerCase()));
 var PET_FIELDS = new Set(["age", "species", "appearance", "personality", "needs"]);
 var sameValue = (a, b) => {
   const plain = (text) => fold9(text).replace(/\b(?:years?|yrs?|old|of age|about|around)\b/g, " ").replace(/\s+/g, " ").trim();
@@ -11671,12 +12924,16 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
   }
   const nearTo = (name) => {
     const said = nameParts(name), house = said.core.length === 1 && isHouseName(said.core[0], [...everyName(), ...players]);
-    return others().filter((item) => !describedAs(item.name)).map((item) => ({ item, ...compareNames(name, item.name) })).filter((hit) => hit.how && !(hit.marked && hit.how === "longer") && !apart(said.sex, sexOf(bot, hit.item.id))).map((hit) => ({ ...hit, weak: hit.weak || house && hit.how !== "same" }));
+    return others().map((item) => {
+      const own = namesOf(item).filter((one) => !describedAs(one)).map((one) => compareNames(name, one));
+      return { item, ...own.find((hit) => hit.how === "same") ?? own.find((hit) => hit.how) };
+    }).filter((hit) => hit.how && !(hit.marked && hit.how === "longer") && !apart(said.sex, sexOf(bot, hit.item.id))).map((hit) => ({ ...hit, weak: hit.weak || house && hit.how !== "same" }));
   };
+  const entitled = (name) => others().find((item) => fold9(item.name) === fold9(name)) ?? bot.members.find((item) => isAlso(item, name));
   function find(name) {
     if (isPlayer(name))
       return person(root);
-    const said = fold9(name), exact = others().find((item) => fold9(item.name) === said);
+    const said = fold9(name), exact = entitled(name);
     if (exact)
       return exact;
     const role = describedAs(name);
@@ -11736,7 +12993,7 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
     return verdict;
   }
   function subject(op) {
-    const said = fold9(op.name), exact = others().find((item) => fold9(item.name) === said);
+    const exact = entitled(op.name);
     if (isPlayer(op.name))
       return person(root);
     if (exact)
@@ -11855,7 +13112,9 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
       const id = fieldFor(bot.template, said);
       if (!id || member.kind === "pet" && !PET_FIELDS.has(id) || typeof value !== "string" || !value.trim())
         continue;
-      found[id] = found[id] ? clip6(`${found[id]}; ${value}`, FAMILY_TRACKING_LIMITS.value) : clip6(value, FAMILY_TRACKING_LIMITS.value);
+      const aspect = id === "appearance" && /^(?:hair|eyes)$/i.test(squash10(said)) ? squash10(said) : "", told = aspect ? `${upper(aspect.toLowerCase())}: ${value}` : value, before = found[id] ?? (aspect ? member.profile[id] : "");
+      const kept = aspect ? list4(before?.split(/;\s*/)).filter((piece) => !new RegExp(`^${aspect}:`, "i").test(piece)).join("; ") : before;
+      found[id] = clip6(kept ? `${kept}; ${told}` : told, FAMILY_TRACKING_LIMITS.value);
     }
     return found;
   };
@@ -11897,7 +13156,10 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
     if (!member) {
       const first = targets.find((item) => item.to.some((target) => target.member)), to = first.to.find((target) => target.member).member;
       const nameless = !described && holders(first.tie, to.id, true).filter((item) => describedAs(item.name) && !coming.has(fold9(item.name)));
-      if (nameless && nameless.length === 1) {
+      const spouse = first.tie.type === "partner" && holders(first.tie, to.id, false).filter((item) => !describedAs(item.name) && nameParts(item.name).core[0] === nameParts(op.name).core[0]);
+      if (spouse && spouse.length === 1)
+        member = spouse[0];
+      else if (nameless && nameless.length === 1) {
         member = nameless[0];
         member.name = clip6(op.name, FAMILY_TRACKING_LIMITS.name);
         changed = true;
@@ -11966,22 +13228,27 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
   function change(op, reply) {
     const at = reply.index + 1, member = about(op);
     if (!member) {
-      if (op.ties.length && member === null)
-        return family({ ...op, op: "family" }, reply, true);
+      const described = member === null && op.newName && !op.ties.length && describedAs(op.name);
+      if ((op.ties.length || described) && member === null)
+        return family({ ...op, op: "family", ...described ? { name: op.newName, ties: [described] } : {} }, reply, true);
       skipped(member === false ? "unclear" : "unknown", at, op.name);
       return true;
     }
     let changed = false;
     if (op.name && op.ties.length)
       family({ ...op, op: "family", name: member.id === root ? op.name : member.name, profile: [], why: "" }, reply, true);
-    if (op.newName && member.id !== root && fold9(op.newName) !== fold9(member.name) && [null, member].includes(find(op.newName))) {
+    if (op.newName && member.id !== root && fold9(op.newName) !== fold9(member.name) && !isAlso(member, op.newName) && [null, member].includes(find(op.newName))) {
       member.name = clip6(op.newName, FAMILY_TRACKING_LIMITS.name);
       changed = true;
     }
     if (["custom", "pet"].includes(member.kind)) {
       const said = profileOf(member, op.profile), changes = [];
-      for (const [id, value] of Object.entries(said)) {
-        const before = member.profile[id] || "";
+      for (const [id, told] of Object.entries(said)) {
+        const before = member.profile[id] || "", step = id === "height" && /^[+-]/.test(told);
+        if (step)
+          continue;
+        const more = /^\+\s*(?=\S)/.exec(told), years = more && id === "age" && /^\+\s*(\d{1,3})\b/.exec(told), old = years && /\d+/.exec(before);
+        const value = !more ? told : years ? old ? before.replace(/\d+/, (number) => String(Number(number) + Number(years[1]))) : before : [before, told.slice(more[0].length)].filter(Boolean).join("; ");
         if (sameValue(before, value))
           continue;
         if (id === "clothing" && before && Object.keys(said).length === 1 && !op.why)
@@ -12006,7 +13273,11 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
       skipped(member === false ? "unclear" : "unknown", at, op.name);
       return;
     }
-    const other = op.ties.flatMap((tie) => tie.to.length ? tie.to.map(find) : [person(root)]).filter(Boolean), type = op.ties[0]?.type;
+    const other = op.other ? [find(calledNow(op.other))].filter(Boolean) : op.ties.flatMap((tie) => tie.to.length ? tie.to.map(find) : [person(root)]).filter(Boolean), type = op.ties[0]?.type;
+    if (op.other && !other.length) {
+      skipped("unknown", at, op.other);
+      return;
+    }
     const mine = bot.relations.filter((item) => (item.from === member.id || item.to === member.id) && (!other.length || other.some((one) => item.from === one.id || item.to === one.id)) && (type ? item.type === type : ["partner", "guardian", "pet"].includes(item.type)) && !isFormerTie(item));
     let open = mine.filter((item) => ["partner", "guardian", "pet"].includes(item.type) || /adopt|step|foster|in-law/i.test(`${item.fromLabel} ${item.toLabel}`));
     if (!type && open.some((item) => item.type === "partner"))
@@ -12027,8 +13298,9 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
   function passing(op, reply, dead) {
     const at = reply.index + 1, member = about(op);
     if (!member || member.id === root) {
-      if (!member && dead && op.ties.length) {
-        family({ ...op, op: "family", dead: true }, reply, true);
+      const described = !member && member !== false && describedAs(op.name);
+      if (!member && dead && (op.ties.length || described)) {
+        family({ ...op, op: "family", dead: true, ties: op.ties.length ? op.ties : [described] }, reply, true);
       } else if (!member)
         skipped(member === false ? "unclear" : "unknown", at, op.name);
       return;
@@ -12067,6 +13339,7 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
     why: typeof raw.why === "string" ? raw.why : "",
     when: typeof raw.when === "string" ? raw.when : "",
     newName: typeof raw.newName === "string" ? raw.newName : "",
+    other: typeof raw.other === "string" ? raw.other : "",
     dead: raw.dead === true,
     ties: list4(raw.ties).filter((tie) => tie && typeof tie.type === "string" && typeof tie.label === "string" && typeof tie.role === "string" && Array.isArray(tie.to) && [...tie.to, ...list4(tie.maybe)].every((name) => typeof name === "string") && (tie.theirs === undefined || typeof tie.theirs === "string")),
     profile: list4(raw.profile).filter((pair) => Array.isArray(pair) && pair.length === 2)
@@ -12076,7 +13349,13 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
     if (typeof name !== "string" || typeof to !== "string" || isPlayer(name) || isPlayer(to))
       return;
     const bare = (text) => fold9(text).replace(/^(?:the|an?) /, ""), member = others().find((item) => bare(item.name) === bare(name)), said = clip6(to, FAMILY_TRACKING_LIMITS.name);
-    if (!member || ![null, member].includes(find(said)))
+    if (!member) {
+      const joined = bot.members.find((item) => isAlso(item, name));
+      if (joined && find(said) === null)
+        joined.also = alsoOf([...joined.also, said], joined.name, FAMILY_TRACKING_LIMITS.name);
+      return;
+    }
+    if (![null, member].includes(find(said)))
       return;
     member.name = said;
     book.add(name, said);
@@ -12091,6 +13370,7 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
       if (op?.op === "named")
         callThem(op);
     let waiting = reply.ops.filter((op) => op?.op !== "named").map(clean).filter(Boolean).map((op) => ({ ...op, name: calledNow(op.name), ties: op.ties.map((tie) => ({ ...tie, to: tie.to.map(calledNow) })) }));
+    waiting = waiting.flatMap((op) => op.op === "changed" && /^(?:every(?:one|body)|all(?: of them)?|(?:the )?(?:whole |entire )?family)$/i.test(op.name) && op.profile.length && op.profile.every(([said, value]) => /^age$/i.test(said) && /^\+\s*\d/.test(value)) ? others().filter((item) => !item.deceased && /\d/.test(item.profile.age || "")).map((item) => ({ ...op, name: item.name })) : [op]);
     const bringing = waiting.filter((op) => ["family", "born"].includes(op.op));
     around = waiting.flatMap((op) => [op.name, ...op.ties.flatMap((tie) => [...tie.to, ...list4(tie.maybe)])]);
     coming = new Set(bringing.map((op) => fold9(op.name)));
@@ -12117,7 +13397,7 @@ function projectFamily(stored, activeId, replies, { absorbed = [], user = "", al
   return view;
 }
 var lower = (text) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
-var stripped = (text) => squash9(text).replace(/[.;\s]+$/, "");
+var stripped = (text) => squash10(text).replace(/[.;\s]+$/, "");
 function inOrder(bot) {
   const order = [bot.rootId], seen = new Set(order);
   for (const id of order)
@@ -12146,7 +13426,7 @@ function inOrder(bot) {
   });
 }
 function familyPrompt(view, { user = "", tracking = true, near = [] } = {}) {
-  const who = squash9(user) || "{{user}}", bot = view?.active;
+  const who = squash10(user) || "{{user}}", bot = view?.active;
   if (!bot)
     return "";
   const nameOf = (id) => id === bot.rootId ? who : clip6(bot.members.find((item) => item.id === id)?.name, 60);
@@ -12184,7 +13464,7 @@ function familyPrompt(view, { user = "", tracking = true, near = [] } = {}) {
       out.push(!view.seen && !list4(bot.removed).length ? `Nobody is on ${who}'s family tree yet. In this reply only, add this hidden block ${where}. List each relative, spouse, guardian or pet that the persona, a card or the lore already gives ${who}, or write "Family: none":` : `Nobody is on ${who}'s family tree yet, and most replies change nothing about that. Only when this reply names a relative, spouse, guardian or pet of ${who}, or one joins the family, add this hidden block ${where}:`);
     else
       out.push(`- Only when this reply names a new relative or changes something here, such as a marriage, birth, adoption, pet, birthday, parting or death, report it ${where}. Most replies need none:`);
-    out.push("<!--<Family_Update>", `Family: Name | Mother of ${who} | Kind: lore, story or pet | Age: \u2026 | Appearance: \u2026`, ...empty ? [] : ["Changed: Name | Age: the new one | Why: what happened", `Ended: Name | Wife of ${who} | Why: \u2026`, "Died: Name | Why: \u2026"], "</Family_Update>-->", `- The tie names the other person: "Daughter of ${who} and Name", "Husband of Name". Give the closest one known. Only ${who}'s relatives by blood, marriage or adoption, betrothed or spouse, guardians, wards and pets, and the relatives of those; no friends, crushes or households.`, `- Kind is lore for someone a card or the lore already describes, story for someone this chat made up. Only story people and pets carry details, in short phrases: ${fields.join(", ")}${fields.length ? "" : "none"}. Leave out what was not said.`, `- Never guess a tie from a surname, closeness or a word like "sister" used in affection. A secret or suspected tie stays out until ${who} learns it for certain.${empty ? "" : ` Someone without a name goes by the tie, such as "${who}'s mother"; once it is known: Changed: ${who}'s mother | Name: the name.`}`, ...empty ? [] : ["- Changed is for a birthday, growing up or a lasting change, not for clothes, moods or health of the day."]);
+    out.push("<!--<Family_Update>", `Family: Name | Mother of ${who} | Kind: lore, story or pet | Age: \u2026 | Appearance: \u2026`, ...empty ? [] : ["Changed: Name | Age: the new one | Why: what happened", `Ended: Name | Wife of ${who} | Why: \u2026`, "Died: Name | Why: \u2026"], "</Family_Update>-->", `- The tie names the other person: "Daughter of ${who} and Name", "Husband of Name", or "Late father of Name" once dead. Give the closest one known. Only ${who}'s relatives by blood, marriage or adoption, betrothed or spouse, guardians, wards and pets, and the relatives of those; no friends, crushes or households.`, `- Kind is lore for someone a card or the lore already describes, story for someone this chat made up. Only story people and pets carry details, in short phrases: ${fields.join(", ")}${fields.length ? "" : "none"}. Leave out what was not said.`, `- Never guess a tie from a surname, closeness or a word like "sister" used in affection. A secret or suspected tie stays out until ${who} learns it for certain.${empty ? "" : ` Someone without a name goes by the tie, such as "${who}'s mother"; once it is known: Changed: ${who}'s mother | Name: the name.`}`, ...empty ? [] : ["- Changed is for a birthday, growing up or a lasting change, not for clothes, moods or health of the day. Write the whole detail as it is now."]);
   }
   out.push("</Current_Family>");
   return out.join(`
@@ -12240,9 +13520,9 @@ var rivalTrackingDefaults = Object.freeze({
   "rivalState.tailIndex": -1,
   "rivalState.tailKeys": Object.freeze([])
 });
-var squash10 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash11 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip7 = (text, max) => {
-  const clean = squash10(text);
+  const clean = squash11(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
 var fold10 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -12265,7 +13545,7 @@ var LABELS4 = [
   ["place", /^(?:place|location|where|last seen|seen)$/]
 ];
 var labelOf4 = (raw) => {
-  const key = squash10(raw).toLowerCase();
+  const key = squash11(raw).toLowerCase();
   return LABELS4.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
 var VERBS4 = {
@@ -12289,19 +13569,54 @@ var VERBS4 = {
   skill: "learned",
   weakness: "learned",
   seen: "seen",
-  "last seen": "seen"
+  "last seen": "seen",
+  state: "condition",
+  health: "condition"
 };
 var VERB_ALT4 = Object.keys(VERBS4).sort((a, b) => b.length - a.length).join("|");
-var NAMELESS = new RegExp(`^()(${VERB_ALT4})\\s*:\\s*(.*)$`, "i");
-var NAMED3 = new RegExp(`^([^:|]{1,80}?)\\s*[.:]\\s*(${VERB_ALT4})\\s*:\\s*(.*)$`, "i");
-var lineOf2 = (row) => NAMELESS.exec(row) || NAMED3.exec(row);
+var NAMELESS = new RegExp(`^()(${VERB_ALT4})(?: ?#?\\d{1,2})?\\s*:\\s*(.*)$`, "i");
+var NAMED4 = new RegExp(`^([^:|]{1,80}?)\\s*[.:]\\s*(${VERB_ALT4})(?: ?#?\\d{1,2})?\\s*:\\s*(.*)$`, "i");
+var lineOf2 = (row) => NAMELESS.exec(row) || NAMED4.exec(row);
+var CELLS = new RegExp(`^([^:|]{1,80}?)\\s*(?:\\|\\s*|\\.\\s*)(${VERB_ALT4})\\s*[:|=]\\s*(.*)$`, "i");
+var KIND_SAID = new RegExp(`^([^:|]{1,80}?)\\s*\\.\\s*(${VERB_ALT4})\\s*\\(([^()|:]{1,40})\\)\\s*:\\s*(.*)$`, "i");
+var WRAPPED = new RegExp(`^([^:|()[\\]]{1,80}?)\\s*[([](${VERB_ALT4})[)\\]]\\s*[:|=]\\s*(.*)$`, "i");
+var APART2 = new RegExp(`^([^:|]{1,80}?)\\s*(?:-+>|=>|[\u2192\u21D2>/,\u2013\u2014]|\\s-)\\s*(${VERB_ALT4})\\s*[:=]\\s*(.*)$`, "i");
+var BESIDE = new RegExp(`^(\\p{Lu}[^:|.]{0,79}?)(?:['\u2019]s?)?\\s+(?:new |current )?(event|approach|attitude|stance|role|condition|status|learned|last seen)\\s*[:=]\\s*(.*)$`, "iu");
+var LED = new RegExp(`^(?:rival|name|character|who)\\s*:\\s*([^|:]{1,80}?)\\s*\\|\\s*((?:${VERB_ALT4})\\s*:.*)$`, "i");
+var AFTER2 = new RegExp(`^(${VERB_ALT4})\\s*(?:\\|\\s*([^|]+\\|.*)|[([]([^()[\\]|:]{1,80})[)\\]]\\s*[:|]\\s*(.*))$`, "i");
+var TITLED2 = /^(?:name|character|who)\s*:\s*([^|:]{1,80})$/i;
+var NO_NAME = /^(?:known|current|currently|new|the|his|her|their|its|last|main|other|another|no|any|this|that|latest|overall|rivals?|field|value)$/i;
+var THEIRS = /^(?:his|her|their|its|the)$/i;
+var FIELD_AHEAD = /\s*[,;/]\s*(?=(?:Kind|About|Cause|Tie|Said|Wants|Approach|Role|Condition|Place|Why)\s*:)|(?<=[.!?"\u201D)])\s+(?=(?:Kind|About|Cause|Tie|Said|Wants)\s*:)/g;
+var REPORT_AHEAD2 = /(?<=[.!?][)"\u201D]?|[);,])\s+(?=\p{Lu}[^|.:]{0,60}\.(?:Event|Approach|Role|Condition|Learned|New)\s*:)/gu;
+function canon(row) {
+  const text = row.replace(REPORT_AHEAD2, (gap, at) => row[at - 1] !== "," || row.lastIndexOf(":", at) > 0 ? " | " : gap).replace(/[,;] \| /g, " | ").replace(FIELD_AHEAD, " | "), led = LED.exec(text);
+  if (led && !(/^rival/i.test(text) && /\|\s*(?:cause|said|wants|tie)\s*:/i.test(led[2])))
+    return `${led[1]}.${led[2]}`;
+  const kind = KIND_SAID.exec(text);
+  if (kind)
+    return `${kind[1]}.${kind[2]}: ${kind[4]}${VERBS4[kind[2].toLowerCase()] === "event" ? ` | Kind: ${kind[3]}` : ""}`;
+  if (lineOf2(text))
+    return text;
+  const after = AFTER2.exec(text);
+  if (after?.[2])
+    return `${after[1]}: ${after[2]}`;
+  if (after)
+    return VERBS4[after[1].toLowerCase()] === "event" && pick(KIND, after[3]) && !/\s/.test(after[3]) ? `${after[1]}: ${after[4]} | Kind: ${after[3]}` : /^(?:why|now|new|changed|updated?|current)$/i.test(after[3]) ? `${after[1]}: ${after[4]}` : `${after[3]}.${after[1]}: ${after[4]}`;
+  if (labelOf4(text.split(":")[0]))
+    return text;
+  const said = CELLS.exec(text) || WRAPPED.exec(text) || APART2.exec(text) || BESIDE.exec(text);
+  if (!said || NO_NAME.test(said[1]) && !THEIRS.test(said[1]))
+    return text;
+  return `${THEIRS.test(said[1]) ? "" : `${said[1]}.`}${said[2]}: ${said[3]}`;
+}
 var EMPTY_LINE3 = /^["'\u201C\u201D\u2018\u2019(]*(?:unknown|none|nothing(?: (?:yet|changed|new|happened))?|no changes?|unchanged|no (?:new )?(?:rivals?|rivalry|one|developments?|events?)\b.{0,60}|nobody\b.{0,60}|n\/a|not applicable|-+|\.+)\.?["'\u201C\u201D\u2018\u2019)]*\.?$/i;
 var EMPTY_HEAD = /^["'\u201C\u201D\u2018\u2019(]*(?:(?:unknown|none|nothing|no changes?|unchanged|nobody|no (?:new )?(?:rivals?|rivalry|one|developments?|events?))(?: (?:yet|changed|new|happened|here|so far|this time|in this (?:reply|scene)))*|n\/a|not applicable|-+|\.+)[.!]?["'\u201C\u201D\u2018\u2019)]*\.?$/i;
 var PLACEHOLDER_NAME2 = /^(?:\[[^\]]*\]|name|their name|the rival|rival|who)$/i;
 var PLACEHOLDER4 = /^(?:\[[^\]]*\]|short headline|headline|their own words or deed|what drives them|one sentence(?:,? .*)?|a skill or weakness .*|friendly, envious.*|declared, envy.*|stranger, acquaintance.*|contest, encounter.*|active, injured.*|rival, ally.*|why|how)$/i;
 var QUOTE = new Set(`"\u201C\u201D'\u2018\u2019`);
 function quotes(value) {
-  const text = squash10(value);
+  const text = squash11(value);
   if (!QUOTE.has(text[0]) || !QUOTE.has(text.at(-1)))
     return text;
   let from = 0, to = text.length;
@@ -12313,7 +13628,7 @@ function quotes(value) {
 }
 var trailingReason2 = (value) => {
   const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
-  return match && match[1] ? [squash10(match[1]), squash10(match[2])] : [squash10(value).replace(/\.$/, ""), ""];
+  return match && match[1] ? [squash11(match[1]), squash11(match[2])] : [squash11(value).replace(/\.$/, ""), ""];
 };
 var APPROACH = [
   ["friendship", /\b(?:friendship|befriend\w*|make friends|wants? to be friends)\b/i],
@@ -12332,7 +13647,7 @@ var CONDITION3 = [
   ["retired", /\b(?:ended|settled|retired|gave up|given up|concluded|resolved|withdrew|finished|is over|all over|over for good)\b|^over\b(?![- ](?:work|exert|whelm))/i]
 ];
 var DENIED2 = /\b(?:no longer|not|never|isn['\u2019]?t|wasn['\u2019]?t|aren['\u2019]?t|without|stopped being|formerly|former|once|previously)\s+(?:(?:an?|the|his|her|their|any|being|even|yet|really|quite|just|so|very|fully)\s+)*[\p{L}-]+(?: anymore| any ?more)?/giu;
-var undenied = (text) => squash10(text).replace(DENIED2, " ");
+var undenied = (text) => squash11(text).replace(DENIED2, " ");
 function first(table, text) {
   for (const clause of undenied(text).split(/[,;:]|\.\s|\s[-\u2013\u2014]+\s|\bbut\b|\band\b/i)) {
     let best = "", at = Infinity;
@@ -12349,7 +13664,7 @@ function first(table, text) {
   return "";
 }
 function stateOf(table, value) {
-  const text = squash10(value), change = /^(?:from\s+)?(.{2,30}?)\s+to\s+(.+)$/i.exec(text);
+  const text = squash11(value), change = /^(?:from\s+)?(.{2,30}?)\s+to\s+(.+)$/i.exec(text);
   const later = text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|then|turned|became|becomes?)\b/i).slice(1).map((part) => first(table, part)).filter(Boolean).at(-1);
   return later || change && first(table, change[1]) && first(table, change[2]) || first(table, text);
 }
@@ -12357,7 +13672,7 @@ var approachOf = (value) => stateOf(APPROACH, value);
 var roleOf2 = (value) => stateOf(ROLE2, value) || (/\b(?:no longer|not|stopped being)\s+(?:an?\s+|the\s+|his\s+|her\s+|their\s+)*(?:ally|allied|friend|companion|enemy|antagonist|villain|foe)\b/i.test(value) ? "rival" : "");
 var LAST_WORD = CONDITION3.filter(([id]) => ["active", "injured", "missing"].includes(id));
 function conditionOf2(value) {
-  const text = squash10(value);
+  const text = squash11(value);
   if (/\bback from the dead\b/i.test(text))
     return "active";
   const read = stateOf(CONDITION3, text);
@@ -12395,7 +13710,7 @@ var OTHER_PARTNER = [
   new RegExp(`\\b(?:of|to|by|for|with)\\s+(?:\\S+['\u2019]s|your|\\{\\{user\\}\\}['\u2019]s)\\s+(?:\\w+\\s+)?${SPOUSE}(?![a-z\xE9])`, "gi")
 ];
 function isPlayersPartner(tie, names) {
-  let text = squash10(tie);
+  let text = squash11(tie);
   for (const pattern of OTHER_PARTNER)
     text = text.replace(pattern, " ");
   const mine = (who) => /\{\{user\}\}|^you\b|\byour\b/i.test(who.trim()) || rivalNameWords(who).some((word) => names.some((name) => rivalNameWords(name).includes(word)));
@@ -12425,23 +13740,22 @@ var KIND = [
   ["encounter", /\b(?:encounter|meeting|met)\b/i]
 ];
 var pick = (table, value) => table.find(([, pattern]) => pattern.test(value))?.[0] || "";
-var unmark4 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
 function reportRows2(body) {
   const rows = [];
-  let owner = "", open = null, bare = false;
+  let owner = "", open = null, bare = false, title = null, headed = false;
   for (const raw of body.replace(/\r\n?/g, `
 `).replace(/\uFF1A/g, ":").replace(/\uFF5C/g, "|").replace(/\uFF0E/g, ".").split(`
 `)) {
-    const text = squash10(unmark4(raw.slice(0, TRACKING_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, "")).replace(/^\s*[-\u2022]\s*(?=\p{L})/u, ""));
+    const marked = /^\s*(?:#|\*\*[^*]+\*\*\s*$)/.test(raw), text = canon(squash11(plainRow(raw.slice(0, TRACKING_LIMITS.row).replace(/^\s*\|/, "")).replace(/^(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+|^\s*[-\u2022]\s*(?=\p{L})/u, "")));
     const pieces = [];
     for (const part of text.split("|")) {
-      const named = NAMED3.exec(part.trim());
+      const named = NAMED4.exec(part.trim());
       if (!pieces.length || named && !labelOf4(named[1]))
         pieces.push(part);
       else
         pieces[pieces.length - 1] += `|${part}`;
     }
-    for (const row of pieces.map(squash10)) {
+    for (const row of pieces.map(squash11)) {
       if (!row)
         continue;
       const pair = /^([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row), label = pair ? labelOf4(pair[1]) : "", line = lineOf2(row);
@@ -12450,10 +13764,18 @@ function reportRows2(body) {
         bare = false;
         continue;
       }
-      const header = /^([^|]{1,80}?)\s*:$/.exec(row);
+      const header = /^([^|]{1,80}?)\s*:$/.exec(row) ?? TITLED2.exec(row);
       if (line) {
+        if (title && !line[1]) {
+          owner = title.text;
+          rows.splice(rows.indexOf(title), 1);
+        }
+        title = null;
+        headed = false;
         if (line[1])
           owner = line[1];
+        else if (VERBS4[line[2].toLowerCase()] === "new" && line[3] && !approachOf(line[3].split("|")[0]))
+          owner = line[3].split("|")[0].trim();
         open = { text: row, op: VERBS4[line[2].toLowerCase()], owner: line[1] ? "" : owner };
         bare = !line[3];
         rows.push(open);
@@ -12461,41 +13783,76 @@ function reportRows2(body) {
         owner = header[1];
         open = null;
         bare = false;
+        headed = true;
       } else if (bare) {
         open.text += ` ${row}`;
         bare = false;
-      } else
-        rows.push({ text: row, owner: "" });
+      } else if (!headed && open?.op === "event" && open === rows.at(-1) && !row.includes(":") && /\s.*[.!?]["\u201D)]*$/.test(row))
+        open.text += labelOf4(open.text.split("|").at(-1).split(":")[0]) === "about" ? ` ${row}` : ` | ${row}`;
+      else {
+        rows.push({ text: headed && !row.includes(":") ? `${owner}: ${row.replace(/\|/g, ",")}` : row, owner: "" });
+        title = !/[|:]/.test(row) && (marked || /^[^\p{Ll}]/u.test(row) && !/[.!?]$/.test(row)) && row.split(" ").length <= 6 ? rows.at(-1) : null;
+      }
     }
   }
   return rows;
 }
-var cleanName2 = (text) => quotes(squash10(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/[\u2019']s$/, ""));
+var EMPTY_FACT = /^(?:none|nothing|no|unknown|not)\b(?: (?:seen|known|yet|new|shown|learn(?:ed|t)|revealed|told|so far|skills?|weakness(?:es)?|or|really))*[.!]?$/i;
+var cleanName2 = (text) => quotes(squash11(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/[\u2019']s$/, ""));
+var TABLE_HEAD2 = /^(?:rival|name|who|character)\s*\|\s*(?:field|what|type|change|event|update)\b[^:]*$/i;
+var LOOSE = /^([\p{Lu}\p{Lo}](?:[^:|().]|\.\s){0,60}?)\s*:\s*([^:|]+)$/u;
+var CAUSE_AFTER = /^([^,;\u2013\u2014]{2,40}?)\s*(?:[,;\u2013\u2014]|\s[-/]|\bbecause\b|\bsince\b)\s*(?:because |since |as )?(\S+ .+)$/i;
+var READ = { approach: (value) => approachOf(value), role: (value) => roleOf2(value), condition: (value) => conditionOf2(value) };
+function stateAndCause(key, text) {
+  const [value, why] = trailingReason2(text), cut = why ? null : CAUSE_AFTER.exec(value), state = cut && READ[key](cut[1]);
+  if (key === "condition" && conditionOf2(value) === "deceased" && isUnsure(why))
+    return [`presumed ${value}`, why];
+  return cut && state && READ[key](value) === state && !READ[key](cut[2]) ? [cut[1], cut[2]] : [value, why];
+}
 function rivalOps(body, dropped) {
   const ops = [];
   for (const { text: row, owner } of reportRows2(body)) {
-    if (EMPTY_LINE3.test(row))
+    if (EMPTY_LINE3.test(row) || saysNoNews(row) || TABLE_HEAD2.test(row))
       continue;
-    const match = lineOf2(row);
+    const match = lineOf2(row), loose = match ? null : LOOSE.exec(row);
+    if (loose && !EMPTY_HEAD.test(loose[2]) && !saysNoNews(loose[2])) {
+      ops.push({ op: "loose", name: cleanName2(loose[1]), value: loose[2], reason: "", fields: {} });
+      continue;
+    }
     if (!match) {
-      dropped.count++;
+      if (!loose)
+        dropped.count++;
       continue;
     }
     const verb = match[2].toLowerCase(), op = VERBS4[verb], fields = {};
     let name = cleanName2(match[1] || owner);
-    const parts = match[3].split("|").map(squash10);
+    const parts = match[3].split("|").map(squash11);
     let head = (parts.shift() || "").slice(0, TRACKING_LIMITS.field);
     for (const long of parts) {
-      const part = long.slice(0, TRACKING_LIMITS.field), pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf4(pair[1]) : "", value = pair ? squash10(pair[2]) : "";
-      if (!pair && part && !fields.about) {
-        fields.about = part;
+      const part = long.slice(0, TRACKING_LIMITS.field), pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf4(pair[1]) : "", value = pair ? squash11(pair[2]) : "";
+      if (!pair && part) {
+        if (op === "learned") {
+          head += `; ${part}`;
+          continue;
+        }
+        const short = part.split(" ").length <= 2, slot = op === "event" ? short && !fields.kind && pick(KIND, part) ? "kind" : "about" : op !== "new" ? "about" : short && !fields.approach && !approachOf(head) && approachOf(part) ? "approach" : short && !fields.cause && pick(CAUSE, part) ? "cause" : short && !fields.tie && pick(TIE, part) ? "tie" : !fields.said ? "said" : "wants";
+        if (!PLACEHOLDER4.test(part) && !EMPTY_HEAD.test(part)) {
+          if (!fields[slot])
+            fields[slot] = part;
+          else if (slot === "about")
+            fields.more ??= part;
+        }
         continue;
       }
-      if (!key || !value || PLACEHOLDER4.test(value))
+      if (op === "learned" && !key && value && VERBS4[squash11(pair[1]).toLowerCase()] === "learned") {
+        head += `; ${part}`;
+        continue;
+      }
+      if (!key || !value || PLACEHOLDER4.test(value) || EMPTY_HEAD.test(value) || saysNoNews(value))
         continue;
       fields[key] = key === "about" && fields.about ? `${fields.about} ${value}` : value;
     }
-    if (EMPTY_HEAD.test(head))
+    if (EMPTY_HEAD.test(head) || op !== "event" && saysNoNews(head) || op === "learned" && EMPTY_FACT.test(head))
       continue;
     if (op === "event") {
       fields.kind ??= ["contest", "duel"].includes(verb) ? "contest" : "";
@@ -12505,7 +13862,7 @@ function rivalOps(body, dropped) {
       }
       for (const key of ["approach", "role", "condition"])
         if (fields[key]) {
-          const [value, why] = trailingReason2(fields[key]);
+          const [value, why] = stateAndCause(key, fields[key]);
           fields[key] = value;
           if (why)
             fields.why ??= why;
@@ -12515,7 +13872,17 @@ function rivalOps(body, dropped) {
       const [said, note] = trailingReason2(head);
       name = cleanName2(said);
       head = fields.approach || note;
+      if (/^(?:friendly|envious|hostile|friendship)$/i.test(name)) {
+        dropped.count++;
+        continue;
+      }
     }
+    if (op === "new" && (isNobody(name) || /^(?:some|any|every)(?:one|body)$/i.test(name))) {
+      dropped.count++;
+      continue;
+    }
+    if (op === "new")
+      name = name.replace(/\s*\([^()]*\)$/, "");
     const blankName = PLACEHOLDER_NAME2.test(name), blankHead = op === "new" ? PLACEHOLDER4.test(head) : !head || PLACEHOLDER4.test(head);
     if (blankName || op !== "new" && blankHead) {
       if (!blankName || !blankHead)
@@ -12526,7 +13893,9 @@ function rivalOps(body, dropped) {
       dropped.count++;
       continue;
     }
-    const [value, why] = op === "event" || op === "learned" ? [head, ""] : trailingReason2(head);
+    const [value, why] = op === "event" || op === "learned" ? [head, ""] : READ[op] ? stateAndCause(op, head) : trailingReason2(head);
+    if (READ[op] && saysNoNews(why))
+      continue;
     ops.push({ op, name, value: quotes(value), reason: clip7(fields.why || why, TRACKING_LIMITS.line), fields });
   }
   return ops;
@@ -12587,6 +13956,7 @@ function isRefused(name, marks) {
   const words = rivalNameWords(name);
   return marks.includes(storyTrigger(name)) || (words.length === 1 ? marks.includes(mark("part", words[0])) : words.some((word) => marks.includes(mark("story", word))));
 }
+var apart2 = (name) => name.split(/\s*[,;&+/\u3001\uFF0C]\s*|\s+(?:and|und|et|y|\u0438)\s+/iu).map(squash11).filter(Boolean);
 function projectRivals(stored, replies, { absorbed = [], tail = null, playerNames = [], partners = new Set, timeAt = null, placeAt = null } = {}) {
   const data = normalizeRivalData(stored ?? { proposals: [], established: [], dismissedTriggers: [] });
   const view = { data, events: [], lastUpdate: null, dropped: 0 };
@@ -12679,7 +14049,7 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
     return true;
   }
   const said = (op) => {
-    const words = op.fields.said ? squash10(op.fields.said) : "";
+    const words = op.fields.said ? squash11(op.fields.said) : "";
     return [words, op.fields.about].filter(Boolean).join(" ") || op.reason || "";
   };
   function record(rival, { title, summary = "", kind = "encounter", delta = {}, place = "" }, reply, at) {
@@ -12703,6 +14073,15 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
     });
     makeEventRoom(rival.events);
     return true;
+  }
+  function whom(op) {
+    const own = data.established.find((rival) => fold10(rival.profile.name) === fold10(op.name)), listed = data.established.filter((rival) => !["deceased", "retired"].includes(knownOf(rival).condition));
+    if (!op.name || own)
+      return [own ?? whose(op)].filter(Boolean);
+    if (/^both(?: (?:of them|rivals))?$/i.test(op.name) && listed.length === 2)
+      return listed;
+    const each = [...new Set(apart2(op.name).map((name) => findRivalByName(data.established, name)).filter(Boolean))];
+    return each.length > 1 ? each : [whose(op)].filter(Boolean);
   }
   function whose(op) {
     if (op.name)
@@ -12737,12 +14116,38 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
       }
       const op = { ...raw, name: typeof raw.name === "string" ? book.of(raw.name) : "", value: typeof raw.value === "string" ? raw.value : "", reason: typeof raw.reason === "string" ? raw.reason : "", fields: raw.fields && typeof raw.fields === "object" ? raw.fields : {} };
       if (op.op === "new") {
-        if (propose(op, reply, at))
-          changed = true;
+        const names = apart2(op.name), several = names.length > 1 && names.every((part) => /^[^\p{Ll}]/u.test(part) && !/\s(?:of|the)\s/i.test(part));
+        for (const name of several ? names : [JOINED.test(op.name) ? op.name : op.name.replace(/,.*$/, "")])
+          if (propose({ ...op, name }, reply, at))
+            changed = true;
         continue;
       }
-      const rival = whose(op);
-      if (!rival) {
+      const lead = op.name || op.op === "loose" ? null : /^([^:|\u2013\u2014\u2192,(]{2,80}?)\s*(?:-+>|[:\u2013\u2014\u2192,]|\s-|$)\s*(.*)$/u.exec(op.value), led = lead && data.established.find((rival) => {
+        const own = rivalNameWords(rival.profile.name);
+        return rivalNameWords(lead[1]).every((word) => own.includes(word));
+      });
+      if (led && (lead[2] || op.fields.about)) {
+        op.name = led.profile.name;
+        op.value = lead[2] || op.fields.about;
+        if (!lead[2])
+          op.fields = { ...op.fields, about: op.fields.more || "" };
+        if (READ[op.op] && !op.reason)
+          [op.value, op.reason] = stateAndCause(op.op, op.value);
+      }
+      const rivals = whom(op);
+      if (op.op === "loose") {
+        const state = squash11(op.value).split(" ").length < 3 ? ["condition", "approach", "role"].find((key) => READ[key](op.value)) : "";
+        if (!rivals.length || !(state || squash11(op.value).split(" ").length > 2) || /^(?:still|remains?|same|unchanged|no)\b/i.test(op.value)) {
+          view.dropped++;
+          continue;
+        }
+        op.op = state || "event";
+        if (state)
+          [op.value, op.reason] = stateAndCause(state, op.value);
+        else
+          op.value = upper2(op.value);
+      }
+      if (!rivals.length) {
         if (!op.name || !(findRivalByName(data.proposals, op.name) || isRefused(op.name, data.dismissedTriggers) || isPlayer(op.name))) {
           view.dropped++;
           if (op.name)
@@ -12750,49 +14155,51 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
         }
         continue;
       }
-      if (!entries.has(rival))
-        entries.set(rival, { events: [], delta: {}, titles: [], notes: [], learned: [], place: "" });
-      const entry = entries.get(rival), known = { ...knownOf(rival), ...entry.delta };
-      const set = (key, value, title) => {
-        if (!value) {
-          view.dropped++;
-          return;
-        }
-        if (known[key] === value)
-          return;
-        entry.delta[key] = value;
-        entry.titles.push(title);
-        if (op.reason)
-          entry.notes.push(upper2(op.reason));
-      };
-      if (op.op === "event") {
-        entry.events.push({ title: op.value, summary: [op.fields.about, op.reason].filter(Boolean).join(" "), kind: pick(KIND, op.fields.kind || "") || pick(KIND, op.value) || "encounter" });
-        if (op.fields.approach)
-          set("approach", approachOf(op.fields.approach), "");
-        if (op.fields.role)
-          set("role", roleOf2(op.fields.role), "");
-        if (op.fields.condition)
-          set("condition", conditionOf2(op.fields.condition), "");
-        if (op.fields.place)
-          entry.place = op.fields.place;
-      } else if (op.op === "approach") {
-        const next = approachOf(op.value);
-        set("approach", next, APPROACH_NOW[next]);
-      } else if (op.op === "role") {
-        const next = roleOf2(op.value);
-        set("role", next, ROLE_NOW[next]);
-      } else if (op.op === "condition") {
-        const next = conditionOf2(op.value);
-        set("condition", next, CONDITION_NOW[next]);
-      } else if (op.op === "learned") {
-        const fact = clip7(op.value, 400), before = known.skills || "";
-        if (!fact || fold10(before).includes(fold10(fact)))
-          continue;
-        entry.delta.skills = clip7([before.replace(/[.;\s]+$/, ""), fact].filter(Boolean).join("; "), RIVAL_LIMITS.deltaText);
-        entry.titles.push("Learned more about them");
-        entry.learned.push(fact);
-      } else if (op.op === "seen")
-        entry.place = op.value;
+      for (const rival of rivals) {
+        if (!entries.has(rival))
+          entries.set(rival, { events: [], delta: {}, titles: [], notes: [], learned: [], place: "" });
+        const entry = entries.get(rival), known = { ...knownOf(rival), ...entry.delta };
+        const set = (key, value, title) => {
+          if (!value) {
+            view.dropped++;
+            return;
+          }
+          if (known[key] === value)
+            return;
+          entry.delta[key] = value;
+          entry.titles.push(title);
+          if (op.reason)
+            entry.notes.push(upper2(op.reason));
+        };
+        if (op.op === "event") {
+          entry.events.push({ title: op.value, summary: [op.fields.about, op.reason].filter(Boolean).join(" "), kind: pick(KIND, op.fields.kind || "") || pick(KIND, op.value) || "encounter" });
+          if (op.fields.approach)
+            set("approach", approachOf(op.fields.approach), "");
+          if (op.fields.role)
+            set("role", roleOf2(op.fields.role), "");
+          if (op.fields.condition)
+            set("condition", conditionOf2(op.fields.condition), "");
+          if (op.fields.place)
+            entry.place = op.fields.place;
+        } else if (op.op === "approach") {
+          const next = approachOf(op.value);
+          set("approach", next, APPROACH_NOW[next]);
+        } else if (op.op === "role") {
+          const next = roleOf2(op.value);
+          set("role", next, ROLE_NOW[next]);
+        } else if (op.op === "condition") {
+          const next = conditionOf2(op.value);
+          set("condition", next, CONDITION_NOW[next]);
+        } else if (op.op === "learned") {
+          const fact = clip7(op.value, 400), before = known.skills || "";
+          if (!fact || fold10(before).includes(fold10(fact)))
+            continue;
+          entry.delta.skills = clip7([before.replace(/[.;\s]+$/, ""), fact].filter(Boolean).join("; "), RIVAL_LIMITS.deltaText);
+          entry.titles.push("Learned more about them");
+          entry.learned.push(fact);
+        } else if (op.op === "seen")
+          entry.place = op.value;
+      }
     }
     for (const [rival, entry] of entries) {
       if (entry.events.length) {
@@ -12834,7 +14241,7 @@ function rivalsOf(values, replies, { known = true, user = "", timeAt = null, pla
   });
 }
 var APPROACH_WORD = { friendly: "friendly rival", envious: "envious rival", hostile: "hostile rival", friendship: "rival who seeks friendship", unknown: "rival" };
-var stripped2 = (text) => squash10(text).replace(/[.;\s]+$/, "");
+var stripped2 = (text) => squash11(text).replace(/[.;\s]+$/, "");
 function standing(rival) {
   const { role, approach, condition } = rival.known;
   const word = role === "ally" ? "once a rival, now an ally" : role === "antagonist" || role === "villain" ? `${APPROACH_WORD[approach] ?? "rival"} and ${role}` : APPROACH_WORD[approach] ?? "rival";
@@ -12851,7 +14258,7 @@ function rivalLine(rival, full) {
   return `${head}${why}${part("It began", rival.existing?.moment ?? "", TRACKING_LIMITS.moment)}${look}${part(rival.existing ? "Known skills" : "Skills", rival.known.skills, 200)}${rival.known.lastSeen ? part("Last seen", rival.known.lastSeen, 120) : ""}${lately.length ? ` Lately: ${lately.join("; ")}.` : ""}`.replace(/([!?\u2026\u201D"])\.(?=\s|$)/g, "$1");
 }
 function rivalsPrompt(view, { user = "", tracking = true, bonds = false, fame = false, quests = false, near = [] } = {}) {
-  const who = squash10(user) || "{{user}}";
+  const who = squash11(user) || "{{user}}";
   const rivals = list5(view?.established), waiting = list5(view?.proposals).filter((item) => item.existing).map((item) => item.profile.name);
   const fresh = "Name.New: friendly, envious or hostile | Cause: declared, envy, competition, grudge or opposition | Tie: stranger, acquaintance, friend, colleague, mentor or family | Said: their own words or deed | Wants: what drives them";
   const strict = `New is only for someone who in earnest sets out to rival ${who}: a challenge, a vow to outdo ${who}, envy of what ${who} achieved, a grudge, or going after the same goal against ${who}. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed.${waiting.length ? ` Do not report New again: ${waiting.map((name) => clip7(name, 60)).join(", ")}.` : ""}`;
@@ -12891,7 +14298,7 @@ function rivalsPrompt(view, { user = "", tracking = true, bonds = false, fame = 
     out.push(`The rivalry is over: ${over.map((rival) => rival.profile.name).join(", ")}.`);
   out.push("", "Rules:", `- This list is the narrator's. ${who} and everyone in the story know only what they saw or were told, and so does the rival.`, "- A rival has a life of their own. Bring one in only when the scene gives them a real reason, never because they are listed here or because someone needs saving. They compete, envy, hinder or help as their own nature, goals and limits allow; growth, help or a change of side needs a cause, a way to know and time to get there.");
   if (tracking)
-    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report what this reply changed between a listed rival and ${who}, or what ${who} learned about one. Leave the block out when nothing did; most replies need none.`, "<!--<Rivals_Update>", "Name.Event: Short headline | Kind: contest, encounter, training, aid, conflict, discovery, loss or sacrifice | About: one sentence with how it ended", "Name.Approach: friendly, envious, hostile or friendship (why)", "Name.Role: rival, ally, antagonist or villain (why)", "Name.Condition: active, injured, missing, dead or over (why)", "Name.Learned: a skill or weakness that was seen or told", fresh, "</Rivals_Update>-->", `- Use the listed names, only the lines that apply, and only what ${who} saw or was told. Approach, Role and Condition only when they changed, each with a cause in the story; "over" means the rivalry is settled for good.${bonds ? " How warmly someone feels still goes in Bonds_Update." : ""}${quests ? ` A challenge ${who} takes on is also a quest.` : ""}${fame ? " What a crowd saw of it is for Fame_Update as well." : ""}`, `- ${strict}`);
+    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report for every listed rival it concerned what this reply changed between them and ${who}, or what ${who} learned about them. Leave the block out when nothing did; most replies need none.`, "<!--<Rivals_Update>", "Name.Event: Short headline | Kind: contest, encounter, training, aid, conflict, discovery, loss or sacrifice | About: one sentence with how it ended", "Name.Approach: friendly, envious, hostile or friendship (why)", "Name.Role: rival, ally, antagonist or villain (why)", "Name.Condition: active, injured, missing, dead or over (why)", "Name.Learned: a skill or weakness that was seen or told", fresh, "</Rivals_Update>-->", `- Use the listed names, only the lines that apply, and only what ${who} saw or was told. Approach, Role and Condition only when they changed, each with a cause in the story; "over" means the rivalry is settled for good.${bonds ? " How warmly someone feels still goes in Bonds_Update." : ""}${quests ? ` A challenge ${who} takes on is also a quest.` : ""}${fame ? " What a crowd saw of it is for Fame_Update as well." : ""}`, `- ${strict}`);
   out.push("</Current_Rivals>");
   return out.join(`
 `);
@@ -13182,16 +14589,16 @@ var QUESTS_KEY = /^q[0-9a-f]{16}$/;
 var QUESTS_ABSORBED_MAX = 20000;
 var QUEST_TRACK_LIMITS = Object.freeze({ ops: 24, reason: 240, full: 14, closed: 6, prompt: 7000 });
 var OWN_GOAL = "Your own goal";
-var squash11 = (value) => cleanQuestText(value).replace(/\s+/g, " ").trim();
+var squash12 = (value) => cleanQuestText(value).replace(/\s+/g, " ").trim();
 var clip8 = (value, max) => {
-  const text = squash11(value);
+  const text = squash12(value);
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text;
 };
-var unmark5 = (value) => String(value ?? "").replace(/<[^<>]*>/g, "").replace(/\*\*+|__+|`+/g, "");
+var unmark2 = (value) => String(value ?? "").replace(/<[^<>]*>/g, "").replace(/\*\*+|__+|`+/g, "");
 var QUOTES = { '"': '"', "\u201C": "\u201D\u201C", "\u201D": "\u201D", "\u201E": "\u201C\u201D", "\xAB": "\xBB", "\xBB": "\xAB", "\u300C": "\u300D", "\u300E": "\u300F", "\u300A": "\u300B" };
 var QUOTE2 = /["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]/g;
 function unquote(value) {
-  const text = squash11(value);
+  const text = squash12(value);
   if (/^[\u201A\u2018][^\u201A\u2018]+[\u2018\u2019]$/.test(text))
     return text.slice(1, -1).trim();
   if (text.match(QUOTE2)?.length === 1)
@@ -13230,9 +14637,24 @@ var VERBS5 = {
   progressed: "progress",
   advanced: "progress",
   step: "progress",
+  ongoing: "progress",
+  continued: "progress",
+  continuing: "progress",
+  active: "progress",
+  ready: "ready",
+  "ready to turn in": "ready",
+  "ready to hand in": "ready",
+  "ready to report": "ready",
+  "goals met": "ready",
+  "all goals met": "ready",
   updated: "updated",
   update: "updated",
   changed: "updated",
+  renamed: "updated",
+  postponed: "held",
+  paused: "held",
+  "on hold": "held",
+  delayed: "held",
   completed: "completed",
   complete: "completed",
   done: "completed",
@@ -13240,24 +14662,37 @@ var VERBS5 = {
   "handed in": "completed",
   "turned in": "completed",
   fulfilled: "completed",
+  accomplished: "completed",
+  achieved: "completed",
+  solved: "completed",
+  resolved: "completed",
   rewarded: "rewarded",
   "reward received": "rewarded",
   paid: "rewarded",
   failed: "failed",
   expired: "failed",
+  withdrawn: "failed",
   abandoned: "abandoned",
   dropped: "abandoned",
   cancelled: "abandoned",
   canceled: "abandoned",
   "given up": "abandoned",
   declined: "declined",
+  "turned down": "declined",
   refused: "declined",
   rejected: "declined"
 };
-var VERB3 = new RegExp(`^(${Object.keys(VERBS5).sort((a, b) => b.length - a.length).join("|")})(?:\\s+(quest|task|chore|errand|job|goal|promise))?\\s*:\\s*(.+)$`, "i");
+var WORDS2 = Object.keys(VERBS5).sort((a, b) => b.length - a.length).join("|");
+var KIND2 = "(?:(?:main|side|new|personal)\\s+)?(quest|task|chore|errand|job|goal|promise|favou?r|bounty|mission)";
+var VERB3 = new RegExp(`^\\[?(${WORDS2})(?:\\s+(quest|task|chore|errand|job|goal|promise))?\\s*(?:\\]\\s*:?|:|\\||\\s[\u2013\u2014-]\\s|\u2192|->)\\s*(.+)$`, "i");
+var KIND_VERB = new RegExp(`^${KIND2}\\s+(${WORDS2})\\s*:\\s*(.+)$`, "i");
+var KIND_ONLY = new RegExp(`^${KIND2}\\s*:\\s*(.+)$`, "i");
+var LISTED = new RegExp(`^([^|[\\]]{2,140}?)\\s*(?:\\[\\s*(${WORDS2})\\b[^\\]]*\\]|\\(\\s*(${WORDS2})\\s*\\))(?:\\s+from\\s+([^|]{1,80}?))?\\s*(?:[|:]\\s*(.*))?$`, "i");
 var LABELS5 = [
   ["kind", /^(?:type|kind)$/],
   ["giver", /^(?:from|giver|given by|quest giver|client|asked by|for)$/],
+  ["to", /^(?:title|name|new (?:title|name)|now called|renamed(?: to)?)$/],
+  ["ungoal", /^(?:goals?|objectives?|steps?)\s+(?:removed|dropped|cancell?ed|struck|no longer needed)$/],
   ["goal", /^(?:goals?|objectives?|steps?|to do)(?:\s*\d{1,2})?$/],
   ["reward", /^(?:rewards?|payment|pay|promised)$/],
   ["location", /^(?:where|location|place|at)$/],
@@ -13268,26 +14703,39 @@ var LABELS5 = [
   ["status", /^status$/]
 ];
 var labelOf5 = (raw) => {
-  const key = squash11(raw).toLowerCase();
+  const key = squash12(raw).toLowerCase();
   return LABELS5.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
-var EMPTY_LINE4 = /^(?:none|nothing|no changes?|unchanged|same|n\/a|-+|\.+)\.?$/i;
+var EMPTY_LINE4 = /^(?:none|nothing(?: (?:new|changed|to (?:report|add|change)))?|no (?:new |open |active |quest |other )*(?:changes?|updates?|quests?|tasks?|chores?|requests?|entries)(?: (?:this|here|in this|to report|yet)\b.{0,20})?|unchanged|(?:the )?same(?: as before)?|as before|n\/a|-+|\.+)\.?$/i;
+var latest = (value) => {
+  const last = value.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>)\s*/).filter(Boolean).at(-1);
+  return last ?? value;
+};
+var LIFTED = /^(?:lifted|removed|cancell?ed|gone|no longer\b.*|no deadline(?: (?:any ?more|now))?|none (?:any ?more|now))\.?$/i;
 var UNSAID = /^(?:unknown|unspecified|not (?:said|stated|specified|given|mentioned|known|set)|unclear|n\/a|na|tbd|\?+|-+|none (?:given|stated|mentioned|specified))\.?$/i;
 var NO_REWARD = /^(?:none|no|nothing|no reward|none offered|no reward offered|free|unpaid)\.?$/i;
 var FEELING = "(?:gratitude|thanks|a thank you|trust|good ?will|respect|affection|approval|appreciation|friendship|reputation)";
 var GOODWILL = new RegExp(`^(?:(?:just|only|simply)\\s+)?(?:(?:his|her|their|my|the|[\\p{L}-]+['\u2019]s?)\\s+)?(?:(?:sincere|heartfelt|deep|quiet|honest|warm|increased|more)\\s+)?${FEELING}(?:\\s*(?:,|and|&)\\s*(?:(?:his|her|their|some|more)\\s+)?${FEELING})*\\.?$`, "iu");
 var PLACEHOLDER5 = /^(?:title|quest title|\[[^\]]*\]|name|who asks|what to do|what was promised|place|when|the request in one sentence)$/i;
-var RECEIVED = /^(.*?)[\s,;:(\u2013\u2014-]*\b(?:received|collected|paid(?: out)?|handed over|given)\b\)?\.?$/i;
+var RECEIVED = /^(.*?)[\s,;:(\u2013\u2014-]*\b(?<!\b(?:half|part|partly|partially)\s)(?:received|collected|paid(?: out)?|handed over|given)\b(?:\s+(?:in (?:advance|full)|already|up ?front|on the spot|(?:by|from)\s[^()|]{1,60}))?\)?\.?$/i;
 var NOT_RECEIVED = /\b(?:not|never|un|isn't|wasn't|yet to be|to be)\s*(?:yet\s+)?(?:been\s+)?(?:received|collected|paid|handed over|given)\b|\bunpaid\b/i;
+var COUNTED2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+var NUMBER_WORD = `(?:${Object.keys(COUNTED2).join("|")})`;
+var OF = new RegExp(`\\b(${NUMBER_WORD}|\\d[\\d,]*)\\s+(of|out of)\\s+(?:the\\s+)?(${NUMBER_WORD}|\\d[\\d,]*)\\b`, "gi");
+var digits = (word) => COUNTED2[word.toLowerCase()] ?? word;
 var whole = (value) => {
   const n = Number(String(value).replace(/,/g, ""));
   return Number.isSafeInteger(n) && n >= 0 && n <= QUEST_LIMITS.count ? n : null;
 };
 function parseGoal(raw, moving = false) {
-  const value = squash11(raw).replace(/^(?:[-*\u2022]|\d{1,2}[.)])\s+/, "");
+  let value = squash12(raw).replace(/^(?:[-*\u2022]|\d{1,2}[.)])\s+/, "").replace(OF, (_, a, of, b) => `${digits(a)} ${of} ${digits(b)}`);
+  const box = /^(?:\[\s*([xX\u2713\u2714]?)\s*\]|([\u2611\u2705\u2713\u2714])|[\u2610\u2B1C])\uFE0F?\s*(?=\S)/u.exec(value);
+  if (box)
+    value = value.slice(box[0].length) + (/\d\s*\/\s*\d|\(done\)$/.test(value) ? "" : box[1] || box[2] ? " (done)" : " (open)");
+  value = value.replace(/(\d\s*(?:\/|\bof\b|\bout of\b)\s*\d[\d,]*)(?:\s*\([^()]*\)|\s+[\u2013\u2014-]\s+[^()]*)$/i, "$1");
   if (!value || EMPTY_LINE4.test(value))
     return null;
-  const text = (part) => clip8(squash11(part).replace(/[\s:;,(\[\u2013\u2014-]+$/, ""), QUEST_LIMITS.objectiveText);
+  const text = (part) => clip8(squash12(part).replace(/[\s:;,(\[\u2013\u2014-]+$/, ""), QUEST_LIMITS.objectiveText);
   const count = /^(.*?)[\s:(\[\u2013\u2014-]*(\d[\d,]*)\s*(?:\/|\bof\b|\bout of\b)\s*(\d[\d,]*)\s*[)\]]?\.?$/i.exec(value);
   if (count) {
     const current = whole(count[2]), target = whole(count[3]);
@@ -13300,22 +14748,33 @@ function parseGoal(raw, moving = false) {
   const share = moving && /^(.*?)[\s:(\u2013\u2014-]*(\d{1,3})\s*%\s*\)?\.?$/.exec(value);
   if (share)
     return { text: text(share[1]), share: Math.min(100, Number(share[2])), said: value };
-  const done = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(not (?:yet )?(?:done|met|finished)|done|met|completed?|finished|yes|\u2713|\u2714)\s*[)\]]?\.?$/iu.exec(value) ?? (moving ? /^(.*?)\s+(not (?:yet )?(?:done|met|finished)|done|met|completed?|finished)\.?$/iu : /^(.*?)\s*(\u2713|\u2714)$/u).exec(value);
-  if (done && squash11(done[1]))
+  const still = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(?:(?:still )?(?:open|pending|ongoing|in progress|under way|underway|to do|unchanged|remaining|waiting)|not (?:yet )?started|started|begun)\s*[)\]]?\.?$/iu.exec(value);
+  if (still && moving)
+    return { text: text(still[1]), open: true };
+  const so = moving && /^(.*?)\s*:\s*(?:(\d[\d,]*)|all(?: (?:of them|\p{L}+|\d+))?(?: (?:done|met))?)\.?$/iu.exec(value);
+  if (so && squash12(so[1]))
+    return { text: text(so[1]), ...so[2] ? { count: whole(so[2]) } : { done: true }, said: value };
+  const done = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(not (?:yet )?(?:done|met|finished)|not yet|done|met|completed?|finished|yes|\u2713|\u2714)\s*[)\]]?\.?$/iu.exec(value) ?? (moving ? /^(.*?)(?:\s+(?![\u2713\u2714\u2705])|\s*(?=[\u2713\u2714\u2705]))(not (?:yet )?(?:done|met|finished)|done|met|completed?|finished|\u2713|\u2714|\u2705)\uFE0F?\.?$/iu : /^(.*?)\s*(\u2713|\u2714)$/u).exec(value);
+  if (done && squash12(done[1]))
     return { text: text(done[1]), .../^not/i.test(done[2]) ? { current: 0 } : { done: true } };
   if (/^(?:done|met|completed?|finished|all|\u2713|\u2714)\.?$/iu.test(value))
     return { text: "", done: true };
+  const said = moving && new RegExp(`^(?:(${NUMBER_WORD}|\\d{1,6})\\s+(\\S.*)|(\\S.*?)\\s+(${NUMBER_WORD}|\\d{1,6}))$`, "i").exec(value);
+  if (said)
+    return { text: text(value), count: whole(digits(said[1] ?? said[4])), rest: text(said[2] ?? said[3]) };
   return { text: text(value) };
 }
 function rewardOf(raw) {
-  const value = squash11(raw);
+  const value = squash12(raw);
   if (!value || UNSAID.test(value) || PLACEHOLDER5.test(value))
     return null;
   if (NO_REWARD.test(value) || GOODWILL.test(value))
     return { mode: "none" };
   const got = NOT_RECEIVED.test(value) ? null : RECEIVED.exec(value);
+  if (!got && !NOT_RECEIVED.test(value) && /^(?:received|collected|paid(?: out)?|handed over)\b(?!.*\b(?:later|soon|tomorrow|tonight|after|when|once|on)\b)/i.test(value))
+    return { received: true, text: "" };
   if (got || /^(?:yes|y)$/i.test(value))
-    return { received: true, text: clip8(got?.[1] ?? "", QUEST_LIMITS.rewardText) };
+    return { received: true, text: clip8(got?.[1] ?? "", QUEST_LIMITS.rewardText), .../\b(?:in advance|up ?front)\b/i.test(value) ? { early: true } : {} };
   return { text: clip8(value.replace(/[\s,;(]*\b(?:not (?:yet )?(?:received|paid)|unpaid)\b\)?\.?$/i, ""), QUEST_LIMITS.rewardText) };
 }
 function kindOf4(raw) {
@@ -13329,12 +14788,31 @@ function kindOf4(raw) {
 var FIELD_MAX = { giver: QUEST_LIMITS.giverName, location: QUEST_LIMITS.location, deadline: QUEST_LIMITS.deadline, description: 600, info: 600, status: 40 };
 var DUE_NOTE = /\s*\((?:said on|its time has passed|due (?:by|today|now)|\d+ days? left)\b.*\)\.?$/i;
 var moves = (op) => op.op === "progress" || op.op === "completed";
+function goalsIn(value) {
+  const parts = value.split(/\s*;\s*/).flatMap((part) => /^1[.)]\s/.test(part) ? part.split(/\s*,?\s+(?=\d{1,2}[.)]\s)/) : [part]);
+  return parts.flatMap((part) => {
+    const listed = part.split(/\s*,\s+(?:and\s+)?/);
+    return listed.length > 1 && listed.every((item) => /\d\s*(?:\/|\bof\b|\bout of\b)\s*\d|(?:\(\s*done\s*\)|[\u2713\u2714\u2705]\uFE0F?)$/i.test(item)) ? listed : [part];
+  });
+}
 function readField(op, key, raw) {
-  const value = squash11(raw);
-  if (!value)
+  const value = key === "goal" || key === "why" ? squash12(raw) : latest(squash12(raw));
+  if (!value || key !== "why" && EMPTY_LINE4.test(value) && key !== "reward" || key === "reward" && /^(?:(?:the )?same|unchanged|no changes?|as before)\b.{0,20}$/i.test(value))
     return;
+  if (key === "to") {
+    op.to = clip8(unquote(value), QUEST_LIMITS.title);
+    return;
+  }
+  if (key === "ungoal") {
+    (op.ungoals ??= []).push(...value.split(/\s*;\s*/).filter(Boolean).slice(0, QUEST_LIMITS.objectives).map((part) => clip8(part.replace(/\s*\d+\s*\/\s*\d+$/, ""), QUEST_LIMITS.objectiveText)));
+    return;
+  }
+  if (key === "deadline" && LIFTED.test(value)) {
+    op.lifted = true;
+    return;
+  }
   if (key === "goal") {
-    for (const part of value.split(/\s*;\s*/)) {
+    for (const part of goalsIn(value)) {
       const goal = parseGoal(part, moves(op));
       if (goal && !PLACEHOLDER5.test(goal.text) && op.goals.length < QUEST_LIMITS.objectives)
         op.goals.push(goal);
@@ -13353,7 +14831,7 @@ function readField(op, key, raw) {
     op[key] = clip8(key === "deadline" ? value.replace(DUE_NOTE, "") || value : value, FIELD_MAX[key]);
 }
 function readPart(op, raw) {
-  const part = squash11(raw);
+  const part = squash12(raw);
   if (!part)
     return;
   const pair = /^([^:]{1,30}?)\s*:\s*(.*)$/.exec(part), key = pair ? labelOf5(pair[1]) : "";
@@ -13362,7 +14840,7 @@ function readPart(op, raw) {
     return;
   }
   const goal = parseGoal(part, moves(op));
-  if (goal && (("current" in goal) || ("add" in goal) || ("share" in goal) || goal.done)) {
+  if (goal && (("current" in goal) || ("add" in goal) || ("share" in goal) || goal.done || goal.open || ("count" in goal) && !("rest" in goal))) {
     if (op.goals.length < QUEST_LIMITS.objectives)
       op.goals.push(goal);
   } else if (op.op === "offered" || op.op === "accepted")
@@ -13370,17 +14848,37 @@ function readPart(op, raw) {
   else
     op.reason ||= clip8(part, QUEST_TRACK_LIMITS.reason);
 }
-var PART = /^(?:(?!(?:day|night|reply|message|turn|at|by|on|in|around|about)\b)[\p{L}.]{1,14}\s*)?(?:#|n[\u00B0\u00BAo]\.?)?\s*(?:\d{1,3}|[ivx]{1,5})$|^(?:part|act|chapter|book|volume|phase|stage|round)\s+[\p{L}\d]+$|^\u7B2C?[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\d]{1,3}[\u90E8\u7AE0\u8A71\u8BDD\u56DE\u5377\u5E55]$/iu;
-var named3 = (op, note) => PART.test(note) || op === "offered" && !kindOf4(note) && !/[.!?,;]/.test(note) && note.split(/\s+/).length <= 4;
-var STATUS_AFTER = /^([^|]{2,140}?)\s*(?::|\||\u2013|\u2014|\s-\s|\u2192|->)\s*(accepted|completed|failed|abandoned|declined)\b\s*[:.]?\s*(.*)$/i;
-function questOps(body, dropped) {
+var PART2 = /^(?:(?!(?:day|night|reply|message|turn|at|by|on|in|around|about)\b)[\p{L}.]{1,14}\s*)?(?:#|n[\u00B0\u00BAo]\.?)?\s*(?:\d{1,3}|[ivx]{1,5})$|^(?:part|act|chapter|book|volume|phase|stage|round)\s+[\p{L}\d]+$|^\u7B2C?[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\d]{1,3}[\u90E8\u7AE0\u8A71\u8BDD\u56DE\u5377\u5E55]$/iu;
+var named4 = (op, note) => PART2.test(note) || op === "offered" && !kindOf4(note) && !/[.!?,;]/.test(note) && note.split(/\s+/).length <= 4;
+var STATUS_AFTER = /^([^|]{2,140}?)\s*(?::|\||\u2013|\u2014|\s-\s|\u2192|->)\s*(accepted|completed|failed|abandoned|declined|in progress|progress|updated)\b\s*[:.]?\s*(.*)$/i;
+var FIELD_NAMES3 = "(?:from|giver|given by|goals?|objectives?|rewards?|where|location|due|deadline|type|about|why|reason|status)";
+function withVerb(line) {
+  if (VERB3.test(line))
+    return { line };
+  const kind = KIND_VERB.exec(line);
+  if (kind)
+    return { line: `${kind[2]} ${/^(?:bounty|mission)$/i.test(kind[1]) ? "quest" : /^favou?r$/i.test(kind[1]) ? "task" : kind[1]}: ${kind[3]}` };
+  const listed = LISTED.exec(line);
+  if (listed)
+    return { line: `${listed[2] ?? listed[3]}: ${listed[1]}${listed[4] ? ` | From: ${listed[4]}` : ""}${listed[5] ? ` | ${listed[5]}` : ""}` };
+  const only = KIND_ONLY.exec(line);
+  if (only && (only[2].includes("|") || !/\d\s*\/\s*\d+\s*$/.test(only[2])) && !labelOf5(line.split(":")[0]))
+    return { line: `offered: ${only[2]}`, kind: kindOf4(only[1]), loose: true };
+  if (/^[^:|]{2,140}\|\s*[^:|]{1,30}:/.test(line) && !labelOf5(line.split("|")[0]))
+    return { line: `offered: ${line}`, loose: true };
+  if (/^[^:|]{2,140}:\s*[^:|]*\d\s*\/\s*\d+/.test(line) && !labelOf5(line.split(":")[0]))
+    return { line: `progress: ${line}` };
+  return { line };
+}
+function questOps(body, dropped, echo = false) {
   const ops = [];
-  for (const raw of plainWidth(unmark5(body)).replace(/\r\n?/g, `
+  for (const raw of plainWidth(unmark2(body)).replace(/\r\n?/g, `
 `).split(`
 `)) {
-    const line = squash11(raw).replace(/^(?:[-*\u2022]|\d{1,2}[.)])\s+/, "");
-    if (!line || EMPTY_LINE4.test(line))
+    const plain = squash12(plainRow(raw)).replace(new RegExp(`\\s+[\u2013\u2014-]\\s+(?=${FIELD_NAMES3}\\s*:)`, "gi"), " | ");
+    if (!plain || EMPTY_LINE4.test(plain))
       continue;
+    const { line, kind: lineKind, loose } = echo ? { line: plain } : withVerb(plain);
     const after = VERB3.test(line) ? null : STATUS_AFTER.exec(line), match = VERB3.exec(after && !labelOf5(after[1]) ? `${after[2]}: ${after[1]} ${after[3]}` : line);
     if (!match) {
       const pair = /^([^:|]{1,30}?)\s*:\s*(.*)$/.exec(line);
@@ -13389,26 +14887,49 @@ function questOps(body, dropped) {
           readPart(ops.at(-1), part);
         continue;
       }
+      const goal = ops.length && /^(?:\[\s*[xX\u2713\u2714]?\s*\]|[\u2611\u2705\u2713\u2714\u2610\u2B1C])/u.test(line) ? parseGoal(line, moves(ops.at(-1))) : null;
+      if (goal && ops.at(-1).goals.length < QUEST_LIMITS.objectives) {
+        ops.at(-1).goals.push(goal);
+        continue;
+      }
       dropped.count++;
       continue;
     }
     const op = { op: VERBS5[match[1].toLowerCase()], title: "", goals: [], reason: "" };
     if (match[2])
       op.kind = kindOf4(match[2]) || undefined;
+    if (lineKind)
+      op.kind = lineKind;
+    if (loose)
+      op.loose = true;
     const parts = match[3].split("|");
-    let head = squash11(parts.shift());
+    let head = squash12(parts.shift());
+    if (EMPTY_LINE4.test(head))
+      continue;
+    const within = KIND_ONLY.exec(head);
+    if (within) {
+      op.kind ??= kindOf4(within[1]) || undefined;
+      head = squash12(within[2]);
+    }
+    if (op.op === "updated") {
+      const steps = head.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>|\brenamed (?:to|as)\b)\s*/i).filter(Boolean);
+      if (steps.length === 2) {
+        head = steps[0];
+        op.to = clip8(unquote(steps[1]), QUEST_LIMITS.title);
+      }
+    }
     const reason = /^(.+?)\s*\(([^()]*)\)\s*\.?$/.exec(head);
-    if (reason && !/^\d[\d,]*\s*\/\s*\d/.test(reason[2]) && !named3(op.op, squash11(reason[2]))) {
-      head = squash11(reason[1]);
+    if (reason && !/^\d[\d,]*\s*\/\s*\d/.test(reason[2]) && !named4(op.op, squash12(reason[2]))) {
+      head = squash12(reason[1]);
       op.reason = clip8(reason[2], QUEST_TRACK_LIMITS.reason);
     }
-    if (op.op === "progress" || op.op === "updated") {
+    if (op.op === "progress" || op.op === "updated" || loose) {
       const counted = /^(.{2,140}?)(?:\s*[:\u2013\u2014]\s*(.*?))?[\s(]+(\d[\d,]*\s*\/\s*\d[\d,]*)\)?$/.exec(head);
       if (counted) {
         const goal = parseGoal(`${counted[2] ?? ""} ${counted[3]}`);
         if (goal) {
           op.goals.push(goal);
-          head = squash11(counted[1]);
+          head = squash12(counted[1]);
         }
       }
     }
@@ -13421,7 +14942,7 @@ function questOps(body, dropped) {
     }
     if (op.op === "offered" && /\b(?:accepted|active|in progress|started)\b/i.test(op.status ?? ""))
       op.op = "accepted";
-    const ended = ["updated", "progress"].includes(op.op) && /^(?:completed|failed|abandoned|declined)\b/i.exec(op.status ?? "");
+    const ended = (loose || ["updated", "progress"].includes(op.op)) && /^(?:completed|failed|abandoned|declined)\b/i.exec(op.status ?? "");
     if (ended)
       op.op = VERBS5[ended[0].toLowerCase()] ?? op.op;
     delete op.status;
@@ -13437,9 +14958,10 @@ function parseQuestsReply(text) {
     return null;
   for (const block of found) {
     const dropped = { count: 0 };
-    const ops = questOps(block.body, dropped).slice(0, QUEST_TRACK_LIMITS.ops);
+    const raw = located.source.slice(block.start, block.end);
+    const ops = questOps(block.body, dropped, /^\W*Current/i.test(raw)).slice(0, QUEST_TRACK_LIMITS.ops);
     if (ops.length || dropped.count)
-      blocks.push({ ops, dropped: dropped.count, raw: located.source.slice(block.start, block.end) });
+      blocks.push({ ops, dropped: dropped.count, raw });
   }
   return blocks.length ? { blocks, ops: blocks.flatMap((block) => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0) } : null;
 }
@@ -13549,12 +15071,12 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
     }
   };
   const giverOf = (raw) => {
-    const name = clip8(squash11(raw).replace(/\s*\((?:npc|guild|other)\)\s*$/i, ""), QUEST_LIMITS.giverName);
+    const name = clip8(squash12(raw).replace(/\s*\((?:npc|guild|other)\)\s*$/i, ""), QUEST_LIMITS.giverName);
     if (!name)
       return { kind: "other", name: "Not said" };
-    if (isPlayerName(name, names) || holds2(playerWords, keyWords(name)) || /^(?:you|me|myself|self|yourself|own goal|your own goal|\{\{user\}\}|the player)$/i.test(name) || /\(own goal\)$/i.test(name))
+    if (isPlayerName(name, names) || holds2(playerWords, keyWords(name)) || /^(?:you|me|myself|self|yourself|(?:her|him|them)sel(?:f|ves)|self[- ](?:imposed|set|given|assigned)|own (?:goal|idea|initiative|choice)|your own goal|\{\{user\}\}|the player)$/i.test(name) || /\(own goal\)$/i.test(name))
       return { kind: "other", name: OWN_GOAL };
-    if (/\(guild\)\s*$/i.test(squash11(raw)) || /\b(?:guild|company|order|association|union|syndicate|council|consortium)\b/i.test(name))
+    if (/\(guild\)\s*$/i.test(squash12(raw)) || /\b(?:guild|company|order|association|union|syndicate|council|consortium)\b/i.test(name))
       return { kind: "guild", name };
     return { kind: /\b(?:board|notice|poster|letter|sign|rumou?r)\b/i.test(name) ? "other" : "npc", name };
   };
@@ -13562,7 +15084,7 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
     const made = [];
     for (const goal of goals.length ? goals : [{ text: title }]) {
       const text = clip8(goal.text || title, QUEST_LIMITS.objectiveText), target = goal.target || 1;
-      if (made.some((item) => fold11(item.text) === fold11(text)))
+      if (!text || made.some((item) => fold11(item.text) === fold11(text)))
         continue;
       made.push({ id: `g${made.length + 1}`, text, target, current: goal.done ? target : Math.min(target, goal.current ?? 0) });
     }
@@ -13578,6 +15100,12 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
       return reward.received && settle ? { mode: "specified", text: "Reward received", received: true } : before;
     return { mode: "specified", text: settle && before.mode === "specified" ? before.text : text, received: settle && reward.received ? true : before.mode === "specified" && before.received };
   };
+  const eachQuest = (op) => {
+    if (typeof op?.title !== "string" || !/[;,&+]|\band\b/i.test(op.title) || view.records.some((quest) => fold11(quest.title) === fold11(op.title)))
+      return [op];
+    const parts = op.title.split(/\s*(?:[;,&+]|\band\b)\s*/i).filter(Boolean);
+    return parts.length > 1 && parts.every((part) => view.records.some((quest) => fold11(quest.title) === fold11(part))) ? parts.map((title) => ({ ...op, title })) : [op];
+  };
   const FACTS = [["location", "location", "place"], ["deadline", "deadline", "deadline"], ["description", "description", ""], ["info", "additionalInfo", ""]];
   for (const reply of list) {
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
@@ -13586,7 +15114,7 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
     if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
       view.dropped += reply.dropped;
     let changed = false;
-    for (let op of reply.ops) {
+    for (let op of reply.ops.flatMap(eachQuest)) {
       if (op?.op === "named") {
         if (typeof op.to !== "string" || isPlayerName(op.name, names) || isPlayerName(op.to, names))
           continue;
@@ -13597,11 +15125,23 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
       }
       if (!op || typeof op.title !== "string" || !op.title)
         continue;
-      if (reply.index === replacedAt && op.op === "progress") {
+      if (reply.index === replacedAt && (op.op === "progress" || op.op === "ready")) {
         event("replaced", at);
         continue;
       }
-      const goals = Array.isArray(op.goals) ? op.goals : [], defines = op.op === "offered" || op.op === "accepted";
+      let goals = Array.isArray(op.goals) ? op.goals : [];
+      const known = op.loose ? findQuest(view.records, op.title, { giver: op.giver }) : null;
+      if (known && isOpen2(known) && op.op === "offered") {
+        goals = goals.filter((goal) => goal.current > 0 || goal.add || goal.done || "share" in goal || "count" in goal);
+        if (!goals.length)
+          continue;
+        op = { ...op, op: "progress" };
+      }
+      if (op.op === "ready") {
+        goals = [{ all: true }];
+        op = { ...op, op: "progress" };
+      }
+      const defines = op.op === "offered" || op.op === "accepted";
       const complete = goals.length > 0 || !!op.giver, request = complete || !!(op.description || op.reward || op.location || op.deadline);
       const whole = op.reason && view.records.find((quest) => fold11(quest.title) === fold11(`${op.title} (${op.reason})`))?.title;
       if (whole)
@@ -13646,7 +15186,7 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
           dueFrom: op.deadline ? dueFrom(reply.index) : "",
           status: op.op === "accepted" ? "active" : "offered",
           objectives: objectivesOf(goals, op.title),
-          reward: rewardFor(op.reward, { mode: kind === "chore" ? "none" : "unspecified", text: "", received: false }),
+          reward: rewardFor(op.reward, { mode: kind === "chore" ? "none" : "unspecified", text: "", received: false }, { settle: !!op.reward?.early }),
           notes: "",
           log: []
         };
@@ -13655,7 +15195,7 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
         const before = quest;
         next = { ...quest, giver: { ...quest.giver }, reward: { ...quest.reward }, objectives: quest.objectives.map((item) => ({ ...item })), log: [...quest.log ?? []] };
         const closed = !isOpen2(before), overwrite = op.op === "updated";
-        if (closed && ["progress", "updated", "offered", "failed", "abandoned", "declined"].includes(op.op)) {
+        if (closed && ["progress", "updated", "offered", "failed", "abandoned", "declined", "held"].includes(op.op)) {
           view.dropped++;
           continue;
         }
@@ -13702,10 +15242,27 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
           lines.push("Taken on");
         }
         if (["progress", "updated", "accepted", "completed"].includes(op.op)) {
+          if (goals.some((goal) => goal.all)) {
+            for (const item of next.objectives)
+              if (item.current < item.target) {
+                item.current = item.target;
+                lines.push(item.target === 1 ? `Done: ${item.text}` : goalText(item));
+              }
+          }
           for (let goal of goals) {
+            if (goal.all || goal.open)
+              continue;
             if ("share" in goal)
               goal = shareOf(next.objectives, goal);
             let item = findObjective(next.objectives, goal);
+            if ("count" in goal) {
+              const listed = item ?? findObjective(next.objectives, { text: goal.rest ?? goal.text });
+              if (listed && listed.target > 1) {
+                item = listed;
+                goal = { text: item.text, current: goal.count };
+              } else if (!item && !("rest" in goal))
+                goal = { text: goal.said };
+            }
             const renamed = overwrite && item && goal.text && fold11(goal.text) !== fold11(item.text) && !holds2(keyWords(item.text), keyWords(goal.text)) && !/^(?:goal|objective|step)?\s*#?\d{1,2}$/i.test(goal.text);
             if (renamed && goals.some((other) => other !== goal && fold11(other.text ?? "") === fold11(item.text)))
               item = null;
@@ -13737,6 +15294,28 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
               lines.push(item.target === 1 ? `${item.current ? "Done" : "Not done after all"}: ${item.text}` : goalText(item));
           }
         }
+        if (overwrite && op.to && fold11(op.to) !== fold11(next.title) && !view.records.some((quest) => quest.id !== next.id && fold11(quest.title) === fold11(op.to))) {
+          lines.push(`Now called: ${op.to}`);
+          next.title = op.to;
+        }
+        if (overwrite && op.lifted && next.deadline) {
+          next.deadline = "";
+          next.dueFrom = "";
+          lines.push("No deadline any more");
+        }
+        for (const text of overwrite ? op.ungoals ?? [] : []) {
+          const item = next.objectives.length > 1 ? findObjective(next.objectives, { text }) : null;
+          if (item) {
+            next.objectives = next.objectives.filter((other) => other !== item);
+            lines.push(`Goal dropped: ${item.text}`);
+          }
+        }
+        const latestLog = (before.log ?? []).slice(-3);
+        if (op.op === "held") {
+          if (latestLog.at(-1)?.text !== "On hold")
+            lines.push("On hold");
+        } else if (!lines.length && !goals.length && op.reason && op.op === "progress" && !latestLog.some((entry) => entry.reason === op.reason))
+          lines.push("In progress");
         if (op.op === "completed") {
           next.objectives = next.objectives.map((item) => ({ ...item, current: item.target }));
           if (before.status !== "completed") {
@@ -13769,7 +15348,7 @@ function projectQuests(records, replies, { absorbed = [], tail = null, playerNam
         }
       }
       const same = next.log.at(-1)?.at === at ? next.log.at(-1) : null;
-      const said = [same?.reason, op.reason].filter(Boolean).map(squash11), reason = said.join(/[.!?\u2026]$/.test(said[0] ?? "") ? " " : "; ");
+      const said = [same?.reason, op.reason].filter(Boolean).map(squash12), reason = said.join(/[.!?\u2026]$/.test(said[0] ?? "") ? " " : "; ");
       const entry = { at, text: clip8([same?.text, ...lines].filter(Boolean).join(". "), QUEST_LIMITS.logText), ...reason ? { reason: clip8(reason, QUEST_LIMITS.logText) } : {} };
       next.log = [...same ? next.log.slice(0, -1) : next.log, entry].slice(-QUEST_LIMITS.log);
       const [clean] = normalizeQuests([next]);
@@ -13804,27 +15383,27 @@ function dueNote(quest, now) {
   else if (due)
     notes.push(`${due.day ? `due by ${due.day}${at}, ` : ""}${daysText(due.left)} left`);
   const said = notes.filter(Boolean).join("; ");
-  return `Due: ${squash11(quest.deadline)}${said ? ` (${said})` : ""}`;
+  return `Due: ${squash12(quest.deadline)}${said ? ` (${said})` : ""}`;
 }
 var STATUS_TEXT = { offered: "offered, not accepted yet", active: "in progress", ready: "goals met, not reported or handed in yet" };
 function questLines(quest, who, now) {
   const own = quest.giver.name === OWN_GOAL;
   const facts = [
-    quest.reward.mode === "specified" ? `Reward: ${squash11(quest.reward.text)}${quest.reward.received ? " (received)" : ""}` : quest.reward.mode === "none" ? "Reward: none" : "",
-    quest.location ? `Where: ${squash11(quest.location)}` : "",
+    quest.reward.mode === "specified" ? `Reward: ${squash12(quest.reward.text)}${quest.reward.received ? " (received)" : ""}` : quest.reward.mode === "none" ? "Reward: none" : "",
+    quest.location ? `Where: ${squash12(quest.location)}` : "",
     quest.deadline ? dueNote(quest, now) : ""
   ].filter(Boolean);
   const about = clip8([quest.description, quest.additionalInfo].filter(Boolean).join(" "), 260);
   return [
-    `- ${squash11(quest.title)} [${STATUS_TEXT[quest.status]}${quest.kind === "chore" ? ", chore" : ""}]${own ? ` ${who}'s own goal` : ` from ${squash11(quest.giver.name)}`}`,
-    `  Goals: ${quest.objectives.map((item) => `${squash11(item.text)} ${item.current}/${item.target}`).join("; ")}`,
+    `- ${squash12(quest.title)} [${STATUS_TEXT[quest.status]}${quest.kind === "chore" ? ", chore" : ""}]${own ? ` ${who}'s own goal` : ` from ${squash12(quest.giver.name)}`}`,
+    `  Goals: ${quest.objectives.map((item) => `${squash12(item.text)} ${item.current}/${item.target}`).join("; ")}`,
     facts.length ? `  ${facts.join(" | ")}` : "",
     about ? `  About: ${about}` : ""
   ].filter(Boolean).join(`
 `);
 }
 function questsPrompt(view, { user = "", bonds = false, now = "" } = {}) {
-  const who = squash11(user) || "{{user}}", records = view?.records || [];
+  const who = squash12(user) || "{{user}}", records = view?.records || [];
   const open = records.filter(isOpen2).sort((a, b) => Number(a.status === "offered") - Number(b.status === "offered")), closed = records.filter((quest) => !isOpen2(quest));
   const out = [`Quest journal: what ${who} has been asked to do, has taken on or has promised, carried between replies.`, "<Current_Quests>"];
   let used = 0, short = 0;
@@ -13834,14 +15413,14 @@ function questsPrompt(view, { user = "", bonds = false, now = "" } = {}) {
       out.push(full);
       used += full.length;
     } else if (short < 40) {
-      out.push(`- ${squash11(quest.title)} [${STATUS_TEXT[quest.status]}]`);
+      out.push(`- ${squash12(quest.title)} [${STATUS_TEXT[quest.status]}]`);
       short++;
     }
   }
   if (!open.length)
     out.push(`(Nothing open.${records.length ? "" : ` If ${who} already has an open request, promise or goal from earlier in the story, record it now, with its progress so far.`})`);
   if (closed.length)
-    out.push(`Closed: ${closed.slice(0, QUEST_TRACK_LIMITS.closed).map((quest) => `${squash11(quest.title)} (${quest.status})`).join("; ")}`);
+    out.push(`Closed: ${closed.slice(0, QUEST_TRACK_LIMITS.closed).map((quest) => `${squash12(quest.title)} (${quest.status})`).join("; ")}`);
   out.push("</Current_Quests>", "How the journal works:", `- Every reply, check: did someone ask ${who} for something, did ${who} agree to it or turn it down, and did anything move, finish or fail? If so, report it.`, `- An entry is anything ${who} is asked to do, promises or sets out to do that takes more than this one reply: a guild job, a favour, an errand, a search, a plan. Not a passing remark, and not something already over within this reply.`, `- Offered: someone asks, or a job is posted, and ${who} has not agreed yet. Accepted: ${who}'s own words or actions took it on. Never accept anything for ${who}.`, "- Type: Quest for a real job or mission, Task for an errand, favour, promise or goal, Chore for everyday help such as cleaning, laundry, cooking or carrying. Chores, and many tasks, come with no reward: leave Reward out then, and never write thanks, trust or goodwill as one.", '- Goals are short and can be checked off, each with a count: "Goblins defeated 0/5", or 0/1 for a single thing. Progress gives the new total, only as far as the story showed.', "- Updated: only when the terms themselves change, not when they are repeated.", "- Write only what was said: never invent a reward, a deadline or a place. One entry per request: use a listed title exactly as written, and never list the same request twice.", `- When every goal is met but someone still has to hear of it, only report the goals. Completed: it is over and nothing is left to report. Failed: it can no longer be done, or its time ran out and that ends it. Abandoned: ${who} gives it up or turns it down.`, ...bonds ? [`- What ${who} does for someone, or lets slide, can change how that person feels. When something asked for is completed, failed or dropped, consider the person who asked and report what moved in Bonds_Update as well, naming what was done in the reason. A chore done properly is worth about +1, more only for real effort, risk or a kept promise that mattered; letting someone down costs. A polite no usually costs nothing.`] : [], "- The people in the story remember what they asked for. Let an open quest come up when one of them would naturally mention it, never as a reminder to the player.", `When the journal changes in this reply, report it ${BLOCK_PLACEMENT}, one line for each change:`, "<!--", "<Quests_Update>", "Offered: Title | Type: Quest, Task or Chore | From: who asks | Goal: what to do 0/1 | Reward: what was promised | Where: place | Due: when | About: the request in one sentence", `Accepted: Title (how ${who} agreed)`, "Progress: Title | Goal: the goal as listed 3/5 | Why: what happened", "Updated: Title | Reward: the new terms | Why: what changed it", "Completed: Title | Reward: received | Why: how it ended", "Failed: Title (why)", "Abandoned: Title (why)", "</Quests_Update>", "-->", `Something ${who} takes on right away starts with Accepted and carries the same fields as Offered. About says what was asked, never how far it got. Leave out fields nobody mentioned, and leave Quests_Update out when the journal did not change.`);
   return out.join(`
 `);
@@ -13990,7 +15569,7 @@ function normalizeReputationAudiences(value, { strict = false } = {}) {
     const description = text9(own5(item, "description") ? item.description : "", REPUTATION_LIMITS.description, `${path} description`, strict);
     if (!recordId || name === null || !kind || description === null)
       continue;
-    result.push({ id: recordId, name, kind, description });
+    result.push(withAlso({ id: recordId, name, kind, description }, item.also, REPUTATION_LIMITS.name));
     ids.add(recordId);
   }
   return result;
@@ -14248,7 +15827,7 @@ var reputationDefaults = {
 // upstream/ui/reputation-tracking.js
 var FAME_KEY = /^f[0-9a-f]{16}$/;
 var FAME_ABSORBED_MAX = 20000;
-var FAME_LIMITS = Object.freeze({ ops: 24, perLine: 6, prompt: 6000, perGroup: 6, about: 180, log: 8, reason: 200 });
+var FAME_LIMITS = Object.freeze({ ops: 24, perLine: 6, prompt: 6000, perGroup: 6, about: 180, log: 8, reason: 200, line: 12000 });
 var fameDefaults = Object.freeze({
   "reputation.enabled": true,
   "reputation.tracking": true,
@@ -14257,14 +15836,14 @@ var fameDefaults = Object.freeze({
   "reputation.tailIndex": -1,
   "reputation.tailKeys": Object.freeze([])
 });
-var squash12 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash13 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip9 = (text, max) => {
-  const clean = squash12(text);
+  const clean = squash13(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
 var fold12 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var words6 = (text) => fold12(text).split(" ").filter(Boolean);
-var stem = (word) => word.length > 3 ? word.replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "") : word;
+var stem2 = (word) => word.length > 3 ? word.replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "") : word;
 var GENERIC2 = new Set([
   "the",
   "a",
@@ -14308,7 +15887,7 @@ var GENERIC2 = new Set([
   "witnesse",
   "shopper"
 ]);
-var core2 = (name) => words6(name).map(stem).filter((word) => !GENERIC2.has(word));
+var core2 = (name) => words6(name).map(stem2).filter((word) => !GENERIC2.has(word));
 var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:whole )?world|(?:all )?people|strangers)$/i;
 var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?)\b/i;
 var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b/i;
@@ -14327,27 +15906,28 @@ function isOneOf(name, people) {
     return true;
   if (FACTION.test(name) || PLACE.test(name))
     return false;
-  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash12(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
+  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash13(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
   return people.some((other) => {
     const theirs = words6(other);
     return said.every((word) => word.length > 2 && theirs.includes(word)) || proper && theirs.length === 1 && said.includes(theirs[0]);
   });
 }
+var isGroup = (item, name) => namesOf(item).some((own) => sameGroup(own, name));
 function findGroup(audiences, name) {
-  const exact = audiences.find((item) => fold12(item.name) === fold12(name)) ?? audiences.find((item) => sameGroup(item.name, name));
+  const exact = audiences.find((item) => fold12(item.name) === fold12(name)) ?? audiences.find((item) => namesOf(item).some((own) => fold12(own) === fold12(name))) ?? audiences.find((item) => sameGroup(item.name, name)) ?? audiences.find((item) => isGroup(item, name));
   if (exact)
     return exact;
   const said = core2(name);
   if (said.length) {
-    const fuller = audiences.filter((item) => groupKind(item.name) === groupKind(name) && said.every((word) => core2(item.name).includes(word)));
+    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && said.every((word) => core2(own).includes(word))));
     return fuller.length === 1 ? fuller[0] : null;
   }
   const roots = words6(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
-  const near = audiences.filter((item) => words6(item.name).some((word) => roots.includes(word.slice(0, 6))));
+  const near = audiences.filter((item) => namesOf(item).some((own) => words6(own).some((word) => roots.includes(word.slice(0, 6)))));
   return near.length === 1 ? near[0] : null;
 }
 var SMALL2 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
-var marks = (title) => new Set(words6(title).filter((word) => !SMALL2.has(word)).map(stem));
+var marks = (title) => new Set(words6(title).filter((word) => !SMALL2.has(word)).map(stem2));
 function likeness(a, b) {
   const x = marks(a), y = marks(b);
   if (!x.size || !y.size)
@@ -14367,8 +15947,8 @@ function findRecord(records, title, { least = 0.34, kinds = null } = {}) {
   return ranked.length && (ranked.length === 1 || ranked[0].score > ranked[1].score || ranked[0].record.eventId === ranked[1].record.eventId) ? ranked[0].record : null;
 }
 var LABELS6 = [
-  ["audience", /^(?:among|audiences?|groups?|known to|heard by|who knows|who heard|reached|spread to)$/],
-  ["impact", /^(?:seen as|seen|impact|reactions?|reception|tone|view)$/],
+  ["audience", /^(?:(?:known |heard |now )?among|audiences?|groups?|(?:the )?groups? that heard|known (?:to|by)|heard by|who knows|who heard|reached|reaches|spread to)$/],
+  ["impact", /^(?:(?:now )?seen as|seen|(?:viewed|regarded|perceived) as|impact|reactions?|reception|reputation|opinion|tone|view)$/],
   ["weight", /^(?:weight|significance|size|scale|importance)$/],
   ["source", /^(?:sources?|told by|witness(?:es)?|reported by|from)$/],
   ["channel", /^(?:spread|channel|through|via|how it spread|by way of)$/],
@@ -14386,7 +15966,7 @@ var LABELS6 = [
   ["event", /^(?:event|same event as|part of)$/]
 ];
 var labelOf6 = (raw) => {
-  const key = squash12(raw).toLowerCase();
+  const key = squash13(raw).toLowerCase();
   return LABELS6.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
 var VERBS6 = {
@@ -14429,19 +16009,43 @@ var VERBS6 = {
 };
 var VERB_ALT5 = Object.keys(VERBS6).sort((a, b) => b.length - a.length).join("|");
 var VERB4 = new RegExp(`^\\s*(?:[-\u2022]\\s*)?(?:(.{1,80}?)\\.)?(${VERB_ALT5})\\s*:\\s*(.+)$`, "i");
+var REPORT = "deed|feat|rumou?r|news|bounty|known as|spread|confirmed|disputed|debunked|closed|changed";
+var LEAD3 = new RegExp(`^(?:(?:new|another|latest|also)\\s+)?(${REPORT})s?\\s*(?:\\(([^()|:]{1,60})\\)\\s*[:|]|[:|=\u2192]|-+>|[-\u2013\u2014]\\s)\\s*(.*)$`, "i");
+var OF_GROUP = new RegExp(`^([^:|]{1,80}?)\\s*\\|\\s*(${REPORT})s?\\s*[|:]\\s*(.*)$`, "i");
+var GROUP_FIRST = new RegExp(`^((?:among|groups?|audience|heard by)\\s*:[^|]*)\\|\\s*((?:${REPORT})s?\\s*:.*)$`, "i");
+var ALONE2 = new RegExp(`^(?:new\\s+)?(${REPORT})s?\\s*:?\\s*$`, "i");
+var TABLE_HEAD3 = /^(?:type|kind|report|group)\s*\|[^:]*$/i;
+var FIELD_AHEAD2 = /(?:\s*[,;/]\s*|(?<=[.!?"\u201D)])\s+)(?=(?:Among|Seen as|Weight|Source|About|Type|Amount|Issuer|Terms|Status|Why|Certainty|Doer)\s*:)/g;
+var REPORT_AHEAD3 = /(?:(?:\s*\|\s*|;\s*)(?:\d{1,2}[.)]\s+)?|\s+\d{1,2}[.)]\s+|(?<=[.!?)])\s+)(?=(?:Deed|Rumou?r|News|Bounty|Known as|Confirmed|Disputed|Debunked|Closed|Changed)\s*:)|(?:\s*\|\s*|;\s*|(?<=[.!?)])\s+)(?:\d{1,2}[.)]\s+)?(?=Spread\s*:(?!\s*to\b)[^|]*(?:\u2192|->|\bto\b))/g;
+function canon2(row) {
+  const text = row.replace(FIELD_AHEAD2, " | "), first = GROUP_FIRST.exec(text), own = first ? null : OF_GROUP.exec(text), lead = LEAD3.exec(first ? first[2] : text);
+  if (own && !new RegExp(`^(?:${REPORT})$`, "i").test(own[1]))
+    return `${own[1]}.${own[2]}: ${own[3]}`;
+  if (!lead || /^spread$/i.test(lead[1]) && !first && /^spread\s*:/i.test(text))
+    return text;
+  return `${lead[1]}: ${lead[3]}${lead[2] ? lead[2].split(",").map((part) => impactOf(part) ? ` | Seen as: ${part.trim()}` : weightOf(part) ? ` | Weight: ${part.trim()}` : "").join("") : ""}${first ? ` | ${first[1].trim()}` : ""}`;
+}
 var NONE2 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
 var HAS_NONE2 = /^[^\p{L}]*(?:unknown|none|nothing(?! changed)|nobody|no (?:reputation|fame|one|group))/iu;
 var EMPTY_LINE5 = /^["'\u201C\u201D\u2018\u2019]*(?:unknown|none|nothing(?: (?:yet|changed|new))?|no changes?|unchanged|no (?:reputation|fame|infamy)(?: yet)?|no (?:one|group) (?:knows|has heard)\b.{0,60}|nobody (?:knows|has heard)\b.{0,60}|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
-var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|the group that heard|another group|role or tie|who|name)$/i;
+var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|who|name)$/i;
 var TEMPLATE2 = /^(?:admired, condemned, divisive or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
 var IMPACT = [
   ["mixed", /\b(?:divisive|divided|mixed|split|both)\b/i],
-  ["negative", /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal)\b/i],
-  ["positive", /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*)\b/i],
+  ["negative", /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*)\b/i],
+  ["positive", /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*)\b/i],
   ["neutral", /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]
 ];
-var impactOf = (value) => IMPACT.find(([, pattern]) => pattern.test(value))?.[0] || "";
-var weightOf = (value) => /\b(?:major|big|huge|great|legendary|high)\b/i.test(value) ? "major" : /\b(?:notable|medium|moderate|significant)\b/i.test(value) ? "notable" : /\b(?:minor|small|little|low|slight)\b/i.test(value) ? "minor" : "";
+var later = (value, read) => {
+  const text = squash13(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(\S+)\s+to\s+(.+)$/i.exec(text) : null);
+  return change && read(change[2]) || text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || "";
+};
+var impactOf = (value) => later(value, (part) => {
+  const text = part.replace(/\b(?:not|no longer|never|hardly|barely|isn['\u2019]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, " "), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
+  return found.includes("negative") && found.includes("positive") ? "mixed" : found[0] ?? "";
+});
+var weightOf = (value) => later(value, weightIn);
+var weightIn = (value) => /\b(?:major|big|huge|great|legendary|high)\b/i.test(value) ? "major" : /\b(?:notable|medium|moderate|significant)\b/i.test(value) ? "notable" : /\b(?:minor|small|little|low|slight)\b/i.test(value) ? "minor" : "";
 var certaintyOf = (value) => /\b(?:debunk\w*|disprov\w*|false|untrue)\b/i.test(value) ? "debunked" : /\b(?:disput\w*|contested|denied|doubt\w*)\b/i.test(value) ? "disputed" : /\b(?:unverified|unconfirmed|uncertain|rumou?r)\b/i.test(value) ? "unverified" : /\b(?:confirmed|verified|true|proven|certain)\b/i.test(value) ? "confirmed" : "";
 var sourceKind = (value) => /\b(?:rumou?r\w*|gossip\w*|hearsay|whisper\w*|unknown|unnamed|anonymous|second[- ]hand)\b/i.test(value) ? "hearsay" : /\b(?:evidence|proof|documents?|photo\w*|footage|recording)\b/i.test(value) ? "evidence" : /\b(?:official\w*|notice|decree|proclamation|regist\w+|records?|magistrate|announce\w*|herald|court|bulletin)\b/i.test(value) ? "official" : "witness";
 var channelOf = (value) => /\b(?:notice|poster|board|sign|decree|posted)\b/i.test(value) ? "notice" : /\b(?:news\w*|paper|press|bulletin|gazette)\b/i.test(value) ? "press" : /\b(?:broadcast|radio|tv|television|stream\w*|online|internet|social media|video)\b/i.test(value) ? "broadcast" : /\b(?:guild|report\w*|records?|orders?|briefing|official\w*|register)\b/i.test(value) ? "organization" : "word_of_mouth";
@@ -14449,12 +16053,25 @@ var statusOf = (value) => /\b(?:paid|claimed|collected|fulfilled)\b/i.test(value
 var typeOf = (value) => /\b(?:family|partner|wife|husband|child|son|daughter|sibling|brother|sister|parent|spouse|engaged|married)\b/i.test(value) ? "family" : /\b(?:connection|friend|ally|contact|associate|patron|guest|companion)\b/i.test(value) ? "connection" : "occupation";
 var trailingReason3 = (value) => {
   const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
-  return match && match[1] ? [squash12(match[1]), squash12(match[2])] : [squash12(value), ""];
+  return match && match[1] ? [squash13(match[1]), squash13(match[2])] : [squash13(value), ""];
 };
 var quotes2 = (value) => value.replace(/^["\u201C\u201D'\u2018\u2019]+(.*?)["\u201C\u201D'\u2018\u2019]+$/, "$1").replace(/\.$/, "");
-var groupsOf = (value) => squash12(value).replace(/^(?:only|just)\s+/i, "").split(/\s*(?:[,;\uFF0C\u3001]|\band\b|&|\+)\s*/i).map((part) => squash12(part.replace(/\s*\([^()]*\)\s*$/, "")).replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE2.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
+var NO_GROUP = /^(?:who|whom|that|which|as|they|he|she|it|his|her|because|since|after|when|while|but|not|soon|maybe|perhaps|possibly|probably|later|via|through|by|via|same|unchanged|(?:the )?group (?:that|who) heard|(?:the )?others?|etc)\b/i;
+var groupsOf = (value) => joinedNames(squash13(value).replace(/^(?:only|just)\s+/i, "").replace(/\s+(?:but not|except|though not|not yet)\b.*$/i, "")).map((part) => squash13(part.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s+[-\u2013\u2014]\s+(?!\p{Lu}).*$/u, "")).replace(/^(?:including|especially|mostly|mainly|now)\s+/i, "").replace(/^(?:some|most|many|several|half|a few|all)\s+of\s+(?:the\s+)?|^(?:some|most|many|several|a few)\s+/i, "").replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE2.test(part) && !isNobody(part) && !NO_GROUP.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
+function joinedNames(value) {
+  const parts = value.split(/(\s*(?:[,;\uFF0C\u3001]|->|\u2192|\s\/\s|\band\b|&|\+)\s*)/i), names = [parts[0]];
+  for (let i = 1;i < parts.length; i += 2) {
+    const next = parts[i + 1];
+    if (/^\s*(?:and|&)\s*$/i.test(parts[i]) && /\bof(?: the)? \p{Lu}[\p{L}'\u2019-]*$/u.test(names.at(-1)) && FACTION.test(names.at(-1)) && /^\p{Lu}[\p{L}'\u2019-]*$/u.test(next) && !FACTION.test(next) && !PLACE.test(next))
+      names[names.length - 1] += parts[i] + next;
+    else
+      names.push(next);
+  }
+  return names;
+}
+var CROWD = /^(?:(?:every(?:one|body)|all|those|people|onlookers?|bystanders?|witness(?:es)?|passers-?by|(?:the )?(?:crowd|audience|spectators|onlookers|bystanders|witnesses))(?:\s+(?:(?:who|that)\s+)?(?:(?:was|were|is|are|had been)\s+)?(?:present|there|here|nearby|around|watching|in the (?:scene|room)|at the scene|who (?:saw|heard) it|(?:saw|heard) it)))$/i;
 function amountOf2(value, currencies = []) {
-  const said = squash12(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15)), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
+  const said = spelledSum(squash13(value).replace(/^(?:[+\-\u2212\u2013]\s*|(?:now |raised |increased |up |lowered |reduced |cut |down )?(?:by|to) |now )/i, "").replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15))).replace(/(\d)\s*(?:-|\u2013|\u2014|\bto\b|\bor\b)\s*\d[\d,.]*/g, "$1"), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
   if (!match)
     return null;
   const sum = wealthEntries(said)[0] ?? { amount: wealthEntries(`${match[1]} coins`)[0]?.amount, currency: match[2].replace(/\s*\([^()]*\)\s*$/, "").replace(/[.,;].*$/, "") };
@@ -14462,19 +16079,33 @@ function amountOf2(value, currencies = []) {
   return amount <= REPUTATION_LIMITS.bountyAmount ? { amount, currency: clip9(chatCurrency(sum.currency, currencies), REPUTATION_LIMITS.currency) } : null;
 }
 function chatCurrency(name, currencies) {
-  const said = words6(name).map(stem), own = currencies.map((item) => ({ item, parts: words6(item).map(stem) })).filter((entry) => entry.parts.length);
+  const said = words6(name).map(stem2), own = currencies.map((item) => ({ item, parts: words6(item).map(stem2) })).filter((entry) => entry.parts.length);
   if (!said.length)
     return name;
   const longer = own.filter((entry) => said.every((word) => entry.parts.includes(word)));
   return (own.find((entry) => entry.parts.join(" ") === said.join(" ")) ?? own.find((entry) => entry.parts.every((word) => said.includes(word))) ?? (longer.length === 1 ? longer[0] : null))?.item ?? name;
 }
-var unmark6 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
+var GROUP_ONLY = /^\s*(?:among|groups?|audience|heard by)\s*:[^|:]*$/i;
+var unmark3 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
 function reportRows3(body) {
   const rows = [];
+  let alone = "";
   for (const raw of plainWidth(body).replace(/\r\n?/g, `
 `).split(`
-`).flatMap((text) => unmark6(text.replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, "")).split(new RegExp(`;\\s*(?=(?:${VERB_ALT5})\\s*:)`, "i")))) {
-    const row = raw.trim(), pair = /^(?:[-\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
+`).flatMap((text) => unmark3(text.slice(0, FAME_LIMITS.line).replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, "")).replace(REPORT_AHEAD3, (gap, at, whole) => at && !GROUP_ONLY.test(whole.slice(0, at)) ? `
+` : gap).split(`
+`)).flatMap((text) => text.split(new RegExp(`;\\s*(?=(?:${VERB_ALT5})\\s*:)`, "i")))) {
+    let row = canon2(plainRow(raw));
+    if (ALONE2.test(row)) {
+      alone = ALONE2.exec(row)[1];
+      continue;
+    }
+    if (alone && row) {
+      if (!VERB4.test(row))
+        row = `${alone}: ${row}`;
+      alone = "";
+    }
+    const pair = /^(?:[-\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
     const goesOn = pair && rows.length && VERB4.test(rows.at(-1)) && labelOf6(pair[1]) && (!VERB4.test(row) || /^spread$/i.test(pair[1]) && !/\u2192|[-=]>|\bto\b/.test(pair[2]));
     if (goesOn)
       rows[rows.length - 1] += ` | ${row.replace(/^[-\u2022]\s*/, "")}`;
@@ -14492,20 +16123,49 @@ function fameOps(body, dropped) {
       continue;
     }
     const match = VERB4.exec(row);
+    if (!match && (saysNoNews(row) || /^(?:nothing|none|no|nobody|no one)\b[^:|]*$/i.test(row))) {
+      ops.push({ op: "checked", title: "" });
+      continue;
+    }
     if (!match) {
-      dropped.count++;
+      if (!TABLE_HEAD3.test(row))
+        dropped.count++;
       continue;
     }
     const verb = match[2].toLowerCase(), op = VERBS6[verb], fields = {}, groups = [];
-    const parts = match[3].split("|").map(squash12);
+    const parts = match[3].split("|").map(squash13);
     let head = parts.shift() || "";
     for (const part of parts) {
-      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash12(pair[2]) : "";
-      if (!pair && part && !fields.about) {
-        fields.about = part;
+      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash13(pair[2]) : "";
+      if (!pair && part) {
+        const short = part.split(" ").length <= 3;
+        if (op === "bounty" && !fields.amount && /^\D{0,3}\d/.test(part)) {
+          fields.amount = part;
+          fields.placed = true;
+        } else if (op === "bounty" && fields.placed && !fields.issuer)
+          fields.issuer = part;
+        else if (op === "bounty" && fields.placed && !fields.terms)
+          fields.terms = part;
+        else if (op === "profile" && !fields.type && /^(?:occupation|family|connection)$/i.test(part)) {
+          fields.type = part;
+          fields.placed = true;
+        } else if (short && !fields.impact && impactOf(part)) {
+          fields.impact = part;
+          fields.placed = true;
+        } else if (short && !fields.weight && weightOf(part)) {
+          fields.weight = part;
+          fields.placed = true;
+        } else if (!fields.about)
+          fields.about = part;
+        else
+          (fields.cells ??= []).push(part);
         continue;
       }
-      if (!key || !value || TEMPLATE2.test(value))
+      if (key === "impact" && op === "deed" && isNobody(value)) {
+        fields.impact = "neutral";
+        continue;
+      }
+      if (!key || !value || TEMPLATE2.test(value) || saysNoNews(value) || (isNobody(value) && !(key === "source" || key === "doer") || /^(?:n\/?a|none|-+)$/i.test(value)))
         continue;
       if (key === "audience")
         groups.push(...groupsOf(value));
@@ -14522,28 +16182,37 @@ function fameOps(body, dropped) {
       continue;
     }
     if (/^(?:fame|infamy)$/.test(verb)) {
-      const change = /^[+-]?\s*(\d+)\s*(?:points?)?\s*(?:\((.+)\)|[-\u2013\u2014:]\s*(.+))?\.?$/.exec(head);
+      const where = /^([+-]?\s*\d+(?:\s*points?)?)\s+(?:among|with|in|to|for|from)\s+([^()]+?)\s*(\(.+)$/i.exec(head);
+      if (where) {
+        groups.push(...groupsOf(where[2]));
+        head = `${where[1]} ${where[3]}`;
+      }
+      const less = /^[-\u2212]/.test(head), change = /^[+-]?\s*(\d+)\s*(?:points?)?\s*(?:\((.+)\)|[-\u2013\u2014:]\s*(.+))?\.?$/.exec(head);
       if (change) {
         head = change[2] || change[3] || fields.about || fields.why || "";
         fields.weight ??= Number(change[1]) >= 20 ? "major" : Number(change[1]) >= 8 ? "notable" : "minor";
       }
-      fields.impact ??= verb === "fame" ? "admired" : "condemned";
+      fields.impact ??= verb === "fame" !== less ? "admired" : "condemned";
     }
     let [title, why] = trailingReason3(head);
     if (op === "spread") {
       const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title), to = arrow ?? /^(.+)\s+to\s+(.+?)$/i.exec(title);
       if (to) {
-        title = squash12(to[1]);
+        title = squash13(to[1]);
         groups.push(...groupsOf(to[2]));
+      } else if (/->|\u2192/.test(why)) {
+        groups.push(...groupsOf(why.split(/->|\u2192/).at(-1)));
+        why = "";
       }
     } else if (["deed", "rumor", "news", "bounty", "profile"].includes(op)) {
       const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title);
       if (arrow) {
-        title = squash12(arrow[1]);
+        title = squash13(arrow[1]);
         groups.push(...groupsOf(arrow[2]));
       }
       if (why && !fields.about) {
         fields.about = why;
+        (fields.cells ??= []).unshift(why);
         why = "";
       }
     }
@@ -14585,7 +16254,7 @@ function fameReplyEntries(message, parsed, index) {
   });
 }
 var PERSON_LINE = /^\s*(\p{Lu}[\p{L}\p{M}'\u2019 -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
-var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE)].map((match) => squash12(match[1])))];
+var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE)].map((match) => squash13(match[1])))];
 var hash3 = (text) => {
   let h = 2166136261;
   for (let i = 0;i < text.length; i++)
@@ -14601,8 +16270,8 @@ function freeId3(prefix, seed, taken) {
 }
 var SEEN_AS = { positive: "admired", negative: "condemned", mixed: "divisive", neutral: "neutral" };
 var seenAs = (impact) => SEEN_AS[impact] || "neutral";
-var money2 = (bounty) => `${Number(bounty.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${bounty.currency}`;
-function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null } = {}) {
+var money2 = (bounty) => !(bounty.amount > 0) ? "no sum named" : `${Number(bounty.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${bounty.currency}`;
+function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null } = {}) {
   const audiences = normalizeReputationAudiences(stored?.audiences ?? []);
   const records = normalizeReputationRecords(stored?.records ?? [], audiences).map((record) => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...record.bounty ? { bounty: { ...record.bounty } } : {}, ...record.log ? { log: [...record.log] } : {} }));
   const view = { audiences, records, events: [], lastUpdate: null, dropped: 0 };
@@ -14620,9 +16289,22 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   const nameOf = (id) => audiences.find((item) => item.id === id)?.name ?? "";
   function reach(groups, at) {
     const ids = [];
-    for (const raw of groups) {
+    const heard = audiences.filter((item) => records.some((record) => record.audienceIds.includes(item.id)));
+    for (let raw of groups) {
+      if (heard.length && /^(?:both|all|every|each)(?: (?:of )?(?:(?:the|these|those) )?(?:(?:listed|known) )?(?:groups?|of them))?$/i.test(raw) && (heard.length === 2 || !/^both/i.test(raw))) {
+        ids.push(...heard.map((item) => item.id).filter((id) => !ids.includes(id)));
+        continue;
+      }
       if (isPerson(raw))
         continue;
+      if (CROWD.test(raw)) {
+        const place = typeof placeAt === "function" ? clip9(placeAt(at - 1) || "", 60) : "", here = place && audiences.find((item) => {
+          const own = core2(item.name), there = core2(place);
+          return own.length && own.every((word) => there.includes(word));
+        });
+        raw = here ? here.name : place ? `People at ${place}` : "People who were there";
+      } else
+        raw = raw.replace(/^(?:every(?:one|body)|all|those)(?: (?:who|that) (?:was|were|is|are))? (?=(?:in|at|on|aboard) )/i, "People ");
       const name = PUBLIC.test(raw) ? "The public" : clip9(raw.charAt(0).toUpperCase() + raw.slice(1), REPUTATION_LIMITS.name);
       let audience = findGroup(audiences, name);
       if (!audience) {
@@ -14656,11 +16338,11 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   function sourceFor(op, kind, playerSaid) {
     const said = op.fields.source || (kind === "bounty" ? op.fields.issuer : "") || "";
     const told = said && playerSaid(said) ? "self" : said ? sourceKind(`${said} ${op.fields.channel || ""}`) : kind === "rumor" ? "hearsay" : "witness";
-    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip9(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : "People who were there", REPUTATION_LIMITS.name);
+    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip9(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : kind === "bounty" ? "Someone unnamed" : "People who were there", REPUTATION_LIMITS.name);
     return { kind: told, name, detail: clip9([said && fold12(said) !== fold12(name) ? said : "", op.fields.channel, op.reason].filter(Boolean).join(". ") || op.fields.about || op.title, REPUTATION_LIMITS.sourceDetail), channel: channelOf(op.fields.channel || said) };
   }
   const saidByPlayer = (said) => {
-    const first = squash12(said).replace(/[,(;].*$/, "");
+    const first = squash13(said).replace(/[,(;].*$/, "").replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, "$1");
     return isPlayerName(first, names) || isOneOf(first, names) || /^(?:himself|herself|themsel(?:f|ves)|\{\{user\}\}|own (?:words|claim))$/i.test(first);
   };
   const onSomebodyElse = (title) => {
@@ -14676,6 +16358,16 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     const personal = op.groups.length > 0 && op.groups.every(isPerson);
     if (personal)
       return false;
+    if (!op.groups.length) {
+      const listed = findRecord(records, op.title, { least: 0.67, kinds: [kind] }) ?? (certaintyOf(op.fields.about || "") ? findRecord(records, op.title, { least: 0.67 }) : null), cells = [op.fields.about, ...op.fields.cells ?? []].filter(Boolean);
+      const group = cells.find((cell) => audiences.some((item) => isGroup(item, cell))) ?? (op.fields.placed ? cells.find((cell) => words6(cell).length <= 6 && !/[.!?]$/.test(cell) && !/^(?:by|with|in|at|on|after|before|he|she|they|it|his|her|their|for|from|when|while|to|because|without)\b/i.test(cell)) : null);
+      const said = certaintyOf(op.fields.certainty || op.fields.about || "");
+      if (group) {
+        const rest = [...new Set(cells)].filter((cell) => cell !== group);
+        op = { ...op, groups: [group], fields: { ...op.fields, about: rest.at(-1) ?? "", ...rest.length > 1 && !op.fields.source ? { source: rest[0] } : {} } };
+      } else if (listed)
+        return ["confirmed", "disputed", "debunked"].includes(said) ? settle(listed, { ...op, op: said }, at) : change(listed, op, at);
+    }
     const ids = reach(op.groups, at);
     if (!ids.length) {
       view.dropped++;
@@ -14698,7 +16390,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       else
         source.kind = "official";
     }
-    const impact = impactOf(op.fields.impact || "") || (kind === "deed" ? "positive" : "neutral");
+    const impact = impactOf(op.fields.impact || "") || (kind === "deed" && !op.fields.impact ? "positive" : "neutral");
     const same = findRecord(records, op.title, { least: 0.67, kinds: [kind] });
     if (same) {
       const fresh = ids.filter((id) => !same.audienceIds.includes(id) && !(kind === "deed" && deedIn(same.eventId, id)));
@@ -14744,6 +16436,8 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     };
     if (kind === "bounty") {
       const sum = amountOf2(op.fields.amount || "", currencies) ?? { amount: 0, currency: "" };
+      if (!sum.amount && op.fields.amount)
+        op.fields.terms = `${op.fields.terms || op.fields.about || op.title}. Reward: ${op.fields.amount}`;
       record.bounty = {
         amount: sum.amount,
         currency: sum.currency || currencies[0] || "coins",
@@ -14785,12 +16479,16 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       next.significance = weight;
       said.push(`Now ${weight} (was ${record.significance})`);
     }
-    if (op.op === "changed" && op.fields.about && squash12(op.fields.about) !== squash12(record.summary)) {
+    if (op.op === "changed" && op.fields.about && squash13(op.fields.about) !== squash13(record.summary)) {
       next.summary = clip9(op.fields.about, REPUTATION_LIMITS.summary);
       said.push("The account changed");
     }
     if (record.kind === "bounty") {
-      const sum = op.fields.amount ? amountOf2(op.fields.amount, currencies) : null, status = op.fields.status ? statusOf(op.fields.status) : "";
+      let sum = op.fields.amount ? amountOf2(op.fields.amount, currencies) : null;
+      const step = sum && /^(?:([+\-\u2212\u2013])|(?:raised|increased|up|lowered|reduced|cut|down)\s+by\b)/i.exec(op.fields.amount);
+      if (step && (!sum.currency || fold12(sum.currency) === fold12(record.bounty.currency)))
+        sum = { ...sum, amount: Math.max(0, record.bounty.amount + (/^(?:[-\u2212\u2013]|lowered|reduced|cut|down)/i.test(step[0]) ? -sum.amount : sum.amount)) };
+      const status = op.fields.status ? statusOf(op.fields.status) : "";
       if (sum && (sum.amount !== record.bounty.amount || sum.currency && fold12(sum.currency) !== fold12(record.bounty.currency))) {
         next.bounty.amount = sum.amount;
         if (sum.currency)
@@ -14801,7 +16499,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         next.bounty.status = status;
         said.push(status === "active" ? "Active again" : status === "paid" ? "Paid out" : status === "expired" ? "Expired" : "Withdrawn");
       }
-      if (op.op === "changed" && op.fields.terms && squash12(op.fields.terms) !== squash12(record.bounty.terms)) {
+      if (op.op === "changed" && op.fields.terms && squash13(op.fields.terms) !== squash13(record.bounty.terms)) {
         next.bounty.terms = clip9(op.fields.terms, REPUTATION_LIMITS.terms);
         said.push("New terms");
       }
@@ -14859,14 +16557,24 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
           changed = true;
         continue;
       }
-      const record = findRecord(records, op.title, op.op === "closed" ? { kinds: ["bounty"] } : {});
+      let record = findRecord(records, op.title, op.op === "closed" ? { kinds: ["bounty"] } : {});
+      if (!record) {
+        const cut = /^(.+?)(?:\s[-\u2013\u2014]\s|:\s)(.+)$/.exec(op.title);
+        record = cut && findRecord(records, cut[1], op.op === "closed" ? { kinds: ["bounty"] } : {});
+        if (record && !input.reason)
+          input.reason = cut[2];
+      }
+      if (!record && /\bbount(?:y|ies)\b/i.test(op.title)) {
+        const open = records.filter((item) => item.kind === "bounty" && item.bounty.status === "active"), rest = [...marks(op.title)].filter((word) => word !== "bounty"), about = open.filter((item) => rest.every((word) => marks(`${item.title} ${item.bounty.terms} ${item.bounty.issuer}`).has(word)));
+        record = about.length === 1 ? about[0] : null;
+      }
       if (!record) {
         view.dropped++;
         event("unknown", at, op.title);
         continue;
       }
       if (op.op === "spread") {
-        if (!input.groups.every(isPerson) && spread(record, reach(input.groups, at), at, op.reason))
+        if (!input.groups.every(isPerson) && spread(record, reach(input.groups, at), at, input.reason))
           changed = true;
       } else if (op.op === "confirmed" || op.op === "disputed" || op.op === "debunked") {
         if (settle(record, input, at))
@@ -14923,13 +16631,13 @@ function groupBlock(view, audience, full) {
 `);
 }
 function famePrompt(view, { user = "", tracking = true, bonds = false, quests = false, abilities = false, alias = "", currencies = [] } = {}) {
-  const who = squash12(user) || "{{user}}", groups = view?.audiences ?? [];
+  const who = squash13(user) || "{{user}}", groups = view?.audiences ?? [];
   const known = groups.filter((audience) => view.records.some((record) => record.audienceIds.includes(audience.id)));
   const template = [
-    `Deed: Short headline | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
-    `Rumor: What is said | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
-    `Known as: role or tie | Type: occupation, family or connection | Among: the group that heard | About: one sentence`,
-    `Bounty: Short headline | Among: the group that heard | Amount: 100 ${currencies[0] || "coins"} | Issuer: who posted it | Terms: what it asks for`
+    `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
+    `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
+    `Known as: role or tie | Type: occupation, family or connection | Among: every group that heard | About: one sentence`,
+    `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || "coins"} | Issuer: who posted it | Terms: what it asks for`
   ];
   const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? " (how one person feels belongs in Bonds)" : ""}. Name the lasting group, such as the villagers, not the crowd of the moment.`;
   const never = `A Bounty is a price on ${who}, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told.`;
@@ -15037,9 +16745,10 @@ function attachReputation({ getContext, currentScope, storage, isReleaseSelected
     const name = getContext().name1;
     return typeof name === "string" ? name.trim().slice(0, 80) : "";
   };
-  const peopleOf = (v, found) => [...new Set([...list7(v["world.cast"]), ...list7(v["bonds.people"])].map((person) => person?.name).filter((name) => typeof name === "string").concat(rivalNames(v), found))];
+  const peopleOf = (v, found) => [...new Set([...list7(v["world.cast"]), ...list7(v["bonds.people"])].flatMap((person) => person ? namesOf(person) : []).filter((name) => typeof name === "string").concat(rivalNames(v), found))];
   function fameOf(values, chat, skip, user) {
     const found = read(chat, { skip }), v = sinceLast(values, "reputation", fameTracking(values) ? found.replies : null);
+    const time = storyTime(v, chat, skip, user);
     return projectFame({ audiences: v["reputation.audiences"], records: v["reputation.records"] }, fameTracking(v) ? found.replies : [], {
       absorbed: v["reputation.absorbed"],
       tail: absorbedTail2(v),
@@ -15047,7 +16756,8 @@ function attachReputation({ getContext, currentScope, storage, isReleaseSelected
       people: peopleOf(v, found.people),
       currencies: list7(v["world.currencies"]),
       filled: typeof v["reputation.filled"] === "boolean" ? v["reputation.filled"] : null,
-      timeAt: (index) => storyTime(v, chat, skip, user).timeAt(index)
+      timeAt: time.timeAt,
+      placeAt: time.placeAt
     });
   }
   function promptFor(scope, type) {
@@ -15063,13 +16773,15 @@ function attachReputation({ getContext, currentScope, storage, isReleaseSelected
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT3, isOn: enabled, write: promptFor });
   return {
     read() {
-      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {};
-      if (fameOn(v)) {
+      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {}, places = {}, time = fameOn(v) && replies.length ? storyTime(v, chat, -1, userName()) : null;
+      if (time) {
         for (const reply of replies)
-          if (!(reply.index in times))
-            times[reply.index] = storyTime(v, chat, -1, userName()).timeAt(reply.index);
+          if (!(reply.index in times)) {
+            times[reply.index] = time.timeAt(reply.index);
+            places[reply.index] = time.placeAt(reply.index);
+          }
       }
-      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
+      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places };
     },
     refresh: slot.refresh,
     dispose: slot.dispose
@@ -15908,20 +17620,37 @@ function nextTruthId(truths, floor = 0) {
     number++;
   return { id: formatId(number), number };
 }
-var squash13 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var squash14 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
 var clip10 = (text, size) => {
-  const clean = squash13(text);
+  const clean = squash14(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
-var fold13 = (text) => squash13(text).toLowerCase().replace(/^the\s+/, "");
+var fold13 = (text) => squash14(text).toLowerCase().replace(/^the\s+/, "");
 var sameText = (a, b) => fold13(a) === fold13(b);
 var REASON_START = /^(?:who|which|that|because|since|as|until|while|unless|though|although|after|before|when|except|but)\b/i;
-var REASON_TAIL = /\s+(?:who|which|because|since|until|while|unless|though|although|except)\b.*$|\s+[-\u2013\u2014:]\s+.*$/i;
+var REASON_TAIL = /\s+(?:who|which|because|since|until|while|unless|though|although|except|but)\b.*$|\s+[-\u2013\u2014:]\s+.*$/i;
 var NAME_SPLIT = /\s*[,;/&+\u3001\uFF0C\uFF1B\u060C]\s*|\s+(?:and|und|et|y|e|\u0438)\s+|\.\s+(?=\p{Lu}|the reader)/iu;
 var QUOTES2 = /^["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+|["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+$/g;
+var READER = "(?:(?:the|der|die|le|la|el|il) )?(?:readers?|audience|leser(?:in)?|lecteur|lectrice|lector|lettore|leitor|czytelnik|\u0447\u0438\u0442\u0430\u0442\u0435\u043B\u044C|\u8BFB\u8005|\u8B80\u8005|\u8AAD\u8005|\uB3C5\uC790)";
+var BUT2 = "(?:except(?:ing)?(?: for)?|but(?: not)?|save(?: for)?|apart from|aside from|other than|besides)";
+var ALL_BUT = new RegExp(`(?:^|[,;\uFF0C\uFF1B]|\\band\\b)\\s*((?:(?:every|any)(?:one|body)|all|the (?:whole|entire|rest))\\b[^,;\uFF0C\uFF1B]{0,60}?),?\\s+${BUT2}\\s+(\\S.*)$`, "iu");
+var BUT_NOTE = new RegExp(`\\(\\s*(${BUT2}\\s[^()]*)\\)`, "gi");
+var READER_TOO = new RegExp(`\\s*[,\uFF0C]\\s*(?:and\\s+)?${READER}[\\s.]*$`, "iu");
+var isGroup2 = (name) => /^(?:(?:every|any)(?:one|body)|all|the (?:whole|entire|rest))\b/i.test(name);
+var allBut = (who, names) => names.length ? `${who} except ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)}` : who;
+function exceptions(entry) {
+  const match = ALL_BUT.exec(entry);
+  return match ? { who: match[1].trim(), names: hiddenNames(match[2]) } : { who: entry, names: [] };
+}
 function hiddenNames(text) {
   const result = [], seen = new Set;
-  const plain = squash13(text).replace(/\{\{user\}\}/gi, "\uE000").replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ");
+  const plain = squash14(text).replace(/\{\{user\}\}/gi, "\uE000").replace(BUT_NOTE, " $1 ;").replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ");
+  const group = ALL_BUT.exec(plain);
+  if (group) {
+    const [but, ...after] = group[2].split(";"), names = hiddenNames(but.replace(READER_TOO, ""));
+    const others = hiddenNames([plain.slice(0, group.index), ...after, ...READER_TOO.test(but) ? ["the reader"] : []].join(", "));
+    return [...others, allBut(group[1].trim(), names).slice(0, 300)].map((name) => name.replace(/\uE000/g, "{{user}}"));
+  }
   for (const part of plain.split(NAME_SPLIT)) {
     const name = part.trim().replace(/^(?:and|or)\s+/i, "").replace(REASON_TAIL, "").replace(/[.!?:]+$/, "").trim().replace(QUOTES2, "").trim().replace("\uE000", "{{user}}");
     if (!name || REASON_START.test(name) || /^(?:no one|nobody|none|-)$/i.test(name) || seen.has(fold13(name)))
@@ -15931,7 +17660,6 @@ function hiddenNames(text) {
   }
   return result.slice(0, 20);
 }
-var READER = "(?:(?:the|der|die|le|la|el|il) )?(?:readers?|audience|leser(?:in)?|lecteur|lectrice|lector|lettore|leitor|czytelnik|\u0447\u0438\u0442\u0430\u0442\u0435\u043B\u044C|\u8BFB\u8005|\u8B80\u8005|\u8AAD\u8005|\uB3C5\uC790)";
 var READER_ONLY = new RegExp(`^${READER}$`, "iu");
 var READER_INSIDE = new RegExp(`(?:^|\\s)${READER}(?:\\s|$)`, "iu");
 var isReader = (name) => READER_ONLY.test(fold13(name));
@@ -15939,6 +17667,7 @@ var possessive = (name) => /['\u2019]s\s+\p{L}/u.test(name);
 var isPlayer2 = (name, players) => isPlayerName(name, players) || !possessive(name) && players.some((player) => findRivalByName([{ profile: { name: player } }], name));
 function matchName(names, said, players = []) {
   const exact = names.filter((name) => fold13(name) === fold13(said));
+  names = names.filter((name) => !isGroup2(name));
   if (exact.length)
     return exact.length === 1 ? exact[0] : null;
   if (isReader(said))
@@ -15961,8 +17690,8 @@ function wordsOf(text) {
   let found = known.get(text);
   if (!found) {
     const words = new Set((fold13(text).match(/[\p{L}\p{N}]{3,}/gu) || []).filter((word) => !SMALL3.has(word)));
-    const names = [...new Set((squash13(text).match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]{2,}/gu) || []).map((word) => word.toLowerCase()))].filter((word) => words.has(word));
-    found = { words, names, denies: (squash13(text).match(DENIES) || []).length };
+    const names = [...new Set((squash14(text).match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]{2,}/gu) || []).map((word) => word.toLowerCase()))].filter((word) => words.has(word));
+    found = { words, names, denies: (squash14(text).match(DENIES) || []).length };
     if (known.size >= 2000)
       known.clear();
     known.set(text, found);
@@ -16034,40 +17763,45 @@ function locate(text) {
 var withoutNotebookTail = withoutHiddenBlocks;
 var LABELS7 = [
   ["truth", /^(?:the )?truth$/],
-  ["hiddenFrom", /^(?:hidden|kept|secret) (?:from|to)$|^unknown to$|^who (?:does not|doesn['\u2019]t) know(?: it)?$/],
-  ["when", /^(?:it )?comes? out (?:when|if|once)$|^when it comes out$|^revealed when$/],
+  ["hiddenFrom", /^(?:hidden|kept|secret) (?:from|to)$|^hidden$|^unknown to$|^who (?:does not|doesn['\u2019]t) know(?: it)?$/],
+  ["when", /^(?:it )?comes? out(?: when| if| once)?$|^when it comes out$|^reveal(?:s|ed)?(?: when| if| once| condition)?$/],
   ["changes", /^what (?:it|this) changes?$|^what changes(?: once it is out)?$|^changes$|^consequences?$/],
-  ["clueIdeas", /^(?:possible |potential )?clue ideas?$|^ideas? for clues$/],
-  ["skip", /^clues? planted$|^live truths?$|^next id$/]
+  ["clueIdeas", /^(?:possible |potential )?clue ideas?$|^(?:possible|potential) clues?$|^ideas? for clues$/],
+  ["skip", /^clues? planted$|^live truths?$|^next id$|^known (?:to|by)$|^who (?:already )?knows(?: it)?$/]
 ];
 var ID = "T\\s*0*(\\d{1,6})(?![\\p{L}\\p{N}])";
-var ID_AT_START = new RegExp(`^[#[(]*\\s*${ID}\\s*[\\])]?\\s*[:.|\\-\u2013\u2014]?\\s*`, "iu");
-var IDS_AT_START = new RegExp(`^[#[(]*\\s*${ID}(?:\\s*(?:,|;|&|/|and)\\s*#?\\s*${ID})+\\s*[\\])]?\\s*[:.|\\-\u2013\u2014]?\\s*`, "iu");
+var ID_END = "\\s*[\\])]?\\s*(?:->|=>|[\u2192\u21D2:.|\\-\u2013\u2014])?\\s*";
+var ID_AT_START = new RegExp(`^(?:truth\\s+)?[#[(]*\\s*${ID}${ID_END}`, "iu");
+var IDS_AT_START = new RegExp(`^[#[(]*\\s*${ID}(?:\\s*(?:,|;|&|/|and)\\s*#?\\s*${ID})+${ID_END}`, "iu");
 var DASH = "[-\u2212\u2010\u2011\u2013\u2014\uFF0D]";
 var PLUS = "[+\uFF0B]";
-var KIND2 = `clues?|learn(?:ed|t)|truth\\s*${DASH}|truth\\s*${PLUS}|new truth|truth(?=\\s+T\\s*\\d)`;
-var CHANGE = new RegExp(`^(${KIND2})(?=\\s*:|\\s*[#[(]*\\s*T\\s*\\d)\\s*:?\\s*(.*)$`, "iu");
-var CHANGE_AFTER_ID = new RegExp(`^[#[(]*\\s*(T\\s*0*\\d{1,6})\\s*[\\])]?\\s*[.:|\\-\u2013\u2014]?\\s*(${KIND2})\\s*:\\s*(.*)$`, "iu");
+var KIND3 = `(?:new |planted )?clues?(?: planted)?|hints?|(?:learn(?:ed|t)|found out|discovered|revealed)(?: (?:by|to))?|known (?:to|by)|truth\\s*${DASH}|(?:truth )?(?:resolved|closed)|truth\\s*${PLUS}|new truth|truth(?=\\s+T\\s*\\d)`;
+var CHANGE = new RegExp(`^(${KIND3})(?=\\s*:|\\s*(?:truth\\s+)?[#[(]*\\s*T\\s*\\d)\\s*:?\\s*(.*)$`, "iu");
+var CHANGE_AFTER_ID = new RegExp(`^[#[(]*\\s*(T\\s*0*\\d{1,6})\\s*[\\])]?\\s*[.:|\\-\u2013\u2014]?\\s*(${KIND3})\\s*:\\s*(.*)$`, "iu");
 var NOTHING2 = /^(?:no|none|nothing|n\/a|no (?:new )?(?:changes?|updates?|clues?|truths?)|nothing (?:new|changed)|unchanged|-+)(?: (?:yet|so far|(?:this|in this) (?:turn|reply|scene)))?$/i;
-var isEmpty = (text) => /^\[[^\]]*\]$/.test(text) || NOTHING2.test(squash13(text).replace(/^\((.*)\)$/, "$1").replace(/[.!]+$/, "").trim());
-var NOT_OUT = /^\(?(?:no|none|not (?:yet|out|now)|nothing|still (?:hidden|live|secret)|remains? (?:hidden|secret)|unchanged|n\/a)(?:\s*[.,;:()\u2013\u2014-].*| yet\b.*)?$/i;
-var EXAMPLE = /^\(?(?:\[|<|the small thing this reply showed|who on its hidden from list|who does not know it, only|what is actually true, in|what has to happen for it to|who acts differently once|two or three small things that point|player\s*[,/|]\s*off-?screen|how it came out\)?$)/i;
+var isEmpty = (text) => /^\[[^\]]*\]$/.test(text) || NOTHING2.test(squash14(text).replace(/^\((.*)\)$/, "$1").replace(/[.!]+$/, "").trim());
+var NOT_OUT = /^\(?(?:(?:only |just )?(?:part(?:ly|ially)?|half|almost|nearly|hinted|suspected|rumou?red)\b.*|no|none|not (?:yet|out|now)|nothing|still (?:hidden|live|secret)|remains? (?:hidden|secret)|unchanged|n\/a)(?:\s*[.,;:()\u2013\u2014-].*| yet\b.*)?$/i;
+var EXAMPLE2 = /^\(?(?:\[|<|the small thing this reply showed|who on its hidden from list|everyone on its hidden from list who|who does not know it, only|everyone in the story who does not know it, each|what is actually true, in|what has to happen for it to|who acts differently once|two or three small things that point|player\s*[,/|]\s*off-?screen|how it came out\)?$)/i;
 var readId = (rest) => {
   const many = IDS_AT_START.exec(rest), match = many ?? ID_AT_START.exec(rest);
   if (!match)
     return null;
   const ids = many ? [...many[0].matchAll(/T\s*0*(\d{1,6})/gi)].map((item) => "T" + Number(item[1])) : ["T" + Number(match[1])];
-  return { id: ids[0], ids, rest: rest.slice(match[0].length) };
+  return { id: ids[0], ids, rest: rest.slice(match[0].length).replace(/^(?:->|=>|[\u2192\u21D2])\s*/, "") };
+};
+var idAtEnd = (rest) => {
+  const match = /^(.+?)\s*[[(]\s*(?:truth\s+)?T\s*0*(\d{1,6})\s*[\])]\s*\.?$/iu.exec(rest);
+  return match ? { id: `T${Number(match[2])}`, ids: [`T${Number(match[2])}`], rest: match[1] } : null;
 };
 var BULLET2 = /^\s*(?:[-*\u2022\u2013\u2014]|\d{1,2}[.)])\s+/;
-var unmark7 = (text) => text.replace(/\*+|`+|__+/g, "").replace(/^\s*(?:>\s*)+/, "").replace(/^\s*#+\s+/, "").replace(/^\s*_+(?=\S)|(?<=\S)_+\s*$/g, "");
-function labelled(line) {
+var unmark4 = (text) => text.replace(/\*+|`+|__+/g, "").replace(/^\s*(?:>\s*)+/, "").replace(/^\s*#+\s+/, "").replace(/^\s*_+(?=\S)|(?<=\S)_+\s*$/g, "");
+function labelled2(line) {
   const match = /^([A-Za-z][A-Za-z'\u2019 ]{1,34}?)\s*:\s*(.*)$/.exec(line);
-  const key = match && squash13(match[1]).toLowerCase(), found = match && LABELS7.find(([, pattern]) => pattern.test(key));
-  return found ? [found[0], match[2]] : null;
+  const key = match && squash14(match[1]).toLowerCase(), found = match && LABELS7.find(([, pattern]) => pattern.test(key));
+  return found && !(found[0] === "skip" && ID_AT_START.test(match[2])) ? [found[0], match[2]] : null;
 }
-var isLine = (text) => !!(labelled(text) || CHANGE.test(text) || CHANGE_AFTER_ID.test(text));
-function linesOf(body) {
+var isLine = (text) => !!(labelled2(text) || CHANGE.test(text) || CHANGE_AFTER_ID.test(text));
+function linesOf2(body) {
   const lines = [];
   for (const raw of body.replace(/\r\n?/g, `
 `).split(`
@@ -16077,13 +17811,13 @@ function linesOf(body) {
       text = text.replace(BULLET2, "");
       bullet = true;
     }
-    text = unmark7(text);
+    text = unmark4(text);
     while (BULLET2.test(text)) {
       text = text.replace(BULLET2, "");
       bullet = true;
     }
     const pieces = [];
-    for (const piece of text.split("|").map(squash13)) {
+    for (const piece of text.split("|").map(squash14)) {
       if (!piece)
         continue;
       if (!pieces.length || isLine(piece))
@@ -16095,14 +17829,14 @@ function linesOf(body) {
   }
   return lines;
 }
-var plain3 = (text) => squash13(text).replace(/\s*\|\s*/g, "; ");
+var plain3 = (text) => squash14(text).replace(/\s*\|\s*/g, "; ");
 var RESOLVED_WORDS = [
   ["player", /^(?:(?:resolved |solved |found out |worked out )?by (?:the )?player(?:['\u2019]s character)?|(?:the )?player(?:['\u2019]s character)?|pc)\b/i],
   ["offscreen", /^(?:(?:resolved |settled )?off[\s-]?screen|out of sight)\b/i],
   ["out", /^(?:(?:it )?came out|out|story|in (?:the )?story|revealed)\b/i]
 ];
 function resolveOp(id, rest) {
-  let how = "out", note = squash13(rest);
+  let how = "out", note = squash14(rest);
   for (const [name, pattern] of RESOLVED_WORDS) {
     const match = pattern.exec(note);
     if (match) {
@@ -16114,8 +17848,12 @@ function resolveOp(id, rest) {
   note = note.replace(/^[\s|:,.\-\u2013\u2014]+/, "").replace(/^\((.*)\)\.?$/, "$1");
   return { op: "resolve", id, how, note: clip10(plain3(note), LIMIT.note) };
 }
-var UNSURE2 = /\b(?:not|never|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|unaware|doubts?)\b|n['\u2019]t\b/i;
-var learners = (text) => hiddenNames(text.split(/\s*(?:,|;)\s*|\s+(?:and|&)\s+/i).filter((part) => !UNSURE2.test(part)).join(", "));
+var UNSURE3 = /\b(?:not|never|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|maybe|perhaps|possibly|un(?:aware|known|confirmed|certain|clear)|doubts?)\b|n['\u2019]t\b/i;
+var learners = (text) => hiddenNames(withoutMissed(text).split(/\s*[,;\u3001\uFF0C\uFF1B]\s*|\s+(?:and|&)\s+/i).filter((part) => !UNSURE3.test(part)).map((part) => part.replace(/^(?:(?:only|just|both|then|also|to|by)\s+)+/i, "").replace(/:\s.*$/, "")).join(", "));
+var NAMES_ONLY = /^(?:the )?\p{Lu}[\p{L}'\u2019-]*(?:(?: ?[,&] ?| (?:(?:and|of|the|von|van|de) ){0,2})\p{Lu}[\p{L}'\u2019-]*)*$/u;
+var THERE2 = "everyone present";
+var NO_WHO = /^(?:no[ -]?one|nobody|none|names?|nothing)\b/i;
+var WHO = /^(?:the\s+\p{L}|\p{Lu}|\p{Lo}|\{\{user)/u;
 var EXCEPT = /\b(?:except(?: for)?|but(?: not)?|save(?: for)?|apart from|other than|besides)\b/i;
 function readOps(body, setup) {
   const ops = [];
@@ -16125,7 +17863,7 @@ function readOps(body, setup) {
       return;
     const item = entry, truth = clip10(plain3(item.truth ?? "").replace(/^truth\s*:\s*/i, ""), LIMIT.truth);
     entry = null;
-    if (EXAMPLE.test(truth) || truth && isEmpty(truth))
+    if (EXAMPLE2.test(truth) || truth && isEmpty(truth))
       return;
     if (!truth) {
       if (["hiddenFrom", "when", "changes", "clueIdeas"].some((key) => item[key]))
@@ -16138,12 +17876,12 @@ function readOps(body, setup) {
     }
     const text = (key, max) => {
       const value = clip10(plain3(item[key] ?? ""), max);
-      return EXAMPLE.test(value) ? "" : value;
+      return EXAMPLE2.test(value) ? "" : value;
     };
     ops.push({ op: "add", id: item.id || null, truth, hiddenFrom: text("hiddenFrom", LIMIT.names), when: text("when", LIMIT.field), changes: text("changes", LIMIT.field), clueIdeas: text("clueIdeas", LIMIT.field) });
   };
   const change = (kind, ids, rest) => {
-    if (EXAMPLE.test(rest) || rest && isEmpty(rest))
+    if (EXAMPLE2.test(rest) || rest && isEmpty(rest))
       return;
     if (!ids.length) {
       dropped++;
@@ -16159,16 +17897,16 @@ function readOps(body, setup) {
       return;
     for (const id of ids) {
       if (kind === "clue")
-        ops.push({ op: "clue", id, text: clip10(plain3(rest), LIMIT.clue) });
+        ops.push({ op: "clue", id, text: clip10(plain3(rest).replace(/^planted\s*:\s*/i, ""), LIMIT.clue) });
       else {
-        const said = rest.split("|")[0], all = /^(?:every(?:one|body)|all(?: of them)?)\b/i.test(said), left = all && EXCEPT.exec(said);
-        const names = all ? ["everyone"] : learners(said);
+        const said = rest.split("|").filter((part, index) => !index || NAMES_ONLY.test(squash14(part))).join(", "), all = /^(?:every(?:one|body)|all(?: of them)?)\b/i.test(said), left = all && EXCEPT.exec(said);
+        const names = all ? [ALL_THERE.test(squash14(said.slice(0, left?.index))) ? THERE2 : "everyone"] : learners(said).map((name) => ALL_THERE.test(name) ? THERE2 : name);
         if (names.length)
-          ops.push({ op: "learned", id, names, ...left ? { except: hiddenNames(said.slice(left.index + left[0].length)) } : {} });
+          ops.push({ op: "learned", id, names, ...names.includes(THERE2) ? { there: true } : {}, ...left ? { except: hiddenNames(said.slice(left.index + left[0].length)) } : {} });
       }
     }
   };
-  for (const { text, bullet } of linesOf(body)) {
+  for (const { text, bullet } of linesOf2(body)) {
     const idOnly = /^[#[(]*\s*T\s*0*(\d{1,6})\s*[\])]?\s*[:.]?$/i.exec(text);
     if (idOnly) {
       flush();
@@ -16177,7 +17915,7 @@ function readOps(body, setup) {
       open = null;
       continue;
     }
-    const field = labelled(text);
+    const field = labelled2(text);
     if (field) {
       const [key, value] = field;
       if (key === "truth" && entry?.truth) {
@@ -16200,8 +17938,9 @@ function readOps(body, setup) {
     }
     const swapped = CHANGE_AFTER_ID.exec(text), match = swapped ? [text, swapped[2], `${swapped[1]} ${swapped[3]}`] : CHANGE.exec(text);
     if (match) {
-      const word = match[1].toLowerCase().replace(/\s+/g, ""), named = readId(match[2]);
-      const kind = /^clue/.test(word) ? "clue" : /^learn/.test(word) ? "learned" : word === "newtruth" || word === "truth" || /[+\uFF0B]$/.test(word) ? "+" : "-";
+      const word = match[1].toLowerCase().replace(/\s+/g, "");
+      const kind = /clue|^hint/.test(word) ? "clue" : /^(?:learn|found|discovered|revealed|known)/.test(word) ? "learned" : word === "newtruth" || word === "truth" || /[+\uFF0B]$/.test(word) ? "+" : "-";
+      const named = readId(match[2]) ?? (kind === "+" ? null : idAtEnd(match[2]));
       if (kind === "clue" && !named && entry?.truth && open !== "skip") {
         if (!isEmpty(match[2]))
           entry.clueIdeas = [entry.clueIdeas, match[2]].filter(Boolean).join("; ");
@@ -16215,7 +17954,7 @@ function readOps(body, setup) {
         continue;
       }
       const ids = named?.ids ?? (owner ? [owner] : []), rest = named ? named.rest : match[2];
-      open = ids.length && kind !== "-" ? { kind, ids, rest: !!rest } : null;
+      open = ids.length && kind !== "-" ? { kind, ids, rest: !!rest, list: !rest || /[,;]$/.test(rest) } : null;
       if (rest || kind === "-")
         change(kind, ids, rest);
       continue;
@@ -16230,7 +17969,7 @@ function readOps(body, setup) {
       const last = ops.at(-1);
       if (open.kind === "clue" && open.rest && !bullet && last?.op === "clue")
         last.text = clip10(`${last.text} ${plain3(text)}`, LIMIT.clue);
-      else if (open.kind === "clue" || !open.rest) {
+      else if (open.kind === "clue" || open.list || bullet) {
         change(open.kind, open.ids, text);
         open.rest = true;
       } else
@@ -16280,7 +18019,7 @@ function notebookReplyEntries(message, parsed, index) {
 }
 var FOUND = /^(?:has |had |finally |then )?(?:found|worked|figured|learn(?:ed|t)|discovered|confronted|uncovered|read|saw|heard|solved|reali[sz]ed|pieced|got|forced|caught|overheard|exposed|asked|proved|deduced|tricked|made)\b/;
 var APPLY_ORDER = { clue: 0, learned: 1, resolve: 2, add: 3 };
-function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, playerNames = [] } = {}) {
+function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, playerNames = [], presentAt = null } = {}) {
   const limit = notebookCap(cap), players = playerNames.filter((name) => typeof name === "string" && name.trim());
   const truths = sanitizeTruths(stored).map((item) => ({ ...item, clues: item.clues.map((clue) => ({ ...clue })), ...item.resolved ? { resolved: { ...item.resolved } } : {} }));
   const all = Array.isArray(replies) ? replies.filter((reply) => reply && Array.isArray(reply.ops) && Number.isSafeInteger(reply.index) && reply.index >= 0) : [];
@@ -16301,19 +18040,34 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
     return true;
   };
   const learn = (truth, op, at) => {
-    const names = hiddenNames(truth.hiddenFrom);
+    const names = hiddenNames(truth.hiddenFrom), there = op.names.includes(THERE2), but = op.except ?? [];
     if (truth.past || !names.length)
       return false;
-    const spared = new Set((op.except ?? []).map((name) => matchName(names, name, players)));
-    if (op.except && (!op.except.length || spared.has(null)))
+    const spared = new Set(but.map((name) => matchName(names, name, players)));
+    if (op.except && !there && (!but.length || spared.has(null)))
       return false;
-    const gone = new Set(op.names.includes("everyone") ? names.filter((name) => !spared.has(name)) : op.names.map((name) => matchName(names, book.of(name), players)).filter(Boolean));
-    if ([...gone].some((name) => isPlayer2(name, players))) {
+    const found = there && typeof presentAt === "function" ? presentAt(at - 1) : null, you = players[0] || "{{user}}";
+    const told = op.names.flatMap((name) => name === THERE2 ? [...Array.isArray(found) ? found : [], you] : name === "everyone" ? [] : isPlayerName(name, players) ? [you] : [book.of(name)]).filter((name) => !there || !but.some((who) => matchName([name], who, players)));
+    const gone = new Set(op.names.includes("everyone") ? names.filter((name) => !spared.has(name)) : told.map((name) => matchName(names, name, players)).filter(Boolean));
+    if ([...gone, ...told].some((name) => isPlayer2(name, players))) {
+      told.push("the reader");
       for (const name of names)
         if (isReader(name) && !spared.has(name))
           gone.add(name);
     }
-    if (!gone.size)
+    const group = names.find(isGroup2);
+    let known = false;
+    if (group && !gone.has(group)) {
+      const { who, names: knows } = exceptions(group);
+      for (const name of told)
+        if (WHO.test(name) && !NO_WHO.test(name) && name.split(/\s+/).length <= 4 && !matchName(knows, name, players) && !(isReader(name) && [...gone].some(isReader)) && allBut(who, [...knows, name]).length <= 300) {
+          knows.push(name);
+          known = true;
+        }
+      if (known)
+        names[names.indexOf(group)] = allBut(who, knows.sort((a, b) => Number(isReader(a)) - Number(isReader(b))));
+    }
+    if (!gone.size && !known)
       return false;
     const left = names.filter((name) => !gone.has(name));
     truth.hiddenFrom = left.join(", ");
@@ -16329,10 +18083,14 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
     book.add(name, to);
     let changed = false;
     for (const truth of truths) {
-      const names = truth.past ? [] : hiddenNames(truth.hiddenFrom), at = names.findIndex((item) => fold13(item) === fold13(name));
+      const names = truth.past ? [] : hiddenNames(truth.hiddenFrom), called = (item) => {
+        const { who, names: but } = exceptions(item);
+        return but.some((one) => fold13(one) === fold13(name)) ? allBut(who, but.map((one) => fold13(one) === fold13(name) ? to : one)) : fold13(item) === fold13(name) ? to : item;
+      };
+      const at = names.findIndex((item) => called(item) !== item);
       if (at < 0)
         continue;
-      names[at] = to;
+      names[at] = called(names[at]);
       truth.hiddenFrom = hiddenNames(names.join(", ")).join(", ");
       changed = true;
     }
@@ -16447,23 +18205,24 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
   return { truths, nextId: floor, events: events.slice(-20), lastUpdate, dropped };
 }
 var notebookOn = (values) => !!values && typeof values === "object" && values["notebook.tracking"] !== false;
-function notebookOf(values, replies, { user = "", told = replies } = {}) {
+function notebookOf(values, replies, { user = "", told = replies, presentAt = null } = {}) {
   const on = notebookOn(values), v = sinceLast(values && typeof values === "object" ? values : {}, "notebook", on ? told : null);
   return projectNotebook(v["demo.notebook"], on ? replies : [], {
     cap: v["notebook.maxTruths"],
     absorbed: v["notebook.absorbed"],
     nextId: v["notebook.nextId"],
-    playerNames: [user]
+    playerNames: [user],
+    presentAt
   });
 }
-function notebookTakeIn(values, replies, view, { user = "" } = {}) {
-  const patch = takeReplies(values, "notebook", replies, (list) => ({ "demo.notebook": notebookOf(values, list, { user }).truths }), NOTEBOOK_ABSORBED_MAX);
+function notebookTakeIn(values, replies, view, { user = "", presentAt = null } = {}) {
+  const patch = takeReplies(values, "notebook", replies, (list) => ({ "demo.notebook": notebookOf(values, list, { user, presentAt }).truths }), NOTEBOOK_ABSORBED_MAX);
   return replies?.length ? { ...patch, "demo.notebook": view.truths, "notebook.nextId": view.nextId } : patch;
 }
 var AMOUNT3 = (limit) => limit === 1 ? "one truth" : limit === 2 ? "one or two truths" : limit === 3 ? "two or three truths" : `two to ${limit} truths`;
 var ENDED = { player: "worked out by", offscreen: "settled off screen, unseen so far", out: "came out in the story", learned: "everyone it was hidden from knows now" };
 function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, seeds = false } = {}) {
-  const who = squash13(user) || "{{user}}", limit = notebookCap(cap), all = sanitizeTruths(truths);
+  const who = squash14(user) || "{{user}}", limit = notebookCap(cap), all = sanitizeTruths(truths);
   const live = all.filter((item) => !item.past), room = limit - live.length;
   const next = nextTruthId(all, Number.isSafeInteger(nextId) ? nextId : 0), sample = live[0]?.id;
   const entry = (item, size) => [
@@ -16473,12 +18232,12 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
     item.when.trim() && "Comes out when: " + clip10(item.when, size.field),
     item.changes.trim() && "What it changes: " + clip10(item.changes, size.field),
     item.clueIdeas.trim() && "Clue ideas: " + clip10(item.clueIdeas, size.field),
-    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- ${clue.turn < 0 ? "earlier" : `reply ${clue.turn}`}: ${clip10(clue.text, size.clue)}`)] : []
+    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- ${clue.turn < 1 ? "earlier" : `reply ${clue.turn}`}: ${clip10(clue.text, size.clue)}`)] : []
   ].filter(Boolean).join(`
 `);
   const form = (id) => [
     `Truth+: ${id} what is actually true, in a few plain sentences, enough to write every later clue and the reveal from`,
-    "Hidden from: who does not know it, only the names, and the reader when the story has not shown it on the page",
+    "Hidden from: everyone in the story who does not know it, each by name, and the reader when the story has not shown it on the page",
     "Comes out when: what has to happen for it to come out",
     "What it changes: who acts differently once it is out, and how",
     "Clue ideas: two or three small things that point to it and could also mean something else"
@@ -16497,9 +18256,9 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
     out.push("Out already (play out what they change; never hide them again or write them as new truths):", ...ended.map((item) => `- ${item.id}${item.resolved.at > 0 ? `, reply ${item.resolved.at}` : ""}, ${ENDED[item.resolved.how]}${item.resolved.how === "player" ? ` ${who}` : ""}: ${clip10(item.truth, 200)}${item.resolved.note ? ` (${clip10(item.resolved.note, 120)})` : ""}`), "");
   if (!live.length)
     out.push(`${ended.length ? "No truth is live now" : "It is empty"}, so write ${AMOUNT3(limit)} in this reply, built from the setting, the characters and their lore, and the story so far. If this story follows a known canon, draw on what that canon keeps hidden, where the story has not changed it. A good truth has not been given away on the page yet, and once it is out, earlier scenes read differently.`, `Write each one like this, from ${next.id} on, one below the other, ${BLOCK_PLACEMENT}:`, "<!--<Notebook_Update>", ...form(next.id), "</Notebook_Update>-->", "");
-  out.push("Rules:", `- A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. ${seeds ? "Something still to come belongs in Seeds_Update, not here." : "Something still to come is not one."} ${who}'s own past, thoughts and secrets belong to the player, and nothing ${who} already knows is a hidden truth.`, "- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from does not know, suspect or hint at it without a cause in the story.", "- Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.", `- When ${who} goes where a truth is kept, asks someone who would tell, or puts the clues together, ${who} finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.`, "- The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.");
+  out.push("Rules:", `- A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. ${seeds ? "Something still to come belongs in Seeds_Update, not here." : "Something still to come is not one."} ${who}'s own past, thoughts and secrets belong to the player, and nothing ${who} already knows is a hidden truth.`, "- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from, or never had a way to hear of it, does not know, suspect or hint at it without a cause in the story.", "- Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.", `- When ${who} goes where a truth is kept, asks someone who would tell, or puts the clues together, ${who} finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.`, "- The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.");
   if (live.length)
-    out.push(`- Every reply, check: did the story show a clue, did someone on a Hidden from list find a truth out, or did one come out? If so, report it ${BLOCK_PLACEMENT}, with only the lines that apply. Otherwise leave the block out; most replies need none.`, "<!--<Notebook_Update>", `Clue ${sample}: the small thing this reply showed`, `Learned ${sample}: who on its Hidden from list found it out, only the names`, `Truth-: ${sample} player, offscreen or out (how it came out)`, ...room > 0 ? form(next.id) : [], "</Notebook_Update>-->", `- Learned is for someone who found it out while others still do not know. Truth- closes it for good: player when ${who} worked it out, offscreen when it was settled out of sight, out when it came out in the story. A guess, a suspicion or a rumour is not a reveal.`, `- A truth never changes once written; it gains clues and comes out. ${room > 0 ? `Write a new one only when the story has grown a new secret, at most one per reply, and only while fewer than ${limit} are live.` : `No Truth+ now: ${live.length} ${live.length === 1 ? "is" : "are"} live and the limit is ${limit}.`}`);
+    out.push(`- Every reply, check: did the story show a clue, who on a Hidden from list saw, was told or worked out a truth, or did one come out? Report it ${BLOCK_PLACEMENT}, with only the lines that apply. Otherwise leave the block out; most replies need none.`, "<!--<Notebook_Update>", `Clue ${sample}: the small thing this reply showed`, `Learned ${sample}: everyone on its Hidden from list who found it out, each by name`, `Truth-: ${sample} player, offscreen or out (how it came out)`, ...room > 0 ? form(next.id) : [], "</Notebook_Update>-->", `- Learned is for someone who found it out while others still do not know. Truth- closes it for good: player when ${who} worked it out, offscreen when it was settled out of sight, out when it came out in the story. A guess, a suspicion or a rumour is not a reveal.`, `- A truth never changes once written; it gains clues and comes out. ${room > 0 ? `Write a new one only when the story has grown a new secret, at most one per reply, and only while fewer than ${limit} are live.` : `No Truth+ now: ${live.length} ${live.length === 1 ? "is" : "are"} live and the limit is ${limit}.`}`);
   out.push("- An OOC reply has no block.", "</Author_Notebook>");
   return out.join(`
 `);
@@ -16634,14 +18393,19 @@ function attachNotebook({ getContext, currentScope, storage, isReleaseSelected }
     const chat = getContext().chat;
     const last = Array.isArray(chat) ? chat.length - 1 : -1;
     const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), view = notebookOf(v, read(chat, { skip }), { user });
+    const user = userName(), view = notebookOf(v, read(chat, { skip }), { user, presentAt: (index) => storyTime(v, chat, skip, user).castAt(index) });
     return notebookPrompt(view.truths, { cap: v["notebook.maxTruths"], nextId: view.nextId, user, latest: last + 1, seeds: seedsPlanting(v) });
   }
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT10, isOn: tracking, write: promptFor });
   return {
     read() {
-      const chat = getContext().chat;
-      return { replies: read(chat), latest: Array.isArray(chat) ? chat.length : 0, user: userName() };
+      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), present = {};
+      if (notebookOn(v)) {
+        for (const reply of replies)
+          if (!(reply.index in present) && reply.ops.some((op) => op.there))
+            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), present };
     },
     refresh: slot.refresh,
     dispose: slot.dispose
@@ -16809,8 +18573,8 @@ function branchValues(values, chat) {
 // upstream/ui/speaker-colors.js
 var SPEAKER_LIMITS = Object.freeze({ prompt: 24, name: 100, free: 4 });
 var isHex = (value) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
-var squash14 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
-var foldSpeaker = (name) => squash14(name).toLowerCase().replace(/^the\s+/, "");
+var squash15 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var foldSpeaker = (name) => squash15(name).toLowerCase().replace(/^the\s+/, "");
 var ROLES2 = new Set(`man men woman women boy girl child children kid person people stranger traveler traveller passerby figure voice crowd someone somebody everyone male female lad youth beggar
 guard guards guardsman watchman sentry soldier soldiers warrior fighter knight squire archer mage wizard witch sorcerer cleric healer nurse medic assassin thief thug thugs robber bandit bandits pirate raider brute mercenary hunter adventurer rogue ranger cultist acolyte monk nun
 leader boss chief captain commander general king queen prince princess lord lady master mistress elder noble nobleman noblewoman officer official clerk agent detective policeman cop driver pilot
@@ -16849,10 +18613,10 @@ var unnamed = (name) => /^(?:the|an?|some|one|another)\s/i.test(name) || !/\p{Lu
 function sameSpeaker(a, b) {
   if (foldSpeaker(a) === foldSpeaker(b))
     return true;
-  if (together(squash14(a)) || together(squash14(b)))
+  if (together(squash15(a)) || together(squash15(b)))
     return false;
   const { how, weak, marked } = compareNames(a, b);
-  if (!how || weak || marked || unnamed(squash14(a)) || unnamed(squash14(b)))
+  if (!how || weak || marked || unnamed(squash15(a)) || unnamed(squash15(b)))
     return false;
   const [short, long] = [a, b].map((name) => nameParts(name).core).sort((x, y) => x.length - y.length);
   if (how === "same")
@@ -16869,10 +18633,10 @@ function findSpeaker(name, rows) {
   const close = rows.filter((row) => sameSpeaker(name, row.name));
   return close.length === 1 ? close[0] : null;
 }
-var nameOf2 = (row) => squash14(row.name).slice(0, SPEAKER_LIMITS.name);
+var nameOf2 = (row) => squash15(row.name).slice(0, SPEAKER_LIMITS.name);
 function paletteRows(values, story = []) {
   const picks = Array.isArray(story) ? story : [];
-  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf2(row) && isHex(row.color)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: squash14(row.avoid).slice(0, 120), story: false })).map((row) => {
+  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf2(row) && isHex(row.color)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: squash15(row.avoid).slice(0, 120), story: false })).map((row) => {
     const now = picks.find((item) => item?.was?.some((name) => foldSpeaker(name) === foldSpeaker(row.name)));
     return now ? { ...row, name: nameOf2(now) } : row;
   });
@@ -17458,7 +19222,7 @@ var CURRENCY_LIMITS = Object.freeze({ items: 12, name: 40, suggestions: 8 });
 var CURRENCY_KEY = "world.currencies";
 var currencyDefaults = Object.freeze({ [CURRENCY_KEY]: Object.freeze(["silver", "gold"]) });
 var fold14 = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
-var stem2 = (value) => fold14(value).replace(/(?:ies)$/, "y").replace(/(?<=[a-z]{3})s$/, "");
+var stem3 = (value) => fold14(value).replace(/(?:ies)$/, "y").replace(/(?<=[a-z]{3})s$/, "");
 function normalizeCurrencies(value, { strict = false } = {}) {
   const fail = (message) => {
     if (strict)
@@ -17481,9 +19245,9 @@ function normalizeCurrencies(value, { strict = false } = {}) {
       fail(`Each story currency needs 1 to ${CURRENCY_LIMITS.name} characters.`);
       continue;
     }
-    if (seen.has(stem2(name)))
+    if (seen.has(stem3(name)))
       continue;
-    seen.add(stem2(name));
+    seen.add(stem3(name));
     result.push(name);
   }
   return result;
@@ -17740,9 +19504,9 @@ function invalid3(message, strict) {
   if (strict)
     throw new TypeError(message);
 }
-var FIELD_NAMES3 = Object.freeze({ x: "left position (X)", y: "top position (Y)", width: "width", height: "height", offset: "offset along the wall", revision: "revision", name: "name", description: "description", roomId: "room ID", id: "ID" });
+var FIELD_NAMES4 = Object.freeze({ x: "left position (X)", y: "top position (Y)", width: "width", height: "height", offset: "offset along the wall", revision: "revision", name: "name", description: "description", roomId: "room ID", id: "ID" });
 var WALL_NAMES = Object.freeze({ north: "top wall", east: "right wall", south: "bottom wall", west: "left wall" });
-var the = (at, key) => `${at}: the ${FIELD_NAMES3[key] || key}`;
+var the = (at, key) => `${at}: the ${FIELD_NAMES4[key] || key}`;
 var shortName2 = (value) => {
   const text = typeof value === "string" ? value.trim() : "";
   return text.length > 40 ? text.slice(0, 39) + "\u2026" : text;
@@ -18143,9 +19907,9 @@ var FURNITURE_LABELS = Object.fromEntries(FURNITURE_TYPES.map((item) => [item.id
 // upstream/ui/building-floors.js
 var NUMBERS3 = { ground: 1, first: 1, main: 1, entry: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 var FLOOR2 = "(?:floor|storey|story|level)";
-var NAMED4 = new RegExp(`\\b(${Object.keys(NUMBERS3).join("|")})[\\s-]+${FLOOR2}\\b`);
+var NAMED5 = new RegExp(`\\b(${Object.keys(NUMBERS3).join("|")})[\\s-]+${FLOOR2}\\b`);
 var NTH2 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)[\\s-]+${FLOOR2}\\b`);
-var AFTER = new RegExp(`\\b${FLOOR2}\\s+(\\d{1,2}|${Object.keys(NUMBERS3).slice(-10).join("|")})\\b`);
+var AFTER3 = new RegExp(`\\b${FLOOR2}\\s*:?\\s+(\\d{1,2}|${Object.keys(NUMBERS3).slice(-10).join("|")})\\b`);
 var list9 = (text) => text.split(" ");
 var GRAND = { 1: list9("living entrance kitchen dining great study storage bath"), 2: list9("bedroom bedroom library study bedroom bath bedroom bedroom"), "-1": list9("storage storage room storage") };
 var SMALL4 = { 1: list9("living kitchen bedroom bath") };
@@ -18207,7 +19971,7 @@ var TOWN = new Set(words7("village | town | city | capital"));
 var LAND = new Set(words7(`forest | woods | wood | meadow | lake | river | hill | hills | mountain
   | mountains | cliff | cliffs | wilderness | plains | harbor | harbour | docks | camp | campsite | ruins | sea | ocean | desert | swamp`));
 var ROADS = new Set(words7("street | streets | road | highway | plaza | square | market | marketplace | park | bridge | alley | pier | dock | beach | shore"));
-var FLOOR_WORDS = "(?:(?:\\d{1,2}(?:st|nd|rd|th)|ground|main|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|top|upper|lower)[\\s-]+(?:floor|storey|story|level)|upstairs|downstairs)";
+var FLOOR_WORDS = "(?:\\d{1,2}/?F\\b|(?:\\d{1,2}(?:st|nd|rd|th)|ground|main|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|top|upper|lower)[\\s-]+(?:floor|storey|story|level)|upstairs|downstairs)";
 var NAME_THEN_FLOOR = new RegExp(`^(.+?)\\s+(?:the\\s+)?${FLOOR_WORDS}(?:\\s+(.+))?$`, "iu");
 var ON_FLOOR = new RegExp(`^(?:the\\s+)?${FLOOR_WORDS}\\s+(.+)$`, "iu");
 var REPEATED = new Set(["hallway", "stairs", "bath", "bedroom", "storage", "room"]);
@@ -18216,7 +19980,7 @@ var SKETCH_ROOM_LIMIT = BUILDING_LIMITS.rooms - 6;
 // upstream/ui/building-words.js
 var L = "(?<![\\p{L}])";
 var R = "(?![\\p{L}])";
-var WORDS = [
+var WORDS3 = [
   ["dining room", "esszimmer|speisesaal|salle \xE0 manger|comedor|sala da pranzo|sala de jantar|eetkamer|jadaln\\p{L}*|yemek odas\\p{L}*|\u0441\u0442\u043E\u043B\u043E\u0432(?:\u043E\u0439|\u0430\u044F|\u0443\u044E)", "\u9910\u5385|\u9910\u5EF3|\u98DF\u5802|\uC2DD\uB2F9"],
   ["bathroom", "badezimmer|salle de bains?|cuarto de ba\xF1o|ba\xF1o|bagno|banheiro|badkamer|\u0142azien\\p{L}*|banyo\\p{L}*|\u0432\u0430\u043D\u043D(?:\u043E\u0439|\u0430\u044F|\u0443\u044E)(?: \u043A\u043E\u043C\u043D\u0430\u0442\\p{L}*)?", "\u6D74\u5BA4|\u536B\u751F\u95F4|\u6D17\u624B\u95F4|\u98A8\u5442\u5834|\uC695\uC2E4|\uD654\uC7A5\uC2E4"],
   ["bedroom", "schlafzimmer|chambre|dormitorio|camera da letto|slaapkamer|sypialn\\p{L}*|yatak odas\\p{L}*|\u0441\u043F\u0430\u043B\u044C\u043D\\p{L}*", "\u5367\u5BA4|\u81E5\u5BA4|\u5BDD\u5BA4|\uCE68\uC2E4"],
@@ -18252,7 +20016,7 @@ var WORDS = [
 var ROOMS = 11;
 var IN = "(?:in|im|en|em|dans|nella|nel|nello|no|na|w|we|\u0432|\u0432\u043E|\u043D\u0430|op|\xE0|au)(?: (?:der|dem|den|la|le|el|il|lo|de|het|una?|une|seiner|ihrer|su|sa|son))? $";
 var before = new RegExp(L + IN, "iu");
-var list10 = WORDS.map(([word, spaced, joined = ""], index) => ({
+var list10 = WORDS3.map(([word, spaced, joined = ""], index) => ({
   word,
   place: index < ROOMS,
   test: new RegExp([`${L}(?:${spaced})${R}`, joined && `(\u5728?)(?:${joined})(\u306B(?!\u5411)|\u3067|\u306E\u4E2D|\u5185|\u91CC|\u88E1|\uC5D0\uC11C?)?`].filter(Boolean).join("|"), "giu")
@@ -18958,8 +20722,8 @@ var fameReplies = (state) => state.nativeMode && enabled4(state) && tracking4(st
 var told6 = (state, replies) => state.nativeMode && enabled4(state) && tracking4(state) && Array.isArray(state.host?.reputation?.replies) ? replies : null;
 function fameView(state, replies = fameReplies(state)) {
   state = { ...state, values: sinceLast(state.values, "reputation", told6(state, replies)) };
-  const times = state.host?.reputation?.times;
-  const people = [...list11(get(state, "world.cast", [])), ...list11(get(state, "bonds.people", []))].map((person) => person?.name).concat(rivalNames(state.values), list11(state.host?.reputation?.people)).filter((name) => typeof name === "string");
+  const times = state.host?.reputation?.times, places = state.host?.reputation?.places;
+  const people = [...list11(get(state, "world.cast", [])), ...list11(get(state, "bonds.people", []))].flatMap((person) => person ? namesOf(person) : []).concat(rivalNames(state.values), list11(state.host?.reputation?.people)).filter((name) => typeof name === "string");
   return projectFame({ audiences: get(state, "reputation.audiences", []), records: get(state, "reputation.records", []) }, replies, {
     absorbed: get(state, "reputation.absorbed", []),
     tail: { index: get(state, "reputation.tailIndex", -1), keys: get(state, "reputation.tailKeys", []) },
@@ -18967,7 +20731,8 @@ function fameView(state, replies = fameReplies(state)) {
     people,
     currencies: getCurrencies(state),
     filled: get(state, "reputation.filled", null),
-    timeAt: (index) => times && typeof times === "object" && typeof times[index] === "string" ? times[index] : ""
+    timeAt: (index) => times && typeof times === "object" && typeof times[index] === "string" ? times[index] : "",
+    placeAt: (index) => typeof places?.[index] === "string" ? places[index] : ""
   });
 }
 function takenIn2(state) {
@@ -19241,7 +21006,7 @@ function normalizeRelationshipData(data, { strict = false, labelErrors = false }
     throw new TypeError(error.message.startsWith("NPC Relationships") ? error.message : `NPC Relationships: ${error.message}`);
   }
 }
-function labelled2(where, run) {
+function labelled3(where, run) {
   if (!where)
     return run();
   try {
@@ -19262,11 +21027,11 @@ function normalizeData(data, strict, labelErrors) {
     if (actors.length >= RELATIONSHIP_LIMITS.actors)
       break;
     const where = labelErrors ? `NPC Relationships, person ${index + 1}` : "";
-    const actor = labelled2(where, () => normalizeActor(raw, strict));
+    const actor = labelled3(where, () => normalizeActor(raw, strict));
     if (!actor)
       continue;
     if (actorIds.has(actor.id)) {
-      labelled2(where, () => reject4("Every person needs a unique ID.", strict));
+      labelled3(where, () => reject4("Every person needs a unique ID.", strict));
       continue;
     }
     actorIds.add(actor.id);
@@ -19277,16 +21042,16 @@ function normalizeData(data, strict, labelErrors) {
     if (connections.length >= RELATIONSHIP_LIMITS.connections)
       break;
     const where = labelErrors ? `NPC Relationships, tie ${index + 1}` : "";
-    const connection = labelled2(where, () => normalizeConnection(raw, strict, labelErrors));
+    const connection = labelled3(where, () => normalizeConnection(raw, strict, labelErrors));
     if (!connection)
       continue;
     if (!actorIds.has(connection.aId) || !actorIds.has(connection.bId)) {
-      labelled2(where, () => reject4("Both people of a tie must be in the list.", strict));
+      labelled3(where, () => reject4("Both people of a tie must be in the list.", strict));
       continue;
     }
     const pair = pairKey(connection.aId, connection.bId);
     if (connectionIds.has(connection.id) || pairs.has(pair)) {
-      labelled2(where, () => reject4("Two people can have only one tie.", strict));
+      labelled3(where, () => reject4("Two people can have only one tie.", strict));
       continue;
     }
     connectionIds.add(connection.id);
@@ -19340,13 +21105,13 @@ function rawData2(state) {
 }
 var relationshipLabel = (state) => state?.tie || RELATIONSHIP_BONDS.find((item) => item.id === state?.bond)?.label || "Connected";
 var COMMITTED = new Set(["interest", "courting", "partners", "engaged", "married"]);
-var APART = new Set(["separated", "former_partners"]);
+var APART3 = new Set(["separated", "former_partners"]);
 var BAD = new Set(["strained", "conflict", "distant"]);
 function changeKind(before, after) {
   if (after.bond !== before.bond) {
     if (COMMITTED.has(after.bond))
       return "commitment";
-    if (APART.has(after.bond))
+    if (APART3.has(after.bond))
       return "separation";
     if (["friends", "close_friends", "allies"].includes(after.bond))
       return "friendship";
@@ -19466,10 +21231,10 @@ function relationshipView(state, mode = "overview") {
 // upstream/ui/story-ages.js
 var DIGITS = [1632, 1776, 2406, 3664];
 var plainText = (text) => String(text ?? "").normalize("NFKC").replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u0E50-\u0E59]/g, (digit) => String(digit.charCodeAt(0) - DIGITS.findLast((zero) => digit.charCodeAt(0) >= zero))).replace(/[\u3001\u060C]/g, ",").replace(/\u061B/g, ";").replace(/[\u3002\u0964]/g, ".").replace(/\s+/g, " ").trim();
-var START2 = "(?<![\\p{L}\\p{M}\\p{N}])";
+var START3 = "(?<![\\p{L}\\p{M}\\p{N}])";
 var END2 = "(?![\\p{L}\\p{M}\\p{N}])";
 var some = (lists) => lists.join("|").normalize("NFKC").replace(/\s*\n\s*/g, "");
-var words8 = (...lists) => new RegExp(`${START2}(?:${some(lists)})${END2}`, "iu");
+var words8 = (...lists) => new RegExp(`${START3}(?:${some(lists)})${END2}`, "iu");
 var inside = (...lists) => new RegExp(some(lists), "iu");
 var TEENS = String.raw(__rawTemplate([
   `deset|(?:jede|dva|t[\u0159r]i|[\u010Dc]tr|pat|[\u0161s]est|sedm)n[\xE1a]cti?|ti|elleve|elva|tolv|tret?ten|tretton|fjorten|fjorton|femten|femton|seksten|sexton|sytten|sjutton|
@@ -19508,19 +21273,19 @@ var PARTICLE = "(?:\uC758|\uC778|\uC9DC\uB9AC|\uC774\uBA70|\uC774\uACE0|\uC774\u
 var FIXED = [
   new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
   new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u5468?[\u6B73\u5C81\u6B72]|\u624D|\u0E02\u0E27\u0E1A)`, "gu"),
-  new RegExp(`${START2}(?:${some(["alter[s]?|wiek[u]?|edad|\xE2ge|age|et\xE0|idade|leeftijd|\xE5lder|alder|ik\xE4|v\u011Bk|\u0432\u043E\u0437\u0440\u0430\u0441\u0442[\u0435]?|\u0432\u0456\u043A|\u0432\u0456\u0446\u0456|ya\u015F\u0131?|v\xE2rst[a\u0103]|(?:\xE9let)?kora?|\u03B7\u03BB\u03B9\u03BA[\u03AF\u03B9]\u03B1\u03C2?|je (?:j\xED|mu)|\u0435\u0439|\u0435\u043C\u0443|\u0457\u0439|\u0439\u043E\u043C\u0443|lat|\u043B\u0435\u0442|\u0627\u0644(?:\u0639\u0645\u0631|\u0633\u0646)|\u0628?\u0639\u0645\u0631(?:\u0647\u0627|\u0647)?|\u05D2\u05D9\u05DC\u05D4?|\u05DB?\u05D1[\u05DF\u05EA]|\u0909\u092E\u094D\u0930|\u0906\u092F\u0941|usia|umur|berusia|berumur|tu\u1ED5i|l\xEAn|\uB098\uC774|\uB9CC"])}) ?:? ?(?:(?:of|is|just|only|ist|erst|jest|to|oko\u0142o|okolo|ok|etwa|ca|circa|cirka|environ|de|di|unos|ongeveer|noin|asi|\u043E\u043A\u043E\u043B\u043E|\u043F\u0440\u0438\u043C\u0435\u0440\u043D\u043E|\u043F\u0440\u0438\u0431\u043B\u0438\u0437\u043D\u043E|yakla\u015F\u0131k|aproximativ|cam|k\xF6r\xFClbel\xFCl|\u03C0\u03B5\u03C1\u03AF\u03C0\u03BF\u03C5|\u062D\u0648\u0627\u0644\u064A|\u0932\u0917\u092D\u0917|sekitar|kho\u1EA3ng|\uC57D)\\.? )?${NUMBER3}(?!\\d|[.,]\\d| ?%)`, "giu"),
-  new RegExp(`${START2}(?:wiek[u]?|edad|\xE2ge|et\xE0|idade|alter|leeftijd|\xE5lder|alder|\u0432\u043E\u0437\u0440\u0430\u0441\u0442|\u0432\u0456\u043A|\u05D1[\u05DF\u05EA]) ?:? ?(?<number>${some([TEENS])})${END2}`, "giu"),
+  new RegExp(`${START3}(?:${some(["alter[s]?|wiek[u]?|edad|\xE2ge|age|et\xE0|idade|leeftijd|\xE5lder|alder|ik\xE4|v\u011Bk|\u0432\u043E\u0437\u0440\u0430\u0441\u0442[\u0435]?|\u0432\u0456\u043A|\u0432\u0456\u0446\u0456|ya\u015F\u0131?|v\xE2rst[a\u0103]|(?:\xE9let)?kora?|\u03B7\u03BB\u03B9\u03BA[\u03AF\u03B9]\u03B1\u03C2?|je (?:j\xED|mu)|\u0435\u0439|\u0435\u043C\u0443|\u0457\u0439|\u0439\u043E\u043C\u0443|lat|\u043B\u0435\u0442|\u0627\u0644(?:\u0639\u0645\u0631|\u0633\u0646)|\u0628?\u0639\u0645\u0631(?:\u0647\u0627|\u0647)?|\u05D2\u05D9\u05DC\u05D4?|\u05DB?\u05D1[\u05DF\u05EA]|\u0909\u092E\u094D\u0930|\u0906\u092F\u0941|usia|umur|berusia|berumur|tu\u1ED5i|l\xEAn|\uB098\uC774|\uB9CC"])}) ?:? ?(?:(?:of|is|just|only|ist|erst|jest|to|oko\u0142o|okolo|ok|etwa|ca|circa|cirka|environ|de|di|unos|ongeveer|noin|asi|\u043E\u043A\u043E\u043B\u043E|\u043F\u0440\u0438\u043C\u0435\u0440\u043D\u043E|\u043F\u0440\u0438\u0431\u043B\u0438\u0437\u043D\u043E|yakla\u015F\u0131k|aproximativ|cam|k\xF6r\xFClbel\xFCl|\u03C0\u03B5\u03C1\u03AF\u03C0\u03BF\u03C5|\u062D\u0648\u0627\u0644\u064A|\u0932\u0917\u092D\u0917|sekitar|kho\u1EA3ng|\uC57D)\\.? )?${NUMBER3}(?!\\d|[.,]\\d| ?%)`, "giu"),
+  new RegExp(`${START3}(?:wiek[u]?|edad|\xE2ge|et\xE0|idade|alter|leeftijd|\xE5lder|alder|\u0432\u043E\u0437\u0440\u0430\u0441\u0442|\u0432\u0456\u043A|\u05D1[\u05DF\u05EA]) ?:? ?(?<number>${some([TEENS])})${END2}`, "giu"),
   new RegExp(`(?:\u5E74[\u9F62\u9F84\u9F61]|\u0E2D\u0E32\u0E22\u0E38|\u4ECA\u5E74) ?:? ?\\D?${NUMBER3}(?!\\d)`, "gu")
 ];
 var PLAIN3 = [new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([YEARS2])})${END2}`, "giu"), new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u0E1B\u0E35)`, "gu")];
 var TEEN = [
-  new RegExp(`${START2}(?<number>${some([TEENS + TURKISH])})[ -]?(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
-  new RegExp(`${START2}(?<number>${some([TEENS])})[ -]?(?!an${END2})(?<unit>${some([YEARS2])})${END2}`, "giu"),
+  new RegExp(`${START3}(?<number>${some([TEENS + TURKISH])})[ -]?(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
+  new RegExp(`${START3}(?<number>${some([TEENS])})[ -]?(?!an${END2})(?<unit>${some([YEARS2])})${END2}`, "giu"),
   /(?<![\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\u767E\u5343\u4E07])(?<number>\u5341[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03]?|[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D]) ?(?<unit>[\u6B73\u5C81\u6B72])/gu,
   new RegExp("(?<!\u0E22\u0E35\u0E48|\u0E2A\u0E32\u0E21|\u0E2A\u0E35\u0E48|\u0E2B\u0E49\u0E32|\u0E2B\u0E01|\u0E40\u0E08\u0E47\u0E14|\u0E41\u0E1B\u0E14|\u0E40\u0E01\u0E49\u0E32)(?<number>\u0E2A\u0E34\u0E1A(?:\u0E40\u0E2D\u0E47\u0E14|\u0E2A\u0E2D\u0E07|\u0E2A\u0E32\u0E21|\u0E2A\u0E35\u0E48|\u0E2B\u0E49\u0E32|\u0E2B\u0E01|\u0E40\u0E08\u0E47\u0E14)?) ?(?<unit>\u0E1B\u0E35|\u0E02\u0E27\u0E1A)".normalize("NFKC"), "gu")
 ];
 var TEEN_WORD = words8("(?:undic|dodic|tredic|quattordic|quindic|sedic|diciassett)enn[ei]|(?:\u03B5\u03BD\u03C4\u03B5\u03BA|\u03B4\u03C9\u03B4\u03B5\u03BA|\u03B4\u03B5\u03BA\u03B1\u03C4\u03C1\u03B9|\u03B4\u03B5\u03BA\u03B1\u03C4\u03B5\u03C4\u03C1|\u03B4\u03B5\u03BA\u03B1\u03C0\u03B5\u03BD\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03BE|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C0\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C6\u03C4)\u03AC\u03C7\u03C1\u03BF\u03BD(?:\u03B7|\u03BF\u03C2|\u03BF)|quincea[\xF1n]er[oa]");
-var SINCE = new RegExp(`${START2}(?:${some([`seit|\xFCber|vor|nach|f\xFCr|w\xE4hrend|depuis|pendant|durant|apr\xE8s|il y a|desde(?: hace)?|hace|durante|tras|da|per|dopo|fa|h\xE1|faz|por|ap\xF3s|a los|aos|od(?: ponad)?|przez|przed|po|ju\u017C(?: od)?|ponad|ji\u017E|u\u017E|p\u0159es|p\u0159ed|na|
+var SINCE = new RegExp(`${START3}(?:${some([`seit|\xFCber|vor|nach|f\xFCr|w\xE4hrend|depuis|pendant|durant|apr\xE8s|il y a|desde(?: hace)?|hace|durante|tras|da|per|dopo|fa|h\xE1|faz|por|ap\xF3s|a los|aos|od(?: ponad)?|przez|przed|po|ju\u017C(?: od)?|ponad|ji\u017E|u\u017E|p\u0159es|p\u0159ed|na|
 sinds|al|gedurende|voor|i(?: \xF6ver| over)?|sedan|under|efter|siden|gennem|gjennom|etter|jo|de peste|timp de|acum|peste|\u0443\u0436\u0435|\u0431\u043E\u043B\u0435\u0435|\u0447\u0435\u0440\u0435\u0437|\u043F\u043E\u0441\u043B\u0435|\u0441\u043F\u0443\u0441\u0442\u044F|\u0437\u0430|\u043D\u0430|\u0432\u0436\u0435|\u043F\u043E\u043D\u0430\u0434|\u043F\u0456\u0441\u043B\u044F|\u043F\u0440\u043E\u0442\u044F\u0433\u043E\u043C|\u043F\u043E|\u0432|\u0443|\u0432\u0456\u0434|\u043E\u0442|\u0441|\u03AD\u03B4\u03CE \u03BA\u03B1\u03B9|\u03B5\u03B4\u03CE \u03BA\u03B1\u03B9|\u03B3\u03B9\u03B1|\u03C0\u03C1\u03B9\u03BD(?: \u03B1\u03C0\u03CC)?|\u03B5\u03C0\u03AF|
 \u0645\u0646\u0630|\u0642\u0628\u0644|\u0628\u0639\u062F|\u0644\u0645\u062F\u0629|\u062E\u0644\u0627\u0644|\u05DB\u05D1\u05E8|\u05DC\u05E4\u05E0\u05D9|\u05D0\u05D7\u05E8\u05D9|\u05D1\u05DE\u05E9\u05DA|\u05DE\u05D6\u05D4|\u092A\u093F\u091B\u0932\u0947|selama|sejak|sudah|setelah|su\u1ED1t|trong|h\u01A1n|k\xE9m|\u03B1\u03C0\u03CC|m\xE1s de|mais de|pi\xF9 di|plus de|meer dan|mer \xE4n|mer end|mer enn|mehr als|yli|t\xF6bb mint|ve\u010D ne\u017E|v\xEDce ne\u017E|\u0431\u043E\u043B\u044C\u0448\u0435|\u0431\u0456\u043B\u044C\u0448\u0435`])})(?: \\p{L}+[.])? ?$|(?:\u0E21\u0E32|\u0E19\u0E32\u0E19|\u0E40\u0E27\u0E25\u0E32|\u0E01\u0E27\u0E48\u0E32|\u0E2B\u0E25\u0E31\u0E07|\u7EA6?\u5927|\u5C0F|\u6BD4.*)\\s?$`.normalize("NFKC"), "iu");
 var LENGTH = new RegExp(`^ ?[-\u2013]? ?(?:(?:${some([`lang|her|sp\xE4ter|zuvor|davor|\xE4lter|j\xFCnger|gr\xF6\xDFer|im|als|(?:der |an )?(?:Berufs)?erfahrung|Dienst(?:zeit)?|verheiratet|zusammen|befreundet|de plus|plus|a\xEEn\xE9e?|d'exp\xE9rience|de service|de m\xE9tier|de mariage|de carri\xE8re|(?:de )?m\xE1s|mayor|menor|de experiencia|de servicio|de oficio|de matrimonio|atr\xE1s|
@@ -19591,8 +21356,8 @@ tr\u1EBB (?:em|con|nh\u1ECF)|\u0111\u1EE9a (?:tr\u1EBB|b\u00E9)|c\u1EADu b\u00E9
 (?:\uC5B4\uB9B0|\uB0A8\uC790 ?|\uC5EC\uC790 ?)?\uC544\uC774|\uC5B4\uB9B0\uC774|\uAF2C\uB9C8(?: ?\uC544\uC774)?|\uC18C\uB144|\uC18C\uB140|\uCCAD\uC18C\uB144|\uC2ED\uB300|(?:\uCD08\uB4F1|\uC911|\uACE0\uB4F1|\uACE0\uAD50|\uC5EC|\uB0A8)\uD559\uC0DD|\uC5EC\uACE0\uC0DD|\uB0A8\uACE0\uC0DD|\uC5EC\uC911\uC0DD|\uB0A8\uC911\uC0DD|\uACE0\uAD50\uC0DD|\uACE0\uB529|\uC911\uB529|\uCD08\uB529|\uBBF8\uC131\uB144\uC790?|\uC544\uAE30`);
 var CHILD_INSIDE = inside("\u5C0F\u5B66\u751F|\u5C0F\u5B78\u751F|\u4E2D\u5B66\u751F|\u4E2D\u5B78\u751F|\u521D\u4E2D\u751F|\u9AD8\u4E2D\u751F|\u9AD8\u6821\u751F|\u56FD\u4E2D\u751F|\u570B\u4E2D\u751F|\u5973\u5B66\u751F|\u5973\u5B78\u751F|\u5973\u751F\u5F92|\u5973\u5B50\u751F\u5F92|\u7537\u5B50\u751F\u5F92|\u751F\u5F92(?!\u4F1A|\u6703)|\u5B66\u7AE5|\u5C0F\u5B69|\u5B69\u5B50|\u5B69\u7AE5|\u5152\u7AE5|\u513F\u7AE5|\u5E7C\u513F|\u5E7C\u5150|\u5A74\u513F|\u5B30\u5152|\u8D64\u3061\u3083\u3093|\u8D64\u3093\u574A|\u5973\u5B69|\u7537\u5B69|\u5C11\u5973|\u5C11\u5E74|\u9752\u5C11\u5E74|\u672A\u6210\u5E74|\u5C0F\u59D1\u5A18|\u5C0F\u4E2B\u5934|\u5973\u306E\u5B50|\u7537\u306E\u5B50|\u5B50\u4F9B|\u5B50\u3069\u3082|\u3053\u3069\u3082|\u5E7C\u5973|\u30C6\u30A3\u30FC\u30F3\u30A8\u30A4\u30B8\u30E3\u30FC|(?<!\u0E2A\u0E21\u0E31\u0E22|\u0E27\u0E31\u0E22|\u0E15\u0E2D\u0E19)\u0E40\u0E14\u0E47\u0E01(?!\u0E40\u0E2A\u0E34\u0E23\u0E4C\u0E1F|\u0E1D\u0E36\u0E01|\u0E1B\u0E31\u0E4A\u0E21|\u0E2A\u0E48\u0E07|\u0E25\u0E49\u0E32\u0E07|\u0E40\u0E01\u0E47\u0E1A|\u0E23\u0E31\u0E1A|\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E17\u0E49\u0E32\u0E22)|\u0E19\u0E31\u0E01\u0E40\u0E23\u0E35\u0E22\u0E19|\u0E27\u0E31\u0E22\u0E23\u0E38\u0E48\u0E19|\u0E40\u0E22\u0E32\u0E27\u0E0A\u0E19|\u0E1C\u0E39\u0E49\u0E40\u0E22\u0E32\u0E27\u0E4C|\u0E17\u0E32\u0E23\u0E01");
 var CHILD_ALONE = [/^(?:(?:ein|das|dieses|een|het|dit|noch ein|nog een) |(?:(?:ein|das|een|het) )?(?:kleines?|junges?|jonge?) )(?:\p{L}+es? )?kind(?: von \d+)?$/iu, /^(?:(?:ett?|det|litet|lite|lille|ungt|et lite|ett litet) )+barn$/iu, /^(?:(?:ein|der|dieser|kleiner|junger|halbw\u00FCchsiger|frecher) )*junge$/iu, /^(?:un[ea]? |le |la |joven |jeune |nueva? |nouvelle )*(?:alumn[oa]|ado|gamine)$/iu, /^(?:un[oa]? |la |el |joven )*alumn[oa] (?:de|del) /iu];
-var NOT_THEM = new RegExp(`(?:${START2}(?:wie|als|comme|como|come|jak|jako|\u043A\u0430\u043A|\u044F\u043A|som|kuin|gibi|mint|ca|\u03C3\u03B1\u03BD|\u03C9\u03C2|\u092E\u093E\u0928\u094B|seperti|nh\u01B0|\u0643\u0645\u0627|\u0645\u062B\u0644|\u05DB\u05DE\u05D5)|(?<=\\p{L}[^\\p{L}]+)(?:von|vom|der|des|dem|den|mit|f\xFCr|zu|zum|zur|bei|de|du|del|della|dello|di|do|da|dos|das|para|por|pour|par|con|com|avec|au|aux|dla|od|z|ze|\u0434\u043B\u044F|\u043E\u0442|\u0441|\u0441\u043E|\u0438\u0437|\u0443|\u0432\u0456\u0434|\u0434\u043E|\u0437|\u0456\u0437|pro|s|se|van|voor|met|bij|f\xF6r|till|med|av|fr\xE5n|hos|til|for|af|fra|cu|pentru|cel|\u03B3\u03B9\u03B1|\u03BC\u03B5|\u03C4\u03BF\u03C5|\u03C4\u03B7\u03C2|\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC|untuk|dengan|dari|c\u1EE7a|cho|v\u1EDBi|\u05E9\u05DC|\u05E2\u05DD|\u05D0\u05EA|\u0645\u0639|\u0645\u0646|\u0639\u0646|\u0639\u0646\u062F)|d['\u2019](?:une? ?)?)(?: (?!(?:und|en|et|y|e|i|\u0438|\u0456|\u0442\u0430|och|og|ja|ve|\u0219i|\xE9s|\u03BA\u03B1\u03B9|dan|v\xE0|\u05D0\u05D5|\u0914\u0930|sowie|oder|lub)${END2})\\p{L}+){0,2} ?$`.normalize("NFKC"), "iu");
-var NONE4 = new RegExp(`${START2}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
+var NOT_THEM = new RegExp(`(?:${START3}(?:wie|als|comme|como|come|jak|jako|\u043A\u0430\u043A|\u044F\u043A|som|kuin|gibi|mint|ca|\u03C3\u03B1\u03BD|\u03C9\u03C2|\u092E\u093E\u0928\u094B|seperti|nh\u01B0|\u0643\u0645\u0627|\u0645\u062B\u0644|\u05DB\u05DE\u05D5)|(?<=\\p{L}[^\\p{L}]+)(?:von|vom|der|des|dem|den|mit|f\xFCr|zu|zum|zur|bei|de|du|del|della|dello|di|do|da|dos|das|para|por|pour|par|con|com|avec|au|aux|dla|od|z|ze|\u0434\u043B\u044F|\u043E\u0442|\u0441|\u0441\u043E|\u0438\u0437|\u0443|\u0432\u0456\u0434|\u0434\u043E|\u0437|\u0456\u0437|pro|s|se|van|voor|met|bij|f\xF6r|till|med|av|fr\xE5n|hos|til|for|af|fra|cu|pentru|cel|\u03B3\u03B9\u03B1|\u03BC\u03B5|\u03C4\u03BF\u03C5|\u03C4\u03B7\u03C2|\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC|untuk|dengan|dari|c\u1EE7a|cho|v\u1EDBi|\u05E9\u05DC|\u05E2\u05DD|\u05D0\u05EA|\u0645\u0639|\u0645\u0646|\u0639\u0646|\u0639\u0646\u062F)|d['\u2019](?:une? ?)?)(?: (?!(?:und|en|et|y|e|i|\u0438|\u0456|\u0442\u0430|och|og|ja|ve|\u0219i|\xE9s|\u03BA\u03B1\u03B9|dan|v\xE0|\u05D0\u05D5|\u0914\u0930|sowie|oder|lub)${END2})\\p{L}+){0,2} ?$`.normalize("NFKC"), "iu");
+var NONE4 = new RegExp(`${START3}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
 var HERE = /^ ?(?:\u0915\u093E|\u0915\u0940|\u0915\u0947|\u0915\u094B|\u0938\u0947|anyja|apja|tan\u00E1ra|orvosa|dad\u00E1ja|nevel\u0151je|annesi|babas\u0131|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|hekimi|kitaplar\u0131|\uC5C4\uB9C8|\uC544\uBE60|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC120\uC0DD|\uAD50\uC0AC|\uBCF4\uBAA8|\uC758\uC0AC|of )/iu;
 var FORMER = words8("ehemalig\\p{L}*|fr\xFCher\\p{L}*|ex|ancien(?:ne)?|antigu[oa]|anti[gc][oa]|by\u0142[ya]|dawn[ya]|\u0431\u044B\u0432\u0448\\p{L}*|\u043A\u043E\u043B\u0438\u0448\u043D\\p{L}*|b\xFDval\xE1?|b\xFDval\xFD|voormalige?|oud|tidigare|tidligere|entinen|eski|fost[\u0103a]?|egykori|volt|\u03C0\u03C1\u03CE\u03B7\u03BD|\u0633\u0627\u0628\u0642|\u0633\u0627\u0628\u0642\u0629|\u05DC\u05E9\u05E2\u05D1\u05E8|\u092A\u0942\u0930\u094D\u0935|mantan|c\u1EF1u|\uC804|\u043E\u0434\u0438\u043D\u043E\u0447\\p{L}*");
 var ONLY = words8("einzig\\p{L}*|\xE4lteste\\p{L}*|j\xFCngste\\p{L}*|jedyn[ey]|najstarsz\\p{L}*|najm\u0142odsz\\p{L}*|\u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\\p{L}*|\u0441\u0442\u0430\u0440\u0448\\p{L}*|\u043C\u043B\u0430\u0434\u0448\\p{L}*|\u0454\u0434\u0438\u043D\\p{L}*|unique|a\xEEn\xE9e?|cadette?|jedin\xE9|nejstar\u0161\xED|enige|oudste|jongste|enda|eneste|ainoa|singur\\p{L}*|egyetlen|legid\u0151sebb|\u03BC\u03BF\u03BD\u03B1\u03B4\u03B9\u03BA\\p{L}*|tunggal|sulung|bungsu|adoptiv\\p{L}*|uneheliche?s?|nie\u015Blubne|adoptowane|\u043D\u0435\u0437\u0430\u043A\u043E\u043D\u043D\\p{L}*|\u043F\u0440\u0438\u0435\u043C\u043D\\p{L}*|\u5916\uB3D9");
@@ -19600,7 +21365,7 @@ var UNIVERSITY = inside("universi|uniwersy|yliopisto|egyetem|egyetemi|universit\
 var ADULT = words8("erwachsene?[rsn]?|vollj\xE4hrig\\p{L}*|adult[aoe\u0103]?|major de edad|mayor de edad|maior de idade|majeure?|maggiorenne|doros(?:\u0142[ya]|\u0142a)|pe\u0142noletni[a]?|\u0432\u0437\u0440\u043E\u0441\u043B(?:\u044B\u0439|\u0430\u044F)|\u0441\u043E\u0432\u0435\u0440\u0448\u0435\u043D\u043D\u043E\u043B\u0435\u0442\u043D(?:\u0438\u0439|\u044F\u044F)|\u0434\u043E\u0440\u043E\u0441\u043B(?:\u0438\u0439|\u0430)|\u043F\u043E\u0432\u043D\u043E\u043B\u0456\u0442\u043D(?:\u0456\u0439|\u044F)|dosp\u011Bl[\xFD\xE1]|zletil[\xFD\xE1]|volwassene?|meerderjarige?|vuxen|myndig|voksen|voksne|aikuinen|t\xE4ysi-ik\xE4inen|yeti\u015Fkin|re\u015Fit(?! olmayan| de\u011Fil)|feln\u0151tt|nagykor\xFA|major\u0103|\u03B5\u03BD\u03AE\u03BB\u03B9\u03BA(?:\u03BF\u03C2|\u03B7|\u03B1\u03C2)|\u0628\u0627\u0644\u063A\u0629?|\u0631\u0627\u0634\u062F\u0629?|\u05DE\u05D1\u05D5\u05D2\u05E8\u05EA?|\u05D1\u05D5\u05D2\u05E8\u05EA?|\u0935\u092F\u0938\u094D\u0915|\u092C\u093E\u0932\u093F\u0917|dewasa|(?:\u0111\xE3 )?tr\u01B0\u1EDFng th\xE0nh|ng\u01B0\u1EDDi l\u1EDBn|\uC131\uC778|\uC5B4\uB978");
 var ADULT_INSIDE = /(?<!\u672A|\u4E0D)(?:\u6210\u4EBA|\u6210\u5E74(?!\u793C|\u79AE)|\u5927\u4EBA)|\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E0D\u0E48/u;
 var NOT_YET = /(?:^|\s)(?:nicht|noch|nie|jeszcze|\u043D\u0435|\u0435\u0449\u0451|\u0435\u0449\u0435|\u0449\u0435|pas|no|non|n\u00E3o|niet|nog|inte|ikke|\u00E4nnu|ei|nu|nem|m\u00E9g|de\u011Fil|belum|bukan|ch\u01B0a|\u03B4\u03B5\u03BD|\u03CC\u03C7\u03B9|\u0644\u064A\u0633|\u0644\u064A\u0633\u062A|\u063A\u064A\u0631|\u05DC\u05D0|\u0928\u0939\u0940\u0902|not|yet|ne|je\u0161t\u011B|fast|beinahe|prawie|almost|nearly|presque|casi|quasi|quase|bijna|n\u00E4stan|n\u00E6sten|nesten|melkein|aproape|majdnem|\u043F\u043E\u0447\u0442\u0438|\u043C\u0430\u0439\u0436\u0435|skoro|t\u00E9m\u011B\u0159|\u03C3\u03C7\u03B5\u03B4\u03CC\u03BD|\u062A\u0642\u0631\u064A\u0628\u0627|\u05DB\u05DE\u05E2\u05D8|\u0932\u0917\u092D\u0917|hampir|g\u1EA7n|\uAC70\uC758|\uC544\uC9C1)(?=\s)/iu;
-var BELOW = new RegExp(`(?:${START2}(?:${some([`under|below|younger than|less than|almost|nearly|not yet|unter|(?:noch )?keine|fast|beinahe|moins de|presque|bient\xF4t|menor(?:es)? de|menos de|casi|meno di|quasi|quase|jonger dan|onder de|nog geen|bijna|n\xE4stan|n\xE6sten|nesten|yngre \xE4n|yngre enn|yngre end|alle|melkein|
+var BELOW = new RegExp(`(?:${START3}(?:${some([`under|below|younger than|less than|almost|nearly|not yet|unter|(?:noch )?keine|fast|beinahe|moins de|presque|bient\xF4t|menor(?:es)? de|menos de|casi|meno di|quasi|quase|jonger dan|onder de|nog geen|bijna|n\xE4stan|n\xE6sten|nesten|yngre \xE4n|yngre enn|yngre end|alle|melkein|
 poni\u017Cej|niespe\u0142na|prawie|nie ma(?: jeszcze)?|pod|m\xE9n\u011B ne\u017E|t\xE9m\u011B\u0159|skoro|\u043F\u043E\u0434|\u043C\u043B\u0430\u0434\u0448\u0435|\u043C\u0435\u043D\u044C\u0448\u0435|\u043F\u043E\u0447\u0442\u0438|\u0435\u0449\u0451 \u043D\u0435\u0442|\u043D\u0435\u0442(?: \u0435\u0449\u0451)?|\u043C\u043E\u043B\u043E\u0434\u0448\u0430? \u0437\u0430|\u043C\u0430\u0439\u0436\u0435|\u043C\u0435\u043D\u0448\u0435|sub|aproape|\u03BA\u03AC\u03C4\u03C9 (?:\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC)|\u03C3\u03C7\u03B5\u03B4\u03CC\u03BD|\u0623\u0642\u0644 \u0645\u0646|\u062A\u062D\u062A|\u062F\u0648\u0646|\u05DE\u05EA\u05D7\u05EA \u05DC\u05D2\u05D9\u05DC|di bawah|hampir|d\u01B0\u1EDBi|ch\u01B0a(?: \u0111\u1EBFn| \u0111\u1EE7)?|g\u1EA7n`])}) |< ?|\u672A[\u6EE1\u6EFF] ?|\u4E0D\u5230 ?|\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32 ?)(\\d{1,2})(?!\\d|[.,]\\d)|(?<!\\d)(\\d{1,2})(?: ?[\u6B73\uC138\uC0B4] ?(?:\u672A\u6E80|\uBBF8\uB9CC)| ya\u015F\u0131ndan k\xFC\xE7\xFCk| ya\u015F alt\u0131| \xE9v alatti| \u0938\u093E\u0932 \u0938\u0947 \u0915\u092E)`.normalize("NFKC"), "iu");
 var TEEN_ALONE = new RegExp(`^(?!(?:elf|once|ti|tien|on|seize|quince)$)(?:${some([TEENS])})$`, "iu");
 var MONTHS2 = new RegExp(`^\\D{0,12}\\d{1,2}(?:[ -]?${some([`(?:months?|weeks?|days?|hours?|Monate?|Wochen?|Tage?|mois|semaines?|jours?|mes(?:es)?|semanas?|d\xEDas?|dias?|mesi|mese|settiman[ae]|giorn[io]|maand(?:en)?|we[ek]+en|dagen|m\xE5nad(?:er)?|m\xE5ned(?:er)?|uger?|uker?|veckor|dagar?|kuukautta|viikkoa|p\xE4iv\xE4\xE4|miesi[\u0105\u0119]c\\p{L}*|tygodni\\p{L}*|dni|m\u011Bs\xEDc\\p{L}*|t\xFDdn\\p{L}*|dn[\xEDy]|\u043C\u0435\u0441\u044F\u0446\\p{L}*|\u043D\u0435\u0434\u0435\u043B\\p{L}*|\u0434\u043D(?:\u0435\u0439|\u044F|\u0456|\u0456\u0432)|\u043C\u0456\u0441\u044F\u0446\\p{L}*|\u0442\u0438\u0436\\p{L}*|lun[i\u0103]|s\u0103pt\u0103m\xE2ni|zile|h\xF3napos|hetes|napos|\u03BC\u03B7\u03BD\\p{L}*|\u03B5\u03B2\u03B4\u03BF\u03BC\u03AC\u03B4\\p{L}*|\u03B7\u03BC\u03B5\u03C1\\p{L}*|ayl\u0131k|haftal\u0131k|g\xFCnl\xFCk|bulan|minggu|hari|th\xE1ng|tu\u1EA7n|ng\xE0y|\u0623\u0634\u0647\u0631|\u0634\u0647\u0631|\u0634\u0647\u0648\u0631|\u0623\u0633\u0627\u0628\u064A\u0639|\u0623\u064A\u0627\u0645|\u05D7\u05D5\u05D3\u05E9\u05D9\u05DD|\u05E9\u05D1\u05D5\u05E2\u05D5\u05EA|\u05D9\u05DE\u05D9\u05DD|\u092E\u0939\u0940\u0928\u0947|\u0939\u092B\u093C\u094D\u0924\u0947|\u0926\u093F\u0928|\uAC1C\uC6D4|\uC8FC|\uC77C)`])}${END2}| ?(?:\u304B\u6708|\u30F6\u6708|\u30F5\u6708|\u4E2A\u6708|\u500B\u6708|\u6708|\u9031\u9593|\u5468|\u5929|\u65E5|\u0E40\u0E14\u0E37\u0E2D\u0E19|\u0E2A\u0E31\u0E1B\u0E14\u0E32\u0E2B\u0E4C|\u0E27\u0E31\u0E19))`.normalize("NFKC"), "iu");
@@ -19658,7 +21423,7 @@ function childIn(part) {
   const cjk = CHILD_INSIDE.exec(part);
   return !!cjk && !PARENT_NEAR.test(part);
 }
-var CHILDREN = new RegExp(`${START2}(?:${some([CHILD])})(?:\uC774|\uC778|\uC785\uB2C8\uB2E4|\uC774\uB2E4)?${END2}`, "giu");
+var CHILDREN = new RegExp(`${START3}(?:${some([CHILD])})(?:\uC774|\uC778|\uC785\uB2C8\uB2E4|\uC774\uB2E4)?${END2}`, "giu");
 var saysChild = (text, { whole = false } = {}) => segments(text).some((part) => childIn(part) && (!whole || part.split(" ").length < 4));
 var looksChild = (text) => segments(thousand(text)).some((part) => {
   if (!LOOKS.test(part))
@@ -19682,9 +21447,9 @@ var RELATIONS_KEY = /^n[0-9a-f]{16}$/;
 var RELATIONS_ABSORBED_MAX = 20000;
 var RELATIONS_LIMITS = Object.freeze({ ops: 16, name: 80, role: 100, tie: 60, summary: 400, why: 300, when: 100, row: 3000, prompt: 3600, full: 12, quietDays: 3, quietReplies: 12, pairs: 3, enough: 6, note: 400 });
 var relationsTrackingDefaults = Object.freeze({ "npcRelations.enabled": true, "npcRelations.tracking": true, "npcRelations.absorbed": Object.freeze([]) });
-var squash15 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+var squash16 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
 var clip11 = (text, max) => {
-  const clean = squash15(text);
+  const clean = squash16(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
 var fold16 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -19698,7 +21463,7 @@ var PHRASES = [
   ["former_partners", /\bexes\b|\bex\b(?![- ]\p{L})|\bex[- ](?:husband|wife|wives|spouse|lover|partner|couple|boyfriend|girlfriend|fianc)|\bold flames?\b|\bbrok?en? up\b|\bbroke up\b/u],
   ["partners", /\bpartners? (?:in|for) (?:love|life)\b/],
   ["engaged", /\bto be (?:married|wed)\b|\bpromised to (?:each other|one another|wed|marry)\b/],
-  ["interest", /\blove interests?\b|\bcrush(?:es|ing)?\b|\binfatuat|\bsmitten\b|\bflirt|\battract(?:ed|ion)\b|\bdrawn to\b|\bsweet on\b|\bfalling (?:for|in love)\b|\bunrequited\b|\bone-?sided\b|\bpining\b|\badmirer\b|\bunspoken\b|\bromantic (?:interest|tension|feelings?)\b|\bmutual interest\b|\bmore than (?:just )?friends\b|\b(?:growing|mutual|budding|deep|hidden|secret) feelings\b|\bfeelings for\b|\binterested in\b|\b(?:budding|blossoming|slow) (?:romance|love|feelings)\b|\bhints? of (?:romance|love)\b|\bsecretly in love\b/],
+  ["interest", /\blove interests?\b|^\s*(?:an? |the )?(?:mutual |new |early |growing |romantic |shy )?interest\b(?! in (?!each))|^\s*(?:mutually |romantically )?interested\s*$|\bcrush(?:es|ing)?\b|\binfatuat|\bsmitten\b|\bflirt|\battract(?:ed|ion)\b|\bdrawn to\b|\bsweet on\b|\bfalling (?:for|in love)\b|\bunrequited\b|\bone-?sided\b|\bpining\b|\badmirer\b|\bunspoken\b|\bromantic (?:interest|tension|feelings?)\b|\bmutual interest\b|\bmore than (?:just )?friends\b|\b(?:growing|mutual|budding|deep|hidden|secret) feelings\b|\bfeelings for\b|\binterested in\b|\b(?:budding|blossoming|slow) (?:romance|love|feelings)\b|\bhints? of (?:romance|love)\b|\bsecretly in love\b/],
   ["rivals", /\b(?:romantic|love) rivals?\b|\brivals? (?:in|for|of|over)\b/],
   ["allies", /\b(?:brothers?|sisters?|comrades?)[- ]in[- ]arms\b|\b(?:sworn|blood) (?:brother|sister|sibling)s?\b/],
   ["friends", /\bfamily friends?\b|\bfriends? of (?:the|his|her|their) family\b/],
@@ -19739,7 +21504,7 @@ var pick2 = (table, text) => {
   const said = ` ${text.toLowerCase().normalize("NFC")} `;
   return table.find(([, pattern]) => pattern.test(said))?.[0] || "";
 };
-var PAST = /^(?:they (?:are|were) )?(?:no longer|not (?:really )?|formerly|former|once|previously|ex)[- ]+(.+?)(?: any ?more)?$/i;
+var PAST = /^(?:they (?:are|were) )?(?:no longer|not(?: really)?(?=.*\bany ?more\b)|formerly|former|once|previously|ex)[- ]+(.+?)(?: any ?more)?$/i;
 var endedBond = (bond) => isLove(bond) ? "former_partners" : bond === "family" ? "family" : "acquaintances";
 var ROMANCE = BOND_WORDS.filter(([bond]) => ["interest", "courting", "engaged", "married"].includes(bond)).concat([["partners", /\bcouple\b|\bliving together\b|\bpartners in (?:love|life)\b/]]);
 var RELATIVES = new RegExp(`^(?:(?:the|two|her|his|their|twin|half|step|foster|adoptive|adopted|estranged|distant|second|first|close|little|big|older|younger|blood)[- ]+)*(?:step-?|half-?|grand)?${KIN}$`, "i");
@@ -19748,25 +21513,28 @@ function besides(said) {
   return love && !said.split(/\s*(?:[,;&/]|\b(?:and|but|also|who are)\b)\s*/i).some((part) => RELATIVES.test(part)) ? love : "";
 }
 function bondOf(text) {
-  const said = squash15(text), past = PAST.exec(said), was = past && !/^former_partners$/.test(pick2(PHRASES, said)) ? pick2(BOND_WORDS, past[1]) : "";
+  const said = squash16(text), past = PAST.exec(said), was = past && !/^former_partners$/.test(pick2(PHRASES, said)) ? pick2(BOND_WORDS, past[1]) : "";
   if (was)
     return endedBond(was);
-  const bond = /^never\b/i.test(said) ? "" : pick2(BOND_WORDS, said);
+  if (/^(?:no|not|never|nothing)\b/i.test(said) && !/\b(?:longer|any ?more)\b/i.test(said))
+    return "";
+  const bond = pick2(BOND_WORDS, said);
   return isLove(bond) ? bond : besides(said) || bond;
 }
 var OPPOSITE = { warm: "distant", steady: "strained", reconciling: "strained", strained: "steady", conflict: "steady", distant: "steady" };
 function toneOf(text) {
-  const said = squash15(text).replace(new RegExp(`\\b(?:distant|close)(?= (?:\\p{L}+ )?${KIN}\\b)`, "giu"), ""), not = /\b(?:no longer|not|never|less|hardly|far from)\s+(.+)$/i.exec(said), mood = not ? pick2(TONE_WORDS, not[1]) : "";
+  const said = squash16(text).replace(new RegExp(`\\b(?:distant|close)(?= (?:\\p{L}+ )?${KIN}\\b)`, "giu"), ""), not = /\b(?:no longer|not|never|less|hardly|far from)\s+(.+)$/i.exec(said), mood = not ? pick2(TONE_WORDS, not[1]) : "";
   return mood ? pick2(TONE_WORDS, said.slice(0, not.index)) || OPPOSITE[mood] : pick2(TONE_WORDS, said);
 }
 var worse = (one, two) => TONE_WORDS.find(([tone]) => tone === one || tone === two)[0];
 var usualTone = (bond) => ({ friends: "warm", close_friends: "warm", interest: "warm", courting: "warm", partners: "warm", engaged: "warm", married: "warm", enemies: "conflict", rivals: "strained", separated: "distant", former_partners: "distant" })[bond] || "steady";
 function afterTurn(said) {
+  said = said.replace(/\s*\((?:from|was|were|previously|formerly|before|no longer|up from|after)\b[^()]*\)/gi, "").replace(/\([^()]*(?:\u2192|\u21D2|[-=]+>)[^()]*\)/gu, (inside) => bondOf(inside) || toneOf(inside) ? inside : "").trim();
   const turn = /^.*(?:\u2192|\u21D2|[-=]+>)\s*(.+)$/u.exec(said) || /^\s*from\b.+?\bto\b\s+(.+)$/i.exec(said) || /^.+?\b(?:turned(?: into)?|now|became|becoming)\b\s+(.+)$/i.exec(said);
   return turn && (bondOf(turn[1]) || toneOf(turn[1])) ? turn[1] : said;
 }
 function tieOf2(said) {
-  const parts = afterTurn(squash15(said)).replace(/\(([^()]*)\)/g, ", $1").split(/\s*[,;\u00B7/]\s*|\s+[-\u2013\u2014]\s+|\s+but\s+/).map((part) => part.replace(/^(?:still|now|currently)\s+(?=\S)/i, "")).filter((part) => part && !/^(?:the )?(?:same(?: (?:tie|bond|as before))?|unchanged|no change|as before|still|tone)$/i.test(part));
+  const parts = afterTurn(squash16(said).replace(/\b(?:step|stage) ?\d{0,2}(?:\s*[:.)\u2013-]\s*|\s*\((?=[^()]*\)))/gi, "")).replace(/\(([^()]*)\)/g, ", $1").split(/\s*[,;\u00B7/]\s*|\s+[-\u2013\u2014]\s+|\s+but\s+/).map((part) => part.replace(/^(?:still|now|currently)\s+(?=\S)/i, "")).filter((part) => part && !/^(?:the )?(?:same(?: (?:tie|bond|as before))?|unchanged|no change|as before|still|tone)$/i.test(part));
   let tone = "";
   const rest = [];
   for (const part of parts) {
@@ -19777,7 +21545,7 @@ function tieOf2(said) {
     }
     rest.push(part);
   }
-  const name = rest.join(", "), bond = bondOf(name);
+  const name = rest.join(", ").replace(/^interest$/i, "Love interest"), bond = bondOf(name);
   return { name: clip11(name.replace(/[.\s]+$/, ""), RELATIONS_LIMITS.tie), bond: bond || (name ? "other" : ""), tone: tone || toneOf(name) };
 }
 var VERBS7 = {
@@ -19812,15 +21580,15 @@ var VERBS7 = {
   removed: "removed",
   "not true": "removed"
 };
-var SAID = Object.keys(VERBS7).sort((a, b) => b.length - a.length).join("|");
-var VERB5 = new RegExp(`^(?:(${SAID})(?: (?:tie|relation(?:ship)?|connection|pair|bond))?\\s*:\\s*|[[(](${SAID})(?: (?:tie|relation(?:ship)?|connection|pair|bond))?[\\])]\\s*:?\\s*|(new|changed|learned|learnt|off-?screen|ended|removed)\\s+[-\u2013\u2014]\\s+)(.*)$`, "i");
+var SAID2 = Object.keys(VERBS7).sort((a, b) => b.length - a.length).join("|");
+var VERB5 = new RegExp(`^(?:(${SAID2})(?: (?:tie|relation(?:ship)?|connection|pair|bond))?\\s*:\\s*|[[(](${SAID2})(?: (?:tie|relation(?:ship)?|connection|pair|bond))?[\\])]\\s*:?\\s*|(new|changed|learned|learnt|off-?screen|ended|removed|person)(?:\\s+[-\u2013\u2014]\\s+|\\s*\\|\\s*))(.*)$`, "i");
 var verbIn = (row) => {
   const match = VERB5.exec(row);
   return match ? { verb: (match[1] || match[2] || match[3]).toLowerCase(), rest: match[4] } : null;
 };
 var EMPTY2 = /^["'\u201C\u201D([]*(?:none|nothing\b.{0,40}|no (?:one|changes?|ties|new|updates?)\b.{0,60}|unchanged|n\/a|[-\u2013\u2014]+|\.+)[.!]?["'\u201D)\]]*$/i;
 var NO_VALUE2 = /^["'\u201C\u201D([]*(?:none|unknown|not (?:known|stated|given|recorded|specified)\b.{0,40}|n\/a|unspecified|same|unchanged|[-\u2013\u2014]+|\?+|\u2026|\.+)[.!]?["'\u201D)\]]*$/i;
-var PLACEHOLDER7 = /^(?:\[[^\]]*\]|name|name \(.*\)|their tie|tone|bond|\u2026|\.{3}|what connects them|what happened|the reason|what .{1,60} found out|yes or no)$/i;
+var PLACEHOLDER7 = /^(?:step(?:, tone)?|step as .{1,60} now knows it(?:, tone)?|how they met and what draws them to each other|who they are|name|name \(.*\)|their tie|tone|bond|\u2026|\.{3}|what connects them|what happened|the reason|what .{1,60} found out|yes or no)$/i;
 var LABELS8 = [
   ["tie", /^(?:tie|bond|step|stage|relation(?:ship)?|status|now|type)$/],
   ["tone", /^(?:tone|mood|feeling|atmosphere)$/],
@@ -19830,7 +21598,7 @@ var LABELS8 = [
   ["how", /^(?:how|source|learned (?:from|how|by|through))$/]
 ];
 var labelOf7 = (raw) => {
-  const said = squash15(raw).toLowerCase();
+  const said = squash16(raw).toLowerCase();
   return LABELS8.find(([, pattern]) => pattern.test(said))?.[0] || (/(?<![\p{L}])(?:knows?|knew|known|aware|unaware|unknown|visible|public|secret|hidden|off-?screen|witnessed|saw)(?![\p{L}])/u.test(said) && said.length < 60 ? "knows" : "");
 };
 var SELF = "\uE000";
@@ -19839,7 +21607,7 @@ var PLAIN4 = new Set(`${SELF} know knows knew known aware unaware unknown saw se
 var DENIED3 = /\b(?:no|not|never|nothing|unknown|unaware|secret|hidden|off-?screen|false|nobody|none|dont|doesnt|didnt|isnt|wasnt)\b|n['\u2019]t\b/;
 var HEDGED = /\b(?:cannot|can|could|might|may|would|will|should|must|suspects?|guess(?:es)?|unsure|maybe|perhaps|if|until|unless|soon|later|before|without)\b/;
 function selfIn(text, names) {
-  const raw = squash15(text).replace(/[\u2019\u2018`]/g, "'"), letter = "[\\p{L}\\p{N}-]";
+  const raw = squash16(text).replace(/[\u2019\u2018`]/g, "'"), letter = "[\\p{L}\\p{N}-]";
   let said = raw;
   if (names.length) {
     const any = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
@@ -19852,10 +21620,10 @@ function selfIn(text, names) {
     });
   }
   said = said.toLowerCase().replace(/\b(?:the |your )?(?:main character|player character|character|player|protagonist|user|mc|pc)\b|\byou\b|\{\{user\}\}/g, SELF);
-  return squash15(said.replaceAll(SELF, ` ${SELF} `));
+  return squash16(said.replaceAll(SELF, ` ${SELF} `));
 }
-var tokensOf2 = (said) => said.split(/[^\p{L}\p{N}'\ue000-]+/u).filter(Boolean);
-var othersIn = (said) => tokensOf2(said).filter((word) => !PLAIN4.has(word));
+var tokensOf3 = (said) => said.split(/[^\p{L}\p{N}'\ue000-]+/u).filter(Boolean);
+var othersIn = (said) => tokensOf3(said).filter((word) => !PLAIN4.has(word));
 function plainly(said) {
   const self = said.includes(SELF);
   if (new RegExp(`\\b(?:but|except(?: for)?|besides|other than|than) ${SELF}`).test(said))
@@ -19905,19 +21673,22 @@ var selfKnows = (part, names) => {
   return new RegExp(`^${SELF} (?:now |already )?(?:knows|saw|heard|witnessed|overheard)\\b`).test(said) && !DENIED3.test(said);
 };
 function playerWords(user, aliases = []) {
-  const all = [user, ...list13(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash15(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
+  const all = [user, ...list13(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash16(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
   return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
-var unmark8 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "").replace(/(^|[\s([|])_+(?=\S)/g, "$1").replace(/(\S)_+(?=[\s:.,)\]|]|$)/g, "$1");
-var cleanName3 = (text) => squash15(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").replace(/^the\s+(?=\p{Ll})/u, "").trim();
+var unmark5 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "").replace(/(^|[\s([|])_+(?=\S)/g, "$1").replace(/(\S)_+(?=[\s:.,)\]|]|$)/g, "$1");
+var cleanName3 = (text) => squash16(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").replace(/^the\s+(?=\p{Ll})/u, "").trim();
 function personOf(text) {
-  const match = /^(.+?)\s*\(([^()]*)\)\s*$/.exec(squash15(text)) ?? /^([^()]+?)\s*\((.+)\)\s*$/.exec(squash15(text)), name = cleanName3(match ? match[1] : text), role = match ? clip11(match[2], RELATIONS_LIMITS.role) : "";
+  const match = /^(.+?)\s*\(([^()]*)\)\s*$/.exec(squash16(text)) ?? /^([^()]+?)\s*\((.+)\)\s*$/.exec(squash16(text)), name = cleanName3(match ? match[1] : text), role = match ? clip11(match[2], RELATIONS_LIMITS.role) : "";
   return { name, role: NO_VALUE2.test(role) || PLACEHOLDER7.test(role) || /^(?:role|who they are)$/i.test(role) ? "" : upper3(role) };
 }
 function peopleOf(said) {
-  const parts = [], text = squash15(said).replace(/,\s*((?:jr|sr|jnr|snr|esq)\b\.?|(?:ii|iii|iv)\b)/gi, " $1").replace(/(?<!\)),\s+((?:the|an?|his|her|their)\s+[^,&|()\u2194/+]{2,60}?)(?=\s*(?:,|&|\u2194|\/|\+|$|\s(?:and|with)\s))/gi, " ($1)");
+  const sides = squash16(said).split(/\s*(?:&|\u2194)\s*/);
+  if (sides.length === 2)
+    said = sides.map((side) => side.replace(/^(\p{Lu}[^,()\u2013\u2014]*?)(?:,|\s+[-\u2013\u2014])\s+(?=\p{Ll})(?!(?:and|und|et|y|e|i|och|og|\u0438|\u0442\u0430|with)\s)([^()]+)$/u, "$1 ($2)")).join(" & ");
+  const parts = [], text = squash16(said).replace(/,\s*((?:jr|sr|jnr|snr|esq)\b\.?|(?:ii|iii|iv)\b)/gi, " $1").replace(/(?<!\)),\s+((?:the|an?|his|her|their)\s+[^,&|()\u2194/+]{2,60}?)(?=\s*(?:,|&|\u2194|\/|\+|$|\s(?:and|with)\s))/gi, " ($1)");
   let depth = 0, from = 0, read = 0;
-  const separators = /\s*(?:<?[-\u2013\u2014=]*>|\u2194|\u21C4|&|\+|\/)\s*|\s*,?\s+(?:and|with|vs\.?|x)\s+|\s*,\s*|\s+[-\u2013\u2014]\s+/gi;
+  const separators = /\s*(?:<?[-\u2013\u2014=]*>|[\u2194\u21C4\u2192\u21D2\u2794\u27F6\u27F7\u00D7\u2665\u2764\u2661\uD83D\uDC95\uD83D\uDC9E\uD83D\uDC97\uD83D\uDC98\uD83D\uDC96\uD83D\uDC8D;]\uFE0F?|&|\+|\/)\s*|\s*,?\s+(?:and|with|vs\.?|x)\s+|\s*,\s*|\s+[-\u2013\u2014]\s+/giu;
   const marks = [...text.matchAll(separators)];
   for (const mark of marks) {
     for (;read < mark.index; read++)
@@ -19935,17 +21706,28 @@ function peopleOf(said) {
   }
   return parts.map(personOf);
 }
-var namesFit = (people) => people.length > 1 && people.length < 4 && people.every(({ name }) => /\p{L}/u.test(name) && name.length <= RELATIONS_LIMITS.name && !PLACEHOLDER7.test(name) && name.split(" ").length < 7);
+var SOMEBODY = /^(?:some(?:one|body|\s(?:man|woman))(?: (?:new|else))?|(?:a |an )?(?:new|another|other|unknown|unnamed|undisclosed) (?:person|one|face|man|woman|character)|who (?:they|he|she) (?:are|is))$/i;
+var namesFit = (people) => people.length > 1 && people.length < 4 && people.every(({ name }) => /\p{L}/u.test(name) && !name.includes(":") && !isNobody(name) && !SOMEBODY.test(name) && name.length <= RELATIONS_LIMITS.name && !PLACEHOLDER7.test(name) && name.split(" ").length < 7);
+var looksPair = (text) => {
+  const people = peopleOf(text);
+  return namesFit(people) && !tieOf2(text).tone && !isLove(bondOf(text)) && people.every(({ name }) => /^[\p{Lu}\p{Lo}]/u.test(name) && name.split(" ").length < 5);
+};
+var alone = (row) => {
+  const verb = verbIn(row), parts = (verb?.rest ?? "").split("|");
+  return !!verb && VERBS7[verb.verb] !== "person" && parts.length < 4 && namesFit(peopleOf(parts[0]));
+};
 function rowsOf2(body) {
   const rows = [];
   for (const raw of body.replace(/\r\n?/g, `
 `).replace(/\uFF1A/g, ":").replace(/\uFF5C/g, "|").split(`
 `)) {
-    const row = squash15(unmark8(raw.slice(0, RELATIONS_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, ""))).replace(/^\|\s*/, "");
+    const row = squash16(unmark5(raw.slice(0, RELATIONS_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, ""))).replace(/^\|\s*/, "");
     if (!row)
       continue;
     const label = /^(\p{L}[^:|]{0,60}?)\s*:/u.exec(row), verb = verbIn(row);
     if (rows.length && label && (labelOf7(label[1]) || /^(?:likes?|loves|dislikes?|hates?|wants?|wishes|hopes?|goals?|values?|nature|personality|character)$/i.test(label[1]) && /^(?:persons?|people|about|profile)\b/i.test(rows.at(-1))) && !(verb && namesFit(peopleOf(verb.rest.split("|")[0])) && !(labelOf7(verb.verb) === "tie" && !/[&\u2194]/u.test(verb.rest) && tieOf2(verb.rest.split("|")[0]).tone + bondOf(verb.rest.split("|")[0]))) && !EMPTY2.test(row))
+      rows[rows.length - 1] += ` | ${row}`;
+    else if (rows.length && !verb && !row.includes("|") && alone(rows.at(-1)) && !EMPTY2.test(row) && !saysNoNews(row) && !looksPair(row.split(/\s*:\s*/)[0]))
       rows[rows.length - 1] += ` | ${row}`;
     else
       rows.push(row);
@@ -19968,40 +21750,82 @@ var traitsIn = (note) => {
 };
 var noteOf2 = (traits) => [traits[""], ...TRAITS.filter((name) => traits[name]).map((name) => `${name}: ${traits[name]}.`)].filter(Boolean).join(" ");
 function personOp(rest) {
-  const marks = [...rest.matchAll(TRAIT)], traits = {}, lead = squash15((marks.length ? rest.slice(0, marks[0].index) : rest).split("|")[0]).replace(/[\s:,;\u2013\u2014-]+$/, "");
+  const marks = [...rest.matchAll(TRAIT)], traits = {}, lead = squash16((marks.length ? rest.slice(0, marks[0].index) : rest).split("|")[0]).replace(/[\s:,;\u2013\u2014-]+$/, "");
   marks.forEach((mark, n) => {
-    const value = squash15(rest.slice(mark.index + mark[0].length, marks[n + 1]?.index).split("|").filter((part, at) => !at || !/^\s*\p{L}[^:]{0,60}:/u.test(part)).join(", ")).replace(/\s+,/g, ",").replace(/^[\s,.]+|[\s,.;]+$/g, "");
+    const value = squash16(rest.slice(mark.index + mark[0].length, marks[n + 1]?.index).split("|").filter((part, at) => !at || !/^\s*\p{L}[^:]{0,60}:/u.test(part)).join(", ")).replace(/\s+,/g, ",").replace(/^[\s,.]+|[\s,.;]+$/g, "");
     if (value && !NO_VALUE2.test(value) && !PLACEHOLDER7.test(value))
       traits[traitOf(mark[2] || mark[3])] ||= clip11(value, 90);
   });
   const pair = lead.includes("&") ? peopleOf(lead) : [], role = pair.length ? null : /^([^,()]+),\s*(.+)$/.exec(lead), all = pair.length > 1 ? pair : [personOf(role ? `${role[1]} (${role[2]})` : lead)];
   return all.filter((who) => /\p{L}/u.test(who.name) && !PLACEHOLDER7.test(who.name) && who.name.length <= RELATIONS_LIMITS.name && who.name.split(" ").length < 7 && (Object.keys(traits).length || who.role)).map((who) => ({ op: "person", a: who, traits: { ...traits } }));
 }
+var STEP_HEAD = /^(?:(new|changed?|updated?|now)\s+)?(love interests?|interest|crush|couple|dating|courting|romance|engaged|engagement|married|marriage|separated|broken up|breakup)\s*:\s*([^|]+)(.*)$/i;
+var LIKES = /(?:^|[|:;]\s*)(?:likes?|dislikes?|wants?)\s*:/i;
+var STEP_NAMES = { engagement: "engaged", marriage: "married", romance: "dating", breakup: "broken up", crush: "crush" };
+function plainHead(row, names) {
+  const step = STEP_HEAD.exec(row);
+  if (step && namesFit(peopleOf(step[3]))) {
+    const next = squash16(step[4].split("|")[1] ?? "");
+    return `${step[1] || "New"}: ${step[3].trim()} | ${isLove(bondOf(next)) ? next : STEP_NAMES[step[2].toLowerCase()] || step[2]}${isLove(bondOf(next)) ? step[4].replace(/^\s*\|[^|]*/, "") : ` ${step[4]}`}`;
+  }
+  const self = names.length ? `${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}|` : "";
+  return row.replace(new RegExp(`^(?:learned\\s*:\\s*)?(?:${self}you)(?: (?:${self}you))*\\s+(?:now |has |just |also )?(?:learned|learnt|learns|found out|finds out|discovered|heard|noticed|saw)\\b\\s*(?:that|about|of|how)?\\s*:?\\s*(?=\\S)`, "i"), "Learned: ");
+}
+function tieAmong(people, parts) {
+  const last = people.at(-1);
+  if (people.length < 2)
+    return;
+  last.name = last.name.replace(/['\u2019]s? (?:relationship|romance|love|love story|bond|affair|marriage|engagement|courtship|connection)$/i, "");
+  const said = /^(.{2,60}?)\s+(?:are|is|were|was|have been|has been|got|became)\s+(?:both |now |secretly |already |finally |still )*(.+)$/iu.exec(last.name);
+  if (said) {
+    last.name = said[1];
+    parts.unshift(isLove(tieOf2(said[2]).bond) ? said[2] : `They are ${said[2]}`);
+  }
+  const role = last.role, rest = parts.slice(0, 2).some((part) => isLove(tieOf2(part).bond));
+  if (role && !rest && people.slice(0, -1).every((person) => !person.role) && isLove(tieOf2(role).bond) && !/['\u2019]s?\b|\b(?:of|to|once|ex|widow|for)\b/i.test(role)) {
+    last.role = "";
+    parts.unshift(role.replace(/^now /i, ""));
+  }
+}
 function relationOps(body, dropped, names) {
   const ops = [];
   let none = false;
-  for (const row of rowsOf2(body)) {
-    if (EMPTY2.test(row)) {
+  for (const told of rowsOf2(body)) {
+    const row = plainHead(told, names);
+    if (EMPTY2.test(row) || saysNoNews(row.replace(/^new\s*:\s*/i, ""))) {
       none = true;
       continue;
     }
     const match = verbIn(row), op = match ? VERBS7[match.verb] : "new";
     let rest = match ? match.rest : row;
-    if (op === "person") {
-      ops.push(...personOp(rest));
+    if (match && !rest.trim())
+      continue;
+    if (op === "person" || !match && LIKES.test(row) && !namesFit(peopleOf(row.split("|")[0]))) {
+      ops.push(...personOp(op === "person" ? rest : rest.replace(/^([^|:]{1,80}):\s*(?=\p{L}+:)/u, "$1 | ")));
       continue;
     }
-    if (!match || !rest.split("|")[0].includes("&")) {
+    if (!match || !rest.split("|")[0].includes("&") || /^[^|]*:/.test(rest)) {
       const pair = /^([^:|]{3,170}?)\s*:\s*(.+)$/.exec(rest);
       if (pair && namesFit(peopleOf(pair[1])) && !labelOf7(pair[1]))
         rest = `${pair[1]} | ${pair[2]}`;
     }
-    const parts = rest.split("|").map(squash15);
-    if (EMPTY2.test(parts[0]) && parts.length < 2) {
+    let parts = rest.replace(/\[([^[\]|]*)\]/g, "$1").split("|").map((part) => squash16(part).replace(/^["\u201C]([^"\u201C\u201D]*)["\u201D][.]?$/, "$1"));
+    if (EMPTY2.test(parts[0]) && parts.length < 3) {
       none = true;
       continue;
     }
+    if (parts.length === 1) {
+      const cut = parts[0].split(/\s+[\u2013\u2014-]\s+|\s*;\s*/);
+      if (cut.length > 1 && namesFit(peopleOf(cut[0])))
+        parts = cut;
+    }
+    if (parts.length === 2)
+      parts = [parts[0], ...parts[1].split(/\s+[\u2013\u2014]\s+|\s*;\s*|(?<=\p{Ll}{2})\.\s+(?=\p{Lu})/u)];
+    const headed = /^([^:]{3,40}):\s+(.+)$/.exec(parts[1] ?? "");
+    if (headed && !labelOf7(headed[1]) && isLove(tieOf2(headed[1]).bond))
+      parts.splice(1, 1, headed[1], headed[2]);
     const people = peopleOf(parts.shift());
+    tieAmong(people, parts);
     if (people.some((person) => PLACEHOLDER7.test(person.name)))
       continue;
     if (!namesFit(people)) {
@@ -20014,8 +21838,8 @@ function relationOps(body, dropped, names) {
     for (const part of parts) {
       if (!part || PLACEHOLDER7.test(part))
         continue;
-      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf7(pair[1]) : "", value = squash15(key ? pair[2] : part);
-      if (!value || PLACEHOLDER7.test(value) || key !== "knows" && NO_VALUE2.test(value))
+      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf7(pair[1]) || (/^(?:yes|no)\b/i.test(pair[2]) && selfIn(pair[1], names) === SELF ? "knows" : "") : "", value = squash16(key ? pair[2] : part);
+      if (!value || PLACEHOLDER7.test(value) || key !== "knows" && (NO_VALUE2.test(value) || key !== "tie" && saysNoNews(value)))
         continue;
       if (key === "knows") {
         said.knows = knowsFrom(value, pair[1], names) ?? said.knows;
@@ -20028,8 +21852,14 @@ function relationOps(body, dropped, names) {
       else if (selfKnows(value, names)) {
         said.knows ??= true;
         loose.push(value);
-      } else
-        loose.push(value);
+      } else {
+        const end = /^(.+?)(?:\s*\(([^()]{3,60})\)|(?<=[.!])\s+([^.!]{3,60}))[.!]?$/.exec(value), who = end && (end[2] ?? end[3]);
+        if (who && said.knows === null && saysWhoKnows(who, names)) {
+          said.knows = knowsFrom(who, "", names);
+          loose.push(end[1]);
+        } else
+          loose.push(value);
+      }
     }
     const sentence = (text) => text.split(" ").length > 8 || /[.!?]$/.test(text) && text.split(" ").length > 4 || /^(?:they|he|she|it|that|how|both|one of them)\b/i.test(text);
     const nameOnly = (text) => text.split(" ").length < 6 && !!(tieOf2(text).bond && bondOf(text) || loose.length > 1 && tieOf2(text).tone) && !/^(?:his|her|their|my|an?|the)\b/i.test(text) && !/\b(?:is|are|was|were|has|have|had|owes?|told|said|saw|did|got|about|over)\b/i.test(text);
@@ -20039,12 +21869,17 @@ function relationOps(body, dropped, names) {
       said.tone = loose.shift();
     if (!said.summary && loose.length)
       said.summary = loose.shift();
+    if (op === "learned")
+      said.summary = plainHead(said.summary, names).replace(/^Learned: (?=\S)/, "");
     const plain = op === "learned" && !said.tie ? /^(?:that )?(?:they|the two(?: of them)?|both)\b.{0,30}?\b(?:are|were|got|have been|became)\b(.{0,60})/i.exec(said.summary)?.[1] || /^(?:that )?(?:he|she|\p{Lu}[\p{L}'\u2019-]+) (?:is|was) (?:(?:his|her|their|\p{Lu}[\p{L}-]+['\u2019]s) )(\p{L}+(?: \p{L}+)?)/u.exec(said.summary)?.[1] || "" : "";
     if (plain && bondOf(plain))
       said.found = bondOf(plain);
     const tie = tieOf2(said.tie), mood = said.tone ? toneOf(said.tone) : "";
     if (op !== "learned" && op !== "removed" && !tie.bond && !tie.tone && !mood && !said.summary) {
-      dropped.count++;
+      if (parts.some((part) => NO_VALUE2.test(part) || saysNoNews(part)))
+        none = true;
+      else
+        dropped.count++;
       continue;
     }
     const fields = { tie: tie.name, bond: tie.bond, tone: mood || tie.tone, summary: clip11(said.summary, RELATIONS_LIMITS.summary), why: clip11(said.why, RELATIONS_LIMITS.why), when: clip11(said.when, RELATIONS_LIMITS.when), how: clip11(said.how, RELATIONS_LIMITS.why), knows: said.knows, ...said.found ? { found: said.found } : {}, ...match?.verb === "ended" ? { ended: true } : {} };
@@ -20110,8 +21945,8 @@ function sameMatter(said, known, names) {
     return alike2(said, known);
   return [...one].filter((word) => two.has(word)).length / Math.min(one.size, two.size) >= 0.5;
 }
-var COUNT = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"];
-var NUMBER4 = `(\\d{1,5}|(?<!\\b(?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|hundred and|thousand and)[- ])(?:${COUNT.join("|")}))`;
+var COUNT2 = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"];
+var NUMBER4 = `(\\d{1,5}|(?<!\\b(?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|hundred and|thousand and)[- ])(?:${COUNT2.join("|")}))`;
 var AGES = [new RegExp(`\\b${NUMBER4}[- ]?(?:years?|yrs?)[- ]?old\\b`, "i"), new RegExp(`\\b${NUMBER4}[- ]?(?:yo\\b|y/o\\b|y\\.o\\.|years? of age\\b)`, "i"), new RegExp(`\\bage[ds]?\\s*:?\\s*(?:about |around |only |just )?${NUMBER4}\\b`, "i"), new RegExp(`\\b(?:boy|girl|child|kid|lad|lass) of (?:about |around |only |just )?${NUMBER4}\\b`, "i"), new RegExp(`\\b(?:turn(?:s|ed|ing)|going on)\\s+${NUMBER4}\\b`, "i"), new RegExp(`(?:^|[,;(]\\s*)${NUMBER4}(?: years?| ?[fm])?\\s*(?=$|[,;)])`, "i")];
 var KIDS = /^(?:child|children|kids?|toddlers?|infants?|new-?borns?|baby|babies|boys?|girls?|minors?|teens?|teenagers?|adolescents?|pre-?teens?|tweens?|youngsters?|juveniles?|school-?(?:girl|boy|child|kid)s?|lads?|lass(?:ie)?s?|urchins?|kiddos?|pupils?|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th))-?graders?)$/i;
 var YOUNG2 = /\bunderaged?\b|\b(?:early|mid|late)[- ]teens\b|\bpre-?schoolers?\b|\bschool-?aged?\b|\bteen-?aged?\b(?! years)|\bin (?:his|her|their) (?:early |late |mid-?)?teens\b|\b(?:high|middle|elementary|primary|secondary|grade)[- ]?school(?:er|ers|[- ](?:student|pupil|girl|boy|kid|freshman|senior|junior|sophomore)s?)\b/i;
@@ -20129,13 +21964,13 @@ ${nature}`;
   return judged.get(key);
 }
 function isMinor(role, nature) {
-  const said = plainText(squash15(role)), more = plainText(squash15(nature)), all = `${said}; ${more}`;
+  const said = plainText(squash16(role)), more = plainText(squash16(nature)), all = `${said}; ${more}`;
   if (LOOKS2.test(all) || looksChild(all) || NOT_GROWN.test(all))
     return true;
   let grown = false;
   for (const phrase of [...said.replace(/\by\/o\b/gi, "yo").split(/[;/]/), more])
     for (const pattern of AGES) {
-      const match = pattern.exec(phrase), age = match ? COUNT.indexOf(match[1].toLowerCase()) + 1 || Number(match[1]) : 0;
+      const match = pattern.exec(phrase), age = match ? COUNT2.indexOf(match[1].toLowerCase()) + 1 || Number(match[1]) : 0;
       if (!age || /\b(?:of|with|to|for)\s+(?:an?|her|his|their|two|three|the)\b[^,;]*$/i.test(phrase.slice(0, match.index)))
         continue;
       if (age < 18)
@@ -20149,13 +21984,13 @@ function isMinor(role, nature) {
   }
   if (grown || /\b(?:adult|grown)\b/i.test(all) || saysAdult(all))
     return false;
-  const heads = (text) => text.split(/[,;/.]/).map((part) => squash15(part).split(/\s+(?:of|to|for|with|who|whom|whose|that|in|at|from|than|and|on|by|behind|as|d['\u2019]une?|\d{1,2}$)(?:\s+|$)/i)[0]);
+  const heads = (text) => text.split(/[,;/.]/).map((part) => squash16(part).split(/\s+(?:of|to|for|with|who|whom|whose|that|in|at|from|than|and|on|by|behind|as|d['\u2019]une?|\d{1,2}$)(?:\s+|$)/i)[0]);
   if (heads(all).some((part) => YOUNG2.test(part)) || /\bin (?:his|her|their) (?:early |late |mid-?)?teens\b/i.test(all))
     return true;
   return heads(said).some((part) => KIDS.test(part.split(" ").at(-1)) && !/^(?:not|no longer|hardly)\b/i.test(part) && !/\b(?:only|eldest|oldest|youngest|first-?born|second|third|middle|adopted|illegitimate|bastard|foster|love) child$/i.test(part)) || heads(more).some((part) => /^(?:an? |the )?(?:little |young |small |mere )?(?:child|kid|boy|girl|teen(?:ager)?|minor|toddler|schoolgirl|schoolboy)$/i.test(part)) || saysChild(said) || saysChild(more, { whole: true });
 }
 var minorName = (name) => {
-  const said = plainText(squash15(name)), note = /\((.+)\)/.exec(said)?.[1];
+  const said = plainText(squash16(name)), note = /\((.+)\)/.exec(said)?.[1];
   return !!note && minor(note) || KIDS.test(said) || YOUNG2.test(said) || /^(?:the|an?)\s/i.test(said) && minor(said);
 };
 function youngPeople(values, cast = values?.["world.cast"]) {
@@ -20560,9 +22395,9 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
   return view;
 }
 var dot = (text) => text.endsWith("\u2026") ? text : `${text}.`;
-var stripped3 = (text) => squash15(text).replace(/[.;\s]+$/, "");
+var stripped3 = (text) => squash16(text).replace(/[.;\s]+$/, "");
 function relationsPrompt(view, { user = "", tracking = true, family = false, notebook = false, near = [], now = "", silence = 0, regulars = null } = {}) {
-  const who = squash15(user) || "{{user}}", overview = relationshipView({ values: { "npcRelations.data": view.data } }), known = new Map(relationshipView({ values: { "npcRelations.data": view.data } }, "known").connections.map((item) => [item.id, item]));
+  const who = squash16(user) || "{{user}}", overview = relationshipView({ values: { "npcRelations.data": view.data } }), known = new Map(relationshipView({ values: { "npcRelations.data": view.data } }, "known").connections.map((item) => [item.id, item]));
   const young = (id) => view.young.includes(id);
   const links = overview.connections.filter((item) => item.origin !== "example" && !young(item.aId) && !young(item.bId));
   if (!links.length && !tracking)
@@ -20606,7 +22441,7 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
     if (quiet && !alive && !regular.length)
       quiet = false;
     if (first)
-      out.push(`Some people around ${who} have love lives of their own, and nothing is written down about them yet. In this reply only, add the hidden block below ${where}. Write down up to three love interests or couples among them that the card, the lore or the scenes so far already give. ${regular.length ? `If there are none, let ${one} have met a new person out of ${who}'s sight and taken an interest in them.` : 'If there are none, write "New: none".'}`);
+      out.push(`Some people around ${who} have love lives of their own, and nothing is written down about them yet. In this reply only, add the hidden block below ${where}. Write down, on a New line each, up to three love interests or couples among them that the card, the lore or the scenes so far already give. ${regular.length ? `If there are none, let ${one} have met a new person out of ${who}'s sight and taken an interest in them.` : 'If there are none, write "New: none".'}`);
     else if (!links.length)
       out.push(`No love interest or couple is written down yet among the people around ${who}.`);
     out.push(`- This is about romance and nothing else: love interests, boyfriends and girlfriends, husbands and wives. Never write down friendships, family, work or any other tie.`, `- The steps are ${LOVE_STEPS.map((id) => relationshipLabel({ bond: id }).toLowerCase()).join(", ")}; two people can also be separated or broken up. They take one step at a time, with days or weeks of story time between two steps, and only when what they like, want and live through carries it. Couples also quarrel over real things, cool off, make up or part, and an interest may not be returned.`, `- Adults only, never relatives, and never somebody who is with ${who} or in love with ${who}. What the card and the lore say about somebody's heart counts.`);
@@ -20625,12 +22460,16 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
 `);
 }
 var connectionIn = (data, id) => data.connections.find((item) => item.id === id);
-var bondSince = (data, id) => {
-  const { baseline, events, origin } = connectionIn(data, id), moments = [baseline, ...events.filter((event) => event.kind !== "discovery")];
+function stepBegan(data, id) {
+  const { baseline, events } = connectionIn(data, id), moments = [baseline, ...events.filter((event) => event.kind !== "discovery")];
   let first = moments.length - 1;
   while (first > 0 && moments[first - 1].state.bond === moments[first].state.bond)
     first--;
-  return { time: moments[first].storyTime, already: first === 0 && alreadySo(origin, baseline.state) };
+  return moments[first];
+}
+var bondSince = (data, id) => {
+  const { baseline, origin } = connectionIn(data, id), began = stepBegan(data, id);
+  return { time: began.storyTime, already: began === baseline && alreadySo(origin, baseline.state) };
 };
 var revisionOf = (data, id) => connectionIn(data, id).events.findLast((event) => event.kind !== "discovery")?.sequence ?? 0;
 var unseen = (data, id) => {
@@ -20845,12 +22684,13 @@ function notebookReplies(state) {
 }
 var notebookUser = (state) => typeof state.host?.notebook?.user === "string" ? state.host.notebook.user.trim() : "";
 var notebookTold = (state, replies) => state.nativeMode && systemOn(state.values, "notebook") && Array.isArray(state.host?.notebook?.replies) ? replies : null;
+var notebookPresent = (state) => (index) => Array.isArray(state.host?.notebook?.present?.[index]) ? state.host.notebook.present[index] : [];
 function notebookView(state, replies = notebookReplies(state)) {
-  return notebookOf(state.values, replies, { user: notebookUser(state), told: notebookTold(state, replies) });
+  return notebookOf(state.values, replies, { user: notebookUser(state), told: notebookTold(state, replies), presentAt: notebookPresent(state) });
 }
 function absorbNotebook(api) {
   const replies = notebookReplies(api.state), view = notebookView(api.state, replies), v = values(api);
-  Object.assign(v, notebookTakeIn(v, notebookTold(api.state, replies), view, { user: notebookUser(api.state) }));
+  Object.assign(v, notebookTakeIn(v, notebookTold(api.state, replies), view, { user: notebookUser(api.state), presentAt: notebookPresent(api.state) }));
   return view;
 }
 function values(api) {
@@ -20960,9 +22800,9 @@ var SUMMARY_TROUBLE = Object.freeze({
 });
 
 // upstream/ui/story-prose.js
-var squash16 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+var squash17 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 var CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-var NO_SPACES = /[\u3040-\u30ff\u3400-\u9fff]/;
+var NO_SPACES2 = /[\u3040-\u30ff\u3400-\u9fff]/;
 var words9 = (text) => String(text).toLowerCase().replace(/[\u2019]/g, "'").match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:'[\p{L}\p{M}]+)?/gu) ?? [];
 var unspaced = (text) => {
   const letters = String(text).match(/\p{L}/gu)?.length ?? 0;
@@ -21049,15 +22889,15 @@ function colonAt(line) {
   return -1;
 }
 var endsLikeSentence = (line) => /[.!?\u2026\u3002\uFF01\uFF1F]["\u201D\u2019\u00BB\u300D\u300F)\]*_~]*$/.test(line) && !/\b[ap]\.?\s?m\.$/i.test(line);
-var LEAD2 = /^(?:[\u2022\u00B7\u25B8\u25BA\u25AA\u25A0\u25A1\u25CF\u25CB\u25C6\u25C7\u2756\u25C8\u25C9\u2605\u2606\u2726\u2727\u273F\u2740\u2661\u2665\u27A4\u2794\u203B\u27E1\u2192|\u2502\u2503\u2551\u2554\u255A\u2560\u256D\u2570\u2552\u2514\u251C\u250C\u2550\u2500\u2630\u3010\u3014\uFE0F\u200D]|\p{Extended_Pictographic})/u;
+var LEAD4 = /^(?:[\u2022\u00B7\u25B8\u25BA\u25AA\u25A0\u25A1\u25CF\u25CB\u25C6\u25C7\u2756\u25C8\u25C9\u2605\u2606\u2726\u2727\u273F\u2740\u2661\u2665\u27A4\u2794\u203B\u27E1\u2192|\u2502\u2503\u2551\u2554\u255A\u2560\u256D\u2570\u2552\u2514\u251C\u250C\u2550\u2500\u2630\u3010\u3014\uFE0F\u200D]|\p{Extended_Pictographic})/u;
 var CUTS = /\s(?:[\u2192\u27F6\u2794\u279C\u27A4\u00BB\u203A\u25B8\u25B6|\u2503\u2502\u00B7\u2022\u2219]|-+>)\s/u;
 var STARTS_SENTENCE = /^(?:the|an?|this|that|there|then|it|he|she|they|you|we|i|his|her|their|your|my|our|its|one|only|at|in|on|by|for|from|with|and|but|or|so|as|when|what|who|where|how|if|no|not|now)\s/i;
 var TRACKER = /[\u2593\u2591\u2588\u2592\u25B0\u25B1]{2}|^[+\u2212-]\d+\s|^[A-H]\)\s|^[\p{L} ]{1,30} = \S|^\p{Lu}\p{L}*(?:\s?[&/]\s?\p{L}+)*[:\uFF1A]$/u;
 var SCENE_NUMBER = /^(?:day|night|week|year|turn|chapter|scene|part|act|session|episode)\s+[\dIVX]+\b/i;
-var STATUS = /^(?:(?:current|inner|physical|mental) )?(?:status|mood|locations?|place|setting|time|date|day|weather|outfit|cloth(?:es|ing)|wearing|health|hp|mp|mana|stamina|energy|condition|state|position|posture|inventory|items?|gold|thoughts?|feelings?|emotions?|relationships?|affection|trust|quests?|objectives?|goals?|stats?|level|notes?|summary)$/i;
+var STATUS3 = /^(?:(?:current|inner|physical|mental) )?(?:status|mood|locations?|place|setting|time|date|day|weather|outfit|cloth(?:es|ing)|wearing|health|hp|mp|mana|stamina|energy|condition|state|position|posture|inventory|items?|gold|thoughts?|feelings?|emotions?|relationships?|affection|trust|quests?|objectives?|goals?|stats?|level|notes?|summary)$/i;
 var TIME_OF_DAY = /\b(?:dawn|morning|noon|midday|afternoon|dusk|evening|night|midnight)\b/i;
 var SOMEONE = /\b(?:i|he|she|they|we|you|it)\b/i;
-var TOLD = /\s\p{Ll}{2,}(?:s|ed)$/u;
+var TOLD2 = /\s\p{Ll}{2,}(?:s|ed)$/u;
 var HYPHEN_SPEECH = /^\*?-\s+\S.*[,.!?\u2026]\s-\s\S/u;
 function aside(line) {
   const plain = line.replace(/[*_~`]+/g, "").trim();
@@ -21067,23 +22907,23 @@ function aside(line) {
     return true;
   if (/^\*\s+\S/.test(line) && !line.endsWith("*") || /^(?:[-+]|\d{1,2}[.)])\s+\S/.test(plain) && !HYPHEN_SPEECH.test(plain))
     return true;
-  const lead = LEAD2.test(plain), sentence = endsLikeSentence(plain);
+  const lead = LEAD4.test(plain), sentence = endsLikeSentence(plain);
   if (!sentence && plain.length < 120 && plain.includes(",") && TIME_OF_DAY.test(plain) && !SOMEONE.test(plain) && !HAS_QUOTE.test(plain))
     return true;
   if (TRACKER.test(plain) || !sentence && SCENE_NUMBER.test(plain))
     return true;
-  if (LEAD2.test(plain) && !sentence && (!HAS_QUOTE.test(plain) || CUTS.test(plain)))
+  if (LEAD4.test(plain) && !sentence && (!HAS_QUOTE.test(plain) || CUTS.test(plain)))
     return true;
   if (!sentence && !HAS_QUOTE.test(plain) && (CUTS.test(plain) || /\b\d+\s?\/\s?\d+\b/.test(plain) || /^[(\[\u3014].*[)\]\u3015]$/.test(plain)))
     return true;
   const at = colonAt(plain);
   if (at < 0)
     return false;
-  const label = plain.slice(0, at).replace(LEAD2, "").trim(), value = plain.slice(at + 1).trim();
+  const label = plain.slice(0, at).replace(LEAD4, "").trim(), value = plain.slice(at + 1).trim();
   if (!label || label.length > 40 || /[.!?\u2026,;"\u201C\u201D\u00AB\u00BB\u201E]/.test(label) || label.split(/\s+/).length > 5)
     return false;
   const spoken = HAS_QUOTE.test(value), flowing = /[.!?\u2026]\s+\p{Lu}/u.test(value);
-  if (STATUS.test(label))
+  if (STATUS3.test(label))
     return !spoken || lead || /\bthoughts?$/i.test(label) || /^(?:\*\*|__)/.test(line);
   if (spoken || /^[^:\uFF1A]*[:\uFF1A](?:\*\*|__)?\s*\*(?!\*)/.test(line))
     return lead && HAS_QUOTE.test(value[0]);
@@ -21091,7 +22931,7 @@ function aside(line) {
     return value ? !(lead && flowing && sentence) : !sentence;
   if (/^\*(?!\*)/.test(line) || !value || value[0] === "\u2018")
     return false;
-  return !(flowing || sentence && (STARTS_SENTENCE.test(label) || TOLD.test(label)));
+  return !(flowing || sentence && (STARTS_SENTENCE.test(label) || TOLD2.test(label)));
 }
 function storyLines(text) {
   const kept = [];
@@ -21132,7 +22972,7 @@ function speechMarks(body) {
     list.push(/(?<![\p{L}\p{N}])\u2018((?:[^\u2018\u2019\n]|\u2019(?=\p{L})){1,4000})\u2019(?!\p{L})/, STRAIGHT);
   return new RegExp(list.map((item) => item.source).join("|"), "gu");
 }
-var SPOKEN = "\u2016";
+var SPOKEN2 = "\u2016";
 var DASHES = /\s[\u2014\u2013]\s|\s[\u2014\u2013](?=\p{L})|[\u2014\u2013](?=[.,;:]?(?:\s|$))/u;
 function bareSpeech(body) {
   if (HAS_QUOTE.test(body) || /(?<!\p{L})\u2018/u.test(body) || new RegExp(STRAIGHT.source, "u").test(body))
@@ -21161,16 +23001,16 @@ function readProse(text) {
   const body = storyLines(withoutPanels(withoutComments(String(text ?? "").replace(/\r\n?/g, `
 `))));
   const dialogue = [], spoken = (said) => {
-    const plain = squash16(said.replace(/\*+/g, "")).replace(/^[.,;:]\s/, "");
+    const plain = squash17(said.replace(/\*+/g, "")).replace(/^[.,;:]\s/, "");
     if (!plain)
       return `
 `;
     dialogue.push(plain);
     return `
-${SPOKEN}
+${SPOKEN2}
 `;
   };
-  let masked = body.replaceAll(SPOKEN, " ");
+  let masked = body.replaceAll(SPOKEN2, " ");
   const starred = masked.replace(/\*\*+/g, "");
   if (bareSpeech(starred))
     masked = starred.split(`
@@ -21187,13 +23027,13 @@ ${SPOKEN}
   let spoke = false, first = "", tag = false;
   for (const part of masked.replace(/\*{1,3}|_{2,}/g, " ").split(`
 `)) {
-    if (part.trim() === SPOKEN) {
+    if (part.trim() === SPOKEN2) {
       spoke = true;
       tag = false;
       first ||= "dialogue";
       continue;
     }
-    const clean = squash16(part);
+    const clean = squash17(part);
     if (!/[\p{L}\p{N}]/u.test(clean))
       continue;
     first ||= "narration";
@@ -21201,9 +23041,9 @@ ${SPOKEN}
       breaks.add(narration.length);
     tag = spoke && words9(clean).length <= 4 && !clean.endsWith("?");
     spoke = false;
-    for (const sentence of clean.split(NO_SPACES.test(clean) ? /(?<=[.!?\u2026\u3002\uFF01\uFF1F][\u201D\u2019)\]]?)\s*(?=\S)/u : /(?<=[.!?\u2026][\u201D\u2019)\]]{0,3})\s+(?=\S)/u))
+    for (const sentence of clean.split(NO_SPACES2.test(clean) ? /(?<=[.!?\u2026\u3002\uFF01\uFF1F][\u201D\u2019)\]]?)\s*(?=\S)/u : /(?<=[.!?\u2026][\u201D\u2019)\]]{0,3})\s+(?=\S)/u))
       if (words9(sentence).length)
-        narration.push(squash16(sentence));
+        narration.push(squash17(sentence));
   }
   const last = !narration.length || spoke || tag ? dialogue.at(-1) : null;
   const ending = last ? { type: "dialogue", text: last } : narration.length ? { type: "narration", text: narration.at(-1) } : null;
@@ -21220,11 +23060,10 @@ function isStoryText(text) {
   return /^\s*[\u2014\u2013]\s*\p{L}/mu.test(t) || /(?<!\p{L})\u2018[^\u2018\u2019\n]{2,}/u.test(t) || new RegExp(STRAIGHT.source, "u").test(t) || t.split(`
 `).some((line) => HYPHEN_SPEECH.test(line)) || words9(t.slice(0, 4000)).length >= 40 || CJK.test(t) && t.length >= 80;
 }
-
 // upstream/ui/writing-check-model.js
 var WRITING_WINDOWS = Object.freeze([6, 10, 20]);
 var WRITING_LIMITS = Object.freeze({ ignore: 40, ignoreLength: 120, examples: 3, example: 70, bullets: 6, phrases: 12, reply: 1e5 });
-var writingDefaults = Object.freeze({ "writing.enabled": true, "writing.note": true, "writing.window": "10", "writing.ignore": [] });
+var writingDefaults = Object.freeze({ "writing.enabled": true, "writing.note": true, "writing.window": "10", "writing.ignore": [], "writing.own": [] });
 var writingWindow = (value) => WRITING_WINDOWS.includes(Number(value)) ? Number(value) : 10;
 function normalizeWritingIgnore(value) {
   if (!Array.isArray(value))
@@ -21244,6 +23083,7 @@ function normalizeWritingIgnore(value) {
   return list;
 }
 var WRITING_KINDS = Object.freeze({
+  own: { title: "A phrase from your list", rule: "", where: "Narration and dialogue" },
   phrase: { title: "Repeated narration phrasing", rule: "Anti-Repetition & Freshness Protocol", where: "Narration" },
   word: { title: "The same modifier again", rule: "Anti-Repetition & Freshness Protocol \xB7 Vocabulary & Diction", where: "Narration" },
   opening: { title: "Replies open the same way", rule: "Anti-Repetition & Freshness Protocol \xB7 Structural Variation", where: "Narration" },
@@ -21259,77 +23099,107 @@ var WRITING_KINDS = Object.freeze({
   "stock-dialogue": { title: "Stock lines that flatten a voice", rule: "Anti-Repetition & Freshness Protocol \xB7 Vocabulary & Diction", where: "Dialogue" },
   questions: { title: "A stack of questions in one breath", rule: "Writing Style \xB7 Question Targeting", where: "Dialogue" }
 });
+var says = (source, flags = "iu") => new RegExp(source.replace(/OWN/g, "(?:his|her|their|its|your|my|[\\p{L}-]+[\u2019']s)").replace(/ANY/g, "(?:[\\p{L}\u2019'-]+ ){0,2}").replace(/LIST/g, "(?:[\\p{L}\u2019'-]+,? ){0,2}").replace(/SEEN/g, "(?:smoke|steam|dust|fog|mist|snow|ash|pollen|incense|sand|smog|fumes|haze|rain|damp|moisture|humidity|spores|embers|sparks|flies|birds?)"), flags);
 var CLICHES = [
-  ["shivers down the spine", /\b(?:shiver|chill)s?\b[^.!?]{0,30}\bdown (?:[\w\u2019']+ )?spine\b/i],
-  ["breath hitches", /\bbreath(?:ing)? (?:hitch(?:es|ed|ing)?|catch(?:es)?|caught)\b/i],
+  ["shivers down the spine", says(String.raw(__rawTemplate([
+    "\\b(?:shiver|chill|tingle|jolt)s?\\b[^.!?]{0,40}\\b(?:down|up|along|through) (?:[\\p{L}\u2019'-]+ ){0,2}spine\\b"
+  ])`\b(?:shiver|chill|tingle|jolt)s?\b[^.!?]{0,40}\b(?:down|up|along|through) (?:[\p{L}\u2019'-]+ ){0,2}spine\b`))],
+  ["breath hitches", says(String.raw`\bbreath(?:ing)? (?:hitch(?:es|ed|ing)?|catch(?:es|ing)?|caught)\b|\b(?:hitch|catch) in OWN (?:breath|breathing|throat)\b`)],
   ["smirks", /\bsmirk(?:s|ed|ing)?\b/i],
-  ["eyes sparkling", /\beyes? (?:sparkl|twinkl|glitter|glint)\w*/i],
+  ["eyes sparkling", says(String.raw(__rawTemplate([
+    "\\beyes? (?:(?:are|were|is|was) )?(?:sparkl|twinkl|glitter|glint|gleam)\\w*|\\b(?:glint|gleam|twinkle|sparkle)s? (?:of [\\p{L}\u2019'-]+ )?(?:in|behind) OWN ANYeyes?\\b"
+  ])`\beyes? (?:(?:are|were|is|was) )?(?:sparkl|twinkl|glitter|glint|gleam)\w*|\b(?:glint|gleam|twinkle|sparkle)s? (?:of [\p{L}\u2019'-]+ )?(?:in|behind) OWN ANYeyes?\b`))],
   ["a mix of emotions", /\ba (?:mix|mixture|blend|cocktail) of (?:[\w\u2019'-]+,? ){0,6}?(?:emotions?|feelings?|fear|relief|anger|curiosity|amusement|surprise|concern|worry|sadness|sorrow|joy|pride|shame|guilt|hope|awe|confusion|frustration|excitement|exhaustion|affection|annoyance|irritation|disbelief|determination|longing|nervousness|anxiety|dread|grief|envy|admiration|respect|suspicion|embarrassment|disgust|fury|tenderness|exasperation|fondness|shock|wonder|resignation|apprehension|desire|pain|warmth|defiance|terror|panic)\b/i],
-  ["hangs in the air", /\b(?:hang|hangs|hung|hanging|lingers?|lingered|lingering) (?:heavy |thick )?in the air\b/i],
-  ["the air thick with", /\bthe air (?:is |was |grows |grew )?(?:thick|heavy|charged|electric|heavy) with\b/i],
-  ["barely above a whisper", /\bbarely (?:above|more than) a whisper\b/i],
-  ["voice laced with", /\b(?:voice|words?|tone) (?:laced|dripping|thick|heavy) with\b/i],
+  ["hangs in the air", says(String.raw`(?<!\bSEEN )\b(?:hang|hangs|hung|hanging|lingers?|lingered|lingering) (?:heavy |heavily |thick |thickly |there )?in the air\b|\b(?:words?|question|tension|truth|promise|accusation|implication|offer) (?:hang|hangs|hung|hanging|lingers?|lingered) (?:heavy |heavily )?between\b`)],
+  ["the air thick with", says(String.raw(__rawTemplate([
+    "\\bthe air (?:(?:between|around) (?:the )?[\\p{L}\u2019'-]+ |in the [\\p{L}\u2019'-]+ )?(?:is |was |grows |grew |feels |felt |seems |seemed |hangs |hung )?(?:thick|heavy|charged|electric|alive|thickens?|thickened|crackles?|crackled|crackling|hums?|hummed) with\\b(?! ANYSEEN\\b)"
+  ])`\bthe air (?:(?:between|around) (?:the )?[\p{L}\u2019'-]+ |in the [\p{L}\u2019'-]+ )?(?:is |was |grows |grew |feels |felt |seems |seemed |hangs |hung )?(?:thick|heavy|charged|electric|alive|thickens?|thickened|crackles?|crackled|crackling|hums?|hummed) with\b(?! ANYSEEN\b)`))],
+  ["barely above a whisper", says(String.raw`\bbarely (?:(?:above|more than|louder than|over) )?a whisper\b`)],
+  ["voice laced with", says(String.raw`\b(?:voice|words?|tone) (?:is |was |are |were )?(?:laced|dripping|drips?|dripped|thick|heavy|tinged) with\b`)],
   ["a testament to", /\ba testament to\b/i],
   ["sends a shiver through", /\b(?:send|sends|sent|sending) (?:a )?(?:jolt|shiver|chill|thrill)s? (?:of \w+ )?(?:through|down|up)\b/i],
-  ["heart pounding", /\bheart (?:pound|hammer|race|thunder|thud)\w*/i],
-  ["a heavy silence", /\b(?:a |the )?(?:pregnant|heavy|deafening|thick|palpable) silence\b/i],
-  ["something flickers in their eyes", /\b(?:something|a flicker of \w+) (?:flicker|flash|pass|cross)\w* (?:in|across|through|behind) (?:his|her|their|its|your) (?:eyes|face|gaze)\b/i],
-  ["a smile that doesn\u2019t reach the eyes", /\bdo(?:es)?n[\u2019']t (?:quite )?reach (?:his|her|their|your) eyes\b|\bdid ?n[\u2019']?o?t (?:quite )?reach (?:his|her|their|your) eyes\b/i],
-  ["the ghost of a smile", /\bghost of a (?:smile|grin|laugh)\b/i],
-  ["a breath they didn\u2019t know they were holding", /\bbreath (?:\w+ )?(?:did ?n[\u2019']?o?t|had ?n[\u2019']?o?t) (?:even )?(?:know|realize|realise) (?:\w+ )?(?:was|were|had been) holding\b/i],
+  ["heart pounding", says(String.raw`\bheart(?:beat)? (?:(?:is|was|starts?|started|begins?|began)(?: to)? )?(?:pound|hammer|thunder|thud|drum|rac(?:e|ing))\w*|\bheart skip(?:s|ped|ping)? a beat\b|\bpulse (?:rac(?:e|ing)|quicken|pound|hammer)\w*`)],
+  ["a heavy silence", says(String.raw(__rawTemplate([
+    "\\b(?:pregnant|heavy|deafening|thick|palpable) silence\\b|\\bsilence (?:is |was |grows |grew |feels |felt |falls, |fell, |settles, )(?:[\\p{L}\u2019'-]+ )?(?:pregnant|heavy|deafening|thick|palpable)\\b|\\bsilence (?:stretch(?:es|ed)?|hangs|hung)\\b"
+  ])`\b(?:pregnant|heavy|deafening|thick|palpable) silence\b|\bsilence (?:is |was |grows |grew |feels |felt |falls, |fell, |settles, )(?:[\p{L}\u2019'-]+ )?(?:pregnant|heavy|deafening|thick|palpable)\b|\bsilence (?:stretch(?:es|ed)?|hangs|hung)\b`))],
+  ["something flickers in their eyes", says(String.raw(__rawTemplate([
+    "\\b(?:something|(?:flicker|flash|shadow|hint) of [\\p{L}\u2019'-]+) (?:[\\p{L}\u2019'-]+ ){0,2}(?:(?:flicker|flash|pass|cross)\\w* (?:in|across|through|behind|over)|cross(?:es|ed)?) OWN ANY(?:eyes|face|gaze|features|expression)\\b"
+  ])`\b(?:something|(?:flicker|flash|shadow|hint) of [\p{L}\u2019'-]+) (?:[\p{L}\u2019'-]+ ){0,2}(?:(?:flicker|flash|pass|cross)\w* (?:in|across|through|behind|over)|cross(?:es|ed)?) OWN ANY(?:eyes|face|gaze|features|expression)\b`))],
+  ["a smile that doesn\u2019t reach the eyes", says(String.raw(__rawTemplate([
+    "\\b(?:(?:do|does|did)(?:n[\u2019']?t| not)|never) (?:quite |fully |really )?reach(?:es|ed)? OWN ANYeyes\\b"
+  ])`\b(?:(?:do|does|did)(?:n[\u2019']?t| not)|never) (?:quite |fully |really )?reach(?:es|ed)? OWN ANYeyes\b`))],
+  ["the ghost of a smile", says(String.raw`\b(?:ghost|hint|shadow|whisper|trace) of a (?:smile|grin|smirk|laugh)\b`)],
+  ["a breath they didn\u2019t know they were holding", says(String.raw(__rawTemplate([
+    "\\bbreath (?:that )?(?:[\\p{L}\u2019'-]+ )?(?:did|had) ?n[\u2019']?o?t (?:even )?(?:known?|reali[sz]ed?) (?:[\\p{L}\u2019'-]+ ){0,3}holding\\b"
+  ])`\bbreath (?:that )?(?:[\p{L}\u2019'-]+ )?(?:did|had) ?n[\u2019']?o?t (?:even )?(?:known?|reali[sz]ed?) (?:[\p{L}\u2019'-]+ ){0,3}holding\b`))],
   ["a dance of", /\ba (?:dance|symphony|tapestry|kaleidoscope) of\b/i],
   ["ministrations", /\bministrations\b/i],
   ["scent of ozone", /\b(?:smell|scent|tang) of ozone\b/i],
   ["eyes darken", /\b(?:eyes|gaze) (?:darken|darkens|darkened|darkening)\b/i],
   ["unspoken promise", /\bunspoken (?:promise|question|words|tension|understanding)\b/i],
   ["in that moment", /\bin that (?:moment|instant)\b/i],
-  ["a beat passes", /(?:^|\b(?:a|another|one) )beat (?:of silence )?pass(?:es|ed)\b|\bafter a beat\b/i],
-  ["something shifts", /\bsomething (?:shift|change)(?:s|ed)\b(?: (?:in|between) )?/i],
+  ["a beat passes", says(String.raw`(?:^|\b(?:a|another|one) )(?:long |single |heavy )?beat (?:of silence )?pass(?:es|ed)\b|\b(?:after|for) a (?:long |single )?beat\b|\ba (?:long )?beat of silence\b`)],
+  ["something shifts", says(String.raw(__rawTemplate([
+    "\\bsomething (?:(?:in|about|behind|between) (?:OWN [\\p{L}\u2019'-]+|them|you|the air) )?(?:shift|change)(?:s|ed)\\b"
+  ])`\bsomething (?:(?:in|about|behind|between) (?:OWN [\p{L}\u2019'-]+|them|you|the air) )?(?:shift|change)(?:s|ed)\b`))],
   ["padded over", /\bpad(?:s|ded) (?:over|across|toward|towards)\b/i]
 ];
 var TELLS = [
-  ["bites a lip", /\bbit(?:es|ing|e)? (?:down on )?(?:his|her|their|your|my) (?:lower )?lip\b/i],
-  ["clenches fists", /\b(?:clench|ball)(?:es|ed|ing)? (?:his|her|their|your|my) (?:fists?|hands? into fists)\b|\bfists? (?:clench|tighten)\w*/i],
-  ["jaw tightens", /\bjaw (?:clench|tighten|set|work)\w*|\b(?:clench|tighten|set)(?:s|ed|ing)? (?:his|her|their|your|my) jaw\b/i],
-  ["eyes narrow", /\beyes (?:narrow|narrows|narrowed|narrowing)\b|\bnarrow(?:s|ed|ing)? (?:his|her|their|your|my) eyes\b/i],
-  ["raises an eyebrow", /\b(?:raise|arch|quirk|lift)(?:s|ed|ing)? (?:an|one|a single|his|her|their|your|my) (?:eye)?brow\b|\b(?:eye)?brows? (?:raise|arch|quirk|lift)\w*/i],
-  ["crosses arms", /\bcross(?:es|ed|ing)? (?:his|her|their|your|my) arms\b|\barms (?:folded|crossed)\b/i],
-  ["runs a hand through hair", /\b(?:run|runs|ran|running|rake|rakes|raked) (?:a|his|her|their|your|my) (?:hand|fingers) through (?:his|her|their|your|my) hair\b/i],
-  ["sighs", /\b(?:[Hh]e|[Ss]he|[Tt]hey|I|[Yy]ou|\p{Lu}\p{Ll}+) sigh(?:s|ed)\b|\b(?:I|[Yy]ou|[Tt]hey) sigh\b|\blet(?:s|ting)? out an? (?:\p{L}+ )?sigh\b/u],
-  ["swallows hard", /\bswallow(?:s|ed|ing)? (?:hard|thickly|audibly)\b/i],
-  ["tilts the head", /\btilt(?:s|ed|ing)? (?:his|her|their|your|my) head\b|\bhead tilt(?:s|ed|ing)?\b/i],
-  ["rolls the eyes", /\broll(?:s|ed|ing)? (?:his|her|their|your|my) eyes\b/i],
-  ["the corner of the mouth lifts", /\bcorners? of (?:his|her|their|your|my) (?:mouth|lips?) (?:lift|quirk|twitch|curl|tug)\w*|\blips? (?:quirk|curl|twitch)\w*/i],
-  ["knuckles whiten", /\bknuckles (?:whiten|whitening|whitened|white)\b/i],
-  ["tucks hair behind an ear", /\btuck(?:s|ed|ing)? (?:a |her |his |their )?(?:loose |stray )?(?:strand|lock|wisp|piece) of (?:hair|\w+ hair) behind\b/i]
+  ["bites a lip", says(String.raw`\b(?:bit(?:es|ing|e)?|chew(?:s|ed|ing)?|nibbl(?:es?|ed|ing)|gnaw(?:s|ed|ing)?|worr(?:y|ies|ied|ying)|catch(?:es|ing)?|caught) (?:down )?(?:on |at )?OWN (?:(?:lower|bottom|inner) )?lip\b|\bteeth (?:catch|sink|dig|graze|worry)\w* (?:into |on |at )?OWN (?:lower |bottom )?lip\b`)],
+  ["clenches fists", says(String.raw`\b(?:clench|ball|curl|tighten)(?:es|s|ed|ing)? OWN (?:(?:hands?|fingers) into (?:[\p{L}-]+ )?fists?|fists?)\b|\bfists? (?:clench|tighten|ball)\w*|\b(?:hands?|fingers) (?:clench|curl|ball|tighten)\w* (?:into (?:[\p{L}-]+ )?fists?|at OWN sides?)\b`)],
+  ["jaw tightens", says(String.raw`\bjaw (?:clench|tighten|set|work)\w*|\b(?:clench|tighten|set)(?:es|s|ed|ing|ting)? OWN jaw\b|\bmuscle (?:tick|jump|twitch|feather|work)\w* (?:in|along) OWN jaw\b`)],
+  ["eyes narrow", says(String.raw`\b(?:eyes|gaze) (?:narrow|narrows|narrowed|narrowing)\b|\bnarrow(?:s|ed|ing)? OWN ANY(?:eyes|gaze)\b`)],
+  ["raises an eyebrow", says(String.raw`\b(?:rais(?:es?|ed|ing)|(?:arch|quirk|lift|cock)(?:es|s|ed|ing)?) (?:an?|one|OWN)(?: [\p{L}-]+){0,2} (?:eye)?brows?\b|\b(?:eye)?brows? (?:(?:is|are|was|were) )?(?:rais|ris(?:e|ing)|rose|arch|quirk|lift|shoots?|shot|climb)\w*`)],
+  ["crosses arms", says(String.raw`\b(?:cross|fold)(?:es|s|ed|ing)? OWN arms\b|\barms (?:are |were )?(?:folded|crossed|cross|fold)\b`)],
+  ["runs a hand through hair", says(String.raw`\b(?:run|runs|ran|running|rak(?:es?|ed|ing)|drag(?:s|ged|ging)?|comb(?:s|ed|ing)?|push(?:es|ed|ing)?) (?:a|one|OWN) (?:hands?|fingers) (?:back )?through OWN LISThair\b`)],
+  ["sighs", says(String.raw`\b(?:[Hh]e|[Ss]he|[Tt]hey|I|[Yy]ou|\p{Lu}\p{Ll}+) sigh(?:s|ed)\b|\b(?:I|[Yy]ou|[Tt]hey) sigh\b|\b(?:let(?:s|ting)? out|heav(?:es|ed|ing)|releas(?:es|ed|ing)|[Ww]ith) an? LISTsigh\b|\b[Aa] LISTsigh escapes\b|(?:^|, )[Ss]ighing\b`, "u")],
+  ["swallows hard", says(String.raw(__rawTemplate([
+    "\\bswallow(?:s|ed|ing)? (?:hard|thickly|audibly|dryly)\\b|\\b(?:he|she|they|you|i) swallow(?:s|ed)?(?=[.,;!\u2026\u2014\u2013]|$)|\\bthroat (?:bobs?|bobbed)\\b"
+  ])`\bswallow(?:s|ed|ing)? (?:hard|thickly|audibly|dryly)\b|\b(?:he|she|they|you|i) swallow(?:s|ed)?(?=[.,;!\u2026\u2014\u2013]|$)|\bthroat (?:bobs?|bobbed)\b`))],
+  ["tilts the head", says(String.raw`\b(?:tilt|cock|cant)(?:s|ed|ing)? OWN head\b|\bhead (?:tilt|cock|cant)(?:s|ed|ing)\b`)],
+  ["rolls the eyes", says(String.raw`\broll(?:s|ed|ing|ing of| of)? (?:OWN|the) eyes\b|\beyes roll(?:s|ed|ing)?\b`)],
+  ["the corner of the mouth lifts", says(String.raw(__rawTemplate([
+    "\\bcorners? of OWN (?:mouth|lips?) (?:[\\p{L}\u2019'-]+ )?(?:lift|quirk|twitch|curl|tug|tick)\\w*|\\blips? (?:quirk|curl|twitch|curve)\\w*"
+  ])`\bcorners? of OWN (?:mouth|lips?) (?:[\p{L}\u2019'-]+ )?(?:lift|quirk|twitch|curl|tug|tick)\w*|\blips? (?:quirk|curl|twitch|curve)\w*`))],
+  ["knuckles whiten", says(String.raw`\bknuckles (?:(?:are|were|turn(?:s|ed|ing)?|go|going|gone|went|bone) ){0,2}(?:whiten(?:s|ed|ing)?|white|bloodless|blanch\w*)\b|\bwhite-knuckled\b`)],
+  ["tucks hair behind an ear", says(String.raw(__rawTemplate([
+    "\\b(?:tuck|brush|push|sweep|hook)(?:es|s|ed|ing)? (?:[\\p{L}\u2019'-]+ ){0,4}(?:hair|strands?|locks?|wisps?|curls?|bangs|fringe) (?:of (?:[\\p{L}-]+ ){0,2}hair )?(?:back )?behind\\b"
+  ])`\b(?:tuck|brush|push|sweep|hook)(?:es|s|ed|ing)? (?:[\p{L}\u2019'-]+ ){0,4}(?:hair|strands?|locks?|wisps?|curls?|bangs|fringe) (?:of (?:[\p{L}-]+ ){0,2}hair )?(?:back )?behind\b`))],
+  ["eyes widen", says(String.raw`\beyes (?:widen(?:s|ed|ing)?|go(?:es)? wide|went wide)\b|\bwiden(?:s|ed|ing)? OWN eyes\b`)],
+  ["clears the throat", says(String.raw`\bclear(?:s|ed|ing)? OWN throat\b`)],
+  ["rubs the back of the neck", says(String.raw`\b(?:rub|scratch)(?:es|s|bed|ed|bing|ing)? (?:at )?(?:the back|the nape) of OWN neck\b`)],
+  ["pinches the bridge of the nose", says(String.raw`\bpinch(?:es|ed|ing)? the bridge of OWN nose\b`)],
+  ["shifts weight from foot to foot", says(String.raw`\bshift(?:s|ed|ing)? OWN weight\b|\bshift(?:s|ed|ing)? from (?:one )?foot to\b`)]
 ];
 var PLAIN_LY = new Set("only early really finally family families fly reply belly jelly bully rally ally holy ugly silly chilly hilly daily weekly monthly yearly hourly supply apply rely multiply comply imply assembly butterfly dragonfly july italy sicily lily emily holly molly polly sally kelly billy likely unlikely friendly unfriendly lovely lonely elderly costly deadly homely worldly orderly exactly probably certainly directly entirely mostly mainly usually especially recently currently formerly previously originally eventually lately shortly nearly anomaly firefly underbelly potbelly tally folly gully valley melancholy monopoly homily trolley lolly dolly doily duly wholly curly burly surly wily oily wobbly bubbly crumbly cuddly wrinkly prickly tingly wooly woolly motherly fatherly brotherly sisterly cowardly scholarly heavenly deathly ghostly ghastly princely stately sprightly unruly leisurely masterly grizzly scaly squiggly gangly gnarly".split(" "));
-var DIALOGUE_OPENING = /^(?:wait|hold on|hang on|hold up|wait a (?:second|sec|minute|moment)|whoa,? whoa)\b(?:,|\s?[\u2014\u2013]|-{1,2}|\.{3}|\u2026)/i;
+var DIALOGUE_OPENING = /^(?:(?:oh|but|okay|ok|well|uh|um|hey|and)[,.\u2026\u2014\u2013]*\s+)?(?:w-)?(?:(?:wait|hold on|hang on|hold up)(?: a (?:second|sec|minute|moment))?|whoa,? whoa)\b(?:,|\s?[\u2014\u2013]|-{1,2}|\.{3}|\u2026|\.(?=\s+what\b))/i;
 var HANDOFF_DIALOGUE = [
-  /^(?:so|well|now|then|okay|alright)?,? ?what (?:do|will|would) you (?:do|choose|want to do|like to do|prefer)(?: (?:now|next|then))?\??$/i,
+  /^(?:so|well|now|then|okay|alright)?,? ?what (?:do|does|will|would) you (?:do|choose|want to do|like to do|prefer)(?: (?:now|next|then))?\??$/i,
   /^(?:so,? |well,? )?what(?:[\u2019']s| is| will) (?:it (?:going to|gonna) be|your (?:answer|call|choice|decision|move|plan))\??$/i,
   /^(?:it[\u2019']s |so,? |well,? )?your (?:move|call|choice)\.?$/i,
-  /^(?:the )?(?:choice|decision) is yours\.?$/i
+  /^(?:the )?(?:choice|decision) is yours?\.?$/i,
+  /^(?:it[\u2019']s |it is |that[\u2019']s |the rest is )(?:all |entirely )?up to you(?: now)?\.?$/i
 ];
+var CALLED = /,\s+(?!(?:then|though|exactly|please|not|and|or|but|if|because|when)\b)[\p{L}\u2019'-]+(?: [\p{L}\u2019'-]+)?(?=[.!?\u2026]*$)/u;
 var HANDOFF_ALONE = /^(?:so,? |well,? )?what (?:now|next)\??$/i;
-var HANDOFF_NARRATION = /\b(?:wait(?:s|ing)?|await(?:s|ing)?) (?:for )?(?:your|the player[\u2019']s) (?:decision|move|choice|next move)\b|\b(?:looks?|stares?|glances?|watch(?:es)?|gaze[sd]?) (?:at|toward|towards) [\p{L}'\u2019{}]+(?: [\p{L}'\u2019]+)? expectantly\b|\bexpectant(?:ly)? (?:look|gaze|silence|pause)\b|\bthe (?:choice|decision|ball|next move) is (?:yours|in your court)\b/iu;
+var HANDOFF_NARRATION = /\b(?:wait(?:s|ing)?|await(?:s|ing)?) (?:for )?(?:your|the player[\u2019']s) (?:decision|move|choice|next move)\b|\b(?:(?:looks?|stares?|glances?|gaze[sd]?) (?:at|toward|towards)|watch(?:es)?|eyes) [\p{L}'\u2019{}]+(?: [\p{L}'\u2019]+)?(?:,? expectantly|, (?:clearly |silently |patiently )?waiting)\b|\bexpectant(?:ly)? (?:look|gaze|silence|pause)\b|\bexpectant(?:ly)?, [^.!?]{1,40}\bwait|\bthe (?:choice|decision|ball|next move) is (?:yours?|in your court)\b|\b(?:happens next|the rest|the next move|the choice) is (?:now |entirely )?up to you\b|\ball eyes (?:turn|are|fall|shift|land|settle)\w* (?:back )?(?:to|on|toward|towards|upon) you\b/iu;
 var STOCK_DIALOGUE = [
-  ["I\u2019m here for you", /\bi[\u2019']?m (?:right )?here (?:for you|with you)\b/i],
-  ["You\u2019re not alone", /\byou[\u2019']?re not alone\b/i],
+  ["I\u2019m here for you", /\bi(?:[\u2019']?m| am) (?:right )?here (?:for you|with you)\b/i],
+  ["You\u2019re not alone", /\byou(?:[\u2019']?re| are) not alone\b/i],
   ["We\u2019ll figure this out", /\bwe[\u2019']?(?:ll| will) (?:figure (?:this|it) out|get through this|work (?:this|it) out)(?: together)?\b/i],
   ["Take all the time you need", /\btake (?:all )?the time you need\b/i],
   ["Whatever you need", /\bwhatever you need\b/i],
-  ["I\u2019m not going anywhere", /\bi[\u2019']?m not going anywhere\b/i],
-  ["It\u2019s okay to feel that", /\bit[\u2019']?s (?:okay|ok|alright|all right) to (?:feel|be|not be)\b/i],
+  ["I\u2019m not going anywhere", /\bi(?:[\u2019']?m| am) not going anywhere\b/i],
+  ["It\u2019s okay to feel that", /\bit(?:[\u2019']?s| is) (?:okay|ok|alright|all right) to (?:feel|be|not be)\b/i],
   ["Your feelings are valid", /\b(?:your feelings are|that[\u2019']?s|that is) (?:completely |totally )?valid\b/i],
   ["I hear you", /^i hear you\b/i],
-  ["You don\u2019t have to explain", /\byou don[\u2019']?t have to (?:explain|say anything|talk about it|apologi[sz]e)\b/i],
-  ["I\u2019ve got you", /\bi[\u2019']?ve got you\b/i]
+  ["You don\u2019t have to explain", /\byou (?:don[\u2019']?t|do not) have to (?:explain|say anything|talk about it|apologi[sz]e)\b/i],
+  ["I\u2019ve got you", /\bi(?:[\u2019']?ve| have) got you\b/i]
 ];
 var PRONOUNS2 = new Set(["i", "you", "he", "she", "it", "we", "they", "his", "her", "its", "their", "my", "your", "our", "the", "a", "an", "this", "that", "there", "then", "and", "but"]);
 var STOP2 = new Set("a an the and or but if then than so as at by for from in into of on onto to with without within over under up down out off about after before again against all also am any are around away back be been being both can could did do does doing done each even every few had has have having he her here hers herself him himself his how i im is it its itself just like me more most my myself no nor not now of once one only other our ours out own same she should some such that thats the their theirs them themselves there these they this those through too until very was we were what when where which while who whom why will would you your yours yourself yourselves just still yet ever never almost again across along toward towards upon onto while".split(" "));
 var clip12 = (text, max) => {
-  const t = squash16(text);
+  const t = squash17(text);
   return t.length > max ? t.slice(0, max - 1).trimEnd() + "\u2026" : t;
 };
 function nameWords3(replies, names) {
@@ -21421,7 +23291,7 @@ function repeatedRuns(read, { size, meant, named, glue }) {
 }
 var pick3 = (list, max = WRITING_LIMITS.examples) => [...new Set(list.map((item) => clip12(item, WRITING_LIMITS.example)))].slice(0, max);
 var replyList = (set) => [...set].sort((a, b) => a - b);
-function scanWriting(replies, { names = [], ignore = [] } = {}) {
+function scanWriting(replies, { names = [], ignore = [], player = "", own = [] } = {}) {
   const read = (Array.isArray(replies) ? replies : []).filter((reply) => reply && typeof reply.text === "string" && reply.text.length <= WRITING_LIMITS.reply && isStoryText(reply.text)).map((reply) => ({ index: reply.index, user: typeof reply.user === "string" ? reply.user : "", prose: readProse(reply.text) }));
   if (!read.length)
     return [];
@@ -21435,6 +23305,20 @@ function scanWriting(replies, { names = [], ignore = [] } = {}) {
   const findings = [];
   const add = (kind, key, data) => findings.push({ kind, key: `${kind}:${key}`.slice(0, WRITING_LIMITS.ignoreLength), ...WRITING_KINDS[kind], ...data });
   const often = Math.max(3, Math.ceil(read.length * 0.3));
+  const tired = normalizeOwnPhrases(own).map((phrase) => ({ phrase, find: phraseFinder(phrase) })), last3 = new Set(read.slice(-3).map((reply) => reply.index));
+  const spoken = tired.length ? read.map((reply) => ({ index: reply.index, parts: [forPhrases(reply.prose.narration), forPhrases(reply.prose.dialogue)] })) : [];
+  for (const item of tired) {
+    const at = new Set, examples = [];
+    for (const reply of spoken) {
+      const found = reply.parts.flatMap(item.find);
+      if (found.length) {
+        at.add(reply.index);
+        examples.unshift(...found);
+      }
+    }
+    if (at.size)
+      add("own", item.phrase, { phrase: item.phrase, text: `\u201C${item.phrase}\u201D in ${at.size} recent ${at.size === 1 ? "reply" : "replies"}${examples.length > at.size ? `, ${examples.length} times in all` : ""}.`, examples: pick3(examples), replies: replyList(at), note: [...at].some((index) => last3.has(index)) });
+  }
   const telling = (list) => new Set(list.filter((word) => !STOP2.has(word) && word.length > 2)).size;
   const meant = (list, sentence) => {
     const all = telling(list);
@@ -21505,7 +23389,15 @@ function scanWriting(replies, { names = [], ignore = [] } = {}) {
     /\bless an? [\p{L}'\u2019-]+(?: [\p{L}'\u2019-]+){0,2},? (?:and more|than) (?:a |an )?[\p{L}'\u2019-]+/iu,
     new RegExp(`\\bit(?:[\u2019']s| is| was)(?: not|n[\u2019']t) (?:a |an |the |just )?${W}(?: ${W}){0,2}(?: ?[.;,\u2014\u2013] ?(?:it|that)(?:[\u2019']s| is| was) | ?[\u2014\u2013] ?(?:but )?)(?:a |an |the )?${W}`, "iu"),
     new RegExp(`^not ${W}(?: ${W}){0,2}, but ${W}`, "iu"),
-    /\bnot (?:because|from|out of|with) [^.,;]{1,50}, but (?:because|from|out of|with)\b/i
+    /\bnot (?:because|from|out of|with) [^.,;]{1,50}, but (?:because|from|out of|with)\b/i,
+    /\bit (?:is|was)(?:n[\u2019']t| not) (?:the|his|her|their|your|an?) [^.;!?,]{1,40} (?:that|who) [^.;!?,]{1,40}[.;,\u2014\u2013] ?(?:it|that)(?:[\u2019']s| is| was) (?:the|his|her|their|your|my|an?|how|what)\b/i,
+    /\b(he|she|they|it|you) (?:do|does|did)(?:n[\u2019']t| not) (?:just|simply|merely|only) [^.;!?,]{1,40}[.;,\u2014\u2013] ?\1\b/i,
+    new RegExp(`^not ${W}(?: ${W}){0,2},? (?:exactly|precisely)\\b`, "iu"),
+    new RegExp(`^more ${W} than ${W}[.!\u2026]*$`, "iu")
+  ];
+  const CONTRAST_PAIR = [
+    /\b([\p{L}'\u2019-]+) (?:do|does|did)(?:n[\u2019']t| not) [^.;!?]{1,40}\. \1 (?:do|does|did)(?:n[\u2019']t| not) (?:have|need) to\b/iu,
+    /^not (?!(?:yet|now|here|today|tonight|far|long|again|really|everyone|everything|always|a (?:word|sound|soul|single|chance)|one|once|that|this|much|many|bad)\b)[\p{L}'\u2019-]+(?: [\p{L}'\u2019-]+){0,2}\. (?!not\b|no\b|nothing\b|he\b|she\b|they\b|i\b|you\b|we\b|the\b)[\p{L}'\u2019-]+(?: [\p{L}'\u2019-]+){0,2}\.$/iu
   ];
   const contrast = new Map;
   if (english)
@@ -21513,7 +23405,8 @@ function scanWriting(replies, { names = [], ignore = [] } = {}) {
       const list = reply.prose.narration, found = [];
       for (let i = 0;i < list.length; i++) {
         const pair = i + 1 < list.length && !reply.prose.breaks.has(i + 1) && /^(?:(?:and|but|no),? )?(?:it|this|that)\b/i.test(list[i]) ? `${list[i]} ${list[i + 1]}` : list[i];
-        const match = CONTRAST.map((pattern, n) => pattern.exec(n === 1 || n === 4 ? pair : list[i])).find(Boolean);
+        const both = i + 1 < list.length && !reply.prose.breaks.has(i + 1) ? `${list[i]} ${list[i + 1]}` : "";
+        const match = CONTRAST.map((pattern, n) => pattern.exec([1, 4, 7, 8].includes(n) && (n !== 8 || !both) ? pair : n === 8 ? both : list[i])).find(Boolean) || both && CONTRAST_PAIR.map((pattern) => pattern.exec(both)).find(Boolean);
         if (match)
           found.push(match[0]);
       }
@@ -21605,13 +23498,16 @@ function scanWriting(replies, { names = [], ignore = [] } = {}) {
     }
   if (waits.size >= 3)
     add("dialogue-opening", "all", { text: `Spoken lines open on a hesitation marker in ${waits.size} recent replies.`, examples: pick3([...waits.values()].flat().map((line) => line.match(DIALOGUE_OPENING)[0].replace(/[\s,.!\u2014\u2013\u2026-]+$/, "")).map((word) => word[0].toUpperCase() + word.slice(1)).reverse()), replies: replyList(waits.keys()), note: waits.size >= 4 });
-  const handoffs = new Map;
+  const handoffs = new Map, called = words9(player).length ? words9(player).map((word) => word.replace(/[^\p{L}\p{N}\p{M}']/gu, "")) : [];
+  const theirs = called.length ? [...new Set([called.join("\\s+"), ...called[0].length > 1 && !STOP2.has(called[0]) ? [called[0]] : []])].join("|") : "";
+  const asYou = (text) => theirs ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${theirs})(['\u2019]s)?(?![\\p{L}\\p{N}])`, "giu"), (_, own) => own ? "your" : "you") : text;
   for (const reply of read) {
     const end = reply.prose.ending;
     if (!end || !english)
       continue;
-    const text = end.type === "dialogue" ? squash16(end.text.split(/(?<=[.!?\u2026])\s+/).at(-1)) : end.text;
-    if (end.type === "dialogue" ? HANDOFF_DIALOGUE.some((pattern) => pattern.test(text)) || HANDOFF_ALONE.test(squash16(end.text)) : HANDOFF_NARRATION.test(text) || HANDOFF_DIALOGUE.some((pattern) => pattern.test(text)))
+    const text = end.type === "dialogue" ? squash17(end.text.split(/(?<=[.!?\u2026])\s+/).at(-1)) : end.text;
+    const told = asYou(text), handed = (line) => HANDOFF_DIALOGUE.some((pattern) => pattern.test(line)) || HANDOFF_DIALOGUE.some((pattern) => pattern.test(line.replace(CALLED, "")));
+    if (end.type === "dialogue" ? handed(text) || HANDOFF_ALONE.test(squash17(end.text)) : HANDOFF_NARRATION.test(told) || handed(told))
       handoffs.set(reply.index, text);
   }
   if (handoffs.size)
@@ -21643,6 +23539,12 @@ function scanWriting(replies, { names = [], ignore = [] } = {}) {
     const list = unspaced(text) ? [...text] : text.split(" "), size = unspaced(text) ? 9 : 5;
     return list.length <= size ? [text] : list.slice(0, list.length - size + 1).map((_, i) => list.slice(i, i + size).join(unspaced(text) ? "" : " "));
   };
+  const said = tired.filter((item) => findings.some((found) => found.kind === "own" && found.phrase === item.phrase && found.note && !skip.has(found.key.toLowerCase())));
+  if (said.length) {
+    for (const item of findings)
+      if (item.note && item.kind !== "own" && item.examples?.length && item.examples.every((example) => said.some(({ find }) => find(forPhrases([example])).some((hit) => hit.length * 2 >= example.length))))
+        item.note = false;
+  }
   const phrasesOff = [...skip].filter((item) => item.startsWith("phrase:")).map((item) => item.slice(7));
   return findings.filter((item) => !skip.has(item.key.toLowerCase()) && !(item.kind === "phrase" && phrasesOff.some((text) => grams(text).some((gram) => item.key.slice(7).toLowerCase().includes(gram)))));
 }
@@ -21663,12 +23565,14 @@ var BULLET3 = {
 };
 var ORDER2 = ["handoff", "phrase", "word", "cliche", "tell", "contrast", "anaphora", "opening", "dialogue-opening", "stock-dialogue", "echo", "if", "negation"];
 function quoted(items, tail = "") {
-  return items.map((item) => `\u201C${squash16(item.replace(/[{}[\]<>|]+/g, " "))}${tail}\u201D`).join(", ");
+  return items.map((item) => `\u201C${squash17(item.replace(/[{}[\]<>|]+/g, " "))}${tail}\u201D`).join(", ");
 }
+var ownLine = (phrases) => phrases.length ? `Silently avoid this wording and close variants of it in this reply: ${quoted(phrases)}.` : "";
 function writingNote(findings) {
+  const own = ownLine((Array.isArray(findings) ? findings : []).filter((item) => item?.kind === "own" && item.note).sort((a, b) => (b.replies?.at(-1) ?? 0) - (a.replies?.at(-1) ?? 0)).slice(0, OWN_PHRASES.note).map((item) => item.phrase ?? ""));
   const chosen = (Array.isArray(findings) ? findings : []).filter((item) => item?.note && BULLET3[item.kind]);
   if (!chosen.length)
-    return "";
+    return own;
   const byKind = new Map;
   for (const item of chosen) {
     if (!byKind.has(item.kind))
@@ -21679,7 +23583,8 @@ function writingNote(findings) {
   return [
     "Writing check for this roleplay reply: this chat\u2019s recent replies show habits that the selected Writing Style and the Core\u2019s rules already cover. Keep to those rules silently: do not mention or repeat this note, and ignore it in an OOC reply.",
     ...bullets,
-    "These are prose habits, not banned words. Names, exact terms, HUD and status values, motivated repeats and a character\u2019s established tics stay as they are; a real physical effect may still be described; dialogue stays exempt from the narration bans. Do not add a gesture, structure, cliffhanger or new event merely to differ from earlier replies."
+    "These are prose habits, not banned words. Names, exact terms, HUD and status values, motivated repeats and a character\u2019s established tics stay as they are; a real physical effect may still be described; dialogue stays exempt from the narration bans. Do not add a gesture, structure, cliffhanger or new event merely to differ from earlier replies.",
+    ...own ? [own] : []
   ].join(`
 `);
 }
@@ -21980,6 +23885,10 @@ function normalizeArray(value, key, strict, nativeMode) {
     return normalizeAbilities(value, { strict });
   if (key === "seeds.items")
     return normalizeSeeds(value, { strict });
+  if (key === "writing.own") {
+    const list = stringArray(value, [], key, strict);
+    return normalizeOwnPhrases(list);
+  }
   if (key === "writing.ignore") {
     const list = stringArray(value, [], key, strict);
     return normalizeWritingIgnore(list);
@@ -22845,26 +24754,39 @@ function attachDialogue({ getContext, currentScope, document: document2, storage
 }
 var PALETTE_SLOT = "radiance-within:dialogue-colors";
 var oneLine2 = (value, size) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, size);
-function colorLine(line) {
-  const text = line.slice(0, 300), hex = /#[\da-f]{6}(?![\da-f])/i.exec(text);
-  if (!hex)
-    return null;
-  const said = /^(.*?)\s*([=:\uFF1A\uFF1D\u2192(\uFF08])$/.exec(text.slice(0, hex.index).replace(/<font\s+color\s*=\s*["']?$/i, "").replace(/[\s"'`\u201C*_]+$/, ""));
-  const name = said ? said[1].replace(/^(?:[\s>*\u2022\u00B7-]+|\d{1,3}[.)]\s+)+/, "").replace(/^[\s"\u201C'`[*_]+|[\s"\u201D'`\]*_]+$/g, "") : "";
-  return name && name.length <= SPEAKER_LIMITS.name && !/[<>=]/.test(name) ? { name: oneLine2(name, SPEAKER_LIMITS.name), color: hex[0].toUpperCase() } : null;
+var HEX = /#[\da-f]{6}(?![\da-f])/gi;
+var LEAD5 = /^(?:[\s>*\u2022\u00B7|,;.)\]}{"'`-]+|\d{1,3}[.)]\s+)+/;
+var MARKS = /^[\s"\u201C'`[*_]+|[\s"\u201D'`\]*_]+$/g;
+var EXAMPLE3 = /^(?:\[?name\]?|speaker|character|(?:new |unknown )?speaker|unknown|none|nobody)$/i;
+function colorPicks(line) {
+  const text = line.slice(0, 4000), picks = [];
+  let from = 0;
+  for (const hex of text.matchAll(HEX)) {
+    const before = text.slice(from, hex.index).slice(-300).replace(/<font\s+color\s*=\s*["']?$/i, "").replace(/[\s"'`\u201C*_]+$/, ""), after = text.slice(hex.index + hex[0].length, hex.index + 200);
+    from = hex.index + hex[0].length;
+    const sign = /\s*(?:->|=>|[=:\uFF1A\uFF1D\u2192\u21D2(\uFF08|]|(?<=\s)[-\u2013\u2014])$/.exec(before);
+    let name = (sign ? before.slice(0, sign.index) : before).replace(/^\s*(?:\([^()]*\)|<\/font>)/i, "").replace(LEAD5, "");
+    if (!sign && !(name && name.split(/\s+/).length <= 3 && /^\p{Lu}|^\p{Lo}/u.test(name)) && !/[=:\uFF1A]/.test(name))
+      name = "";
+    if (!sign || /[(\uFF08]$/.test(sign[0]))
+      name = name.replace(/\s*[=:\uFF1A][^=:\uFF1A]*$/, "");
+    name = name.replace(/^(?:name|(?:new )?speaker|character)\s*[=:\uFF1A]\s*/i, "").replace(/\s*[|,;=:\uFF1A]?\s*(?:colou?r|hex)$/i, "").replace(/\s*\(new(?: speaker)?\)$/i, "");
+    if (!name && !before.trim())
+      name = /^["'\s]*>\s*([^<>]{1,100})<\/font>/i.exec(after)?.[1] ?? /^[\s"'`]*[=:\uFF1A\u2192]\s*([^=:\uFF1A#<>]{1,100})$/.exec(after)?.[1] ?? "";
+    name = name.replace(MARKS, "");
+    if (name && name.length <= SPEAKER_LIMITS.name && /\p{L}/u.test(name) && !/[<>=]/.test(name) && !EXAMPLE3.test(name))
+      picks.push({ name: oneLine2(name, SPEAKER_LIMITS.name), color: hex[0].toUpperCase() });
+  }
+  return picks;
 }
-var EXAMPLE2 = /^(?:\[?name\]?|speaker|character)$/i;
 function parseColorsReply(text) {
   const located = locateHiddenBlocks(text);
   const found = located?.found.filter((item) => item.name === "Colors_Update") ?? [];
   const colors = [];
   for (const block of found) {
     for (const line of String(block.body).split(`
-`)) {
-      const pick = colorLine(line);
-      if (pick && /\p{L}/u.test(pick.name) && !EXAMPLE2.test(pick.name))
-        colors.push(pick);
-    }
+`))
+      colors.push(...colorPicks(line));
   }
   return colors;
 }
@@ -23356,9 +25278,9 @@ function attachWriting({ getContext, currentScope, storage, isReleaseSelected })
       return null;
     }
   }
-  function findings(v, chat, skip, window2 = writingWindow(v?.["writing.window"])) {
+  function findings(v, chat, skip, window2 = writingWindow(v?.["writing.window"]), own = v?.["writing.own"]) {
     const ignore = Array.isArray(v?.["writing.ignore"]) ? v["writing.ignore"] : [];
-    return scanWriting(read(chat, { skip, window: window2, tags: customBlockTags(v) }), { names: chatNames(getContext()), ignore });
+    return scanWriting(read(chat, { skip, window: window2, tags: customBlockTags(v) }), { names: chatNames(getContext()), ignore, own, player: String(getContext().name1 ?? "").slice(0, 80) });
   }
   function noteFor(scope, type) {
     const v = values(scope);
@@ -23381,13 +25303,13 @@ function attachWriting({ getContext, currentScope, storage, isReleaseSelected })
   }
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT17, isOn: (scope) => writingNoteOn(values(scope)), write: noteFor });
   return {
-    read(asked) {
+    read(asked, own) {
       const v = values(currentScope()), chat = getContext().chat;
       const window2 = writingWindow(asked ?? v?.["writing.window"]);
       if (!writingOn(v) || !Array.isArray(chat))
         return { on: writingOn(v), findings: [], scanned: 0, window: window2, latest: Array.isArray(chat) ? chat.length : 0 };
       const replies = read(chat, { window: window2, tags: customBlockTags(v) });
-      return { on: true, findings: findings(v, chat, -1, window2), scanned: replies.filter((reply) => isStoryText(reply.text) && holdsProse(reply.text)).length, window: window2, latest: chat.length, note: writingNoteOn(v) };
+      return { on: true, findings: findings(v, chat, -1, window2, own ?? v?.["writing.own"]), scanned: replies.filter((reply) => isStoryText(reply.text) && holdsProse(reply.text)).length, window: window2, latest: chat.length, note: writingNoteOn(v) };
     },
     refresh: slot.refresh,
     dispose: slot.dispose
@@ -28203,7 +30125,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.3.0",
+  version: "0.4.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -28942,12 +30864,12 @@ class ChatSession {
 var isStopped = (error) => error instanceof Stopped;
 
 // src/shared/parts.ts
-var PART2 = 128 * 1024;
+var PART3 = 128 * 1024;
 var AHEAD = 3;
 function cut2(text) {
   const parts = [];
   for (let at = 0;at < text.length; ) {
-    let end = Math.min(text.length, at + PART2);
+    let end = Math.min(text.length, at + PART3);
     if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
       end--;
     parts.push(text.slice(at, end));
@@ -29014,7 +30936,7 @@ class PartSender {
   next() {
     while (!this.current && this.queue.length) {
       const message = this.queue.shift(), text = JSON.stringify(message);
-      if (text.length <= PART2)
+      if (text.length <= PART3)
         this.post(message);
       else
         this.begin(message, cut2(text));
@@ -29395,9 +31317,9 @@ var SCRIPT_ID = "radiance_within_memory";
 var SECRET = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
 var COMMENTED = `${[...new Set([...ALL_HIDDEN_TAGS, ...RESERVED_BLOCK_TAGS.filter((tag) => tag.includes("_"))])].join("|")}|${SECRET}`;
 var BARE = `${HIDDEN_BLOCK_TAGS.filter((tag) => tag.endsWith("_Update")).join("|")}|${SECRET}`;
-var NEXT = "\\n\\[(?:USER|CHARACTER) \\| ";
-var IN_COMMENT = `(?:(?!-->|${NEXT})[\\s\\S])`;
-var BEYOND = `${NEXT}|<!--|<\\s?\\1\\b[^<>]{0,80}>`;
+var NEXT2 = "\\n\\[(?:USER|CHARACTER) \\| ";
+var IN_COMMENT = `(?:(?!-->|${NEXT2})[\\s\\S])`;
+var BEYOND = `${NEXT2}|<!--|<\\s?\\1\\b[^<>]{0,80}>`;
 var FIND = `<!--(?=${IN_COMMENT}*?<\\s?(?:${COMMENTED})\\b[^<>]{0,80}>)${IN_COMMENT}*(?:-->)?` + `|<\\s?(?!World_Update\\b[^<>]{0,80}>\\s*\\[)(${BARE})\\b[^<>]{0,80}>` + `(?:(?:(?!${BEYOND})[\\s\\S])*?<\\s?/\\s?\\1\\s?>|(?:(?!\\n[ \\t\\r]*\\n|${BEYOND})[\\s\\S])*)`;
 async function keepMemoryScript(spindle2, userId, saved) {
   const scripts = spindle2.regex_scripts;

@@ -50,6 +50,14 @@ test('reads the story at once', () => {
   expect(bridge.readStoryUpdates([])).toBeObject();
 });
 
+// The Writing Check page lists a phrase as soon as it is added, before the save.
+test('a tired phrase that is not saved yet is looked for', () => {
+  const found = (own?: string[]) => workspace.bridge.readWriting('10', own).findings.filter((item: any) => item.kind === 'own').map((item: any) => item.phrase);
+  expect(found()).toEqual([]);
+  expect(found(['lifts his cup'])).toEqual(['lifts his cup']);
+  expect(workspace.bridge.load().values['writing.own']).toEqual([]);
+});
+
 test('family cards are looked up in the whole library', async () => {
   const bridge = open();
   expect(bridge.lookupFamilyCards('Bram')).toEqual({ complete: false, matches: [] });

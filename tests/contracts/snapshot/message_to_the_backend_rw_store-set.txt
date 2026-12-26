@@ -154,4 +154,5 @@ value<json>.values.world.tracking: boolean
 value<json>.values.writing.enabled: boolean
 value<json>.values.writing.ignore[]: empty
 value<json>.values.writing.note: boolean
+value<json>.values.writing.own[]: empty
 value<json>.values.writing.window: string

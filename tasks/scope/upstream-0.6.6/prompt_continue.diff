@@ -1,0 +1,56 @@
+--- baseline
++++ now
+@@ -59,15 +59,15 @@
+ Rules:
+ - A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. Something still to come belongs in Seeds_Update, not here. Ari's own past, thoughts and secrets belong to the player, and nothing Ari already knows is a hidden truth.
+-- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from does not know, suspect or hint at it without a cause in the story.
++- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from, or never had a way to hear of it, does not know, suspect or hint at it without a cause in the story.
+ - Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.
+ - When Ari goes where a truth is kept, asks someone who would tell, or puts the clues together, Ari finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.
+ - The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.
+-- Every reply, check: did the story show a clue, did someone on a Hidden from list find a truth out, or did one come out? If so, report it right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, with only the lines that apply. Otherwise leave the block out; most replies need none.
++- Every reply, check: did the story show a clue, who on a Hidden from list saw, was told or worked out a truth, or did one come out? Report it right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, with only the lines that apply. Otherwise leave the block out; most replies need none.
+ <!--<Notebook_Update>
+ Clue T01: the small thing this reply showed
+-Learned T01: who on its Hidden from list found it out, only the names
++Learned T01: everyone on its Hidden from list who found it out, each by name
+ Truth-: T01 player, offscreen or out (how it came out)
+ Truth+: T02 what is actually true, in a few plain sentences, enough to write every later clue and the reveal from
+-Hidden from: who does not know it, only the names, and the reader when the story has not shown it on the page
++Hidden from: everyone in the story who does not know it, each by name, and the reader when the story has not shown it on the page
+ Comes out when: what has to happen for it to come out
+ What it changes: who acts differently once it is out, and how
+@@ -116,5 +116,5 @@
+ - Standing starts at 0 for a stranger, about 20 for someone Ari just saved, about -20 for someone Ari robbed, further out for old friends, family or enemies.
+ - It follows deeds, by 1 to 3 a reply: an insult costs 1 to 3, and kind words alone do not raise it reply after reply. Saving their life: up to +25 major. Serious harm: -20 to -30 major. What cannot be forgiven, such as killing someone they love, costs two titles: Name.Standing: -50 unforgivable (what happened). Mark a deed once, when it happens, and not if their first number holds it already.
+-When something changed, add this right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, one line for each change, with the reason in brackets:
++When something changed, add this right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, one line for each character and tracker that moved, with the reason in brackets:
+ <!--
+ <Bonds_Update>
+@@ -129,5 +129,5 @@
+ Family: Name | Mother of Ari | Kind: lore, story or pet | Age: … | Appearance: …
+ </Family_Update>-->
+-- The tie names the other person: "Daughter of Ari and Name", "Husband of Name". Give the closest one known. Only Ari's relatives by blood, marriage or adoption, betrothed or spouse, guardians, wards and pets, and the relatives of those; no friends, crushes or households.
++- The tie names the other person: "Daughter of Ari and Name", "Husband of Name", or "Late father of Name" once dead. Give the closest one known. Only Ari's relatives by blood, marriage or adoption, betrothed or spouse, guardians, wards and pets, and the relatives of those; no friends, crushes or households.
+ - Kind is lore for someone a card or the lore already describes, story for someone this chat made up. Only story people and pets carry details, in short phrases: Age, Species, Appearance, Personality, Background. Leave out what was not said.
+ - Never guess a tie from a surname, closeness or a word like "sister" used in affection. A secret or suspected tie stays out until Ari learns it for certain.
+@@ -167,5 +167,5 @@
+ Something Ari takes on right away starts with Accepted and carries the same fields as Offered. About says what was asked, never how far it got. Leave out fields nobody mentioned, and leave Quests_Update out when the journal did not change.
+ <Current_Relations>
+-Some people around Ari have love lives of their own, and nothing is written down about them yet. In this reply only, add the hidden block below right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share. Write down up to three love interests or couples among them that the card, the lore or the scenes so far already give. If there are none, let one of those who keep coming back (Mira) have met a new person out of Ari's sight and taken an interest in them.
++Some people around Ari have love lives of their own, and nothing is written down about them yet. In this reply only, add the hidden block below right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share. Write down, on a New line each, up to three love interests or couples among them that the card, the lore or the scenes so far already give. If there are none, let one of those who keep coming back (Mira) have met a new person out of Ari's sight and taken an interest in them.
+ - This is about romance and nothing else: love interests, boyfriends and girlfriends, husbands and wives. Never write down friendships, family, work or any other tie.
+ - The steps are love interest, dating, couple, engaged, married; two people can also be separated or broken up. They take one step at a time, with days or weeks of story time between two steps, and only when what they like, want and live through carries it. Couples also quarrel over real things, cool off, make up or part, and an interest may not be returned.
+@@ -181,8 +181,8 @@
+ Nothing is written down yet about what people have heard of Ari. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down what groups already know or say about Ari, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply:
+ <!--<Fame_Update>
+-Deed: Short headline | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence
+-Rumor: What is said | Among: the group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence
+-Known as: role or tie | Type: occupation, family or connection | Among: the group that heard | About: one sentence
+-Bounty: Short headline | Among: the group that heard | Amount: 100 coins | Issuer: who posted it | Terms: what it asks for
++Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence
++Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence
++Known as: role or tie | Type: occupation, family or connection | Among: every group that heard | About: one sentence
++Bounty: Short headline | Among: every group that heard | Amount: 100 coins | Issuer: who posted it | Terms: what it asks for
+ </Fame_Update>-->
+ If no group has heard of Ari yet, write only: Unknown. A group is a village, a household, a guild, an order, never one person (how one person feels belongs in Bonds). Name the lasting group, such as the villagers, not the crowd of the moment. A Bounty is a price on Ari, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told. Later replies report only what is new.

@@ -107,7 +107,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     readQuests: () => quests.read(),
     readColors: () => palette.read(),
     readBlocks: () => scene.read() ?? null,
-    readWriting: (window?: string) => writing.read(window),
+    readWriting: (window?: string, own?: string[]) => writing.read(window, own),
     readActiveLore: () => host.call('readActiveLore'),
   };
 

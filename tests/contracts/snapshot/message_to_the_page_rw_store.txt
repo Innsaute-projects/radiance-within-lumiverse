@@ -151,6 +151,7 @@ entries[].value<json>.values.world.tracking: boolean
 entries[].value<json>.values.writing.enabled: boolean
 entries[].value<json>.values.writing.ignore[]: empty
 entries[].value<json>.values.writing.note: boolean
+entries[].value<json>.values.writing.own[]: empty
 entries[].value<json>.values.writing.window: string
 origin: string
 seq: number
