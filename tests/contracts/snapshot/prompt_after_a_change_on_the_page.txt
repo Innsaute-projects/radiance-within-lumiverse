@@ -94,7 +94,7 @@ When this reply changes Ari's body (a blow or wound that lands, a burn, a fall, 
 <!--
 <Body_Update>
 Part: level | conditions | what it looks like now
-Resource name: new value/max
+Resource name: new value/max | why it changed and how that shows, in a few words
 </Body_Update>
 -->
 Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.
@@ -248,24 +248,29 @@ Wx: the new weather
 Atmosphere: the scene’s new mood
 Scene phase: Early simmer, Building, Midpoint tension, Climax or Breather
 Arc: Setup, Escalation, Complication, Crisis or Resolution
-Ari.Position: where Ari is now
-Ari.Hands: what Ari holds now
-Name.Mood: a word or two
-Name.Agenda: what they want right now
-Name.Hands: what they hold
-Name.Opinion: how they see Ari now, in a few words
+Ari.Outfit: everything worn, from head to foot, each piece with its color and material, and what is torn, wet or stained
+Ari.Position: the exact spot, the pose and what they are doing there
+Ari.Condition: a passing state and why, such as tired, hungry, drunk or soaked, never an injury, which belongs to Body State; Fine when nothing ails them
+Ari.Hands: what each hand holds, or Empty
+Name.Outfit: the same for them
+Name.Position: the same for them
+Name.Condition: how their body fares and why, such as tired, hungry, hurt, drunk or soaked; Fine when nothing ails them
+Name.Mood: what they feel and what caused it, in a few words
+Name.Agenda: what they want right now and how they go about it
+Name.Hands: the same for them
+Name.Opinion: how they see Ari now and why, in a few words
 Offscreen: Name = where they went, back soon
 Left: Name
 Thread+: a new open question or tension
 Thread-: #number of a thread that is settled or no longer matters
 </World_Update>
 <Inventory_Update>
-Item+: item name xN (where it is kept) | Why: how they got it
+Item+: item name xN (where it is kept) | About: what it looks like, what it does and what state it is in | Why: how they got it
 Item-: item name xN | Why: where it went
-Item: item name (the new place it is kept)
+Item: item name (the new place it is kept) | About: its new description
 Wealth: the new total of a currency that changed, such as 12 silver, with its name spelled exactly as listed | Why: what it was for
 </Inventory_Update>
 -->
-Fields for Ari: Outfit, Position, Condition, Hands. Fields for anyone else: Outfit, Position, Mood, Agenda, Hands, Opinion. The clock does not run on its own: write Clock whenever this reply moves time on, with the new time. Condition is a passing state, such as tired or soaked; injuries belong to Body State. Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it. When a new day begins, also write Date. Season is the time of year in the story’s own calendar. Write it only when the season turns; one day’s weather never changes it. Scene phase is where this scene stands; Arc where the larger story stands. Write them only when that shifts. A thread is an open question or tension; quests and tasks belong to the quest journal. Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn. Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to Ari. Opinion rests on what that character has seen and heard. A field line brings that person into the scene. Offscreen is only for someone who steps away for a short while and will be back soon, such as to fetch something or use the bathroom, and only for someone already recorded; keep at most 4. Someone who leaves for a long time, or with no return in sight, such as on a long journey, is not off screen: write Left: Name, and they leave the World State until the story brings them back. When the scene moves to another room or place, write its Loc, a new Position for Ari and everyone who came along, and Offscreen or Left for whoever stayed behind. The inventory is Ari’s alone: every item Ari owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money Ari physically carries right now; money in a bank, a house or a chest does not count. Every reply, check: did Ari pick up, buy, find, make or receive something to keep, use up, eat, sell, give away, lose or put away something listed, or did money change hands? A gift, a quest reward and the price of a purchase count. Write one line for each, with a listed item named exactly as listed and how many of it came or went. Leave out the clothes Ari is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing. Most replies need only a few lines.
+Name is anyone in the scene but Ari. Whoever enters the scene, or comes back to it, gets every Name line in this reply. Every reply, check the Position, Condition, Mood and Agenda of everyone in the scene, which shift often, and rewrite each line that no longer fits. Take an Outfit from the character card, the lore and the story; where they say nothing, choose what fits the setting and keep to it. The clock does not run on its own: write Clock whenever this reply moves time on, with the new time. Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it. When a new day begins, also write Date. Season is the time of year in the story’s own calendar. Write it only when the season turns; one day’s weather never changes it. Scene phase is where this scene stands; Arc where the larger story stands. Write them only when that shifts. A thread is an open question or tension; quests and tasks belong to the quest journal. Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn. Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to Ari. Opinion rests on what that character has seen and heard. A field line brings that person into the scene. Offscreen is only for someone who steps away for a short while and will be back soon, such as to fetch something or use the bathroom, and only for someone already recorded; keep at most 4. Someone who leaves for a long time, or with no return in sight, such as on a long journey, is not off screen: write Left: Name, and they leave the World State until the story brings them back. When the scene moves to another room or place, write its Loc, a new Position for Ari and everyone who came along, and Offscreen or Left for whoever stayed behind. The inventory is Ari’s alone: every item Ari owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money Ari physically carries right now; money in a bank, a house or a chest does not count. Every reply, check: did Ari pick up, buy, find, make or receive something to keep, use up, eat, sell, give away, lose or put away something listed, or did money change hands? A gift, a quest reward and the price of a purchase count. Write one line for each, with a listed item named exactly as listed and how many of it came or went. Leave out the clothes Ari is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing. Listed without a description, so also write Item: name | About: … for each in this reply’s <Inventory_Update>: healing salve; iron lantern; short sword; rope, twenty paces; letter from Warden Hale.
 [system]
 Formatting rules.
