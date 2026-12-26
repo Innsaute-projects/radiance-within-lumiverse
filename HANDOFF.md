@@ -1,7 +1,7 @@
 # Handoff (2026-12-26)
 - **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 5 merged and checked, tag `baseline` on it. Clean, no worktrees, nothing running. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6), without the `Claude-Session:` line. It was taken out of the unpushed commits on 26 December, so hashes in older records are the old ones: `tasks/commit-map.tsv`.
 - **Running:** fix waves, tasks 6 to 11 in `plan.md` (`tasks/wave-brief.md`, `tasks/bugs/INDEX.md`). 6 and 7 are merged and checked (base of task 8 = tag `baseline`). Task 8 launched 26 December; state and worktree in `tasks/log.tsv`. Owners Sonnet, verifiers Opus (D-21).
-- **Next, 1:** verify and merge task 8, then 9, 10, 11 one after the other, each on the last. The merged worktrees of 6 and 7 can go.
+- **Next, 1:** verify and merge task 8, then 9, 10, 11 one after the other, each on the last. Merged worktrees are deleted without asking (user).
   - The most important for the player: B-3 (hidden text back on the page), B-2 (edit in the wrong story), C-4, C-3, C-5.
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
 - **With the fixes:** see T3-1 in the lab ("This tab is inactive", two tabs of one browser) and write its rows into `CHANGES.md` (W2.md). Tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.

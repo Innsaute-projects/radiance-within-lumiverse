@@ -22,3 +22,4 @@
 2026-12-26  D-20: optional additions the designs need: W1 `rw:context-changed`, `ask` on `rw:snapshot`; W2 `ViewCore.take`, `ViewCore.waiting`, `RadianceClient.waiting`, `RadianceClient.onRefused`; W3 `Snapshot.fresh`, `rw:hello.opening`, `rw:updated`; W5 `RadianceSettings.memoryScript` and the permission `regex_scripts` (D-15) (orchestrator)
 2026-12-26  D-21: the fix waves are built by Sonnet task owners, as causes and fixes are worked out already (user); every task is reviewed by an Opus verifier (user)
 2026-12-26  D-22: an unsaved chat takes the settings of now whenever it or its workspace is opened, also when another page shows it; the other pages are brought up to date (from the user's question; replaces the "known limit" of W3.md, A-4)
+2026-12-26  D-23: worktrees are deleted by the orchestrator once they are merged, without asking (user)
