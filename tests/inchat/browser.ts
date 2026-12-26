@@ -139,6 +139,13 @@ await check('no bar while a reply is written', async ({ page, start, bars, pause
   const id = await page.evaluate(() => { const { put, back, story } = window.rwLab, sent = story.message(true, 'I sleep.'), next = story.reply('Morning.', { World_Update: ['Mira.Mood: Calm'], NPC_Inner_Chatter: ['Mira: He snores.'] }); (window as any).next = next; put(7, [sent]); back.generating(true, 'normal', next.lumiId); return next.lumiId; });
   await pause();
   assert.equal(await bars(), '--c-c-O-');
+  // The page has its row before the backend's message: it is the newest once words of it stand there, as upstream's is.
+  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.show([...back.chat(), { ...(window as any).next, mes: '' }]); });
+  await pause();
+  assert.equal(await bars(), '--c-c-O-', 'no words yet');
+  await page.evaluate(() => { window.rwLab.chatView.mount((window as any).next, 'Morn', true); });
+  await pause();
+  assert.equal(await bars(), '--c-c-c-', 'the one before it closes with its first word');
   await page.evaluate(() => { const { put } = window.rwLab; put(8, [(window as any).next]); });
   await pause();
   assert.equal(await bars(), '--c-c-c--', 'the one before it closes, and it has none before it is finished');
@@ -817,6 +824,29 @@ await check('ordinary text stays', async ({ page, start }) => {
     assert.match(shown, want, text);
   }
 });
+await check('taken off the page, it leaves what was covered off', async ({ page, start, pause }) => {
+  await start();
+  const text = 'She smiles. <!-- <Notebook>\nTomas is the traitor.', whole = '<Notebook_Update>\nTomas is the traitor.';
+  const ids = await page.evaluate(([text, whole]: string[]) => { const { back, put, story } = window.rwLab, one = story.message(false, text!), two = story.message(false, whole!); put(back.chat().length, [one, two]); return [one.lumiId, two.lumiId]; }, [text, whole]);
+  const shown = (id: string) => page.locator(`.row[data-message-id="${id}"] .content`);
+  await pause(60);
+  assert.equal((await shown(ids[0]!).innerText()).trim(), 'She smiles.');
+  assert.equal((await shown(ids[1]!).innerText()).trim(), '', 'covered from its first letter on');
+  // What React made itself stays where it is, and shows again: here, a box around paragraphs that end in a line break.
+  await page.evaluate((id: string) => { const area = document.querySelector(`.row[data-message-id="${id}"] .content`)!; area.innerHTML = '<div><p>Tomas is the traitor.</p>\n</div>'; (area.firstElementChild as any).__reactFiber$test = {}; }, ids[1]);
+  await pause(60);
+  await page.evaluate(() => window.rwLab.stop());
+  await pause();
+  assert.equal((await shown(ids[0]!).innerText()).trim(), 'She smiles.');
+  assert.equal((await shown(ids[1]!).innerText()).trim(), '');
+  assert.equal(await page.locator('.content [style*="display: none"]').count(), 0, 'a hidden box is not left for Lumiverse to use again');
+  assert.equal(await page.evaluate((id: string) => (document.querySelector(`.row[data-message-id="${id}"] .content > div`) as HTMLElement).style.display, ids[1]), '');
+  // Drawn again, by Lumiverse alone: all of it.
+  await page.evaluate((id: string) => { const { chatView, back } = window.rwLab; chatView.mount(back.chat().find(message => message.lumiId === id)!, 'Tomas laughs.'); }, ids[0]);
+  assert.equal((await shown(ids[0]!).innerText()).trim(), 'Tomas laughs.');
+  await page.evaluate((id: string) => window.rwLab.chatView.unmount(id), ids[1]);
+  await pause();
+});
 await check('Dialogue Colors', async ({ page, start, pause }) => {
   const colors = { 'addons.color': true, 'dialogueColors.assignments': [{ id: 'mira', name: 'Mira', sourceAvatar: 'char-mira', color: '#12ab9f', traits: '', avoid: '' }] };
   await page.evaluate((values: any) => { const lab = window.rwLab; lab.start({ store: lab.story.saved('chat-1', values) }); }, colors);
@@ -861,6 +891,22 @@ await check('the drawer tab', async ({ page, start, shot, drawer, pause, hud }) 
   await pause();
   const box = await page.locator('.widget').boundingBox();
   assert.ok(box.x >= 420, 'the window stands beside the drawer');
+});
+await check('the list of what is not allowed follows by itself', async ({ page, start, drawer, pause }) => {
+  await start({}, false);
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.answers.missingPermissions = ['interceptor']; back.connect(); chatView.show(back.chat()); });
+  await drawer();
+  await pause(300);
+  const tab = page.locator('.drawer .tab'), asked = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'missingPermissions').length);
+  assert.match(await tab.innerText(), /Not allowed yet/i);
+  const before = await asked();
+  // Given in Lumiverse's own list, with the tab open: the host tells the pages.
+  await page.evaluate(() => { window.rwLab.back.answers.missingPermissions = []; window.rwLab.emit('SPINDLE_PERMISSION_CHANGED', { extensionId: 'another' }); });
+  await pause();
+  assert.equal(await asked(), before, 'not for another extension');
+  await page.evaluate(() => { window.rwLab.emit('SPINDLE_PERMISSION_CHANGED', { extensionId: window.rwLab.ctx.host.extensionInstallationId }); });
+  await pause();
+  assert.doesNotMatch(await tab.innerText(), /Not allowed yet/i);
 });
 await check('the preset button', async ({ page, start, shot, drawer, pause }) => {
   const off = { chatId: 'chat-1', account: 'user-1', personaId: 'persona-ari', userName: 'Ari', characterId: 'char-mira', characters: [{ id: 'char-mira', name: 'Mira' }], groupId: null, branchedFrom: null, presetName: 'Default', presetActive: false };

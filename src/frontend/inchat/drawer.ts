@@ -106,6 +106,8 @@ export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: Dra
       if (what !== 'messages' && what !== 'generating') refresh();
     }),
     tab.onActivate(() => { void check(); draw(); }),
+    // Given or taken in Lumiverse's own list: the host tells the backend first, so its answer is right by now.
+    ctx.events.on('SPINDLE_PERMISSION_CHANGED', (change: any) => { if (change?.extensionId === ctx.host?.extensionInstallationId) void check(); }),
   ];
   draw();
   void check();

@@ -118,6 +118,17 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
     for (const { node, was, left } of now.texts) if (node.isConnected && node.data === left) node.data = was;
     for (const { box, was } of now.boxes) box.style.display = was;
   }
+  /**
+   * The extension goes: what is covered stays off the page, as in upstream, which deletes it. Hidden boxes go for good:
+   * Lumiverse makes new ones when it draws the message again, and would use a hidden one as it is. One that React made
+   * is React's to remove.
+   */
+  function leave(area: Element) {
+    const now = covered.get(area);
+    if (!now) return;
+    covered.delete(area);
+    for (const { box, was } of now.boxes) if (Object.keys(box).some(name => name.startsWith('__reactFiber$'))) box.style.display = was; else box.remove();
+  }
   /** The text Lumiverse draws in this place, or else what the backend last said of the reply. */
   function told(area: Element, messageId: string | null): { source: string | null; own: boolean; writing: boolean } {
     const given = drawnFrom(area);
@@ -194,7 +205,8 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
   function hide(area: Element, pieces: Piece[], spans: [number, number][]) {
     const now: Covered = { texts: [], boxes: [] }, end = pieces.reduce((most, piece) => 'text' in piece ? Math.max(most, piece.at + piece.text.length) : most, 0);
     const hidden = (at: number) => spans.some(([from, to]) => at >= from && at < to || at > from && to === end);
-    const away = (box: HTMLElement) => { now.boxes.push({ box, was: box.style.display }); box.style.display = 'none'; };
+    // Once: a box found empty again, by a line break after its last words, would be recorded as hidden before.
+    const away = (box: HTMLElement) => { if (box.style.display === 'none') return; now.boxes.push({ box, was: box.style.display }); box.style.display = 'none'; };
     for (const piece of pieces) {
       if ('box' in piece) { if (hidden(piece.at)) away(piece.box); continue; }
       const { at, text: node } = piece, was = node.data;
@@ -215,7 +227,7 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
   undo.push(list.onChange(touched => { for (const row of touched) cover(row); }));
   return () => {
     for (const stop of undo.splice(0).reverse()) stop();
-    for (const { row } of list.rows()) { const area = row.querySelector('[data-component="MessageContent"]'); if (area) uncover(area); }
+    for (const { row } of list.rows()) { const area = row.querySelector('[data-component="MessageContent"]'); if (area) leave(area); }
   };
 }
 

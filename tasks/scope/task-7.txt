@@ -1,0 +1,6 @@
+# task-7: 9ce2101 and uncommitted changes against baseline (fac4b42)
+# source  src/frontend/inchat/character-bar.ts | 21 +++++++++++++++++----
+# source  src/frontend/inchat/drawer.ts        |  2 ++
+# source  src/frontend/inchat/veil.ts          | 16 ++++++++++++++--
+# source  src/shared/contract.ts               | 14 +++++++++++---
+UNCHANGED
