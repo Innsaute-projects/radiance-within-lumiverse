@@ -16,8 +16,8 @@ const HUD_CARD = `${UNDER_REPLIES} .meg-blocks:not(.meg-blocks-empty)`, MEGUMIN_
 export const CARD_RULES: string = (host.match(/^body\.radiance-hud-popup #chat \.mes .*$/gm) ?? []).join('\n')
   .replaceAll('body.radiance-hud-popup #chat .mes', UNDER_REPLIES);
 
-// The open chat's messages. Set by attachMegumin.
-let inChat = (_id: string): boolean => false;
+// Set by attachMegumin: whether the open chat has this message, and which one an element stands under.
+let inChat = (_id: string): boolean => false, messageOf = (_card: Element): string | null => null;
 // The message a card was last seen under. SillyTavern keeps the loaded replies in the page; Lumiverse keeps only those near
 // the view, and the answer must not come and go as the reader scrolls. So a card counts for as long as its message is in the
 // open chat, and one that is still on the page from the last chat does not count.
@@ -25,7 +25,7 @@ let carded: string | null = null;
 // Megumin's power switch marks its launcher ps-suite-off while the suite is off.
 const look = (): boolean => {
   const launcher = document.getElementById(MEGUMIN_LAUNCHER), cards = [...document.querySelectorAll(HUD_CARD)];
-  carded = cards.map(card => card.closest<HTMLElement>('[data-message-id]')?.dataset.messageId ?? '').find(inChat)
+  carded = cards.map(card => messageOf(card) ?? '').find(inChat)
     // Without the launcher the extension is gone, and its cards with it.
     ?? (launcher && carded && inChat(carded) ? carded : null);
   return carded !== null || !!launcher && !launcher.classList.contains('ps-suite-off');
@@ -46,9 +46,10 @@ export function attachMegumin(ctx: SpindleFrontendContext, client: RadianceClien
     else if (!inUse && show) { show(); show = null; }
   }
   const stop = client.onChange(follow);
+  messageOf = card => ctx.dom.getMessageId(card);
   inChat = id => client.core?.snapshot.messages.some(message => message.lumiId === id) === true;
   follow();
   // Megumin Suite says nothing when it is switched on or off, or draws a card: the page is looked at.
   const watch = setInterval(() => { if (client.core && look() !== told) changed(); }, 1000);
-  return () => { stop(); clearInterval(watch); carded = null; inChat = () => false; show?.(); show = null; };
+  return () => { stop(); clearInterval(watch); carded = null; inChat = () => false; messageOf = () => null; show?.(); show = null; };
 }
