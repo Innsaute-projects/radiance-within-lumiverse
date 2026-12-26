@@ -1,0 +1,23 @@
+CONCERNS 1
+Reviewed 2a71d5e..89ba174
+Every source change ties to a finding in W6.md or to D-17. Uncommitted in the worktree: only dist/. Both frozen items are approved (D-17), and the two changed sentences in the browser test are named in W6 (C-11). By reading only.
+Concerns:
+1. Prompt previews, N-7: the dry checks in backend.ts (intercept) and chat-session.ts (prompt) now know only `dryRun`. The published type names only `isDryRun`, and docs/UPSTREAM-BUGS.md item 4 lists that very mismatch as a Lumiverse bug. If Lumiverse settles it by renaming the field, every preview counts as a real story request, with no error shown: it goes through the live trackers, so a waiting update request or queued public fact could be taken as sent before the real reply, and macros of other extensions may change things. The tests say `dryRun` themselves, so they would stay green. Nothing breaks on 1.3.0.
+Looked at beyond their own case without a concern:
+- index.ts no longer acts on 'context': a persona or chat change arrives as 'chat' from view-core. The drawer listens to the same changes itself.
+- presetInUse: closing the window, a newer choice, the time limit and no core give the same answers as before in both callers.
+- Upstream readers of the removed context fields: those in the modules the port runs read them with a fallback, or treat missing like null.
+- dialogue.refresh gone: currentSpeaker reads the context alone. snapshot.store is still filled by its getter.
+- Continue: Lumiverse's assembly moves the reply out of the history before interceptors run. Its old path for a preset without any blocks was not followed to the end; a Radiance Within preset has blocks.
+- Character deletion: Lumiverse deletes the character's own chats, awaited, before CHARACTER_DELETED.
+Design choices:
+- A preview is recognised by `dryRun` alone (W6 N-7; the owner flags it too). per plan, but doubtful: see concern 1.
+- A deleted character's workspaces go only through the deletion of its chats (W6 A-11). Without the permission `chats` the files stay behind; before, `characters` was enough.
+- That a continued reply keeps its hidden blocks, and that the instruction stands before it, is now left to Lumiverse (W6 OS-3). Only the new check in tests/e2e/full.ts would notice a change there, and the plain check.sh does not run it.
+- A Lumiverse without the preset switch action: same answer to the player, now also a warning in the console (W6 C-11).
+- The drawer and Quick access look every 100 ms instead of 150 whether the preset is in use; the limit stays 4 s (W6 C-11).
+- Preset messages rely on the build's patches alone for the name Lumiverse (W6 C-11). A new upstream message with "SillyTavern" would be caught by patches.test.ts, no longer replaced at run time.
+- `protocol` and `version` leave the snapshot, and `removeItem`, `key`, `length` leave the store (D-17).
+- The unused src/core/vault.ts stays, with a truer comment (W6, docs/NEXT.md).
+- Left out: A-13 (plan), N-2 and `before` in StoreWrite, both in use now (the owner, by W6's instruction to look again).
+Note: docs/ARCHITECTURE.md is not in the diff; the owner's report has three texts for it.

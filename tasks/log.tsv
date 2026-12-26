@@ -152,3 +152,9 @@
 2026-12-26 12:29:43	orch	note	full gate on 4c860a7: FAIL in 2 of 4 e2e groups, both 'AudioContext encountered an error': Lumiverse's own sound and this machine's audio link (WSLg), nothing of the port's; the test Chrome now has no audio output. No push; whole run again on the new commit
 2026-12-26 12:39:59	orch	note	wave 4 merged: check --browsers --e2e PASS in one run on 552558a, seams PASS, scope UNCHANGED; baseline 270e0e4 (now baseline-v6) -> 552558a; pushing main (D-26)
 2026-12-26 12:43:19	orch	note	wave 5: task 11 launched alone; base 7edd69f; task 12 follows after its merge
+2026-12-26 12:43:33	orch	note	wave 5: the base of task 11 is 2a71d5e (the records commit), not 7edd69f
+2026-12-26 12:43:36	11	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-a61999e0d17949266, branch worktree-agent-a61999e0d17949266
+2026-12-26 12:52:21	11	parked	full gate check.sh --browsers --e2e, log /tmp/claude-1000/s/175805990614/scratchpad/gate.log
+2026-12-26 13:03:13	11	parked	second run check.sh --e2e (first: e2e-inchat-2 failed on D-9 drawer bug only), log /tmp/claude-1000/s/175805990614/scratchpad/gate-2.log
+2026-12-26 13:11:54	11	built	W6 without A-13, D-17; check --browsers passed, --e2e PASS on the second run (first: D-9 drawer); scope: D-17 only; report tasks/task-11.report.md
+2026-12-26 13:13:16	11	verify	CONCERNS 1

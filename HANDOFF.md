@@ -1,7 +1,7 @@
 # Handoff (2026-12-26)
 - **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 10 merged. The full gate passed in one run on `552558a` (tag `baseline`). Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
 - **Pushed** on 26 December, as the user allowed once (D-26). Anything after that stays local until they say so. Tags are never pushed.
-- **Running:** nothing, no worktrees.
+- **Running:** task 11, launched 26 December 12:43, owner Sonnet, worktree `.claude/worktrees/agent-a61999e0d17949266`, base `2a71d5e`. Then its Opus review and merge.
 - **Next, 1:** task 11 (simplifications, `tasks/bugs/W6.md`), then 12 (Megumin Suite, D-25), each launched as `Task N. Read tasks/wave-brief.md fully first.`; owners Sonnet, verifiers Opus (D-21). Before deleting a merged worktree look for processes still in it. Pin contracts and move `baseline` after each merge.
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
