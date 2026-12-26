@@ -204,6 +204,62 @@ await check('the story is on the pages', async ({ frame, open, go }) => {
   }
 });
 
+await check('a switch draws only what it changes, and the messages stay up', async ({ frame, page, open }) => {
+  await open('world');
+  const toggle = frame.locator('[data-action="system:toggle"][data-system="world"]').first();
+  await toggle.click();
+  await frame.getByText('World State is off.').waitFor();
+  await frame.locator('body').evaluate(() => {
+    for (const node of document.querySelectorAll<any>('.app-shell, .topbar, .page-heading')) node.stays = true;
+    document.getElementById('toasts')!.addEventListener('beforetoggle', () => { (window as any).taken = true; });
+  });
+  await toggle.click();
+  await frame.getByText('World State is on.').waitFor();
+  await page.waitForTimeout(100);
+  // New ones would be painted on new layers, and a phone shows the bare background for a frame.
+  assert.equal(await frame.locator('body').evaluate(() => [...document.querySelectorAll<any>('.app-shell, .topbar, .page-heading')].filter(node => node.stays).length), 3);
+  assert.equal(await frame.locator('body').evaluate(() => (window as any).taken), undefined, 'the messages were not taken away');
+});
+
+await check('a page drawn over another is what plain HTML would make of it', async ({ frame, open }) => {
+  await open('world');
+  const wrong = await frame.locator('body').evaluate(() => {
+    const draw = (window as any).radianceWorkspace.draw, wrong: string[] = [];
+    const pages = [
+      '<main><p class="a">One</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>old</textarea></main>',
+      '<main><p class="a">Two</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>new</textarea><input type="file"></main>',
+      '<main><!-- note --><details open><summary>S</summary>text</details><input type="radio" name="r" checked><input type="radio" name="r"></main><svg viewBox="0 0 1 1"><path d="M0 0"/></svg>',
+      '<main><details><summary>S</summary>text <b>bold</b></details><input type="radio" name="r"><input type="radio" name="r" checked></main>', ''];
+    const fields = (root: HTMLElement) => [...root.querySelectorAll<any>('input, textarea, select')].map(field => `${field.value}|${field.checked}`).join();
+    const root = document.createElement('div'), plain = document.createElement('div');
+    document.body.append(root, plain);
+    for (const before of pages) for (const after of pages) {
+      draw(root, before);
+      // What a reader does to a page, which its HTML does not know of.
+      for (const field of root.querySelectorAll<any>('input, textarea, select')) { if (field.type === 'checkbox' || field.type === 'radio') field.checked = !field.checked; else if (field.type !== 'file') field.value = field.tagName === 'SELECT' ? 'x' : 'typed'; }
+      for (const fold of root.querySelectorAll('details')) fold.open = !fold.open;
+      const file = root.querySelector('[type=file]');
+      root.remove();
+      plain.innerHTML = after;
+      const wanted = fields(plain);
+      plain.remove();
+      document.body.append(root);
+      root.querySelector<HTMLElement>('input')?.focus();
+      draw(root, after);
+      const step = `${pages.indexOf(before)} to ${pages.indexOf(after)}`, now = fields(root);
+      if (root.innerHTML !== plain.innerHTML) wrong.push(`${step}: ${root.innerHTML}`);
+      if (now !== wanted) wrong.push(`${step}: ${now} for ${wanted}`);
+      if (root.contains(document.activeElement)) wrong.push(`${step}: the focus stayed`);
+      if (file?.isConnected) wrong.push(`${step}: the file field stayed`);
+      document.body.append(plain);
+      plain.innerHTML = '';
+    }
+    root.remove(); plain.remove();
+    return wrong;
+  });
+  assert.deepEqual(wrong, []);
+});
+
 await check('a change is saved, and export gives a file', async ({ page, frame, open, go }) => {
   await open('world');
   await go('body');
@@ -855,19 +911,20 @@ await check('another chat closes the workspace at once, and one asked for meanwh
   await frame.locator('.app-shell').waitFor();
 });
 
-await check('a golden button is never see-through as the pointer comes to it', async ({ page, frame, open, go }) => {
+await check('gold is never see-through as the pointer comes to it', async ({ page, frame, open, go }) => {
   await open();
   await go('quests');
-  const gold = frame.locator('.btn-primary:visible').first();
-  const under = () => gold.evaluate((button: HTMLElement) => getComputedStyle(button).backgroundColor);
-  assert.equal(await under(), 'rgb(245, 220, 165)');
-  // Stopped as it begins: the gradient is gone, and the colour below has not moved yet.
-  await gold.evaluate((button: HTMLElement) => { button.addEventListener('transitionrun', () => { for (const one of button.getAnimations()) { one.pause(); one.currentTime = 0; } }, { once: true }); });
-  await gold.hover();
-  await page.waitForTimeout(100);
-  assert.equal(await under(), 'rgb(245, 220, 165)');
-  await gold.evaluate((button: HTMLElement) => { for (const one of button.getAnimations()) one.finish(); });
-  assert.equal(await under(), 'rgb(255, 240, 198)');
+  for (const [selector, plain] of [['.btn-primary:visible', 'rgb(255, 240, 198)'], ['.rail-home', 'rgb(255, 242, 207)']] as const) {
+    const gold = frame.locator(selector).first();
+    const under = () => gold.evaluate((node: HTMLElement) => getComputedStyle(node).backgroundColor);
+    // The plain colour it goes to stands under the gradient already, so there is nothing to fade.
+    assert.equal(await under(), plain, selector);
+    await gold.evaluate((node: any) => { node.faded = []; node.addEventListener('transitionrun', (event: TransitionEvent) => node.faded.push(event.propertyName)); });
+    await gold.hover();
+    await page.waitForTimeout(300);
+    assert.equal(await under(), plain, selector);
+    assert.ok(!(await gold.evaluate((node: any) => node.faded)).includes('background-color'), selector);
+  }
 });
 
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {

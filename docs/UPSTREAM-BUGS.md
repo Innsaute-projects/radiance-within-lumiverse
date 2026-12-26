@@ -24,6 +24,10 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
    a golden button. A `background-color` under the gradient mends it, as in the port's `src/workspace/frame.css`. Run. `host.css` has no hover rule for
    `.rw-ext .btn-primary` at all, so one would turn dark blue there, but none is shown there today. Read.
+   The star at the top left (`ui/radiance.css`, `.rail-home`) has the same fault; on a phone it shows whenever the menu opens. Run.
+7. **The whole workspace goes blank for a frame at a switch, on a phone.** `ui/main.js`: `render()` gives `#app` new HTML, and `raiseToasts()` takes the
+   messages down and up again, so every layer is a new one. To see it: Chrome with GPU raster, phone size, `--force-gpu-mem-available-mb=8`, then flip
+   World State (7 of 8 times). Run. The port replaces only what differs (`src/workspace/draw.ts`).
 
 ## In Lumiverse 1.3.0
 

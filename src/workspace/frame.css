@@ -2,6 +2,8 @@
 :root { --radiance-background: url('RADIANCE_BACKGROUND'); }
 /* Lumiverse makes the frame's page transparent with !important; upstream's needs its own ground. */
 html:root { background: linear-gradient(125deg, #f4f6f315, transparent 50%) fixed, #0b1b2d !important; }
-/* The golden buttons rest on a gradient and go to a plain colour under the pointer. A gradient cannot fade, so without a colour
-   under it the dark page shows through for a moment. The original has this too (docs/UPSTREAM-BUGS.md). */
-.btn-primary, .btn.primary { background-color: #f5dca5; }
+/* The golden buttons and the star above the categories rest on a gradient and go to a plain colour under the pointer. A
+   gradient cannot fade, so without that colour under it the dark page shows through for a moment. The original has this too
+   (docs/UPSTREAM-BUGS.md). */
+.btn-primary { background-color: #fff0c6; }
+.rail-home { background-color: #fff2cf; }

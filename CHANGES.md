@@ -55,7 +55,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Stories are saved by the server, not in the browser, so every device you use sees the same ones. The header says "Saved in Lumiverse", and messages about a save speak of Lumiverse, not of the browser's storage. | The server writes the prompt, so it needs them. |
 | A save that fails shows a moment later. The window can also say that a change is "not confirmed" or that Lumiverse "does not answer". The save is tried again for as long as Lumiverse runs. | Saves travel to the server. The browser's storage answers at once. |
 | The page behind the open workspace is slightly darker. | The window stands inside Lumiverse's own dialog. |
-| A golden button does not flash dark when the pointer comes to it. | A fault of the original's looks, mended here at the owner's wish. |
+| A golden button, or the star at the top left, does not flash dark when the pointer comes to it. | A fault of the original's looks, mended here at the owner's wish. |
 | Escape closes the workspace while a reply is being written and does not stop the reply. | Lumiverse would otherwise take the key for itself. |
 | The Family Tree names a character card by its id. | Lumiverse has no card file names. |
 
@@ -147,7 +147,7 @@ twice, and two windows that save the same story are told about it in the origina
 
 ## 4. Patches to the original's files
 
-53 small text replacements in 19 files, made while building. Each must match exactly once, or the build stops. The full list
+56 small text replacements in 19 files, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -155,6 +155,7 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
+| Three in `ui/main.js` | The page is not built anew at every switch: only what differs is replaced (`src/workspace/draw.ts`), and messages stay up. On a phone the page could go blank for a frame, a fault of the original's looks, mended at the owner's wish |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
 

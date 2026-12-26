@@ -4,6 +4,7 @@ import { setEngineSizes } from '#up/ui/engine-sizes.js';
 import { createViewCore } from '../core/view-core';
 import type { BackendMessage, ViewCore } from '../shared/contract';
 import { createBridge, type WorkspaceBridge } from './bridge';
+import { draw } from './draw';
 import type { CallMethod, ChatPage, FromFrame, PresetSummary, ToFrame } from './messages';
 import { installSandboxHelpers } from './sandbox';
 
@@ -12,7 +13,7 @@ declare global {
     /** Lumiverse puts this into every sandbox frame. */
     spindleSandbox: { postMessage(payload: unknown): void; onMessage(handler: (payload: unknown) => void): () => void };
     /** Read by the patched main.js and story-panels.js (scripts/patches.ts). */
-    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string; presets(inUse: string | undefined): unknown[]; presetNote(): string | null };
+    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string; presets(inUse: string | undefined): unknown[]; presetNote(): string | null; draw: typeof draw };
   }
 }
 
@@ -129,7 +130,7 @@ async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<vo
   catch (error) { console.error('[Radiance Within] The workspace has no chat to work on.', error); }
   // The page draws its sidebar anew all the time; a blob keeps the long address out of its text.
   const cat = URL.createObjectURL(new Blob([fromBase64(RADIANCE_CAT.split(',')[1]!)], { type: 'image/webp' }));
-  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets, presetNote: () => chatPage.presetNote ?? null };
+  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets, presetNote: () => chatPage.presetNote ?? null, draw };
   measure();
   await import('#up/ui/main.js');
   running = true;
