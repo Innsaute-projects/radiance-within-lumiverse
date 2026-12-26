@@ -7,7 +7,6 @@
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
 - **After all tasks, look at with the user (their wish, 26 December):**
   - T3-1: a second tab of the same browser makes Lumiverse switch the first one off, and the workspace closes with it (seen in the lab, `tasks/task-8.report.md`; setting: Account, "Enforce one active browser tab"). Is there anything the port should do about it?
-- **Worktree** `agent-ab2208118c8ffb0c4` (task 12, merged) is the session's working folder: delete it when the session is out of it.
 - **The user's own list:** issue texts to post, `tasks/outside-bugs.md`; ten minutes on a real phone.
 - **Machine:** WSL gets 8 GB (the gate needs about 5.5). `/tmp` is lost at a restart. Never more than three labs. `check.sh --e2e` can fail on the drawer tab alone (D-9): run that part again.
 - **Tools:** new worktrees start on local `main` now (`.claude/settings.local.json`; check it at the first launch). Keepalive was fixed today (backup: `~/.claude/backups/keepalive-before-2026-12-26`): ask agents for a `Keepalive:` section again, the hook has not run inside Claude Code since.
