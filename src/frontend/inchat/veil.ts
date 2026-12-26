@@ -73,6 +73,10 @@ export function tailStart(shown: string, before: string, body: string, behind = 
 
 interface Covered { texts: { node: Text; was: string; left: string }[]; boxes: { box: HTMLElement; was: string }[] }
 type Piece = { at: number; text: Text } | { at: number; box: HTMLElement };
+// The text shown in a message area when the extension went, kept on the element: after an update, or off and on, the next
+// instance is a fresh module and finds it there.
+const LEFT = Symbol.for('radiance-within.left');
+type LeftArea = Element & { [LEFT]?: string };
 
 // The anchor Lumiverse leaves in place of a readable block has a size of its own; its text has the reply's.
 const ANCHOR = ':host { display: block !important; aspect-ratio: auto !important; width: auto !important; } p { margin: 1em 0 0; } span { color: var(--lumiverse-prose-dialogue); }';
@@ -118,6 +122,18 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
     for (const { node, was, left } of now.texts) if (node.isConnected && node.data === left) node.data = was;
     for (const { box, was } of now.boxes) box.style.display = was;
   }
+  /**
+   * The extension goes: what is covered stays off the page, as in upstream, which deletes it. Hidden boxes go for good:
+   * Lumiverse makes new ones when it draws the message again, and would use a hidden one as it is. One that React made
+   * is React's to remove.
+   */
+  function leave(area: Element) {
+    const now = covered.get(area);
+    if (!now) return;
+    covered.delete(area);
+    for (const { box, was } of now.boxes) if (Object.keys(box).some(name => name.startsWith('__reactFiber$'))) box.style.display = was; else box.remove();
+    (area as LeftArea)[LEFT] = read(area).shown;
+  }
   /** The text Lumiverse draws in this place, or else what the backend last said of the reply. */
   function told(area: Element, messageId: string | null): { source: string | null; own: boolean; writing: boolean } {
     const given = drawnFrom(area);
@@ -143,6 +159,10 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
     if (writing && id) for (const note of area.querySelectorAll<HTMLElement>(PENDING)) { if (last?.readable) fill(note, last.body); else note.shadowRoot?.replaceChildren(); }
     if (!open && !late.length && !(area.textContent ?? '').includes('<')) return;
     const { pieces, shown } = read(area), spans: [number, number][] = [];
+    // Still as an instance before this one left it: all of it is covered. Looked for again, a block that is gone from the
+    // page could take the story behind it. Another text means that Lumiverse has drawn it anew.
+    if ((area as LeftArea)[LEFT] === shown) return;
+    delete (area as LeftArea)[LEFT];
     // Comments that became text, whatever is in them.
     if (source === null || source.includes('<!--')) for (let at = shown.indexOf('<!--'); at >= 0;) {
       const end = shown.indexOf('-->', at);
@@ -194,7 +214,8 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
   function hide(area: Element, pieces: Piece[], spans: [number, number][]) {
     const now: Covered = { texts: [], boxes: [] }, end = pieces.reduce((most, piece) => 'text' in piece ? Math.max(most, piece.at + piece.text.length) : most, 0);
     const hidden = (at: number) => spans.some(([from, to]) => at >= from && at < to || at > from && to === end);
-    const away = (box: HTMLElement) => { now.boxes.push({ box, was: box.style.display }); box.style.display = 'none'; };
+    // Once: a box found empty again, by a line break after its last words, would be recorded as hidden before.
+    const away = (box: HTMLElement) => { if (box.style.display === 'none') return; now.boxes.push({ box, was: box.style.display }); box.style.display = 'none'; };
     for (const piece of pieces) {
       if ('box' in piece) { if (hidden(piece.at)) away(piece.box); continue; }
       const { at, text: node } = piece, was = node.data;
@@ -215,7 +236,7 @@ export function attachVeil(ctx: SpindleFrontendContext, client: RadianceClient, 
   undo.push(list.onChange(touched => { for (const row of touched) cover(row); }));
   return () => {
     for (const stop of undo.splice(0).reverse()) stop();
-    for (const { row } of list.rows()) { const area = row.querySelector('[data-component="MessageContent"]'); if (area) uncover(area); }
+    for (const { row } of list.rows()) { const area = row.querySelector('[data-component="MessageContent"]'); if (area) leave(area); }
   };
 }
 

@@ -14,6 +14,7 @@ import { icon } from '#up/ui/ui.js';
 import { peopleInWindow } from '#up/ui/world-dock.js';
 import type { RadianceClient, StMessage } from '../../shared/contract.ts';
 import type { ChatList } from './chat-list.ts';
+import { drawnFrom } from './drawn-from.ts';
 import type { BrowserMemory } from './local.ts';
 import type { PeoplePanel } from './readers.ts';
 import { styledRoot } from './styles.ts';
@@ -81,6 +82,11 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
 
   /** The message a reply is being written into now: it has no bar until it is finished. */
   const writingInto = () => client.core?.snapshot.running?.writing ?? null;
+  /** Words of it stand on the page: what Lumiverse draws it from, or else what it shows. */
+  function begun(row: Element | undefined): boolean {
+    const area = row?.querySelector('[data-component="MessageContent"]');
+    return !!area && !!(drawnFrom(area)?.content ?? area.textContent ?? '').trim();
+  }
 
   // ------------------------------------------------------------ in the window --
   const inWindow = () => peopleInWindow(client.core?.dock() ?? null);
@@ -107,11 +113,15 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     if (disposed) return;
     const core = client.core, chat: StMessage[] = core?.snapshot.context.chatId ? core.getContext().chat ?? [] : [];
     if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); return; }
-    const on = read(chat).on && !inWindow(), places = new Map(chat.map((message, index) => [message.lumiId, index])), reply = chat.findLastIndex(isReply);
+    const on = read(chat).on && !inWindow(), places = new Map(chat.map((message, index) => [message.lumiId, index]));
+    const writing = writingInto(), rows = new Map(list.rows().map(({ id, row }) => [id, row]));
+    // A new reply is left out of the chat until it has text. Upstream's chat has it with its first words, which close the bar
+    // of the reply before: it counts as the newest once they stand on the page.
+    const coming = writing !== null && !places.has(writing) && begun(rows.get(writing)), reply = coming ? chat.length : chat.findLastIndex(isReply);
     // A reply taken away to be written again does not open the one before it meanwhile.
     if (!(reply < newestAt && core.snapshot.generating && newest !== null && !places.has(newest))) {
       // What you did with the newest is how the newest is shown, so with the next reply it closes.
-      const now = chat[reply]?.lumiId ?? null;
+      const now = coming ? writing : chat[reply]?.lumiId ?? null;
       if (newest && newest !== now) byHand.delete(newest);
       newest = now; newestAt = reply;
     }
@@ -122,7 +132,6 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     last = next;
     let opened: Bar | null = null, moved = false;
     const area = scrollArea(list.rows()[0]?.row), atEnd = !!area && toEnd(area) <= NEAR_BOTTOM;
-    const writing = writingInto(), rows = new Map(list.rows().map(({ id, row }) => [id, row]));
     // A bar that is scrolled away comes back as it was, so it is kept right too.
     for (const id of new Set([...rows.keys(), ...bars.keys()])) {
       const index = places.get(id) ?? -1, message = chat[index], row = rows.get(id);
@@ -271,7 +280,11 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
 
   // All changes of one frame are drawn at once.
   function refresh() { if (!frame && !disposed) frame = requestAnimationFrame(() => { frame = 0; sync(); }); }
-  const undo = [list.onChange((_touched, rows) => { if (rows) refresh(); })];
+  // The text of a reply being written changes with every word; only its first ones are news to the bars.
+  const undo = [list.onChange((touched, rows) => {
+    const writing = writingInto();
+    if (rows || writing !== null && writing !== newest && [...touched].some(row => ctx.dom.getMessageId(row) === writing)) refresh();
+  })];
   refresh();
   return {
     refresh, panel,
