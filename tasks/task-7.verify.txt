@@ -1,0 +1,26 @@
+CONCERNS 2
+Reviewed 9ce2101..e14b34f
+Concerns:
+1. End of a new reply, character bars (`sync` in character-bar.ts, with `finished`/`settle` in user-session.ts and chat-session.ts): the backend says "no longer generating" first, and only then may read the chat again and send the finished message. In between, `writing` is null, the message is not in `chat` and `generating` is false, so the guard for a reply taken away does not hold and `newest` falls back to the reply before. Its bar, just closed by the first word, could open again for a moment and close when the message arrives, with the chat moving at the end of a reply. Before this task it was simply still open then. By reading only: it does not happen if Lumiverse's MESSAGE_EDITED brings the text before GENERATION_ENDED. The changed test sends the message before the end, so it does not show the other order.
+2. Extension stopped and started again on the same page (update, reload, off and on), covered text (`leave` and `cover`/`tailStart` in veil.ts): the page now keeps the shortened text, while the message's source still has the block. For a reply with an update block without its end, followed by an empty line and more text, the new veil looks for a block that is already gone; the fallback on the last words before it can take the paragraph after it for the block and hide that, which is text meant to be read. Each further stop and start could take another piece, until Lumiverse draws the message's text again. Before, the teardown put the text back, so the new start measured the full text. By reading only.
+What each change is for: veil.ts `leave` = B-3; veil.ts `away` = B-3, a box recorded twice (beyond the design, explained in the report); character-bar.ts `begun`/`coming`/`onChange` = B-6; drawer.ts event = OP-3; tests = one check per finding. Nothing untied. Also looked beyond their own case at: `away` with `uncover`, regenerating, a reply scrolled away, a reply that fails, `panel()`, the permission event with `check()`. Approvals: no task-7.tsv, and no contract change in the diff. Uncommitted in the worktree: only `dist/frontend.js` (build output).
+Design choices:
+- Extension off: covered text stays off the page, and emptied boxes are removed (plan, W5.md B-3).
+- Extension off: whole blocks outside comments, and rows that scroll in later, show raw again, because Lumiverse draws them (W5.md, "cannot be avoided"; repeated in the report).
+- A box React made gets its display back, so an empty gap can remain where the text was (W5.md).
+- The bar of the reply before closes at the new reply's first word on the page, not when generating starts (W5.md B-6, as upstream). `begun` counts the raw text, so a reply that opens with a hidden block closes it before anything can be read (W5.md's formula).
+- What you opened or closed by hand on the reply before is forgotten at that first word, also if the new reply then fails or is deleted (follows from W5.md B-6).
+- While a reply is written, the World State window's people tab goes on showing the last finished reply, though the bar has closed (W5.md: `panel()` stays).
+- New reply's row scrolled out of the list before its first words: the bar before it stays open until the row is mounted (owner, in the report).
+- The "Not allowed yet" list follows this extension's permission changes by itself, with no message to the player; other extensions' changes are ignored (W5.md OP-3).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed e14b34f..b46fec3
+Earlier concerns:
+1. Resolved, no change needed: as the orchestrator says, Lumiverse saves the reply before GENERATION_ENDED. Read in its generate.service.ts: a stopped or failed reply is saved before its event too, and `onEdited` takes the message in while the reply still runs.
+2. Resolved: `leave` keeps the shown text on the element, and `cover` returns while the page still shows exactly that, so nothing more is looked for or hidden. By reading, a second stop and start holds too (the mark stays), and text Lumiverse draws anew is covered as usual. The new check goes through both.
+New concerns: none. Looked at beyond its own case: the mark read by a later instance, two restarts in a row, stopping while a reply streams in, Dialogue Colors (changes the markup, not the text), a mark left over after a redraw. Uncommitted: only `dist/frontend.js`.
+New design choices:
+- After a restart, text the earlier instance covered stays off the page until Lumiverse draws the message again (owner, for concern 2).
+- An emptied box that React made is not hidden again after a restart, so its gap can stay until that redraw (follows from the owner's fix).

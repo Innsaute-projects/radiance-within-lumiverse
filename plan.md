@@ -174,7 +174,8 @@ Depends on:  6, 7 merged
 Owns:        `src/frontend/client.ts`, `src/frontend/index.ts`, `src/frontend/inchat/dock.ts`, `src/frontend/workspace-window.ts`, `src/workspace/bridge.ts`, `src/workspace/messages.ts`, `src/workspace/boot.ts`, `src/core/view-core.ts`, `src/backend/user-session.ts`, `src/shared/contract.ts` (only the members of version 4 that are not there yet, and the comments W1.md and W2.md name); `tests/engine/`, `tests/workspace/`, `tests/inchat/`, `tests/e2e/two-users.ts`
 Produces:    W1.md whole (B-2, B-5, OP-4, T4-1, A-5, C-8, B-4), then W2.md whole (C-4, C-3, C-5). T3-1 needs no code
 Does NOT:    build OP-2
-Shared:      `rw:hello.opening` (task 6) passes through the client as it is
+Shared:      with task 6, merged before (read its report, and round 1 to 3 in `tasks/task-6.verify.txt`): `rw:hello.opening` and the window's own `ask` pass through the client as they are; a snapshot that answers it counts for the page by its chat.
+             The backend forgets once for each such `ask` (`opened`) and tells page loads apart by the client id before ':' (`lastShown`). W2.md gives the window the page's `clientId`: the `ask` then still has to be another one for each opening, or the second opening gets the old settings. Add a test for that
 Group:       W1.md, W2.md
 Done-check:  every repro of both passes in `tests/engine/`; `scripts/check.sh --browsers` PASS; `scripts/check.sh --e2e` PASS (D-9 aside)
 

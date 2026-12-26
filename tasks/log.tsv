@@ -87,3 +87,24 @@
 2026-12-26 01:43:38	orch	note	user's answers D-16 to D-20 recorded; keepalive fixed; worktrees of batches 1 and 2 removed; next: fix waves
 2026-12-26 08:35:43	orch	note	Claude-Session lines removed from the 27 unpushed commits (user): hashes after ab254ed changed, tree identical, tags moved with them; old to new in tasks/commit-map.tsv; backup bundle in ~/.cache/radiance-within-lumiverse
 2026-12-26 08:48:12	orch	note	wave 1 (tasks 6, 7): base dc85be2; check, seams PASS, scope UNCHANGED
+2026-12-26 08:48:25	6	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-acaecbbc015054169, branch worktree-agent-acaecbbc015054169
+2026-12-26 08:49:37	7	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aeb16dcfd82298e89, branch worktree-agent-aeb16dcfd82298e89
+2026-12-26 08:57:19	7	built	B-3, B-6, OP-3 fixed, plus a double-hidden box in veil.ts; check.sh PASS, scope UNCHANGED; report tasks/task-7.report.md
+2026-12-26 08:58:22	7	verify	CONCERNS 2
+2026-12-26 08:58:54	7	note	verify: concern 1 no problem (MESSAGE_EDITED is passed on before GENERATION_ENDED); concern 2 is a defect, sent to the owner: a second start on the same page takes the paragraph after an open block for the block
+2026-12-26 08:59:42	7	launched	resumed for review defect 2, worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aeb16dcfd82298e89
+2026-12-26 09:02:58	6	built	A-4, A-1, A-2, A-6, A-7, A-8 fixed; check PASS; scope: only snapshot.fresh
+2026-12-26 09:04:48	6	verify	CONCERNS 3
+2026-12-26 09:05:34	6	note	verify: concerns 1 (opening question) and 2 (lost connection) are defects, sent to the owner; 3 (a damaged branch reads all swipes each time) accepted: rare, and the workspace asks for Start over
+2026-12-26 09:05:35	6	launched	review fixes: concerns 1 and 2
+2026-12-26 09:08:57	6	note	D-22 sent to the owner: no limit for two pages on one unsaved chat
+2026-12-26 09:08:57	7	built	review defect 2 fixed (restart on the same page); check.sh PASS; note: tests/engine/sessions.test.ts:127 is flaky, a random page id can hold 'u1'
+2026-12-26 09:09:31	7	verify	NO CONCERNS
+2026-12-26 09:09:38	7	done	b46fec3 verified (round 2: NO CONCERNS); merge waits for task 6
+2026-12-26 09:12:29	6	built	review concerns 1, 2 and D-22 fixed; check PASS; scope unchanged
+2026-12-26 09:13:13	6	verify	CONCERNS 2
+2026-12-26 09:13:33	6	note	round 2: concern 4 (a lost opening question is never repeated) is a defect, sent to the owner; concern 5 accepted, D-22: the user was told of the refused save
+2026-12-26 09:13:36	6	launched	review round 3: concern 4
+2026-12-26 09:16:08	6	built	concern 4 fixed: lost opening question is said again; check PASS
+2026-12-26 09:16:34	6	verify	NO CONCERNS
+2026-12-26 09:16:45	6	done	23858e0 verified (round 3: NO CONCERNS)

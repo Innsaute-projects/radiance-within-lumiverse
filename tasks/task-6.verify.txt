@@ -1,0 +1,45 @@
+CONCERNS 3
+Reviewed 9ce2101..c11a5b3
+Concerns (all by reading only):
+1. Opening the workspace of an unsaved chat (`startFromNow` in workspace-window.ts, with `hello`/`read` in user-session.ts and `applySnapshot` in view-core.ts): any `rw:snapshot` counts as the answer, and after 5 s the window opens without one. If another snapshot was already on its way, or the answer is late, the frame starts on the old text and the real answer then puts another text under the open page, whose next save could be refused as "a newer workspace". The other way round, a hello of the client itself (chat event, settings event, reconnect) that crosses the opening one replaces it, and the workspace opens on the old settings without a word. W3.md calls this snapshot small because the chat has no reply yet; a long chat from before the extension was installed, or one played with another preset, is unsaved too, and is loaded whole at every opening, so the late answer is most likely there.
+2. A real connection loss with the workspace open on an unsaved chat (`pageClosed` and the forgetting in `read`, user-session.ts): the lost session removes the page, so its next hello looks like a page that opens the chat, not one that asks again, and the text is forgotten if no other page shows the chat. If settings were saved in another chat meanwhile, the open workspace gets another text under it and its next save could be refused. The new test uses `reconnect()` alone, without `lose()`, so the page is still known there. The outcome may be no worse than before the task, but it is the case the comment in `read` says is kept.
+3. A branch whose save is damaged (`hasWorkspace` in user-session.ts, `refresh` in chat-session.ts): it now counts as having no workspace for as long as the damage stays, not only once. Every refresh, each prompt included, then reads the whole chat with all swipes. In a long branch the player goes on playing without pressing Start over, that is a lasting delay before each reply. W3.md names only the extra parsing.
+What each change is for: core.ts `changedOwner(fresh)`/`freshText`, view-core.ts `fresh`, `refresh` instead of `changedOwner`, `read`, `opening`, `startFromNow` = A-4; `onUpdate`, `sendUpdated`, `rw:updated`, boot.ts = A-1; `folders` = A-2; `isReadable`, `hasWorkspace` = A-6; `writers` with `client: null`, `since: baseRev` = A-7; `answers`, `settle` = A-8; host-page.ts answers hello because of `startFromNow`. Nothing untied. Also looked beyond their own case at: two pages saving after the first reply, sharing switched on and off, Reset, the home page, a persona change, groups and `justSent`, a snapshot's number when a branch writes its first save. Approvals: task-6.tsv holds only `snapshot.fresh` lines, under D-20; no old check was changed. Uncommitted in the worktree: only `dist/` (build output).
+Design choices:
+- An unsaved chat keeps its settings while it is open; settings saved in another chat, the dock or a preset change do not reach it until it or its workspace is opened again (plan.md v4, W3.md; as upstream).
+- While any other page shows the same unsaved chat, opening the chat or its workspace does not take the newest settings (W3.md known limit). Per plan, but doubtful: a forgotten tab or a second device left on that chat is enough, and nothing tells the player why the settings look old.
+- Opening the workspace of an unsaved chat first asks the backend, up to 5 s with "Opening workspace…", then opens anyway without saying that the settings may be old (W3.md). Per plan, but doubtful: see concern 1.
+- The backend's first save counts as nobody's: the first page to save on the text from before it wins, a second page is refused (W3.md A-7).
+- "Start over" in a branch with a damaged save starts from the parent's settings and hand-set values; the damaged file stays until then (W3.md A-6, as upstream).
+- With a damaged save the workspace does not ask for the settings of now, so Start over uses those the backend last worked out (W3.md; the owner names it under Open).
+- If "one set of settings" is switched on another page while the recovery card is open, Start over in a branch loses the parent (W3.md known limit).
+- A message sent while an older generation is still ending belongs to the next reply (W3.md A-8).
+- A tracker's own news redraws only the workspace, not the World State window, dock or bars (W3.md A-1, as upstream).
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed c11a5b3..b8febf6
+Earlier concerns:
+1. Resolved. The window takes only the answer to its own question and does not open without it, and the page's own question no longer replaces it. What is left of it is concern 4.
+2. Resolved for a page that lost its connection. A small rest: if the backend was restarted, or let go of the chat (idle over 10 minutes, `sweep`) while the page was away, the text is worked out anew all the same.
+3. Unchanged, accepted by the orchestrator.
+New concerns (by reading only):
+4. The workspace's question lost on the way (`startFromNow` in workspace-window.ts, `showOpening` in user-session.ts): it is asked once and never repeated, while the page's own hello is. Pressing the button just as a phone wakes or the connection comes back, or while the extension restarts, can lose it; the window then says "Opening workspace…" for 20 s, then "Unable to open the workspace. Check the host version…", though the page itself has long recovered. Before this round it opened after 5 s. The report names the close and reopen, not how easily a player gets there.
+5. A workspace already open on an unsaved chat, and the same chat merely opened on a second device or in a second tab (`forgetUnsaved`, then `applySnapshot` in the open frame): if settings were saved elsewhere meanwhile, the open workspace gets another text under it and its next save is refused with "A newer workspace exists. Export this draft and reopen.", though nobody saved this chat. Until this round the second page left it alone. The report calls this accepted; D-22 speaks only of bringing the other pages up to date, not of a refused save.
+What each change is for: `openings`, `showOpening`, `awaited`, `ask`/`keep`, `startFromNow` = concern 1; `lastShown`, `again` = concern 2; `forgetUnsaved` = D-22; host-page.ts answers with `ask` for the same reason as concern 1. Nothing untied. Also looked at: `forgetUnsaved` inside the chat's queue, a page unknown after a restart with both questions at once, several windows of one page, a branch's first save. Changed test: only this task's own two-page test, covered by D-22. Approvals: no new frozen item (`ask` on `rw:snapshot` is D-20). Uncommitted: only `dist/`.
+New design choices:
+- Opening an unsaved chat or its workspace gives every page that shows it the settings of now (D-22). This replaces the second choice of round 1. Doubtful only where a workspace is open there: see concern 5.
+- The workspace does not open at all until its question is answered; after 20 s it says "Unable to open the workspace…" and goes on waiting (the owner). This replaces the 5 s of round 1. Doubtful: see concern 4.
+- A page that comes back after a lost connection keeps the unsaved chat's settings; one that is reloaded, or was on another chat meanwhile, takes those of now (the owner, for concern 2).
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed b8febf6..23858e0
+Earlier concerns:
+1, 2. Resolved in round 2; the small rest of 2 (backend restarted, or chat let go while the page was away) is unchanged.
+3. Accepted by the orchestrator.
+4. Resolved for a lost connection: the page asks anew when the line is back, and that snapshot makes the window ask again. A rest until task 8: when only the extension restarts, the page itself does not ask anew yet (T4-1), so a question lost then is repeated only once something else brings a snapshot.
+5. Accepted under D-22, the user was told (says the orchestrator).
+New concerns: none. Looked at beyond their own case: a question that was only slow, not lost (one more copy of the snapshot follows, with the same text, also when the window is open by then); two pages whose windows wait at once (no endless asking); a new session after a lost connection, which forgets `opened`; the "Unable to open" line, which goes when the answer comes.
+What each change is for: `question` repeated in `startFromNow` = concern 4; `opened`, `answeredBefore` = a repeat keeps the text the window may be open on already; `OPENING` = the status line after a late answer. Nothing untied. Approvals: no frozen item and no old check changed. Uncommitted: only `dist/`.
+New design choices:
+- The window says its question again only when another snapshot arrives, never by a timer (the owner). On a slow line with a long chat this can still send the whole chat twice.
+- A repeated question gets the settings of the first answer, also if they were changed elsewhere in between; closing and opening the workspace takes the newer ones (the owner).
