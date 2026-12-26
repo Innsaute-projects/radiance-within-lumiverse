@@ -599,6 +599,29 @@ await check('an unsaved chat is asked for again as it opens, and a tracker’s n
   await page.waitForFunction((count: number) => window.lab.calls.filter(call => call.method === 'publicContextStatus').length > count, before);
 });
 
+await check('an unsaved chat’s workspace waits for the answer to its own question', async ({ page, frame, press, status, closeButton, gone }) => {
+  await page.evaluate(() => window.lab.mute(true));
+  await press();
+  await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  const answer = (mine: boolean) => page.evaluate((mine: boolean) => {
+    const { lab } = window, asked = lab.sent.find(message => message.type === 'rw:hello');
+    lab.tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(lab.core().snapshot), seq: lab.nextSeq() }, ...(mine && asked?.type === 'rw:hello' ? { ask: asked.ask } : {}) });
+  }, mine);
+  await answer(false);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('iframe').count(), 0, 'another snapshot is no answer');
+  assert.equal(await status.innerText(), 'Opening workspace…');
+  // Closed while it waits, it holds on to nothing: it opens the next time.
+  await closeButton.click();
+  await gone();
+  await page.evaluate(() => { window.lab.sent.length = 0; });
+  await press();
+  await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  await answer(true);
+  await frame.locator('.app-shell').waitFor();
+  assert.equal(await status.innerText(), 'Radiance Within');
+});
+
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await open('family');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.getByText('Add picture', { exact: true }).click()]);

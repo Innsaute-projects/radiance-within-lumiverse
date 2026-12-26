@@ -18,8 +18,6 @@ const UNABLE = 'Unable to open the workspace. Check the host version and the act
 const NOT_LOADED = 'The workspace could not load. Check that Lumiverse is still running, then close this window and open it again.';
 /** How long the backend may take for the first snapshot before the window says that it cannot open. */
 const START_LIMIT = 20_000;
-/** How long the workspace of an unsaved chat waits for the settings of now before it opens without them. */
-const FRESH_LIMIT = 5_000;
 /** How long the page may take to answer whether it can be closed. */
 const CLOSE_LIMIT = 3_000;
 /** How long a chat change waits for saves that are on their way out of the frame. */
@@ -133,16 +131,19 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   // Upstream's addFrame forgets what an unsaved chat runs on, so that the workspace opens with the settings of now.
-  // The backend keeps that text, so it is asked, and the frame gets the answer with the snapshot.
+  // The backend keeps that text, so it is asked, and the frame gets the answer with the snapshot. Only the answer to
+  // this question will do, and the page is not opened without it: it would change under the open page.
   function startFromNow(): Promise<void> {
     const core = client.core, current = core?.currentScope();
     if (!core || !current || core.rawStorage.getItem(current) !== null) return Promise.resolve();
+    const ask = `${clientId}:open`;
     return new Promise(resolve => {
-      const done = () => { clearTimeout(timer); stop(); resolve(); };
-      const timer = window.setTimeout(done, FRESH_LIMIT);
-      const stop = client.onBackendMessage(message => { if (message.type === 'rw:snapshot') done(); });
-      cleanups.push(done);
-      client.send({ type: 'rw:hello', clientId, chatId: core.snapshot.context.chatId, ask: `${clientId}:open`, opening: true });
+      const timer = window.setTimeout(() => { status.textContent = UNABLE; }, START_LIMIT);
+      const stop = client.onBackendMessage(message => { if (message.type === 'rw:snapshot' && message.ask === ask) { done(); resolve(); } });
+      const done = () => { clearTimeout(timer); stop(); };
+      // Closed while waiting: the tab's lock is given up only once this is through.
+      cleanups.push(() => { done(); resolve(); });
+      client.send({ type: 'rw:hello', clientId, chatId: core.snapshot.context.chatId, ask, opening: true });
     });
   }
 

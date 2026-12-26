@@ -6,18 +6,20 @@ A-6 fixed. Cause: a damaged save counted as stored. `isReadable`, `hasWorkspace`
 A-7 fixed. Cause: the backend's first save made the page's save a conflict. user-session.ts store writer and `storeSet`. Tests: "first reply ends", "only one of two pages".
 A-8 fixed. Cause: any end cleared `justSent`. `Running.answers`, `settle`, `started`. Test: backend.test.ts "end of an old reply".
 
-Against W3.md, for task 8 (W3's steps 3 of A-1 and 4 of A-4, untried there, are built):
-- `storeSet` as the design. `read(chatId, session, wanted, opening)` forgets when `(opening || page.chatId !== chatId)` and no OTHER page shows the chat; `page` is looked up before `values()`.
-- `sendSnapshot` works out `fresh` before `page.chatId` and `seq` (it can write a branch's first save), and leaves the field out when undefined. `applySnapshot` calls `changedOwner(next.fresh)`.
-- `startFromNow` (top of `addFrame`) sends `rw:hello` with `opening` and `ask: <window clientId>:open` through `client.send`, takes the next `rw:snapshot`, gives up after 5 s. W2's `fromWindow` and W1's `post` rule must pass it on unchanged.
+Review fixes and D-22 (these replace W3.md where they differ; for task 8):
+- Concern 1: `rw:hello.opening` stands beside `asks` (`showOpening`). A page that shows the chat is answered from memory, in the chat's turn; any other goes through `read` outside `asks`, not through `show` as asked, or a crossing question of the page would leave the window unanswered. `sendSnapshot(page, chat, ask, keep)`: `keep` stops a later snapshot replacing the answer on its way. The window takes only its own `ask`; after START_LIMIT it says so and waits on. A hello lost on the way therefore needs close and reopen.
+- Concern 2: `lastShown` (by the page's client id, the part before ':') instead of a field on the chat, so a second page does not overwrite it.
+- D-22: other pages no longer stop the forgetting; when `freshText` changes, they get a snapshot (`forgetUnsaved`, only inside `chat.run`). Accepted: a workspace open there is refused its next save.
+- W2's `fromWindow` and W1's `post` rule must pass `opening` and the window's `ask` on unchanged.
+- Concern 3 stays, as accepted.
 
 Checks: `scripts/check.sh` PASS (all groups, Chrome). No `--browsers`, no `--e2e`; the two-tab and Start-over steps of the design were not tried in a real Lumiverse.
-Old tests changed: none. tests/workspace/host-page.ts now answers `rw:hello`, or each open there would wait 5 s. Six repros removed after joining them.
+Old tests changed: none but this task's own (the two-page limit of W3.md, D-22). tests/workspace/host-page.ts now answers `rw:hello` with its `ask`, or no workspace would open there. Six repros removed after joining them.
 Scope: one area, `message to the page rw:snapshot`, 150 lines, all `snapshot.fresh<json>.*` (D-20), in tasks/approved-changes/task-6.tsv.
 Open: a damaged (not missing) save sends no `opening`, as designed ("never saved"), so its Start over uses the settings the backend last worked out, not those of the moment the workspace opened.
 
 CHANGES.md, section 1, "Stories, chats and people", new row:
-| Pages that show one chat before it is first saved share the settings it runs on; opening the workspace takes newer ones only when no other page shows the chat. | The server keeps one text for all of them. In SillyTavern each tab has its own. |
+| Opening a chat that was never saved, or its workspace, gives every page that shows it the newest settings. | The server keeps one text for all of them. In SillyTavern each tab keeps its own. |
 docs/ARCHITECTURE.md, after "a stale one comes back as a conflict.":
 What a chat without a save of its own runs on is the backend's text (`Snapshot.fresh`), which pages and the frame take over. It is forgotten when upstream's own cache would be: another chat or persona, the workspace opening (`rw:hello.opening`), a save of the chat's own, sharing switched on or off. `rw:updated` is upstream's `onUpdate`; only the workspace answers to it.
 README.md: nothing.

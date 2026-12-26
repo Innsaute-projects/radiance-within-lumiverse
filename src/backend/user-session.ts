@@ -47,6 +47,12 @@ export class UserSession {
   private chats = new Map<string, ChatSession>();
   private pages = new Map<string, Page>();
   private asks = new Map<string, Ask>();
+  /** Sessions whose workspace's question is being read. It stands beside the page's own, which `asks` holds. */
+  private openings = new Map<string, object>();
+  /** The chat each load of a page was last shown, by its client id: a session is a new one after every lost connection. */
+  private lastShown = new Map<string, string | null>();
+  /** Snapshots somebody waits for by name. A later one does not take their place on the way. */
+  private awaited = new WeakSet<BackendMessage>();
   private outboxes = new Map<string, PartSender<BackendMessage>>();
   private inboxes = new Map<string, PartReceiver<FrontendMessage>>();
   private running = new Map<string, Told>();
@@ -286,7 +292,7 @@ export class UserSession {
     const id = session ?? '';
     let outbox = this.outboxes.get(id);
     if (!outbox) this.outboxes.set(id, outbox = new PartSender(part => this.postNow(part, session), `backend-${Date.now().toString(36)}`));
-    outbox.send(message, message.type === 'rw:snapshot' ? { replaces: inSnapshot, evenNow: true } : {});
+    outbox.send(message, message.type === 'rw:snapshot' ? { replaces: older => inSnapshot(older) && !this.awaited.has(older), evenNow: true } : {});
   }
   private postNow(message: BackendMessage, session: string | undefined): void {
     this.spindle.sendToFrontend(message, this.userId, session === undefined ? undefined : { frontendSessionId: session });
@@ -337,7 +343,8 @@ export class UserSession {
     // A page this backend does not know, from before a restart. The number makes it ask for everything.
     if (from && !this.pages.has(from.session ?? '')) this.post({ type: 'rw:store', seq: 0, entries: this.entriesOf(keys), ...(origin ? { origin } : {}) }, from.session);
   }
-  private async sendSnapshot(page: Page, chat: ChatSession | null): Promise<void> {
+  /** ask: the question it answers. keep: its asker takes no other snapshot for it. */
+  private async sendSnapshot(page: Page, chat: ChatSession | null, ask?: string, keep = false): Promise<void> {
     const context = chat?.context ?? await this.contextOf(null);
     if (!context || this.pages.get(page.session ?? '') !== page) return;
     // Before the snapshot takes its number: working this out can write a branch's first save.
@@ -352,10 +359,12 @@ export class UserSession {
       ...(fresh === undefined ? {} : { fresh }),
       unsaved: [...this.unsaved.keys()].filter(key => this.concerns(key, context.chatId)),
     };
-    this.post({ type: 'rw:snapshot', snapshot }, page.session);
+    const message: BackendMessage = { type: 'rw:snapshot', snapshot, ...(ask === undefined ? {} : { ask }) };
+    if (keep) this.awaited.add(message);
+    this.post(message, page.session);
   }
   pageClosed(session: string): void {
-    this.pages.delete(session); this.asks.delete(session); this.inboxes.delete(session);
+    this.pages.delete(session); this.asks.delete(session); this.openings.delete(session); this.inboxes.delete(session);
     this.outboxes.get(session)?.clear();
     this.outboxes.delete(session);
   }
@@ -367,21 +376,52 @@ export class UserSession {
     const id = session ?? '', chatId = typeof message.chatId === 'string' && message.chatId ? message.chatId : null, open = this.asks.get(id);
     const ask = typeof message.ask === 'string' ? message.ask : undefined;
     if (ask) this.postNow({ type: 'rw:hello-ok', ask }, session);
+    // One load of a page: the workspace's frame and window put their own name behind the page's.
+    const client = String(message.clientId).split(':')[0]!;
+    // The workspace opening is a question of its own: the page's neither replaces it nor is replaced by it.
+    if (message.opening === true) { void this.showOpening(chatId, session, ask, client).catch(error => this.warn('Could not answer a page', error)); return; }
     if (!open) this.warned.clear(); // a page that was just loaded
-    // The workspace opening is a question of its own, whatever else is under way.
-    const opening = message.opening === true;
-    if (!opening && open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === 'rw:snapshot')))) return;
-    void this.show(chatId, session, ask, opening).catch(error => this.warn('Could not answer a page', error));
+    if (open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === 'rw:snapshot')))) return;
+    void this.show(chatId, session, ask, client).catch(error => this.warn('Could not answer a page', error));
   }
-  private async show(chatId: string | null, session: string | undefined, ask: string | undefined, opening = false): Promise<void> {
+  private async show(chatId: string | null, session: string | undefined, ask: string | undefined, client?: string): Promise<void> {
     const id = session ?? '', mine: Ask = { id: ask, chatId, reading: true };
     this.asks.set(id, mine);
-    try { await this.read(chatId, session, () => this.asks.get(id) === mine, opening); }
+    try { await this.read(chatId, session, () => this.asks.get(id) === mine, { client }); }
     catch (error) { if (this.asks.get(id) === mine) this.asks.delete(id); throw error; }
     finally { mine.reading = false; }
   }
-  /** wanted: false once the page has asked something else, or is gone. */
-  private async read(chatId: string | null, session: string | undefined, wanted: () => boolean, opening: boolean): Promise<void> {
+  /** The workspace opens on a chat that was never saved (upstream addFrame), which then starts from the settings of now. */
+  private async showOpening(chatId: string | null, session: string | undefined, ask: string | undefined, client: string): Promise<void> {
+    await this.inbox;
+    await this.start();
+    const id = session ?? '', page = this.pages.get(id), chat = chatId === null ? undefined : this.chats.get(chatId);
+    // A page that shows the chat needs no new reading of it: the settings are in memory. In the chat's turn, so
+    // that a prompt under way does not hold messages back.
+    if (page && chat && page.chatId === chatId) {
+      await chat.run(async () => {
+        if (page.chatId !== chatId || this.pages.get(id) !== page) return;
+        await this.forgetUnsaved(chat, session);
+        await this.sendSnapshot(page, chat, ask, true);
+      });
+      return;
+    }
+    const mine = {};
+    this.openings.set(id, mine);
+    await this.read(chatId, session, () => this.openings.get(id) === mine, { client, opening: true, ask });
+  }
+  /**
+   * Forgets what an unsaved chat runs on, for the page of `session`. When that changes the text, the other pages that
+   * show the chat get it too, so that all of them agree with the backend. Only inside chat.run().
+   */
+  private async forgetUnsaved(chat: ChatSession, session: string | undefined): Promise<void> {
+    const before = chat.core.freshText();
+    chat.core.changedOwner();
+    if (chat.core.freshText() === before) return;
+    for (const other of this.showing(chat.chatId)) if (other.session !== session) await this.sendSnapshot(other, chat);
+  }
+  /** wanted: false once the page has asked something else, or is gone. ask: only for the workspace's question. */
+  private async read(chatId: string | null, session: string | undefined, wanted: () => boolean, { client, opening = false, ask }: { client?: string; opening?: boolean; ask?: string }): Promise<void> {
     // What the page wrote before it asked is part of the answer.
     await this.inbox;
     await this.start();
@@ -391,15 +431,22 @@ export class UserSession {
       if (opened) { await opened.run(() => opened.refresh()); chat = opened; }
     } catch (error) { this.warn('Could not open the chat', error); }
     if (!wanted()) return;
-    const id = session ?? '', page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
+    const id = session ?? '', known = this.pages.get(id);
     // Upstream forgets what an unsaved chat runs on when the chat is opened or its workspace is. A page that only asks
-    // again keeps it, and so does a page that shows the chat already: theirs must not change under them.
-    if (chat && (opening || page.chatId !== chatId) && !this.showing(chat.chatId).some(other => other !== page)) chat.core.changedOwner();
+    // again keeps it, also one that is unknown here because it lost its connection.
+    const again = !known && client !== undefined && this.lastShown.get(client) === chatId;
+    if (chat && (opening || (known?.chatId !== chatId && !again))) {
+      await chat.run(() => this.forgetUnsaved(chat, session));
+      if (!wanted()) return;
+    }
+    if (client !== undefined) this.lastShown.set(client, chat ? chatId : null);
+    // Looked up only now: another question of the same page may have made it meanwhile.
+    const page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     // A branch settles, and a chat that was never saved shows its defaults, before anybody looks.
     chat?.core.values();
     page.asked = chatId;
     this.pages.set(id, page);
-    await this.sendSnapshot(page, chat);
+    await this.sendSnapshot(page, chat, ask, opening);
   }
 
   private async storeSet(message: Extract<FrontendMessage, { type: 'rw:store-set' }>, session: string | undefined): Promise<void> {
