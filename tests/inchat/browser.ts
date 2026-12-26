@@ -571,6 +571,19 @@ await check('the preset is not in use', async ({ page, start, shot, hud, world, 
   assert.doesNotMatch(await hud.innerText(), /is off\./);
 });
 
+await check('a chat opened while the preset is switched does not count as switched', async ({ page, start, hud, world, pause }) => {
+  await start({ context: { chatId: 'chat-1', account: 'user-1', personaId: 'persona-ari', userName: 'Ari', characterId: 'char-mira', characters: [{ id: 'char-mira', name: 'Mira' }], groupId: null, branchedFrom: null, presetName: 'Default', presetActive: false } });
+  await world();
+  await hud.locator('[data-act="use-release"]').click();
+  await page.evaluate(() => window.rwLab.back.leave());
+  await pause(600);
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).kind));
+  assert.deepEqual(await said(), [], 'nothing is known while the chat is on its way');
+  // Longer than the choice waits (PRESET_WAIT).
+  await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'), undefined, { timeout: 8000 });
+  assert.deepEqual(await said(), ['warning']);
+});
+
 await check('the window closes as upstream’s does', async ({ page, start, hud, world, pause, press, focused }) => {
   await start();
   await world();

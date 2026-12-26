@@ -52,10 +52,11 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     async function usePreset(): Promise<{ text: string; good: boolean }> {
       const { state } = await useRadiancePreset(ctx, client), text = presetOutcome(state), good = state === 'added' || state === 'selected';
       if (!presetWorked(state)) return { text, good };
-      const until = Date.now() + PRESET_WAIT;
-      while (!readers.active() && Date.now() < until) await new Promise(done => setTimeout(done, 150));
-      // Still another one in use: a bound preset goes first, or Lumiverse did not switch in time.
-      if (readers.hasChat() && !readers.active()) return { good: false, text: client.core?.snapshot.context.presetBound ? boundPresetGoesFirst(readers.presetName()) : presetOutcome('not-selected') };
+      // Not readers.active(), which is true while another chat is on its way.
+      const until = Date.now() + PRESET_WAIT, used = () => client.core?.snapshot.context.presetActive === true;
+      while (!used() && Date.now() < until) await new Promise(done => setTimeout(done, 150));
+      // Still another one in use: a bound preset goes first, or Lumiverse did not switch in time. With no chat open there is none to ask.
+      if (!used() && (!client.core || readers.hasChat())) return { good: false, text: client.core?.snapshot.context.presetBound ? boundPresetGoesFirst(readers.presetName()) : presetOutcome('not-selected') };
       return { text, good };
     }
     async function turnOn(): Promise<void> {

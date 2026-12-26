@@ -98,6 +98,8 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   let leaving = false, closed = false, unanswered = false;
   /** The page is through with closing, and only the last saves are waited for. */
   let closing = false;
+  /** What had the focus when that began. */
+  let had: HTMLElement | null = null;
   /** Sharing as last seen: between two chats there is no core to ask. */
   let shared = false;
   let told = '';
@@ -250,7 +252,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   function settleSaves(message: BackendMessage): void {
     const refused = message.type === 'rw:store-conflict' ? message.entry.key : message.type === 'rw:store-failed' ? message.key : null;
     // It stays, and the page in it says why (boot.ts).
-    if (closing && refused !== null && 'origin' in message && message.origin === clientId && matters(refused)) { closing = false; clearTimeout(closeTimer); return; }
+    if (closing && refused !== null && 'origin' in message && message.origin === clientId && matters(refused)) { closing = false; clearTimeout(closeTimer); wait(false); return; }
     if (client.waiting()) return;
     clearTimeout(saveTimer);
     if (status.textContent === UNCONFIRMED) status.textContent = TITLE;
@@ -263,7 +265,17 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
     if (unanswered) { unanswered = false; status.textContent = TITLE; }
     if (leaving || !client.waiting()) { finish(); return; }
     closing = true;
+    wait(true);
     closeTimer = window.setTimeout(finish, LEAVE_LIMIT);
+  }
+  // While the last saves are waited for, the page takes no input: it has agreed to close, and what was typed now would
+  // be gone without its question. The focus waits on Close, which still ends the wait, and goes back when the window stays.
+  function wait(on: boolean): void {
+    if (!frame) return;
+    if (on) had = focused();
+    frame.element.inert = on;
+    if (!on) had?.focus();
+    else if (had === frame.element) close.focus();
   }
 
   function dismiss(force = false): void {
@@ -327,7 +339,9 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
     if (returnTo?.isConnected) returnTo.focus();
   });
 
-  current = { close: () => dismiss(true), shows: matters };
+  // Only a page that runs can say what became of its save: not one that loads or does not answer, nor a window that
+  // says in its own words why there is none.
+  current = { close: () => dismiss(true), shows: key => running && !unanswered && matters(key) };
   dialog.showModal();
   open().catch((error: unknown) => {
     if (closed) return;

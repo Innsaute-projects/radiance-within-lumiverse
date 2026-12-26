@@ -1,7 +1,7 @@
 // The page around the workspace in the browser test: a make-believe Lumiverse with a backend that keeps the
 // store and its revisions. The test drives it through window.lab.
 import { createViewCore } from '../../src/core/view-core';
-import { openWorkspace } from '../../src/frontend/workspace-window';
+import { openWorkspace, workspaceShows } from '../../src/frontend/workspace-window';
 import type { BackendMessage, FrontendMessage, RadianceClient, Snapshot, ViewCore } from '../../src/shared/contract';
 import { createSandboxFrame, showModal } from './lumiverse';
 import { chat, messages, noChat, scope, snapshot } from './story';
@@ -68,7 +68,7 @@ const client: RadianceClient = {
     if (method !== 'useRelease') return structuredClone(answers[method]) as any;
     // In this Lumiverse a preset's id is its name.
     const presetId = (args[0] as { name?: string }).name ?? chat.presetName!;
-    await new Promise(done => setTimeout(done, presets.slow[presetId] ?? 0));
+    if (presets.hold.includes(presetId)) await new Promise<void>(done => { presets.held.push(done); });
     return { ...answers.useRelease as object, presetId };
   },
   onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
@@ -77,8 +77,8 @@ const client: RadianceClient = {
   onRefused: () => () => {},
   dispose() {},
 };
-/** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `slow`: how long the backend takes to add one. */
-const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, slow: {} as Record<string, number>, timer: 0 };
+/** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `hold`: the ones the backend is still adding until `held` lets them go. */
+const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, hold: [] as string[], held: [] as (() => void)[], timer: 0 };
 function usePreset(presetName: string): void {
   tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName, presetActive: presetName !== 'Default', presetBound: presets.bound } });
 }
@@ -114,6 +114,8 @@ const lab = {
   hold: () => { held = []; },
   release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },
   open: (page?: string) => openWorkspace(ctx, client, page),
+  /** What index.ts asks before it says by toast what became of a save. */
+  shows: (key: string = scope) => workspaceShows(key),
   nextSeq: () => ++seq,
 };
 export type Lab = typeof lab;

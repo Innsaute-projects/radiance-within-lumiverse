@@ -290,6 +290,13 @@ await check('a save the backend could not write', async ({ page, frame, open, go
 
 await check('closing waits a moment for the last save, which a window opened again shows', async ({ page, frame, open, closeButton, gone }) => {
   await open('body');
+  // Until it is said otherwise the wait for the answer (LEAVE_LIMIT) does not run out, however slow the machine.
+  const limit = (on: boolean) => page.evaluate((on: boolean) => {
+    const own = window as any;
+    own.realTimeout ??= window.setTimeout.bind(window);
+    window.setTimeout = on ? own.realTimeout : ((run: () => void, ms: number) => ms === 1000 ? 0 : own.realTimeout(run, ms)) as any;
+  }, on);
+  await limit(false);
   const toggle = () => frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
   const off = frame.getByText('Body State is off', { exact: true });
   await page.evaluate(() => window.lab.hold());
@@ -300,6 +307,7 @@ await check('closing waits a moment for the last save, which a window opened aga
   assert.equal(await page.locator('iframe').count(), 1, 'not before the answer');
   await page.evaluate(() => window.lab.release());
   await gone();
+  await limit(true);
   // No answer at all: it closes all the same, and the page still holds the save.
   await open('body');
   await page.evaluate(() => window.lab.mute(true));
@@ -315,22 +323,35 @@ await check('closing waits a moment for the last save, which a window opened aga
   assert.equal(await off.count(), 0, 'on again, as it was left');
 });
 
-await check('a save refused while the window closes keeps it open, and it says why', async ({ page, frame, open, go, closeButton }) => {
+await check('a save refused while the window closes keeps it open, and it says why', async ({ page, frame, open, go, closeButton, focus }) => {
   await open('body');
   await go('quests');
   await page.waitForTimeout(100);
   await page.evaluate(() => {
-    const { store, scope, hold } = window.lab, now = store.get(scope)!;
+    const { store, scope, hold } = window.lab, now = store.get(scope)!, set = window.setTimeout.bind(window);
     store.set(scope, { value: now.value, rev: now.rev + 1 });
     hold();
+    // The wait for the answer does not run out, however slow the machine.
+    window.setTimeout = ((run: () => void, ms: number) => ms === 1000 ? 0 : set(run, ms)) as any;
   });
-  await frame.locator('[data-action="system:toggle"][data-system="quests"]').first().click();
-  await closeButton.click();
+  const toggle = frame.locator('[data-action="system:toggle"][data-system="quests"]').first();
+  await toggle.click();
+  await frame.getByText('Quests & Tasks is off', { exact: true }).waitFor();
+  await toggle.focus();
+  const box = (await toggle.boundingBox())!, made = (await saves(page)).length;
+  // Close pressed without taking the focus out of the page, as its own Save & Close does.
+  await closeButton.evaluate((button: HTMLElement) => button.click());
+  await page.waitForTimeout(150);
+  assert.equal(await focus(), 'Close', 'where a key still ends the wait');
+  // It would switch the block on again, and be gone with the window without a question.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(150);
   await page.evaluate(() => window.lab.release());
-  await frame.getByText('A newer workspace exists. Export this draft and reopen.').waitFor();
-  await page.waitForTimeout(1200);
+  await frame.getByText('A newer workspace exists. Export this draft and reopen.').first().waitFor();
   assert.equal(await page.locator('iframe').count(), 1);
+  assert.equal((await saves(page)).length, made, 'the page took no input while it closed');
+  assert.equal(await focus(), 'frame', 'the focus is back where it was');
+  await go('settings');
 });
 
 await check('a save nobody confirms', async ({ page, frame, open }) => {
@@ -435,15 +456,16 @@ await check('a preset bound to the chat goes first', async ({ page, frame, open 
 await check('of two choices in quick succession the last one counts', async ({ page, frame, open }) => {
   await open('preset');
   const use = (name: string) => frame.locator('.dm-version', { hasText: name }).getByRole('button').click();
-  // The backend is still adding the first one when the second is chosen, and is done with it later.
-  await page.evaluate(() => { window.lab.presets.slow = { 'Radiant Rays V3.4': 1200 }; });
+  // The backend is still adding the first one when the second is chosen, and is done with it only once that is in use.
+  await page.evaluate(() => { window.lab.presets.hold = ['Radiant Rays V3.4']; });
   await use('Radiant Rays');
   await use('Experimental');
   await frame.getByText('Radiance Within Holo Alpha 1 Experimental is now in use.').waitFor();
+  assert.equal(await page.evaluate(() => { const waiting = window.lab.presets.held.splice(0); for (const done of waiting) done(); return waiting.length; }), 1);
   await page.waitForTimeout(1500);
   assert.deepEqual(await page.evaluate(() => window.lab.presets.selected), ['Radiance Within Holo Alpha 1 Experimental']);
   // The first one is selected already, and its turn never comes.
-  await page.evaluate(() => { Object.assign(window.lab.presets, { slow: {}, unheard: true }); });
+  await page.evaluate(() => { Object.assign(window.lab.presets, { hold: [], unheard: true }); });
   await use('Radiant Rays');
   await page.waitForFunction(() => window.lab.presets.selected.length === 2);
   await page.evaluate(() => { window.lab.presets.unheard = false; });
@@ -604,6 +626,7 @@ await check('a page that does not load', async ({ page, frame, press, status, cl
   await press();
   await page.getByText('The workspace could not load. Check that Lumiverse is still running, then close this window and open it again.').waitFor();
   await shot('load-error');
+  assert.equal(await page.evaluate(() => window.lab.shows()), false);
   problems.length = 0;
   await closeButton.click();
   await gone();
@@ -655,6 +678,7 @@ await check('an unsaved chat’s workspace waits for the answer to its own quest
   await answer(false);
   await page.waitForTimeout(500);
   assert.equal(await page.locator('iframe').count(), 0, 'another snapshot is no answer');
+  assert.equal(await page.evaluate(() => window.lab.shows()), false, 'with no page, a refusal is for the toast');
   assert.equal(await status.innerText(), 'Opening workspace…');
   const asks = () => page.evaluate(() => window.lab.sent.flatMap(message => message.type === 'rw:hello' ? [message.ask] : []));
   const [first] = await asks();
@@ -668,6 +692,7 @@ await check('an unsaved chat’s workspace waits for the answer to its own quest
   await answer(true);
   await frame.locator('.app-shell').waitFor();
   assert.equal(await status.innerText(), 'Radiance Within');
+  await page.waitForFunction(() => window.lab.shows());
 });
 
 await check('a question of the workspace that was lost is said again once the page is heard', async ({ page, frame, press, status }) => {
