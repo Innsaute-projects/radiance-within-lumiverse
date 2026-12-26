@@ -1,0 +1,99 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,5029] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,5029] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,4987] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,4987] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -87,5 +87,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,5029] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,4987] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -100,5 +100,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,4967] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,4925] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,65,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -382,11 +382,11 @@
+        button.btn.small [36,4095,113,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Add a line
+         svg [47,4103,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-    section.panel [16,4173,356,716] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++    section.panel [16,4173,356,674] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+      header.panel-head [17,4174,354,164] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div [36,4193,316,125] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        h2 [36,4193,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px What the World State tracks
+        p [36,4223,316,95] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Switch off anything you do not want tracked. A part that is off is left out of what replies receive, and the story stops updating it. What is saved for it stays for when you switch it back on.
+-     div.panel-body [17,4338,354,550] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.w-parts [36,4357,316,512] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div.panel-body [17,4338,354,508] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.w-parts [36,4357,316,470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div.w-part-group [36,4357,316,189] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         span.w-part-label [36,4357,316,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Scene
+@@ -443,7 +443,7 @@
+            svg [47,4643,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+           span [68,4638,89,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Stepped away
+-       div.w-part-group [36,4679,316,189] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.w-part-group [36,4679,316,147] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         span.w-part-label [36,4679,316,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Details
+-        div.w-part-row [36,4709,316,160] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.w-part-row [36,4709,316,118] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          button.w-part.is-on [36,4709,88,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+           span.w-part-tick [44,4717,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+@@ -454,28 +454,28 @@
+            svg [143,4720,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+           span [164,4715,56,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Positions
+-         button.w-part.is-on [36,4751,135,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
++         button.w-part.is-on [36,4751,113,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+           span.w-part-tick [44,4759,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+            svg [47,4762,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+-          span [68,4757,90,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Your condition
+-         button.w-part.is-on [179,4751,97,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+-          span.w-part-tick [187,4759,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+-           svg [190,4762,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+-          span [211,4757,52,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px In hands
+-         button.w-part.is-on [36,4793,87,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
++          span [68,4757,68,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Conditions
++         button.w-part.is-on [157,4751,97,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
++          span.w-part-tick [165,4759,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
++           svg [168,4762,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
++          span [189,4757,52,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px In hands
++         button.w-part.is-on [262,4751,87,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
++          span.w-part-tick [270,4759,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
++           svg [273,4762,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
++          span [294,4757,42,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Moods
++         button.w-part.is-on [36,4793,99,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+           span.w-part-tick [44,4801,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+            svg [47,4804,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+-          span [68,4799,42,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Moods
+-         button.w-part.is-on [131,4793,99,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+-          span.w-part-tick [139,4801,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+-           svg [142,4804,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+-          span [163,4799,54,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Agendas
+-         button.w-part.is-on [36,4835,143,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
+-          span.w-part-tick [44,4843,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
+-           svg [47,4846,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
+-          span [68,4841,98,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Opinions of you
+-    footer.content-footer [16,4924,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,4948,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,4951,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,4948,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,4979,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,4981,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++          span [68,4799,54,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Agendas
++         button.w-part.is-on [143,4793,143,34] rgb(243, 220, 174) rgba(214, 186, 125, 0.11) 13.44px 
++          span.w-part-tick [151,4801,17,17] rgb(27, 20, 6) rgb(232, 201, 138) 13.44px 
++           svg [154,4804,11,11] rgb(27, 20, 6) rgba(0, 0, 0, 0) 13.44px 
++          span [175,4799,98,22] rgb(243, 220, 174) rgba(0, 0, 0, 0) 13.44px Opinions of you
++    footer.content-footer [16,4882,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,4906,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,4909,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,4906,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,4937,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,4939,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

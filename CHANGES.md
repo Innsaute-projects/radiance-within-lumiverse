@@ -39,7 +39,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | On a phone, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
-| The Character State bar stands under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
+| The Character State bar, and the notice of a new title above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
 | A hidden update block quoted as code is hidden too. | Lumiverse takes tags out before it knows what is code. |
 | A hidden comment at the start of a line that never ends hides everything after it. | Lumiverse draws an open comment that way. |
 | A very short reply can show hidden lines in Lumiverse's message browser, in its chat list, and in the push notification for a finished reply, also on a lock screen. | They show the raw beginning of a message (a notification its first 120 characters), as SillyTavern's chat list does. |

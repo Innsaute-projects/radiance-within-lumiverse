@@ -1,0 +1,19 @@
+CONCERNS 3
+Reviewed 3f134c8..395afb2
+
+Concerns:
+1. CHANGES.md, section 1 (line ~42): the new Standing notice stands with the bar below the message's card; the original puts it inside the message block, between text and bar. CHANGES.md names this only for the Character State bar, and the notice also shows with no bar. Sure; documentation only.
+2. character-bar.ts announce/greeted (~line 219-232): greeted is kept by message id and outlives a regenerate. The original's regenerate makes a new message object, so its notice comes in again even with the same title; if Lumiverse regenerates under the same id, the port's does not animate. Fairly unsure (depends on Lumiverse's ids); cosmetic.
+3. tasks/outside-bugs.md (line ~7): the old paragraph still calls 0.6.6 "its newest version" that "still has all five", directly under the new note that 1 to 4 are mended in 0.6.8. It is dated "then", so only mildly misleading. Low.
+
+No other fault found. Looked beyond their own case: character-bar.ts against host-character-state.js (row remount, swipe, regenerate, continue, writing, deleted message back, window and back, bar.key '', nothing, known, opened/settle, focus, is-new, chat change), buttons.ts focus on desktop and in the Extras menu, ui/main.js catch-up against scripts/patches.ts, draw.ts, boot.ts and bridge.ts. No line of the two accounts was found untrue; nothing of part 1 was found missing. primeDevMode after release:use was read only as far as the call and its error path.
+
+Design choices:
+- Notices and bar are one injected part under the message's card (owner, forced by Lumiverse).
+- Notices get the port bar's margins, font and 15px size instead of the original's side margins (owner).
+- is-new is taken off after it has played, so a remounted row does not replay it (owner).
+- A notice that already came in under a message id does not animate again for the same text (plan: as the original by object; owner: by id).
+- Version 0.5.0 (docs/UPDATING.md step 7).
+
+--- Afterwards ---
+All three settled: the row in CHANGES.md names the notice too, a regenerated reply's notices come in again (character-bar.ts, with a check), the old line in outside-bugs.md is put right.

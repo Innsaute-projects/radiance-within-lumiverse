@@ -182,6 +182,14 @@ await check('a reply that changed a title of Standing says so, above its bar', a
   await page.evaluate(() => window.rwLab.back.generating(false));
   await pause();
   assert.deepEqual(await parts(), { m11: [both[0], 'notices', 'cstate'] });
+  // Written anew it comes in again, also with the same words; going on, it did not.
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0);
+  await page.evaluate(() => window.rwLab.back.generating(true, 'regenerate'));
+  await pause();
+  assert.deepEqual(await parts(), {});
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause();
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1);
   // Another chat takes them along.
   await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-2' }, []); chatView.show([]); });
   await pause();

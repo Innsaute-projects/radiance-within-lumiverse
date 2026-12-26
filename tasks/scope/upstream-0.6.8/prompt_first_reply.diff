@@ -1,0 +1,45 @@
+--- baseline
++++ now
+@@ -44,5 +44,5 @@
+ <Body_Update>
+ Part: level | conditions | what it looks like now
+-Resource name: new value/max
++Resource name: new value/max | why it changed and how that shows, in a few words
+ </Body_Update>
+ -->
+@@ -169,22 +169,23 @@
+ Scene phase: Early simmer, Building, Midpoint tension, Climax or Breather
+ Arc: Setup, Escalation, Complication, Crisis or Resolution
+-Ari.Outfit: what Ari wears
+-Ari.Position: where Ari is now
+-Ari.Condition: the state Ari is in
+-Ari.Hands: what Ari holds now
+-Name.Outfit: what they wear
+-Name.Position: where they are
+-Name.Mood: a word or two
+-Name.Agenda: what they want right now
+-Name.Hands: what they hold
+-Name.Opinion: how they see Ari now, in a few words
++Ari.Outfit: everything worn, from head to foot, each piece with its color and material, and what is torn, wet or stained
++Ari.Position: the exact spot, the pose and what they are doing there
++Ari.Condition: a passing state and why, such as tired, hungry, drunk or soaked, never an injury, which belongs to Body State; Fine when nothing ails them
++Ari.Hands: what each hand holds, or Empty
++Name.Outfit: the same for them
++Name.Position: the same for them
++Name.Condition: how their body fares and why, such as tired, hungry, hurt, drunk or soaked; Fine when nothing ails them
++Name.Mood: what they feel and what caused it, in a few words
++Name.Agenda: what they want right now and how they go about it
++Name.Hands: the same for them
++Name.Opinion: how they see Ari now and why, in a few words
+ Thread+: an open question or tension
+ </World_State>
+ <Inventory_Update>
+-Item+: item name xN (where it is kept) | Why: how they got it
++Item+: item name xN (where it is kept) | About: what it looks like, what it does and what state it is in | Why: how they got it
+ Wealth: how much of each currency, such as 12 silver
+ </Inventory_Update>
+ -->
+-Fields for Ari: Outfit, Position, Condition, Hands. Fields for anyone else: Outfit, Position, Mood, Agenda, Hands, Opinion. Condition is a passing state, such as tired or soaked; injuries belong to Body State. Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it. Season is the time of year in the story’s own calendar. Write it once the story makes it clear; one day’s weather never changes it. Scene phase is where this scene stands; Arc where the larger story stands. A thread is an open question or tension; quests and tasks belong to the quest journal. Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn. Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to Ari. Opinion rests on what that character has seen and heard. A field line brings that person into the scene. The inventory is Ari’s alone: every item Ari owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money Ari physically carries right now; money in a bank, a house or a chest does not count. Nothing is recorded in it yet, so in this reply write everything Ari already has: what the persona, the character card, the lore and the story so far put in their pockets, bags and hands, one Item+ line each, and their money as Wealth. If Ari truly has nothing, write only Items: nothing. Leave out the clothes Ari is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing.
++Name is anyone in the scene but Ari. Everyone present gets every Name line in this reply. Take an Outfit from the character card, the lore and the story; where they say nothing, choose what fits the setting and keep to it. Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it. Season is the time of year in the story’s own calendar. Write it once the story makes it clear; one day’s weather never changes it. Scene phase is where this scene stands; Arc where the larger story stands. A thread is an open question or tension; quests and tasks belong to the quest journal. Hands is only what is held in the hands right now: at most one thing per hand, or Empty. Never list pockets, bags, belts, packs or anything stowed or worn. Never record what anyone else owns or carries beyond their hands: other characters’ belongings stay unknown until the story shows them to Ari. Opinion rests on what that character has seen and heard. A field line brings that person into the scene. The inventory is Ari’s alone: every item Ari owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money Ari physically carries right now; money in a bank, a house or a chest does not count. Nothing is recorded in it yet, so in this reply write everything Ari already has: what the persona, the character card, the lore and the story so far put in their pockets, bags and hands, one Item+ line each, and their money as Wealth. If Ari truly has nothing, write only Items: nothing. Leave out the clothes Ari is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing.
+ [system]
+ Formatting rules.

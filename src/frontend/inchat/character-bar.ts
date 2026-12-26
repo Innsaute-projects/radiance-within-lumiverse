@@ -128,7 +128,10 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     const core = client.core, chat: StMessage[] = core?.snapshot.context.chatId ? core.getContext().chat ?? [] : [];
     if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); return; }
     const told = read(chat).on, on = told && !inWindow(), places = new Map(chat.map((message, index) => [message.lumiId, index]));
-    const writing = writingInto(), rows = new Map(list.rows().map(({ id, row }) => [id, row]));
+    const writing = writingInto();
+    // A reply written anew is a new one, whose notices come in again; Lumiverse writes it into the same message.
+    if (writing !== null && core.snapshot.running?.type === 'regenerate') greeted.delete(writing);
+    const rows = new Map(list.rows().map(({ id, row }) => [id, row]));
     // A new reply is left out of the chat until it has text. Upstream's chat has it with its first words, which close the bar
     // of the reply before: it counts as the newest once they stand on the page.
     const coming = writing !== null && !places.has(writing) && begun(rows.get(writing)), reply = coming ? chat.length : chat.findLastIndex(isReply);

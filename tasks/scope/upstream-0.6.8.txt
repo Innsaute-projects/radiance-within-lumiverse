@@ -1,0 +1,62 @@
+# upstream-0.6.8: 395afb2 against main (3f134c8)
+# source  package.json                                     |   2 +-
+# source  spindle.json                                     |   2 +-
+# source  src/frontend/inchat/buttons.ts                   |   5 +-
+# source  src/frontend/inchat/character-bar.ts             |  65 ++++++++---
+# source  src/frontend/inchat/inchat.css                   |   3 +
+# source  upstream/CHANGELOG.md                            |  29 +++++
+# source  upstream/dev/docs/body-state.md                  |   2 +-
+# source  upstream/dev/docs/bonds.md                       |  12 ++
+# source  upstream/dev/docs/world-state.md                 |  24 ++--
+# source  upstream/dev/host-tests/character-state.test.mjs |  17 +++
+# source  upstream/dev/host-tests/dock.test.mjs            |  68 ++++++++++++
+# source  upstream/dev/host-tests/st-page.mjs              |   3 +
+# source  upstream/dev/host-tests/standing-notice.test.mjs | 373 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/body-resource-notes.test.mjs  |  41 +++++++
+# source  upstream/dev/tests/body-tracking.test.mjs        |   2 +-
+# source  upstream/dev/tests/last-pass.test.mjs            |  15 +++
+# source  upstream/dev/tests/layout-people.test.mjs        |   8 ++
+# source  upstream/dev/tests/megumin-preset.test.mjs       |  29 ++++-
+# source  upstream/dev/tests/pages-window-fixes.test.mjs   |  49 +++++++++
+# source  upstream/dev/tests/shell-fixture.mjs             |  12 +-
+# source  upstream/dev/tests/standing.test.mjs             |  76 +++++++++++++
+# source  upstream/dev/tests/world-checks.test.mjs         |   4 +-
+# source  upstream/dev/tests/world-clock.test.mjs          |   2 +-
+# source  upstream/dev/tests/world-details.test.mjs        | 154 ++++++++++++++++++++++++++
+# source  upstream/host-buttons.js                         |   8 +-
+# source  upstream/host-character-state.css                |  18 +++
+# source  upstream/host-character-state.js                 |  40 ++++++-
+# source  upstream/host.css                                |   2 +
+# source  upstream/index.js                                |   5 +-
+# source  upstream/live-assembly.js                        |   9 +-
+# source  upstream/manifest.json                           |   2 +-
+# source  upstream/native-scene.js                         |   2 +-
+# source  upstream/ui/body-state-model.js                  |   4 +-
+# source  upstream/ui/body-state.css                       |   2 +
+# source  upstream/ui/body-state.js                        |  11 +-
+# source  upstream/ui/body-tracking.js                     |  26 +++--
+# source  upstream/ui/bonds-model.js                       |  20 +++-
+# source  upstream/ui/bonds-panels.js                      |   2 +-
+# source  upstream/ui/building-people.js                   |  10 +-
+# source  upstream/ui/dev-mode.js                          |  14 ++-
+# source  upstream/ui/engine-sizes.js                      |   2 +-
+# source  upstream/ui/live-panels.js                       |   8 +-
+# source  upstream/ui/main.js                              |  24 +++-
+# source  upstream/ui/standing-notice.js                   |  56 ++++++++++
+# source  upstream/ui/token-breakdown.js                   |   2 +-
+# source  upstream/ui/world-live.css                       |   6 +-
+# source  upstream/ui/world-model.js                       | 205 ++++++++++++++++++++++++-----------
+# source  upstream/ui/world-panels.js                      |  31 ++++--
+prompt_after_a_change_on_the_page: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_after_a_change_on_the_page.diff
+prompt_branch: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_branch.diff
+prompt_continue: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_continue.diff
+prompt_first_reply: 14 lines came, 13 went   tasks/scope/upstream-0.6.8/prompt_first_reply.diff
+prompt_regenerate: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_regenerate.diff
+prompt_second_reply: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_second_reply.diff
+prompt_swipe: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_swipe.diff
+prompt_third_reply: 15 lines came, 10 went   tasks/scope/upstream-0.6.8/prompt_third_reply.diff
+workspace_desktop_bonds: 136 lines came, 136 went   tasks/scope/upstream-0.6.8/workspace_desktop_bonds.diff
+workspace_desktop_world: 18 lines came, 18 went   tasks/scope/upstream-0.6.8/workspace_desktop_world.diff
+workspace_phone_bonds: 136 lines came, 136 went   tasks/scope/upstream-0.6.8/workspace_phone_bonds.diff
+workspace_phone_world: 31 lines came, 31 went   tasks/scope/upstream-0.6.8/workspace_phone_world.diff
+CHANGED 12 areas
