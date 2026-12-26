@@ -111,8 +111,20 @@ stored reply, and `mes` is simply the stored text of the active swipe. Three pla
 - **Parts.** Lumiverse drops a message above 4 MiB and closes a socket with more than 8 MiB waiting. `src/shared/parts.ts` cuts anything
   above 128 K characters into parts and keeps at most three on the way; each is answered. Order is kept, and a new snapshot takes the place
   of an old one still on its way. Only `client.ts` and `user-session.ts` see parts: everything else gets whole messages.
-- **Asking.** A page's `rw:hello` carries an `ask` id and is confirmed at once. Said again under the same id it is not answered twice. A new
-  connection or another chat makes a new id.
+- **Asking.** Two questions. `rw:hello` asks for a whole snapshot, only when the page may have lost its view (a new connection, a
+  restarted extension, a gap in `seq`) or needs another chat; `RadianceClient.core` is null from a change of chat until that snapshot is
+  in. It carries an `ask` id, which its snapshot repeats, and is confirmed at once; said again under the same id it is not answered twice.
+  `rw:context-changed` says that the persona, preset, connection or a binding may be another one, and is answered only by what differs.
+- **Who holds a write.** The page holds every write that is not confirmed, the workspace frame's too: `client.send` takes them into the
+  page's copy (`ViewCore.take`) and sends them under the page's `clientId`; after a reconnect they go again, texts first, then settings.
+  The frame's copy is a copy of the page's. The window closes once nothing is waiting, or after 1 s; a later refusal is said by the page
+  (`RadianceClient.onRefused`).
+- **Settings.** No revisions: of two choices of a key the newer one counts, by when it was made. `rw:settings-patch` says how long ago
+  each key was changed (`ages`, as two devices' clocks differ), and the backend leaves out another client's change that is older than the
+  last one it took; a client's own changes count in the order it says them. In the user's extension storage: the settings in
+  `settings.json`, the time of each key in a record of its own (`radiance-within:port-settings-times`, a file under `other/`) that goes to
+  no page. The sender's copy of `rw:settings` names the patch it answers (`answers`); until then, or until a snapshot shows the value, the
+  page keeps its own on top.
 - **Saves.** `rw:store` with an `origin` means the backend has the text in memory. If writing it to disk fails, every page that shows the
   chat gets `rw:store-failed`, `files.ts` goes on trying for as long as the backend lives, and a `rw:store` with `saved` ends it. The client
   also calls a save failed when nothing answers for 30 seconds. `Snapshot.unsaved` tells a page that opens later.

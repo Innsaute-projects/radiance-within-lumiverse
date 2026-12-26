@@ -1,4 +1,5 @@
 message to the page rw:snapshot
+ask: string
 snapshot.context.account: string
 snapshot.context.branchedFrom: null
 snapshot.context.characterId: string

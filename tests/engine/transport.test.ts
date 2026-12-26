@@ -363,6 +363,18 @@ describe('of two choices of a setting the newer one counts', () => {
     expect(result).toEqual([80, 80, false]);
   });
 
+  test('a clock that was put back does not hold up later choices', async () => {
+    const table = new Table(), chat = table.host.newChat(), a = await table.view(chat), b = await table.view(chat), clock = Date.now;
+    try {
+      Date.now = () => clock() + 3_600_000;
+      a.core.setDock({ size: 120 }); await table.host.settle();
+    } finally { Date.now = clock; }
+    b.core.setDock({ size: 80 }); await table.host.settle();
+    const result = [size(a), size(b)];
+    a.dispose(); b.dispose();
+    expect(result).toEqual([80, 80]);
+  });
+
   test('a choice of the frame that came too late ends in the frame too, when the page has said it again', async () => {
     const { a, b, back } = await apart(), frame = frameOf(a);
     a.client.onBackendMessage(message => { frame.apply(structuredClone(message)); });

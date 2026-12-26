@@ -60,7 +60,11 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Difference | Why |
 |---|---|
 | A group's story belongs to its chat. | Lumiverse groups have no id of their own. |
-| Changing the persona in one tab changes it, and with it the workspace, in all of them. | Lumiverse keeps one selected persona for the account. |
+| Opening Lumiverse in a second tab closes the workspace in the first; an editor that was not saved is lost. | Lumiverse keeps one tab active per browser and switches the other off. Settings → Account → Enforce one active browser tab. |
+| With several tabs or devices, choosing another persona, or opening a chat that has another one, changes it in all of them, and with it the workspace. | Lumiverse keeps one selected persona for the account, and sets it when a chat is opened. |
+| Close can take up to a second when Lumiverse answers slowly. | The window waits for the last save to be confirmed or refused. |
+| A save of the workspace that is refused after its window closed is said by a notice. | The original knows at once; here the answer can come after the window is gone. |
+| Of two devices that change the same setting, the newer choice wins, also when the other one was offline and sends it later. | SillyTavern keeps whatever was saved last. |
 | Opening a chat that was never saved, or its workspace, gives every page that shows it the newest settings. | The server keeps one text for all of them. In SillyTavern each tab keeps its own. |
 | Nothing has to follow a renamed chat or card. | Ids never change in Lumiverse. The original moves stories to the new name. |
 

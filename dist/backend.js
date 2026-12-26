@@ -29289,6 +29289,7 @@ var GROUP2 = "group";
 var MAX_MESSAGE = 6 * MAX_VALUE + 1e5;
 var IDLE = 10 * 60000;
 var MAX_IDLE_CHATS = 6;
+var SETTINGS_TIMES_KEY = "radiance-within:port-settings-times";
 var inSnapshot = ({ type }) => type === "rw:snapshot" || type === "rw:messages" || type === "rw:context" || type === "rw:store" || type === "rw:settings" || type === "rw:generating";
 
 class UserSession {
@@ -29316,6 +29317,9 @@ class UserSession {
   inbox = Promise.resolve();
   ready = null;
   settingsRev = 0;
+  changedAt = new Map;
+  changedBy = new Map;
+  timesRev = 0;
   constructor(spindle2, userId, innerChatter) {
     this.spindle = spindle2;
     this.userId = userId;
@@ -29338,11 +29342,24 @@ class UserSession {
   start() {
     return this.ready ??= (async () => {
       for (const { key, value, rev } of await this.files.readFolder("other")) {
+        if (key === SETTINGS_TIMES_KEY)
+          continue;
         this.known.set(key, Promise.resolve());
         if (this.store.revOf(key) < rev)
           this.store.adopt(key, value, rev);
       }
       await this.load([preferencesKey(this.userId)]);
+      const times = await this.files.read(SETTINGS_TIMES_KEY);
+      if (times) {
+        this.timesRev = times.rev;
+        try {
+          for (const [key, at] of Object.entries(JSON.parse(times.value)))
+            if (typeof at === "number")
+              this.changedAt.set(key, at);
+        } catch {
+          this.warn("The times of the settings could not be read; the next change of each one counts", null);
+        }
+      }
       const saved = await this.files.read(SETTINGS_KEY);
       if (!saved)
         return;
@@ -29399,7 +29416,7 @@ class UserSession {
     this.files.write(key, value, rev);
   }
   saving(key, error) {
-    if (key === SETTINGS_KEY)
+    if (key === SETTINGS_KEY || key === SETTINGS_TIMES_KEY)
       return;
     const origin = this.writers.get(key)?.client ?? "", rev = this.store.revOf(key);
     const pages = [...this.pages.values()].filter((page) => this.concerns(key, page.chatId));
@@ -29413,10 +29430,10 @@ class UserSession {
         this.send(page, { type: "rw:store-failed", origin, key, error });
     }
   }
-  settingsChanged() {
+  settingsChanged(sender, answers) {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
     for (const page of this.pages.values())
-      this.send(page, { type: "rw:settings", settings: this.settings });
+      this.send(page, { type: "rw:settings", settings: this.settings, ...page === sender && answers !== undefined ? { answers } : {} });
   }
   async preset(id) {
     let found = this.presets.get(id);
@@ -29579,9 +29596,14 @@ class UserSession {
   contextChanged() {
     for (const chat of this.chats.values())
       chat.refreshSoon();
-    for (const page of this.pages.values())
-      if (page.chatId === null)
-        this.show(page.asked, page.session, undefined).catch((error) => this.warn("Could not look again", error));
+    for (const page of this.pages.values()) {
+      if (page.chatId !== null)
+        continue;
+      const open = this.asks.get(page.session ?? "");
+      if (open && open.chatId !== page.asked)
+        continue;
+      this.show(page.asked, page.session, open?.id).catch((error) => this.warn("Could not look again", error));
+    }
   }
   send(page, message) {
     const numbered = message.type === "rw:messages" || message.type === "rw:context" || message.type === "rw:store" || message.type === "rw:settings";
@@ -29713,7 +29735,7 @@ class UserSession {
     const id = session ?? "", mine = { id: ask, chatId, reading: true };
     this.asks.set(id, mine);
     try {
-      await this.read(chatId, session, () => this.asks.get(id) === mine, { client });
+      await this.read(chatId, session, () => this.asks.get(id) === mine, { client, ask });
     } catch (error) {
       if (this.asks.get(id) === mine)
         this.asks.delete(id);
@@ -29785,7 +29807,7 @@ class UserSession {
   }
   async storeSet(message, session) {
     const { key, value, clientId, id, baseRev } = message;
-    if (typeof key !== "string" || !key.startsWith("radiance-within:") || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === "string"))
+    if (typeof key !== "string" || !key.startsWith("radiance-within:") || key.length > 8000 || key === SETTINGS_KEY || key === SETTINGS_TIMES_KEY || !(value === null || typeof value === "string"))
       return;
     if (value !== null && value.length > MAX_VALUE) {
       this.post({ type: "rw:store-failed", origin: clientId, key, error: TOO_LARGE }, session);
@@ -29812,23 +29834,42 @@ class UserSession {
     }
     this.sendStore([key], clientId, page);
   }
-  async settingsPatch(patch) {
+  async settingsPatch({ clientId, patch, id, ages }, session) {
     if (!patch || typeof patch !== "object" || Array.isArray(patch))
       return;
     await this.start();
-    const shared = this.settings.sharedSettings === true;
-    for (const [key, value] of Object.entries(patch))
+    const shared = this.settings.sharedSettings === true, now = Date.now();
+    let taken = false;
+    for (const [key, value] of Object.entries(patch)) {
+      if (["__proto__", "constructor", "prototype"].includes(key))
+        continue;
+      const age = ages?.[key], at = now - (typeof age === "number" && age > 0 && Number.isFinite(age) ? age : 0);
+      const last = Math.min(this.changedAt.get(key) ?? at, now);
+      if (at < last && this.changedBy.get(key) !== clientId)
+        continue;
+      this.changedAt.set(key, Math.max(at, last));
+      this.changedBy.set(key, clientId);
+      taken = true;
       if (value === null || value === undefined)
         delete this.settings[key];
-      else if (!["__proto__", "constructor", "prototype"].includes(key))
-        this.settings[key] = value;
-    const switched = shared !== (this.settings.sharedSettings === true);
-    for (const chat of this.chats.values())
-      if (switched)
-        chat.core.changedOwner();
       else
-        chat.core.refresh();
-    this.settingsChanged();
+        this.settings[key] = value;
+    }
+    const page = this.pages.get(session ?? ""), answers = typeof id === "string" ? id : undefined;
+    const answer = { type: "rw:settings", settings: this.settings, ...answers === undefined ? {} : { answers } };
+    if (taken) {
+      const switched = shared !== (this.settings.sharedSettings === true);
+      for (const chat of this.chats.values())
+        if (switched)
+          chat.core.changedOwner();
+        else
+          chat.core.refresh();
+      this.settingsChanged(page, answers);
+      this.files.write(SETTINGS_TIMES_KEY, JSON.stringify(Object.fromEntries(this.changedAt)), ++this.timesRev);
+    } else if (page)
+      this.send(page, answer);
+    if (!page)
+      this.post({ ...answer, seq: 0 }, session);
   }
   receive(message, session) {
     const fail = (error) => this.warn(`Could not handle ${message.type}`, error), id = session ?? "";
@@ -29843,10 +29884,12 @@ class UserSession {
         this.receive(whole, session);
     } else if (message.type === "rw:hello")
       this.hello(message, session);
+    else if (message.type === "rw:context-changed")
+      this.contextChanged();
     else if (message.type === "rw:store-set")
       this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
     else if (message.type === "rw:settings-patch")
-      this.inbox = this.inbox.then(() => this.settingsPatch(message.patch)).catch(fail);
+      this.inbox = this.inbox.then(() => this.settingsPatch(message, session)).catch(fail);
     else if (message.type === "rw:call")
       this.answer(message, session);
   }

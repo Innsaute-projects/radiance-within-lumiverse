@@ -518,7 +518,8 @@ export class UserSession {
       if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
       // The page's clock only says how long ago that was. Never later than now, also for an age that makes no sense.
       const age = ages?.[key], at = now - (typeof age === 'number' && age > 0 && Number.isFinite(age) ? age : 0);
-      const last = this.changedAt.get(key) ?? at;
+      // A saved time can lie ahead when this machine's clock was put back since. No change was made later than now.
+      const last = Math.min(this.changedAt.get(key) ?? at, now);
       if (at < last && this.changedBy.get(key) !== clientId) continue;
       // Never backwards: another device's choice is compared with the latest time there was.
       this.changedAt.set(key, Math.max(at, last));
