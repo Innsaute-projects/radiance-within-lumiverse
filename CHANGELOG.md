@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- New: with a preset made of `[[tags]]`, such as the SillyTavern file "Radiance Within V1.0 Alpha", Radiance Within says why it is off
+  and which button gets you a preset that works.
+
 ## 0.4.1
 
 - Fixed: golden buttons in the workspace flashed dark when the pointer came to them.

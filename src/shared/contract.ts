@@ -51,6 +51,8 @@ export interface ChatContext {
   presetActive: boolean;
   /** Whether a binding of the chat, the character, the persona or the connection chose that preset. Absent: not known. */
   presetBound?: boolean;
+  /** That preset is made of [[tags]], which only the original fills in. Absent: it is not. */
+  presetTags?: true;
 }
 
 /** One persisted text value. Keys are upstream's own localStorage keys (host-state.js, preferences.js). */

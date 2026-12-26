@@ -22,6 +22,8 @@ export interface WorldPanelOptions {
   /** What scrolls: the shadow host, or the pop-up it stands in. */
   scroller: () => HTMLElement;
   readers: Readers;
+  /** Why the preset in use does not count, where there is more to say than its name (tags-preset.ts). */
+  presetNote(): string | null;
   memory: BrowserMemory;
   view: PanelView;
   openPage(page: string | null): void;
@@ -43,7 +45,7 @@ const clockless = (html: string) => html.replace(/(<strong data-rp-clock[^>]*>)[
 const POWER = '<i class="fa-solid fa-power-off" aria-hidden="true"></i>';
 const press = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' ';
 
-export function createWorldPanel({ content, scroller, readers, memory, view, openPage, turnOn }: WorldPanelOptions): WorldPanel {
+export function createWorldPanel({ content, scroller, readers, presetNote, memory, view, openPage, turnOn }: WorldPanelOptions): WorldPanel {
   let drawn = '', values: Record<string, any> | null = null;
   const cleanups: (() => void)[] = [];
   function listen<K extends keyof HTMLElementEventMap>(type: K, fn: (event: HTMLElementEventMap[K]) => void, capture = false) {
@@ -62,7 +64,7 @@ export function createWorldPanel({ content, scroller, readers, memory, view, ope
     // Body State and the quest journal as the story left them: the stored values with the replies' reports applied.
     for (const projected of [readers.body(), readers.quests()]) if (projected && values) values = { ...values, ...projected };
     const layout = view.tab === 'layout' && systemOn(values, 'layout') ? readers.layout() : null;
-    const html = String(renderWorldCard(data ? { ...data, active: readers.active(), presetName: readers.presetName() } : null,
+    const html = String(renderWorldCard(data ? { ...data, active: readers.active(), presetName: readers.presetName(), presetNote: presetNote() } : null,
       { tab: view.tab, scene, values, megumin: meguminPresent(), folds: memory.get().folds ?? {}, layout, abilities, colorOf: readers.colors(),
         people: people && { html: people[memory.get().bondsAll === true ? 'all' : 'here'] } })).replace(POWER, icon('power'));
     const same = clockless(html);

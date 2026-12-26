@@ -12,7 +12,7 @@ declare global {
     /** Lumiverse puts this into every sandbox frame. */
     spindleSandbox: { postMessage(payload: unknown): void; onMessage(handler: (payload: unknown) => void): () => void };
     /** Read by the patched main.js and story-panels.js (scripts/patches.ts). */
-    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string; presets(inUse: string | undefined): unknown[] };
+    radianceWorkspace?: { bridge: unknown; page: string | null; cat: string; presets(inUse: string | undefined): unknown[]; presetNote(): string | null };
   }
 }
 
@@ -129,7 +129,7 @@ async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<vo
   catch (error) { console.error('[Radiance Within] The workspace has no chat to work on.', error); }
   // The page draws its sidebar anew all the time; a blob keeps the long address out of its text.
   const cat = URL.createObjectURL(new Blob([fromBase64(RADIANCE_CAT.split(',')[1]!)], { type: 'image/webp' }));
-  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets };
+  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets, presetNote: () => chatPage.presetNote ?? null };
   measure();
   await import('#up/ui/main.js');
   running = true;
@@ -164,7 +164,7 @@ window.spindleSandbox.onMessage(payload => {
       chatPage = message.chatPage;
       // Upstream's page looks for the room again when its window changes size, and draws itself if it is another one.
       if (chatPage.room !== before.room) window.dispatchEvent(new Event('resize'));
-      if (JSON.stringify(chatPage.dialogue) !== JSON.stringify(before.dialogue)) statusChanged();
+      if (JSON.stringify(chatPage.dialogue) !== JSON.stringify(before.dialogue) || chatPage.presetNote !== before.presetNote) statusChanged();
     } else if (message?.type === 'ws:close-request') requestClose(message.force);
   } catch (error) { console.error('[Radiance Within] The workspace could not take in a message.', error); }
 });

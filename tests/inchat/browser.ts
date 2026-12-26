@@ -1061,6 +1061,41 @@ const hang = (page: any, id: string, card: string) => page.evaluate(([message, h
   box.firstElementChild.innerHTML = html;
 }, [id, card, MEGUMIN_STYLE]);
 
+await check('a preset made of [[tags]]', async ({ page, start, shot, hud, drawer, pause }) => {
+  const context = { chatId: 'chat-1', account: 'user-1', personaId: 'persona-ari', userName: 'Ari', characterId: 'char-mira', characters: [{ id: 'char-mira', name: 'Mira' }], groupId: null, branchedFrom: null, presetName: 'Radiance_Within_V1.0_Alpha', presetActive: false, presetTags: true as const };
+  const NOTE = /“Radiance_Within_V1.0_Alpha” is made for SillyTavern\. Its \[\[tags\]\] are not filled in here\. Press “Use the Radiance Within preset”/, MEGUMIN = /“Megumin Suite V11 Universal” is made of \[\[tags\]\], which nothing fills in here\./;
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).text));
+  const reply = async (kind = 'normal') => { await page.evaluate((type: string) => { const { back } = window.rwLab; back.generating(true, type); back.generating(false); }, kind); await pause(); };
+  await start({ context });
+  await drawer();
+  const tab = page.locator('.drawer .tab');
+  assert.match(await tab.innerText(), NOTE);
+  await shot('drawer-tags');
+  assert.equal((await said()).length, 0, 'nothing before a reply');
+  await reply('impersonate');
+  assert.equal((await said()).length, 0, 'not a story reply');
+  await reply(); await reply();
+  assert.equal((await said()).length, 1, 'said once');
+  assert.match((await said())[0]!, NOTE);
+  // Megumin Suite fills in its own presets, and not one that goes by our name.
+  await page.evaluate((button: string) => document.body.insertAdjacentHTML('beforeend', button), BUTTON);
+  await page.evaluate(() => window.rwLab.back.context({ presetName: 'Megumin Suite V11 Universal' }));
+  await reply();
+  assert.match(await tab.innerText(), /This chat uses the preset “Megumin Suite V11 Universal”/);
+  assert.equal((await said()).length, 1);
+  await page.evaluate(() => document.getElementById('prompt-slot-fixed-btn')!.classList.add('ps-suite-off'));
+  await tab.getByText(MEGUMIN).waitFor();
+  await reply();
+  assert.equal((await said()).length, 2);
+  await page.evaluate(() => { document.getElementById('prompt-slot-fixed-btn')!.classList.remove('ps-suite-off'); window.rwLab.back.context({ presetName: 'Radiance_Within_V1.0_Alpha' }); });
+  await pause();
+  assert.match(await tab.innerText(), NOTE);
+  await tab.locator('[data-do="world"]').click();
+  await hud.getByText('Radiance Within is off.').waitFor();
+  assert.match(await hud.innerText(), NOTE);
+  await shot('world-tags');
+});
+
 await check('Megumin Suite’s cards make way while a Radiance Within preset is in use, choices stay', async ({ page, start, shot, pause }) => {
   await start();
   await hang(page, 'm3', megCard(false));

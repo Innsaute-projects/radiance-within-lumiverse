@@ -18,17 +18,21 @@ export const CARD_RULES: string = (host.match(/^body\.radiance-hud-popup #chat \
 
 // Set by attachMegumin: whether the open chat has this message, and which one an element stands under.
 let inChat = (_id: string): boolean => false, messageOf = (_card: Element): string | null => null;
+/** Megumin's power switch marks its launcher ps-suite-off while the suite is off. */
+export const meguminRunning = (): boolean => {
+  const launcher = document.getElementById(MEGUMIN_LAUNCHER);
+  return !!launcher && !launcher.classList.contains('ps-suite-off');
+};
 // The message a card was last seen under. SillyTavern keeps the loaded replies in the page; Lumiverse keeps only those near
 // the view, and the answer must not come and go as the reader scrolls. So a card counts for as long as its message is in the
 // open chat, and one that is still on the page from the last chat does not count.
 let carded: string | null = null;
-// Megumin's power switch marks its launcher ps-suite-off while the suite is off.
 const look = (): boolean => {
   const launcher = document.getElementById(MEGUMIN_LAUNCHER), cards = [...document.querySelectorAll(HUD_CARD)];
   carded = cards.map(card => messageOf(card) ?? '').find(inChat)
     // Without the launcher the extension is gone, and its cards with it.
     ?? (launcher && carded && inChat(carded) ? carded : null);
-  return carded !== null || !!launcher && !launcher.classList.contains('ps-suite-off');
+  return carded !== null || meguminRunning();
 };
 // What the panel was last told, so that a change of it is known.
 let told = false;

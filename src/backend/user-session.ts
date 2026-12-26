@@ -12,7 +12,7 @@ import { ChatSession, type Running } from './chat-session';
 import { SETTINGS_KEY, UserFiles, receiptFolder, receiptScope } from './files';
 import { readActiveLore } from './lore';
 import { keepMemoryScript } from './memory-script';
-import { carriesMark, checkRequest, differs, installPreset, isRadiancePreset, presetEdited } from './preset';
+import { carriesMark, checkRequest, differs, installPreset, isRadiancePreset, madeOfTags, presetEdited } from './preset';
 
 /** Groups have no id of their own in Lumiverse. One name for all keeps a branch beside the chat it came from. */
 const GROUP = 'group';
@@ -38,7 +38,7 @@ export function closed(text: string): string {
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
 /** bound: a binding chose it, and not the person's selection. Only there when Lumiverse was asked which preset is in use. */
-export interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
+export interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean; tags?: true }
 
 /**
  * One loaded page. The client and the workspace frame in it hear the same messages, so they share the count.
@@ -208,7 +208,7 @@ export class UserSession {
   private async preset(id: string): Promise<PresetInfo | null> {
     let found = this.presets.get(id);
     if (!found) {
-      found = this.spindle.presets.get(id, this.userId).then((preset: UserPresetDTO | null) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false }));
+      found = this.spindle.presets.get(id, this.userId).then((preset: UserPresetDTO | null) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false, ...(madeOfTags(preset) ? { tags: true as const } : {}) }));
       this.presets.set(id, found);
       found.catch(() => this.presets.delete(id));
     }
@@ -304,7 +304,7 @@ export class UserSession {
       chatId, account: this.userId, personaId: persona?.id ?? null, userName: persona?.name || 'User',
       characterId: group ? (choice.speaker && ids.includes(choice.speaker) ? choice.speaker : null) : ids[0] ?? null,
       characters, groupId: group ? GROUP : null, branchedFrom: typeof metadata.branched_from === 'string' ? metadata.branched_from : null,
-      presetName: preset?.name || null, presetActive: preset?.ours === true, ...(presetBound === undefined ? {} : { presetBound }),
+      presetName: preset?.name || null, presetActive: preset?.ours === true, ...(presetBound === undefined ? {} : { presetBound }), ...(preset?.tags ? { presetTags: true as const } : {}),
     };
   }
 

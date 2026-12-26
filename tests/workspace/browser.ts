@@ -527,6 +527,15 @@ await check('the preset is not selected', async ({ page, frame, open, shot }) =>
   await frame.getByText('Radiance Within is off in this chat.').waitFor({ state: 'detached' });
 });
 
+await check('a preset made of [[tags]]', async ({ page, frame, open, shot }) => {
+  await page.evaluate(() => window.lab.start(window.lab.snapshot({ context: { ...window.lab.chat, presetName: 'Radiance Within V1.0 Alpha', presetActive: false, presetTags: true } })));
+  await open('preset');
+  await frame.getByText('“Radiance Within V1.0 Alpha” is made for SillyTavern. Its [[tags]] are not filled in here. Press “Use the Radiance Within preset” to get the one that works in Lumiverse. Until then story replies get none of the tracking here.').waitFor();
+  await shot('preset-tags');
+  await frame.getByRole('button', { name: 'Use the Radiance Within preset' }).click();
+  await frame.getByText('Radiance Within is off in this chat.').waitFor({ state: 'detached' });
+});
+
 await check('a preset bound to the chat goes first', async ({ page, frame, open }) => {
   await page.evaluate(() => { const { lab } = window; lab.presets.bound = true; lab.start(lab.snapshot({ context: { ...lab.chat, presetName: 'Default', presetActive: false } })); });
   await open('preset');

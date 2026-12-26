@@ -7,6 +7,7 @@ import { esc, icon } from '#up/ui/ui.js';
 import type { RadianceClient } from '../../shared/contract.ts';
 import { PAGE_ICONS } from './buttons.ts';
 import { styledRoot } from './styles.ts';
+import { tagsPresetNote } from './tags-preset.ts';
 import type { OpenedFrom } from './world-window.ts';
 
 export const TAB_ICON = icon('spark', '').replace('width="20" height="20"', 'width="20" height="20" xmlns="http://www.w3.org/2000/svg"');
@@ -32,7 +33,7 @@ export interface DrawerOptions {
   /** Selects the preset and returns the outcome in plain words. */
   turnOn(): Promise<string>;
 }
-export interface Drawer { dispose(): void }
+export interface Drawer { refresh(): void; dispose(): void }
 
 export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: DrawerOptions): Drawer {
   const tab = ctx.ui.registerDrawerTab({
@@ -55,7 +56,8 @@ export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: Dra
     const outcome = `<p class="said" role="status"${said ? '' : ' hidden'}>${esc(said)}</p>`;
     if (!chatId) return `<section class="state"><strong>No chat is open</strong><p>Open a chat to see its story. The workspace opens without one too, with the settings new chats start from.</p>${outcome}</section>`;
     if (presetActive) return `<section class="state is-on"><strong>On in this chat</strong><p>It runs with the preset “${esc(presetName ?? 'Radiance Within')}”.</p>${outcome}</section>`;
-    return `<section class="state is-off"><strong>Off in this chat</strong><p>${presetName ? `This chat uses the preset “${esc(presetName)}”.` : 'The Radiance Within preset is not in use.'} Story replies update nothing until a Radiance Within preset is in use.</p>
+    const note = tagsPresetNote(client);
+    return `<section class="state is-off"><strong>Off in this chat</strong><p>${note ? esc(note) : presetName ? `This chat uses the preset “${esc(presetName)}”.` : 'The Radiance Within preset is not in use.'} Story replies update nothing until a Radiance Within preset is in use.</p>
       <button type="button" class="btn is-main" data-do="preset" data-key="preset"${busy ? ' disabled' : ''}>${icon('power')}Use the Radiance Within preset</button>${outcome}</section>`;
   }
   function draw() {
@@ -112,5 +114,5 @@ export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: Dra
   ];
   draw();
   void check();
-  return { dispose() { disposed = true; clearTimeout(timer); for (const stop of undo) stop(); tab.destroy(); } };
+  return { refresh, dispose() { disposed = true; clearTimeout(timer); for (const stop of undo) stop(); tab.destroy(); } };
 }

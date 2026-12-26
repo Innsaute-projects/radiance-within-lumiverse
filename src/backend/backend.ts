@@ -108,7 +108,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
       } else if (story && !dry) {
         // The views may still believe otherwise: a preset is selected without a word to extensions.
         const chat = user.loadedChat(context.chatId);
-        if (chat?.context.presetActive) chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false });
+        if (chat?.context.presetActive) chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false, ...(preset?.tags ? { presetTags: true as const } : {}) });
       }
     } catch (error) {
       if (isStopped(error)) return messages;

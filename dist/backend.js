@@ -30125,7 +30125,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.4.1",
+  version: "0.4.2",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -30291,6 +30291,7 @@ function convertPreset(stPreset, name) {
 function isRadiancePreset(preset) {
   return !!preset && (names2.includes(preset.name) || olderNames.includes(preset.name));
 }
+var madeOfTags = (preset) => preset.name === frameName || (preset.prompt_order ?? []).some((block) => block.content?.includes("[[prompt1]]"));
 var carriesMark = (metadata) => typeof metadata?.release === "string";
 var releaseOf = ({ name }) => names2.includes(name) ? name : null;
 function fingerprint(preset) {
@@ -31544,7 +31545,7 @@ class UserSession {
   async preset(id) {
     let found = this.presets.get(id);
     if (!found) {
-      found = this.spindle.presets.get(id, this.userId).then((preset) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false }));
+      found = this.spindle.presets.get(id, this.userId).then((preset) => preset && (isRadiancePreset(preset) ? { id, name: preset.name, ours: true, preset } : { id, name: preset.name, ours: false, ...madeOfTags(preset) ? { tags: true } : {} }));
       this.presets.set(id, found);
       found.catch(() => this.presets.delete(id));
     }
@@ -31664,7 +31665,8 @@ class UserSession {
       branchedFrom: typeof metadata.branched_from === "string" ? metadata.branched_from : null,
       presetName: preset?.name || null,
       presetActive: preset?.ours === true,
-      ...presetBound === undefined ? {} : { presetBound }
+      ...presetBound === undefined ? {} : { presetBound },
+      ...preset?.tags ? { presetTags: true } : {}
     };
   }
   loadedChat(chatId) {
@@ -32459,7 +32461,7 @@ function startBackend(spindle2) {
       } else if (story && !dry) {
         const chat = user.loadedChat(context.chatId);
         if (chat?.context.presetActive)
-          chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false });
+          chat.setContext({ ...chat.context, presetName: preset?.name || null, presetActive: false, ...preset?.tags ? { presetTags: true } : {} });
       }
     } catch (error) {
       if (isStopped(error))

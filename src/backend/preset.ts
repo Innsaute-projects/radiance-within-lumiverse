@@ -9,6 +9,7 @@
 // A backend cannot choose the active preset. installPreset returns the preset id and the frontend
 // selects it with the host action `switch_preset`.
 import type { PromptBlockDTO, SpindleAPI, UserPresetCreateDTO, UserPresetDTO } from 'lumiverse-spindle-types';
+import { frameName } from '#up/release/frame.js';
 import { inspectMessages, olderReleaseNames, releaseName, releaseNames, releaseOptional, releaseSections } from '#up/release/contract.js';
 import fullPreset from '#up/release/Radiance Within Holo Alpha 1.json';
 import raysPreset from '#up/release/Radiant Rays V3.4.json';
@@ -139,6 +140,9 @@ export function convertPreset(stPreset: any, name: string): UserPresetCreateDTO 
 export function isRadiancePreset(preset: { name: string } | null): boolean {
   return !!preset && (names.includes(preset.name) || olderNames.includes(preset.name));
 }
+/** A preset whose text the original fills in: one with Megumin's tags, by upstream's own sign (megumin-preset.js), or Dev mode's. */
+export const madeOfTags = (preset: { name: string; prompt_order?: { content?: string }[] }): boolean =>
+  preset.name === frameName || (preset.prompt_order ?? []).some(block => block.content?.includes('[[prompt1]]'));
 /** What convertPreset leaves on a preset. It only counts where the name cannot be read. */
 export const carriesMark = (metadata: any): boolean => typeof metadata?.release === 'string';
 

@@ -29,6 +29,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | The Preset page always offers the three presets, each with "Use this preset", and marks the one in use. The token popover measures that one. | The original offers them there only for the preset that Dev mode fills. Otherwise you download the file and import it. |
 | There is a drawer tab: on or off in this chat, the workspace, World State, Quick access, missing permissions. | It stands in for SillyTavern's Extensions page. |
 | It tells you when a preset bound to the chat, character, persona or connection goes before the one you chose. | SillyTavern's selected preset cannot be overruled that way. |
+| When the preset in use is made of `[[tags]]`, it says so and names the button for one that works: in the drawer tab, the World State window and the workspace, and once in a notice when a story reply is asked for. Not for Megumin Suite's own preset while Megumin Suite runs. How to take it out: [below](#the-message-for-tags-presets). | The original fills these tags in; the port does not (see "Left out"). Players of the port loaded the original's preset file for SillyTavern ("Radiance Within V1.0 Alpha", from Discord; nearly Megumin Suite V11's own), saw only "off", and did not know why. |
 | Texts say Lumiverse instead of SillyTavern, and "preset editor" instead of "Prompt Manager". | It is where you are. |
 
 ### In the chat
@@ -146,7 +147,7 @@ twice, and two windows that save the same story are told about it in the origina
 
 ## 4. Patches to the original's files
 
-51 small text replacements in 19 files, made while building. Each must match exactly once, or the build stops. The full list
+53 small text replacements in 19 files, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -154,7 +155,19 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
+| One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+
+### The message for `[[tags]]` presets
+
+Added in 0.4.2 at the owner's wish. It only shows text: no prompt, save or preset is touched, so it can go without a trace.
+To take it out, `git revert` the commit "0.4.2: says why a preset made of [[tags]] is off". If later changes are in the way, by hand:
+
+1. Delete `src/frontend/inchat/tags-preset.ts` and `tests/preset/tags.test.ts`.
+2. Undo the parts that have `presetTags`, `presetNote`, `madeOfTags`, `tagsPresetNote` or `attachTagsNotice` in `src/`, the
+   two patches under "A preset made of [[tags]]" in `scripts/patches.ts`, and the checks "a preset made of [[tags]]" in
+   `tests/inchat/browser.ts` and `tests/workspace/browser.ts`. The type check names what still points to them.
+3. Take out its row under "Setup and presets", its row in the table above and this section, and count 51 patches again.
 
 ## 5. Not changed
 

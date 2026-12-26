@@ -12,6 +12,7 @@ import type { Readers } from './readers.ts';
 export type FramePlace = 'window' | 'sheet' | 'modal' | 'dock';
 export interface FrameServices {
   readers: Readers;
+  presetNote(): string | null;
   memory: BrowserMemory;
   view: PanelView;
   openPage(page: string | null): void;
@@ -73,7 +74,7 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
   const pageButton = part('.radiance-hud-page'), sizeButton = part('.radiance-hud-size');
 
   const panel = createWorldPanel({
-    content, scroller: scroller ?? (() => host), readers, memory: services.memory, view: services.view, openPage: services.openPage,
+    content, scroller: scroller ?? (() => host), readers, presetNote: services.presetNote, memory: services.memory, view: services.view, openPage: services.openPage,
     turnOn: services.turnOn,
   });
   pageButton.addEventListener('click', () => services.openPage(panel.page()));

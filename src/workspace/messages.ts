@@ -23,6 +23,8 @@ export interface ChatPage {
   room: 'panel' | 'tab' | 'none' | 'covered';
   /** Which lines of dialogue were colored (native-dialogue.js, inspect). */
   dialogue: { assignment: string; index: number; color: string; before: string | null }[];
+  /** Why the preset in use does not count, when it is made of [[tags]] (inchat/tags-preset.ts). */
+  presetNote?: string | null;
 }
 
 /** A shipped preset as the Preset page's card and the token popover show it (release/version-store.js and engine-format.js). */
