@@ -36,3 +36,4 @@
 2026-12-26  D-34: `main` with 0.4.1 is pushed (user); only `main`, no tags; everything after that needs a new word
 2026-12-26  D-35: a message for presets made of `[[tags]]` (the original's SillyTavern file from Discord), with the optional field `ChatContext.presetTags`; how to take it out is in CHANGES.md (user; adds to D-7)
 2026-12-26  D-36: the flicker bugs are mended before the next push, also where the original has them: the blank workspace at a switch and the star's dark flash (user; adds to D-33)
+2026-12-26  D-37: `main` with 0.4.2 is pushed as the branch `test-0.4.2`, for a try on the user's phone (user); `main` itself waits; the branch goes once `main` is pushed
