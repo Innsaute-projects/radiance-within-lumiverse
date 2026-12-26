@@ -142,3 +142,10 @@
 2026-12-26 11:37:33	9	verify	CONCERNS 1
 2026-12-26 11:37:46	9	done	9cc3974 verified (round 2, CONCERNS 1): the workspace hears when a late check is done, fixed by orch at the merge
 2026-12-26 11:50:34	orch	note	wave 3 merged: check --browsers --e2e PASS in one run, seams PASS; scope: the post-history block in 3 presets (D-13), rw:updated after a late check (D-20); baseline 04c6f50 (now baseline-v5) -> 270e0e4
+2026-12-26 11:51:27	10	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab56fd72d6ea371aa, branch worktree-agent-ab56fd72d6ea371aa
+2026-12-26 12:08:06	10	built	OS-1: memory regex script; check PASS, scope UNCHANGED, lab ok; see tasks/task-10.report.md
+2026-12-26 12:09:09	10	verify	CONCERNS 3
+2026-12-26 12:09:31	10	note	verify: 1 (a stray open block takes the story up to a later one) and 2 (a refused create is retried with every reply) are defects, sent to the owner; 3 is wording: edited means the pattern
+2026-12-26 12:12:31	10	built	review fixes 1-3; check PASS
+2026-12-26 12:12:59	10	verify	CONCERNS 2
+2026-12-26 12:13:24	10	done	9f40e79 verified (round 2, CONCERNS 2): 4 (a passing failure rests until a restart) fixed by orch at the merge: again after ten minutes; 5 (a comment inside a bare block) accepted, as upstream's filter

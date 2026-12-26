@@ -1,0 +1,41 @@
+CONCERNS 3
+Reviewed 46a115e..e6cdffb
+Every source change ties to OS-1 (D-15, D-20). Uncommitted in the worktree: only dist/. No frozen item changed, so no approvals file is needed; the repro moved into tests/engine/memory.test.ts.
+Concerns (all by reading only):
+1. Story can go missing from the memory: the part of FIND for blocks outside a comment, memory-script.ts. A block opened without a comment and never closed is paired with the next end tag of the same name anywhere later in the message, before the "first empty line" rule gets a turn. Sequence: a reply has a stray <Seeds_Update>, goes on with story, then ends with the proper hidden comment that has a Seeds_Update of its own. The story in between goes, the comment's opening goes with it, and blocks after that point which only go inside a comment (CYOA, Character_Sheet, World_State, custom blocks) would stay in the memory. The saved chat is not touched.
+2. A create that is refused is tried again with every story reply and every opened chat, not "at the next start" as W5.md's table says: the catch in guardMemory, user-session.ts, clears the promise. With a player's imported copy of the same script_id this never settles: each time the whole script list is read and the same warning is logged. The player sees nothing on the page, while that copy may be off or have another pattern, so secrets may still enter the memory.
+3. "Edited" is judged by find_regex alone: keepMemoryScript. A player who changed something else in the script (placement, flags, replacement, scope) and left the pattern gets the new pattern written into it with the next update of the extension. With a placement added by the player, that new pattern then acts there too. The report and the comment say that an edited one is not written to.
+Looked at beyond their own case without a concern: the settings record against page patches (null, foreign value, times), the settings going to all pages, two calls at once, the guard not awaited in intercept, dry runs, permission granted while a chat is open, two accounts, the manifest list against the drawer's.
+Design choices:
+- All hidden update blocks are kept out of the memory, not only the secrets (D-15, W5).
+- The script is added without asking the player, as a global script for all chats of the account, also those without Radiance Within, and also when "Vectorize chat messages" is off (W5).
+- It is made only while a Radiance Within preset is in use, at a story reply or when a chat is opened; switching the preset on in an open chat waits for the next reply (W5).
+- Switched off stays off, and a changed pattern is never written over (W5).
+- Deleted stays deleted, with no way back in the extension (W5; per plan, but doubtful: somebody who deletes it by mistake has secrets in the memory again and is told nothing).
+- When the settings are lost and a script of ours is there, it is taken as it is; if its pattern is an older one it counts as edited and is never updated again, without a word (W5; per plan, but doubtful for the same reason).
+- The script stays when the extension is switched off or removed (W5).
+- Without the permission only the drawer's list says so; nothing is logged. After the update an admin has to allow it once (W5).
+- Memory from before stays as it is until the player presses "Recompile Memories" in each chat; the port does not start it, as it can cost money (W5).
+- A block cut off inside a comment takes everything up to the end of the message (W5).
+- Outside a comment only updates and secrets go; CYOA, Character_Sheet and World State stay, thoughts in <Blocks> go although the reader sees them (W5).
+- A World_Update beginning with "[" stays, as the reader sees it; any other block beginning with "[" goes (the owner, narrower than W5's pattern, following upstream).
+- A row that already has today's pattern counts as ours even if the record is older (the owner).
+- A permission change does not start a second check when one has already succeeded or is running (the owner, against W5).
+- Still open by design: hidden lines of the latest replies go into the search for memories and to the embedding provider; summaries and Council still read them (W5; the text for CHANGES.md is in the report).
+- By the report, the vectorized memory itself was not tried in the lab (no embedding endpoint); only the host's own regex function was run.
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed e6cdffb..9f40e79
+Every change ties to concerns 1 to 3. Uncommitted in the worktree: only dist/. By the report, the changed pattern was not run in the lab again.
+Earlier concerns:
+1. Resolved: a block left open stops at the next comment or the next opening of its own name, and the comment behind it goes whole.
+2. Resolved: a refusal is tried once for each start, and again after a permission change.
+3. Settled as wording by the orchestrator: edited means the pattern. The comment and the report now say so.
+New concerns (by reading only):
+4. A passing failure now counts like a lasting refusal: guardMemory, user-session.ts. If the first try fails for a reason that would soon be gone (Lumiverse busy, a call that times out), nothing is tried again until the extension restarts or a permission changes. Every reply until then goes into the memory with its secrets; one line in the log is all there is. Before this fix the next reply tried again.
+5. A properly closed block outside a comment that has a "<!--" inside it is now treated as left open: FIND, memory-script.ts. It goes only up to that comment or an earlier empty line; what follows, up to its end tag, stays in the memory, secrets included. Before this fix it went whole. Rare, as it takes a block without its own comment and a comment inside; upstream's secret filter also stops at a comment.
+Looked at beyond their own case without a concern: several permission changes in a row, one arriving while a try is running, the permission taken away during a try.
+New design choices:
+- A failed try rests until the next start or any permission change, whatever the reason was (the orchestrator's fix request, the owner's form of it; doubtful for passing failures, see 4).
+- A script whose other fields the player changed still gets a new pattern, and nothing else is written (the orchestrator; doubtful only where the player added a placement, as the new pattern then acts there too).
+- A block left open loses its lines up to the next comment, the next opening of its name or the first empty line; secret lines after an empty line stay (the owner, W5 for the empty line; upstream goes on past it for lines that look like secrets).
