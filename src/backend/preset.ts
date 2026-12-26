@@ -2,7 +2,9 @@
 //
 // Upstream ships SillyTavern Chat Completion presets. convertPreset turns one into what Lumiverse's
 // own "import preset" stores (frontend/src/lib/loom/service.ts: importFromSTPreset, then
-// marshalPreset), so an installed preset and one imported by hand look the same.
+// marshalPreset), so an installed preset and one imported by hand look the same, except for one block: the card's
+// post-history instructions. Lumiverse's import leaves a text of its own there, which is empty and sends nothing,
+// and puts the card's text at the very end of the request. SillyTavern puts it where that block stands.
 //
 // A backend cannot choose the active preset. installPreset returns the preset id and the frontend
 // selects it with the host action `switch_preset`.
@@ -37,12 +39,12 @@ const MARKERS: Record<string, [marker: string, name: string]> = {
   dialogueExamples: ['dialogue_examples', 'Example Messages'],
   main: ['main_prompt', 'Main Prompt'],
   enhanceDefinitions: ['enhance_definitions', 'Enhance Definitions'],
-  jailbreak: ['jailbreak', 'Post-History Instructions'],
+  jailbreak: ['post_history_instructions', 'Post-History Instructions'],
   nsfw: ['nsfw_prompt', 'NSFW Prompt'],
 };
 /** Markers whose content the host takes from elsewhere. The others keep their own text. */
 const STRUCTURAL = new Set(['chat_history', 'world_info_before', 'world_info_after', 'char_description',
-  'char_personality', 'persona_description', 'scenario', 'dialogue_examples']);
+  'char_personality', 'persona_description', 'scenario', 'dialogue_examples', 'post_history_instructions']);
 
 // Lumiverse's defaults for a Loom preset.
 const SAMPLERS = { enabled: true, maxTokens: null, contextSize: null, temperature: null, topP: null, minP: null,
@@ -147,16 +149,23 @@ const releaseOf = ({ name }: { name: string }): string | null => names.includes(
 // adds are not text. An optional card may be switched on or off, as upstream allows.
 function fingerprint(preset: { prompt_order?: any[]; prompts?: any }): string {
   const text = (value: unknown) => String(value ?? '').replace(/\r\n?/g, '\n');
-  const blocks = (preset.prompt_order ?? []).map((block: any) => [
-    block.marker ?? null,
-    block.marker && STRUCTURAL.has(block.marker) ? '' : text(block.content),
-    block.marker ? '' : block.role ?? 'system',
-    optional.has(block.id) ? 'optional' : block.enabled !== false,
-    // Where a marker sits is its place in the list.
-    block.marker ? '' : block.position ?? 'pre_history',
-    block.position === 'in_history' ? block.depth ?? 0 : 0,
-    block.injectionTrigger ?? [],
-  ]);
+  const blocks = (preset.prompt_order ?? []).map((block: any) => {
+    // The older form of the post-history block, which Lumiverse's import and earlier versions of this port leave,
+    // is empty and sends nothing. With a text of its own it is somebody's edit.
+    const marker = block.marker === 'jailbreak' && !block.content ? 'post_history_instructions' : block.marker ?? null;
+    return [
+      marker,
+      marker && STRUCTURAL.has(marker) ? '' : text(block.content),
+      marker ? '' : block.role ?? 'system',
+      optional.has(block.id) ? 'optional' : block.enabled !== false,
+      // Where a marker sits is its place in the list.
+      marker ? '' : block.position ?? 'pre_history',
+      block.position === 'in_history' ? block.depth ?? 0 : 0,
+      block.injectionTrigger ?? [],
+      // A block limited to some characters is left out for all the others.
+      block.characterTagTrigger ?? [],
+    ];
+  });
   const behavior = { ...BEHAVIOR, ...preset.prompts?.promptBehavior };
   const completion = { ...COMPLETION, ...preset.prompts?.completionSettings };
   return JSON.stringify([
@@ -184,16 +193,26 @@ export async function presetEdited(spindle: SpindleAPI, userId: string, presetId
   return !!preset && isRadiancePreset(preset) && differs(preset);
 }
 
+/** How Lumiverse sends a preset: a profile's switches go over its own, and it may send no system messages. */
+export function sentAs(preset: { prompt_order?: any[]; prompts?: any } | undefined, states: Record<string, boolean> = {}) {
+  return {
+    system: preset?.prompts?.completionSettings?.useSystemPrompt === false ? 'user' as const : 'system' as const,
+    order: (preset?.prompt_order ?? []).map((block: any) => ({ identifier: block.id, enabled: states[block.id] ?? block.enabled !== false })),
+  };
+}
+
 /**
  * Upstream's check of a story request (release-runtime.js): every section of the shipped preset has to be in it once
- * and in order. Null when there is nothing to compare with.
+ * and in order. states: the switches of a profile. Null when there is nothing to compare with.
  */
-export function checkRequest(preset: UserPresetDTO, messages: readonly unknown[], user: string, char: string): { state: 'complete' | 'incomplete'; ok: boolean; fieldsChecked: number; failed: string[]; mode: 'release' } | null {
+export function checkRequest(preset: UserPresetDTO, messages: readonly unknown[], user: string, char: string, states: Record<string, boolean> = {}): { state: 'complete' | 'incomplete'; ok: boolean; fieldsChecked: number; failed: string[]; mode: 'release' } | null {
   const release = releaseOf(preset);
   if (!release) return null;
-  const order = (preset.prompt_order ?? []).map((block: any) => ({ identifier: block.id, enabled: block.enabled !== false }));
+  const { system, order } = sentAs(preset, states);
   // Lumiverse sends every block without the empty lines around it (normalizePromptBlockText).
-  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section: any) => ({ ...section, content: section.content.trim() }));
+  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section: any) => ({
+    ...section, content: section.content.trim(), role: section.role === 'user' || section.role === 'assistant' ? section.role : system,
+  }));
   const checked = inspectMessages(messages, sections, user, true, char);
   return { state: checked.ok ? 'complete' : 'incomplete', ...checked, mode: 'release' };
 }
@@ -221,6 +240,24 @@ export interface InstallOptions {
   presetId?: string;
 }
 
+/**
+ * A copy nobody edited, from Lumiverse's import or an earlier version, has the post-history block in its older form.
+ * Only that block is rewritten; it keeps its id, which profiles go by.
+ */
+async function bringUpToDate(spindle: SpindleAPI, userId: string, preset: UserPresetDTO): Promise<void> {
+  if (!preset.prompt_order.some(block => block.marker === 'jailbreak')) return;
+  try {
+    await spindle.presets.update(preset.id, {
+      expected_cache_revision: preset.cache_revision,
+      // Read and written back: whatever else the host keeps on a block stays with it.
+      prompt_order: preset.prompt_order.map(block => block.marker === 'jailbreak' ? { ...block, marker: 'post_history_instructions', isLocked: true } : block) as PromptBlockDTO[],
+    }, userId);
+  } catch (error) {
+    // Saved elsewhere meanwhile, or refused: the copy works as it is, and the next press tries again.
+    spindle.log.warn(`Could not bring the preset up to date: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function install(spindle: SpindleAPI, userId: string, { restore, name, presetId }: InstallOptions): Promise<InstallResult> {
   const all = await listAll(spindle, userId), used = all.find(preset => preset.id === presetId);
   const release = name && names.includes(name) ? name : (used && releaseOf(used)) ?? releaseName as string;
@@ -236,7 +273,9 @@ async function install(spindle: SpindleAPI, userId: string, { restore, name, pre
   }
   if (!restore) {
     const found = preferred ?? copies.find(preset => !differs(preset)) ?? copies[0]!;
-    return { state: differs(found) ? 'changed' : 'selected', presetId: found.id };
+    if (differs(found)) return { state: 'changed', presetId: found.id };
+    await bringUpToDate(spindle, userId, found);
+    return { state: 'selected', presetId: found.id };
   }
 
   const target = preferred ?? copies[0]!;
@@ -248,7 +287,9 @@ async function install(spindle: SpindleAPI, userId: string, { restore, name, pre
   // No `parameters`: samplers stay.
   await spindle.presets.update(target.id, {
     expected_cache_revision: target.cache_revision,
-    prompt_order: fresh.prompt_order!.map(block => ({ ...block, id: (block.marker && markerIds.get(block.marker)) || block.id })),
+    prompt_order: fresh.prompt_order!.map(block => ({
+      ...block, id: (block.marker && (markerIds.get(block.marker) ?? (block.marker === 'post_history_instructions' ? markerIds.get('jailbreak') : undefined))) || block.id,
+    })),
     prompts: {
       advancedSettings: ADVANCED,
       ...prompts,

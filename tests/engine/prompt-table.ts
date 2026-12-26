@@ -1,7 +1,7 @@
-// Shared by C-2 and C-6: the make-believe Lumiverse with the real preset, its blocks sent as the real one sends them.
-import { Table } from '../../../tests/engine/harness';
-import { PRESET } from '../../../tests/engine/fake-spindle';
-import { convertPreset, shippedPresets } from '../../../src/backend/preset';
+// The make-believe Lumiverse with the real preset, its blocks sent as the real one sends them.
+import { Table } from './harness';
+import { PRESET } from './fake-spindle';
+import { convertPreset, shippedPresets } from '../../src/backend/preset';
 
 export const COLORS = 'radiance-within-holo-dialogueColor';
 export function table({ useSystemPrompt = true, colors = false, states = {} as Record<string, boolean> } = {}) {
@@ -17,7 +17,7 @@ export function table({ useSystemPrompt = true, colors = false, states = {} as R
     const history = host.messages(chatId).filter((row: any) => row.content).map((row: any) => ({ role: row.is_user ? 'user' : 'assistant', content: row.content, __isChatHistory: true, sourceMessageId: row.id }));
     return [...texts(false), ...history, ...texts(true)];
   };
-  host.spindle.presets.getActive = async () => ({ preset_id: 'p-ours', source: 'chat', source_id: null, block_states: states });
+  host.blockStates.set('u1', states);
   return made;
 }
 export const warned = (made: Table) => made.host.toasts.filter(text => text.includes('release section'));

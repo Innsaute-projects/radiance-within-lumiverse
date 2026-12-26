@@ -69,7 +69,15 @@ describe.each([FULL, RAYS, SHORT])('conversion of %s', name => {
     expect(blocks.slice(history + 1).filter(block => !block.marker).every(block => block.position === 'post_history')).toBe(true);
     expect(blocks.filter(block => block.marker).map(block => block.marker)).toEqual(['main_prompt', 'world_info_before',
       'persona_description', 'char_description', 'char_personality', 'scenario', 'world_info_after', 'dialogue_examples',
-      'chat_history', 'enhance_definitions', 'nsfw_prompt', 'jailbreak']);
+      'chat_history', 'enhance_definitions', 'nsfw_prompt', 'post_history_instructions']);
+  });
+
+  // With no place for the card's text, Lumiverse puts it at the very end of the request.
+  test('the card\'s post-history instructions come before the release\'s last blocks', () => {
+    const at = blocks.findIndex(block => block.marker === 'post_history_instructions');
+    expect(at).toBeGreaterThan(blocks.findIndex(block => block.marker === 'chat_history'));
+    expect(at).toBeLessThan(blocks.findIndex(block => block.id === 'radiance-within-holo-planning'));
+    expect(blocks[at]).toMatchObject({ content: '', role: 'system', enabled: true, isLocked: true });
   });
 
   test('only {{user}} and {{char}} macros', () => {
@@ -149,6 +157,66 @@ describe('install', () => {
     for (const presetId of [older.id, 'gone']) expect((await installPreset(host.spindle, 'a', { presetId })).presetId).toBe(full.id);
   });
 
+  /** The post-history block as Lumiverse's own import and earlier versions of the port leave it. */
+  const older = (row: UserPresetDTO) => Object.assign((row.prompt_order as any[]).find(block => block.marker === 'post_history_instructions'), { marker: 'jailbreak', isLocked: false, id: 'the-old-id' });
+  const card = (row: UserPresetDTO) => (row.prompt_order as any[]).find(block => block.id === 'the-old-id');
+
+  test('an older copy that was not edited is brought up to date when it is used', async () => {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    const row = host.rows[0]!;
+    older(row);
+    (row.parameters as any).samplerOverrides.temperature = 0.3;
+    const rest = copy(row.prompt_order.filter(block => block.id !== 'the-old-id'));
+
+    expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(false);
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'selected', presetId: presetId! });
+    expect(card(row)).toMatchObject({ marker: 'post_history_instructions', isLocked: true, content: '', enabled: true });
+    expect(row.prompt_order.filter(block => block.id !== 'the-old-id')).toEqual(rest);
+    expect((row.parameters as any).samplerOverrides.temperature).toBe(0.3);
+    // Once is enough.
+    const revision = row.cache_revision;
+    await installPreset(host.spindle, 'a');
+    expect(row.cache_revision).toBe(revision);
+  });
+
+  // It works as it is: the next press tries again.
+  test('an older copy that cannot be written is still used', async () => {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    older(host.rows[0]!);
+    host.spindle.presets.update = async () => { throw new Error('revision conflict'); };
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'selected', presetId: presetId! });
+    expect(card(host.rows[0]!).marker).toBe('jailbreak');
+    expect(host.warnings.join('\n')).toContain('revision conflict');
+    // Asked for, a restore says that it failed.
+    expect((await installPreset(host.spindle, 'a', { restore: true })).state).toBe('unavailable');
+  });
+
+  test('an edited older copy stays as it is, and a restore brings it to the version shipped now', async () => {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    const row = host.rows[0]!, shipped = row.prompt_order[1]!.content, at = () => row.prompt_order.findIndex(block => block.id === 'the-old-id');
+    older(row);
+    const place = at();
+    row.prompt_order[1]!.content = 'changed';
+    (row.parameters as any).samplerOverrides.temperature = 0.3;
+    (row.parameters as any).customBody = { enabled: true, rawJson: '{"mine":1}' };
+    const before = copy(row);
+
+    // "Use this preset" selects it, says it was edited, and writes nothing.
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'changed', presetId: presetId! });
+    expect(row).toEqual(before);
+    expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(true);
+
+    expect(await installPreset(host.spindle, 'a', { restore: true, presetId: presetId! })).toEqual({ state: 'added', presetId: presetId! });
+    expect(at()).toBe(place);
+    expect(card(row)).toMatchObject({ marker: 'post_history_instructions', isLocked: true, content: '', enabled: true });
+    expect(row.prompt_order[1]!.content).toBe(shipped);
+    expect(row.parameters).toEqual(before.parameters);
+    expect(await presetEdited(host.spindle, 'a', presetId!)).toBe(false);
+  });
+
   test('a copy imported by hand counts', async () => {
     const host = fakeHost();
     const input = convertPreset(shippedPresets[FULL], FULL);
@@ -196,6 +264,8 @@ describe('edited check', () => {
       (row.parameters as any).samplerOverrides.temperature = 2;
     })).toBe(false);
   });
+  const card = (row: UserPresetDTO) => (row.prompt_order as any[]).find(block => block.marker === 'post_history_instructions');
+  test('the older form of the post-history block does not count', async () => expect(await edited(row => { card(row).marker = 'jailbreak'; })).toBe(false));
   test.each<[string, (row: UserPresetDTO) => void]>([
     ['text', row => { first(row).content += ' '; }],
     ['switch', row => { first(row).enabled = false; }],
@@ -205,6 +275,9 @@ describe('edited check', () => {
     ['optional text', row => { (row.prompt_order as any[]).find(block => block.id === DIALOGUE).content = ''; }],
     ['behaviour', row => { (row.prompts as any).promptBehavior.continueNudge = 'go on'; }],
     ['prefill', row => { (row.prompts as any).completionSettings.assistantPrefill = 'Sure'; }],
+    ['a limit to some characters', row => { (row.prompt_order as any[]).find(block => block.id === DIALOGUE).characterTagTrigger = ['elf']; }],
+    ['a text in the older post-history block', row => { Object.assign(card(row), { marker: 'jailbreak', content: 'Be brief.' }); }],
+    ['the post-history block switched off', row => { card(row).enabled = false; }],
   ])('%s counts', async (_, change) => expect(await edited(change)).toBe(true));
 
   test('other presets and earlier versions are never edited', async () => {

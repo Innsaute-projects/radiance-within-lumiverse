@@ -1,0 +1,9 @@
+# task-9: f27115e and uncommitted changes against baseline (04c6f50)
+# source  src/backend/chat-session.ts | 25 +++++++++++++++++++------
+# source  src/backend/preset.ts       | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-------------------
+# source  src/backend/user-session.ts | 34 ++++++++++++++++++++++++++++++++--
+# source  src/compat/context.ts       | 22 +++++++++++++++++++---
+preset_Radiance_Within_Holo_Alpha_1: 2 lines came, 2 went   tasks/scope/task-9/preset_Radiance_Within_Holo_Alpha_1.diff
+preset_Radiance_Within_Holo_Alpha_1_Experimental: 2 lines came, 2 went   tasks/scope/task-9/preset_Radiance_Within_Holo_Alpha_1_Experimental.diff
+preset_Radiant_Rays_V3.4: 2 lines came, 2 went   tasks/scope/task-9/preset_Radiant_Rays_V3.4.diff
+CHANGED 3 areas

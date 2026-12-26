@@ -21,10 +21,21 @@ const IDLE = 10 * 60_000, MAX_IDLE_CHATS = 6;
 /** When each setting was last changed, in a record of its own: no page gets it, as it would the settings and the other texts. */
 const SETTINGS_TIMES_KEY = 'radiance-within:port-settings-times';
 
+/** How long Lumiverse has to fill macros. The interceptor has 30 s, and after that the whole instruction would be lost. */
+const MACRO_WAIT = 10_000;
+
+/** With every "{{" that has no end escaped: Lumiverse would take the whole rest of the text for one macro. */
+export function closed(text: string): string {
+  const open: number[] = [];
+  for (const { 0: braces, index } of text.matchAll(/\{\{|\}\}/g)) if (braces === '{{') open.push(index); else open.pop();
+  // From the back, so that the places before stay where they are.
+  return open.reduceRight((out, at) => `${out.slice(0, at)}\\{\\{${out.slice(at + 2)}`, text);
+}
+
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
 /** bound: a binding chose it, and not the person's selection. Only there when Lumiverse was asked which preset is in use. */
-interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
+export interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
 
 /**
  * One loaded page. The client and the workspace frame in it hear the same messages, so they share the count.
@@ -75,6 +86,7 @@ export class UserSession {
   private inbox: Promise<unknown> = Promise.resolve();
   private ready: Promise<void> | null = null;
   private settingsRev = 0;
+  macroWait = MACRO_WAIT;
   /** By key, on this clock. One that is not here takes any change. */
   private changedAt = new Map<string, number>();
   /** The client that made that change. In memory only: after a restart the times decide for everybody. */
@@ -193,6 +205,36 @@ export class UserSession {
       return null;
     }
   }
+  /** The switches a profile lays over the preset of this generation. */
+  async blockStates(chatId: string, presetId: string): Promise<Record<string, boolean>> {
+    try { const active = await this.spindle.presets.getActive(chatId, this.userId); return active.preset_id === presetId ? active.block_states : {}; }
+    catch { return {}; }
+  }
+  /**
+   * The instruction of these texts, with Lumiverse's own macros filled as SillyTavern fills its. What cannot be
+   * filled stays as it is. signal: the generation's, so that Stop ends the waiting.
+   */
+  async macros(texts: string[], chatId: string, characterId: string | null, commit: boolean, signal?: AbortSignal): Promise<string> {
+    const text = texts.join('\n');
+    // Also when every "{{" is an open one: in a text without a macro Lumiverse leaves the backslashes standing.
+    if (!text.includes('{{') || signal?.aborted) return text;
+    // Each on its own: an open "{{" of one must not take a "}}" of a later one for its end.
+    const safe = texts.map(closed).join('\n');
+    if (!safe.includes('{{')) return text;
+    let timer: ReturnType<typeof setTimeout> | undefined, stopped: (() => void) | undefined;
+    try {
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('no answer')), this.macroWait);
+        stopped = () => reject(signal!.reason);
+        signal?.addEventListener('abort', stopped);
+      });
+      const { text: filled } = await Promise.race([this.spindle.macros.resolve(safe, { chatId, userId: this.userId, commit, ...(characterId ? { characterId } : {}) }), late]);
+      return filled;
+    } catch (error) {
+      if (!signal?.aborted) this.warn('Could not fill the macros', error);
+      return text;
+    } finally { clearTimeout(timer); if (stopped) signal?.removeEventListener('abort', stopped); }
+  }
   /** Presets the pages were warned about since the last one was loaded (upstream's radianceActive). */
   private warned = new Set<string>();
   /** Says once that the preset in use is not the shipped one any more. */
@@ -203,8 +245,8 @@ export class UserSession {
   }
   private toast(text: string, duration?: number, kind: 'success' | 'warning' = 'warning'): void { this.spindle.toast[kind](text, { userId: this.userId, ...(duration ? { duration } : {}) }); }
   /** Whether a story request carries the preset's sections, as upstream checks and says it. */
-  checkRequest({ preset }: PresetInfo, messages: readonly unknown[], user: string, char: string): { state: string } {
-    const result = preset ? checkRequest(preset, messages, user, char) : null;
+  checkRequest({ preset }: PresetInfo, messages: readonly unknown[], user: string, char: string, states: Record<string, boolean>): { state: string } {
+    const result = preset ? checkRequest(preset, messages, user, char, states) : null;
     if (result?.state === 'incomplete') this.toast('Radiance Within found a missing, repeated, unexpected, or reordered release section. Check the context budget and imported preset.');
     return result ?? { state: 'unverified' };
   }
@@ -276,6 +318,8 @@ export class UserSession {
     const info = current?.generationId === generationId ? current : { generationId, chatId, type: type ?? 'normal', startedAt: 0 };
     if (info === current) { this.running.delete(chatId); this.sendGenerating(info, false); }
     const chat = this.chats.get(chatId);
+    // At once, not when the chat's turn comes: a check of the request may still be waiting for its switches.
+    if (chat && info === current && outcome === 'stopped') chat.request = null;
     if (chat) chat.run(() => chat.settle(info, outcome, messageId)).catch(error => this.warn('Could not take in a reply', error));
   }
   async forgetChat(chatId: string): Promise<void> {

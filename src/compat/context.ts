@@ -84,7 +84,23 @@ export function createCompat({ chat, context, settings, saveSettings, onError }:
     get chatCompletionSettings() { return { preset_settings_openai: presetFor(context()) ?? undefined, prompts: [], prompt_order: [] }; },
     getPresetManager: () => ({ getSelectedPresetName: () => context().presetName ?? undefined, getAllPresets: () => [] }),
     saveSettingsDebounced: () => saveSettings(),
-    substituteParams: (text: unknown) => String(text ?? '').replace(/\{\{\s*(user|char)\s*\}\}/gi, (_, who: string) => who.toLowerCase() === 'user' ? names.user() : names.char()),
+    /**
+     * The macros this side knows better than Lumiverse would; the others it fills itself (UserSession.macros).
+     * upTo: the message the reply goes into, when it is one that is replaced, does not count (SillyTavern's
+     * getLastMessageId).
+     */
+    substituteParams: (text: unknown, upTo = chat.length) => {
+      const told = chat.slice(0, upTo);
+      const lastOf = (user?: boolean) => told.findLast(message => user === undefined || (message.is_user === user && !message.is_system))?.mes ?? '';
+      const group = () => context().groupId === null ? names.char() : context().characters.map(item => item.name).join(', ');
+      const values: Record<string, () => string> = {
+        user: names.user, char: names.char, bot: names.char, group, charifnotgroup: group,
+        lastmessage: () => lastOf(), lastmessageid: () => told.length ? String(told.length - 1) : '',
+        lastusermessage: () => lastOf(true), lastcharmessage: () => lastOf(false),
+      };
+      return String(text ?? '').replace(/\{\{\s*(user|char|group|charIfNotGroup|lastMessage|lastMessageId|lastUserMessage|lastCharMessage)\s*\}\}|<(user|char|bot)>/gi,
+        (_, macro?: string, tag?: string) => values[(macro ?? tag)!.toLowerCase()]!());
+    },
     setExtensionPrompt(name: string, value: string, position: number, depth: number, _scan = false, role = 0, filter?: () => unknown) {
       if (value) slots.set(name, { value: String(value), position, depth, role, filter }); else slots.delete(name);
     },
@@ -94,10 +110,11 @@ export function createCompat({ chat, context, settings, saveSettings, onError }:
 export type Compat = ReturnType<typeof createCompat>;
 
 /**
- * SillyTavern's getExtensionPrompt: every slot that goes into the chat right at its end as the system, as one
- * text in the order of the slots' names.
+ * SillyTavern's getExtensionPrompt: every slot that goes into the chat right at its end as the system, in the
+ * order of the slots' names. There they are one text, joined by line breaks; UserSession.macros joins them
+ * here, which needs to know where each one ends.
  */
-export async function storyInstructions({ slots, host }: Compat): Promise<string> {
+export async function storyInstructions({ slots, host }: Compat, upTo?: number): Promise<string[]> {
   const values: string[] = [];
   for (const name of [...slots.keys()].sort()) {
     const slot = slots.get(name);
@@ -105,5 +122,5 @@ export async function storyInstructions({ slots, host }: Compat): Promise<string
     if (slot.filter && !await slot.filter()) continue;
     if (slot.value.trim()) values.push(slot.value.trim());
   }
-  return host.substituteParams(values.join('\n'));
+  return values.map(value => host.substituteParams(value, upTo));
 }
