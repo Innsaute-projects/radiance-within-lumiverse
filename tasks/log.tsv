@@ -120,3 +120,4 @@
 2026-12-26 10:25:11	8	note	verify: 1 (untold refusal while the window loads), 2 (typing while closing), 5 (preset notice after a chat switch) are defects, sent to the owner with the flaky test; 3 and 4 accepted: rare, within the time of one save, 3 is told; 6 as designed
 2026-12-26 10:26:02	8	launched	resumed for review defects 1, 2, 5 and the flaky check; worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-a9b0a63eccac1b6ef
 2026-12-26 10:27:46	8	note	D-24 (the newest choice of a setting wins) sent to the owner as an addition to the review's fixes
+2026-12-26 10:38:04	8	parked	6b2f4bb17423029c check.sh --browsers after the review fixes and D-24, log /tmp/claude-1000/s/175805990614/scratchpad/browsers3.log
