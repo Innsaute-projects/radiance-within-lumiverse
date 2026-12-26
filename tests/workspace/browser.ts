@@ -221,6 +221,33 @@ await check('a switch draws only what it changes, and the messages stay up', asy
   assert.equal(await frame.locator('body').evaluate(() => (window as any).taken), undefined, 'the messages were not taken away');
 });
 
+await check('the menu of a phone leaves the page under it as it is', async ({ frame, page, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open('world');
+  await frame.locator('body').evaluate(() => { (document.querySelector('#page-content') as any).stays = true; });
+  const stays = () => frame.locator('body').evaluate(() => [(document.querySelector('#page-content') as any).stays, document.querySelector('.main-shell')!.hasAttribute('inert')]);
+  await frame.locator('[data-action="mobile-nav"]:visible').first().click();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await stays(), [true, true]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await stays(), [true, false]);
+});
+
+await check('messages come and go in a browser without popovers', async ({ frame, open }) => {
+  await open('world');
+  // As in Safari before 17: no such method, and the selector is an error.
+  await frame.locator('body').evaluate(() => {
+    delete (HTMLElement.prototype as any).showPopover;
+    const matches = Element.prototype.matches;
+    Element.prototype.matches = function (selector: string) { if (selector.includes('popover-open')) throw new SyntaxError(selector); return matches.call(this, selector); };
+  });
+  const toggle = frame.locator('[data-action="system:toggle"][data-system="world"]').first();
+  await toggle.click();
+  await toggle.click();
+  assert.deepEqual(await frame.locator('#toasts .toast p').allTextContents(), ['World State is off.', 'World State is on.']);
+});
+
 await check('a page drawn over another is what plain HTML would make of it', async ({ frame, open }) => {
   await open('world');
   const wrong = await frame.locator('body').evaluate(() => {

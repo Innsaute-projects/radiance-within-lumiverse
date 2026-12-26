@@ -1,4 +1,4 @@
-// ChatContext.presetTags: whether the preset in use is made of [[tags]], which nothing fills in here (inchat/tags-preset.ts).
+// ChatContext.presetTags: whether the preset in use is made of [[tags]], which nothing fills in here (src/shared/tags-preset.ts).
 import { expect, test } from 'bun:test';
 import { Table } from '../engine/harness';
 import { convertPreset, madeOfTags, shippedPresets } from '../../src/backend/preset';

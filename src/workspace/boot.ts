@@ -3,6 +3,7 @@
 import { setEngineSizes } from '#up/ui/engine-sizes.js';
 import { createViewCore } from '../core/view-core';
 import type { BackendMessage, ViewCore } from '../shared/contract';
+import { tagsPresetNote } from '../shared/tags-preset';
 import { createBridge, type WorkspaceBridge } from './bridge';
 import { draw } from './draw';
 import type { CallMethod, ChatPage, FromFrame, PresetSummary, ToFrame } from './messages';
@@ -130,7 +131,7 @@ async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<vo
   catch (error) { console.error('[Radiance Within] The workspace has no chat to work on.', error); }
   // The page draws its sidebar anew all the time; a blob keeps the long address out of its text.
   const cat = URL.createObjectURL(new Blob([fromBase64(RADIANCE_CAT.split(',')[1]!)], { type: 'image/webp' }));
-  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets, presetNote: () => chatPage.presetNote ?? null, draw };
+  window.radianceWorkspace = { bridge: workspace?.bridge, page: message.page, cat, presets, presetNote: () => tagsPresetNote(core?.snapshot.context, chatPage.megumin === true), draw };
   measure();
   await import('#up/ui/main.js');
   running = true;
@@ -165,7 +166,7 @@ window.spindleSandbox.onMessage(payload => {
       chatPage = message.chatPage;
       // Upstream's page looks for the room again when its window changes size, and draws itself if it is another one.
       if (chatPage.room !== before.room) window.dispatchEvent(new Event('resize'));
-      if (JSON.stringify(chatPage.dialogue) !== JSON.stringify(before.dialogue) || chatPage.presetNote !== before.presetNote) statusChanged();
+      if (JSON.stringify(chatPage.dialogue) !== JSON.stringify(before.dialogue) || chatPage.megumin !== before.megumin && core?.snapshot.context.presetTags) statusChanged();
     } else if (message?.type === 'ws:close-request') requestClose(message.force);
   } catch (error) { console.error('[Radiance Within] The workspace could not take in a message.', error); }
 });

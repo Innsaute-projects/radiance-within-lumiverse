@@ -12,7 +12,7 @@ import { savesMatter, type ChatPage, type FromFrame, type ToFrame } from '../wor
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
 import { continueChat } from './next-chat';
-import { tagsPresetNote } from './inchat/tags-preset';
+import { meguminRunning } from './inchat/megumin';
 import { boundPresetGoesFirst, presetInUse, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
@@ -296,7 +296,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   function finish(): void { if (!closed) modal.dismiss(); }
 
   function lookAtChat(): ChatPage {
-    const chatPage: ChatPage = { room: dockRoom(client), dialogue: inspectDialogue(), presetNote: tagsPresetNote(client) };
+    const chatPage: ChatPage = { room: dockRoom(client), dialogue: inspectDialogue(), megumin: meguminRunning() };
     told = JSON.stringify(chatPage);
     return chatPage;
   }

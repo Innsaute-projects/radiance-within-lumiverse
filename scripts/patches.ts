@@ -62,7 +62,7 @@ export const patches: readonly Patch[] = [
   {
     file: 'ui/main.js',
     find: `document.getElementById('toasts').appendChild(node);raiseToasts();`,
-    replace: `const box=document.getElementById('toasts');box.appendChild(node);if(dialog.open||!box.matches(':popover-open'))raiseToasts();`,
+    replace: `const box=document.getElementById('toasts');box.appendChild(node);if(dialog.open||!box.showPopover||!box.matches(':popover-open'))raiseToasts();`,
     why: 'taking the messages out of the top layer and putting them back draws them all anew; only over a dialog is that needed',
   },
 
@@ -175,7 +175,7 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-currency.js', `SillyTavern’s lorebook entries`, `Lumiverse’s lorebook entries`),
   say('ui/world-dock.js', `A smaller size here or a narrower chat in SillyTavern’s settings makes room.`, `A smaller size here or a narrower chat in Lumiverse’s settings makes room.`),
   say('ui/world-dock.js', `opens the window. A narrower chat in SillyTavern’s settings makes room.`, `opens the window. A narrower chat in Lumiverse’s settings makes room.`),
-  // A preset made of [[tags]] (src/frontend/inchat/tags-preset.ts).
+  // A preset made of [[tags]] (src/shared/tags-preset.ts).
   {
     file: 'ui/main.js',
     find: `\${name?\`The selected preset is “\${esc(name)}”, so\`:'Its preset is not selected, so'} story replies get none`,

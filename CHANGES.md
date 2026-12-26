@@ -162,13 +162,17 @@ is in `scripts/patches.ts`.
 ### The message for `[[tags]]` presets
 
 Added in 0.4.2 at the owner's wish. It only shows text: no prompt, save or preset is touched, so it can go without a trace.
-To take it out, `git revert` the commit "0.4.2: says why a preset made of [[tags]] is off". If later changes are in the way, by hand:
+To take it out:
 
-1. Delete `src/frontend/inchat/tags-preset.ts` and `tests/preset/tags.test.ts`.
-2. Undo the parts that have `presetTags`, `presetNote`, `madeOfTags`, `tagsPresetNote` or `attachTagsNotice` in `src/`, the
-   two patches under "A preset made of [[tags]]" in `scripts/patches.ts`, and the checks "a preset made of [[tags]]" in
-   `tests/inchat/browser.ts` and `tests/workspace/browser.ts`. The type check names what still points to them.
-3. Take out its row under "Setup and presets", its row in the table above and this section, and count 51 patches again.
+1. Delete `src/shared/tags-preset.ts`, `src/frontend/inchat/tags-notice.ts` and `tests/preset/tags.test.ts`.
+2. Undo every part that `git grep -nE 'presetTags|presetNote|madeOfTags|tagsPresetNote|tagsNote|attachTagsNotice'` shows. With
+   them go: `frameName` in `src/backend/preset.ts`, `tags` in `PresetInfo` and in `preset()` (`src/backend/user-session.ts`),
+   `megumin` in `ChatPage` (`src/workspace/messages.ts`, `src/workspace/boot.ts`, `src/frontend/workspace-window.ts`), and
+   `refresh` in what `createDrawer` returns. `meguminRunning` can stay: `megumin.ts` uses it itself.
+3. Remove the two patches under "A preset made of [[tags]]" in `scripts/patches.ts`, and the check "a preset made of [[tags]]" in
+   `tests/inchat/browser.ts` and in `tests/workspace/browser.ts`.
+4. Here: this section, the row under "Setup and presets", the row in the table above, and two off the number of patches. In
+   `README.md`, the sentence about `[[tags]]` presets.
 
 ## 5. Not changed
 

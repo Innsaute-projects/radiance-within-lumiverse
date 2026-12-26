@@ -207,3 +207,5 @@
 2026-12-26 15:42:53	14	verify	CONCERNS 3
 2026-12-26 15:44:04	14	done	0.6.6 (0.4.0): concerns 1 (approval lines) settled by docs/UPDATING.md, which now says so and CLAUDE.md with it; 2 tested (bonds.test.ts, workspace/browser.ts); 3 corrected
 2026-12-26 15:55:17	orch	note	0.4.0 (the original's 0.6.6): check --browsers --e2e PASS in one run on b1f6de2, seams PASS, scope 22 areas, all the original's; baseline 300516c (now baseline-v10) -> b1f6de2; scan of the unpushed commits clean
+2026-12-26 18:29:05	15	built	tags-preset message (3edc198) and flicker fixes, both by the orchestrator; base d48ecb1
+2026-12-26 18:36:42	15	verify	CONCERNS 7

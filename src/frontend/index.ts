@@ -16,7 +16,7 @@ import { browserMemory } from './inchat/local.ts';
 import { attachMegumin } from './inchat/megumin.ts';
 import { createReaders, type Readers } from './inchat/readers.ts';
 import { boundPresetGoesFirst, presetInUse, presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
-import { attachTagsNotice, tagsPresetNote } from './inchat/tags-preset.ts';
+import { attachTagsNotice, tagsNote } from './inchat/tags-notice.ts';
 import { attachVeil } from './inchat/veil.ts';
 import type { FrameServices } from './inchat/world-frame.ts';
 import { panelView } from './inchat/world-panel.ts';
@@ -61,7 +61,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     }
 
     // From the window, the focus goes back to the World State button, as in upstream.
-    const services: FrameServices = { readers, presetNote: () => tagsPresetNote(client), memory, view: panelView(), openPage: page => openPage(page, buttons.world()), turnOn };
+    const services: FrameServices = { readers, presetNote: () => tagsNote(client), memory, view: panelView(), openPage: page => openPage(page, buttons.world()), turnOn };
     const world = later(createWorldWindow(ctx, services, {
       toggled() { dock.place(); buttons.worldShown(world.isOpen); },
       docked: (): boolean => dock.on,
@@ -72,7 +72,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
     cleanups.push(attachMegumin(ctx, client, () => { world.refresh(); dock.refresh(); }));
     const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
-    cleanups.push(attachTagsNotice(client, drawer.refresh));
+    cleanups.push(attachTagsNotice(client, () => { drawer.refresh(); world.refresh(); dock.refresh(); }));
 
     // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
     // everything is saved again. The words are upstream's.
