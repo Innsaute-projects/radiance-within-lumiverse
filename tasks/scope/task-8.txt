@@ -1,0 +1,12 @@
+# task-8: 2785c10 against baseline (bac95b3)
+# source  src/backend/user-session.ts      |  19 ++++++---
+# source  src/core/view-core.ts            |  45 +++++++++++++++++---
+# source  src/frontend/client.ts           | 176 ++++++++++++++++++++++++++++++++++++++++++++++++++++---------------------------
+# source  src/frontend/inchat/dock.ts      |   9 +++-
+# source  src/frontend/index.ts            |  49 +++++++++++++++-------
+# source  src/frontend/workspace-window.ts |  63 ++++++++++++++++++----------
+# source  src/shared/contract.ts           |  20 +++++++--
+# source  src/workspace/bridge.ts          |   6 +--
+# source  src/workspace/messages.ts        |  15 ++++++-
+message_to_the_page_rw_snapshot: 1 lines came, 0 went   tasks/scope/task-8/message_to_the_page_rw_snapshot.diff
+CHANGED 1 areas
