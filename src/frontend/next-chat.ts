@@ -18,7 +18,7 @@ const NO_ANSWER = 'Lumiverse did not answer. Check that it is still running.';
 const NOT_SAVED = 'The new chat could not be saved. This chat is as it was.';
 const GOES_ON = 'Your story goes on here. The old chat is still in your chat list.';
 // The port's own, for what the original cannot get into.
-const leftStanding = (name: string) => `The new chat could not be finished, but “${name}” stays in your chat list, as deleting it could take this chat’s audio with it.`;
+const leftStanding = (name: string) => `The new chat could not be finished, but “${name}” is in your chat list. Do not go on there: what was tracked may be missing. This chat is as it was.`;
 const findIt = (name: string) => `Your story goes on in “${name}”. You find it in your chat list.`;
 
 /** How long each request may take, so that the whole of it always ends by itself: the frame waits for it without a limit. */
@@ -82,14 +82,18 @@ export interface NextChat {
   request?: Request;
 }
 
-/** The chats whose new one is being made. */
-const running = new Map<string, Promise<string>>();
+/** The chats whose new one is being made, and whether the window that asked for it still stands. */
+const running = new Map<string, { job: Promise<string>; wanted(): boolean }>();
 /** continueInNewChat, asked a second time for the same chat while it runs, makes one new chat and not two. */
 export function continueChat(asked: NextChat): Promise<string> {
   const id = asked.client.core?.snapshot.context.chatId;
   if (!id) return continueInNewChat(asked);
-  let job = running.get(id);
-  if (!job) running.set(id, job = continueInNewChat(asked).finally(() => running.delete(id)));
+  const before = running.get(id);
+  if (before?.wanted()) return before.job;
+  // One whose window was closed takes back what it made. The next one waits for that.
+  const job = (before ? before.job.then(() => {}, () => {}).then(() => continueInNewChat(asked)) : continueInNewChat(asked))
+    .finally(() => { if (running.get(id)?.job === job) running.delete(id); });
+  running.set(id, { job, wanted: asked.wanted });
   return job;
 }
 
@@ -99,7 +103,10 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
   const core = client.core, context = core?.snapshot.context, plan = core ? nextChatPlan(core.getContext()) : null;
   if (!plan || !context?.chatId || context.groupId !== null || !context.characterId) throw new Error(NOT_ONE);
   const { chatId, characterId } = context;
-  const busy = () => !wanted() || client.core?.snapshot.context.chatId !== chatId || client.core.snapshot.generating;
+  const told = () => JSON.stringify(client.core?.getContext().chat.map((message: any) => [message.lumiId, message.swipe_id, message.mes]));
+  const before = told();
+  // Also when something was written, edited or deleted since: the new chat would not have it.
+  const busy = () => !wanted() || client.core?.snapshot.context.chatId !== chatId || client.core.snapshot.generating || told() !== before;
   if (busy()) throw new Error(BUSY);
   // Our copy of the chat. Its numbers are the ones the records hold.
   const chat = core!.getContext().chat, from = startOf(chat, Math.max(1, count || 0)), length = chat.length;
@@ -112,10 +119,11 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
   }
   const chatPath = (id: string, rest = '') => `${encodeURIComponent(id)}${rest}`;
 
-  let old: Export, name: string;
+  let old: Export, name: string, known: string[];
+  const chatsNow = async (): Promise<{ id: string; name?: string }[]> => { const chats = await ask(`character-chats/${encodeURIComponent(characterId)}`); if (!Array.isArray(chats)) throw new Error('No list of chats.'); return chats; };
   try {
-    const [exported, chats] = await Promise.all([ask(chatPath(chatId, '/export')), ask(`character-chats/${encodeURIComponent(characterId)}`)]);
-    if (!Array.isArray(chats)) throw new Error('No list of chats.');
+    const [exported, chats] = await Promise.all([ask(chatPath(chatId, '/export')), chatsNow()]);
+    known = chats.map(item => item.id);
     old = exported as Export;
     name = nextName(old.chat.name || context.characters.find(item => item.id === characterId)?.name || '', chats.map(item => String(item?.name ?? '')));
   } catch (error) {
@@ -153,6 +161,8 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
    * first: by the edit of a message, which deletes no file.
    */
   async function undo(): Promise<boolean> {
+    // The import may have been done and only its answer lost.
+    if (!made) try { made = (await chatsNow()).find(item => item.name === name && !known.includes(item.id))?.id ?? null; } catch { /* then nobody knows of one */ }
     if (!made) return true;
     if (taken.some(hasAudio)) try {
       const copy = await ask(chatPath(made, '/export')) as Export;
@@ -165,7 +175,10 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
       return false;
     }
     await unbind?.();
-    await ask(chatPath(made), 'DELETE').catch(error => console.warn('[Radiance Within] The new chat could not be taken away again.', error));
+    try { await ask(chatPath(made), 'DELETE'); } catch (error) {
+      console.warn('[Radiance Within] The new chat could not be taken away again.', error);
+      return false;
+    }
     return true;
   }
   try {

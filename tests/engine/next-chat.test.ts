@@ -190,7 +190,7 @@ describe('the audio of the old chat', () => {
 
   test('keeps the new chat standing when they cannot let go, and says its name', async () => {
     const { host, go } = await voiced(request => request.startsWith('PATCH') || /^PUT chats/.test(request));
-    await expect(go(1)).rejects.toThrow('The new chat could not be finished, but “Mira - Part 2” stays in your chat list, as deleting it could take this chat’s audio with it.');
+    await expect(go(1)).rejects.toThrow('The new chat could not be finished, but “Mira - Part 2” is in your chat list.');
     await host.settle(80);
     expect(host.chats.size).toBe(2);
     expect([...host.audio]).toEqual(['voice-1']);
@@ -246,6 +246,48 @@ describe('asked twice', () => {
     await host.settle(80);
     expect(host.requests.filter(request => request === `GET chats/${chat}/export`)).toHaveLength(1);
     expect(host.chats.size).toBe(4);
+  });
+
+  test('from a window opened anew, it is made for that one, after the first has taken its chat back', async () => {
+    const { host, chat, view } = await story({ replies: REPLIES.slice(0, 2) });
+    let release = () => {}, wanted = true;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    host.stall = request => request.startsWith('PATCH') ? held : undefined;
+    const ask = (count: number, wanted: () => boolean) => continueChat({ ctx: view.page.ctx, client: view.client, state: sent(view), count, wanted, request: host.fetch('u1') });
+    const first = ask(1, () => wanted).catch(error => error.message);
+    await host.settle(80);
+    wanted = false;
+    const second = ask(2, () => true);
+    release();
+    expect(await first).toBe('The new chat could not be saved. This chat is as it was.');
+    expect(await second).toBe('Mira - Part 2');
+    await host.settle(80);
+    expect(host.chats.size).toBe(2);
+    expect(host.messages(open(view))).toHaveLength(4);
+    expect(open(view)).not.toBe(chat);
+  });
+});
+
+describe('what cannot be seen from the answers', () => {
+  test('a message sent meanwhile is not lost: the new chat is taken back', async () => {
+    const { host, chat, go } = await story({ replies: REPLIES.slice(0, 2) });
+    host.stall = request => { if (!request.startsWith('PATCH')) return; host.say(chat, 'From my phone.'); return new Promise(resolve => setTimeout(resolve, 100)); };
+    await expect(go(1)).rejects.toThrow('The new chat could not be saved.');
+    expect([...host.chats.keys()]).toEqual([chat]);
+    expect(host.last(chat).content).toBe('From my phone.');
+  });
+
+  test('a chat whose import lost its answer is found and taken back', async () => {
+    const { host, chat, go } = await story({ replies: REPLIES.slice(0, 2) }), send = host.fetch('u1');
+    await expect(go(1, { request: async (url, init) => { const answer = await send(url, init); if (url.endsWith('/import')) throw new Error('timeout'); return answer; } })).rejects.toThrow('The new chat could not be saved.');
+    expect([...host.chats.keys()]).toEqual([chat]);
+  });
+
+  test('one that cannot be deleted is named', async () => {
+    const { host, go } = await story({ replies: REPLIES.slice(0, 2) });
+    host.refuse = request => /^(PATCH|DELETE chats)/.test(request);
+    await expect(go(1)).rejects.toThrow('but “Mira - Part 2” is in your chat list. Do not go on there');
+    expect(host.chats.size).toBe(2);
   });
 });
 
