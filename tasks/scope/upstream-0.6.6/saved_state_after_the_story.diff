@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -313,4 +313,5 @@
+  "writing.window": "10",
+  "writing.ignore": [],
++ "writing.own": [],
+  "world.notes": "A note."
+ }

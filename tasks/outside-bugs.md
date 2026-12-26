@@ -1,6 +1,6 @@
 # Bugs in other people's projects: checked, and ready to post
 
-Checked on 26 December 2026. Nothing was posted. Line numbers of Radiance Within are those of its newest version, 0.6.4 (25 December), which still has all five; those of Lumiverse are 1.3.0, and the files concerned are the same on `staging` (c22db50).
+Checked on 26 December 2026. Nothing was posted. Line numbers of Radiance Within are those of 0.6.4 (25 December); its newest version, 0.6.6, still has all five; those of Lumiverse are 1.3.0, and the files concerned are the same on `staging` (c22db50).
 
 ## Verdicts
 
@@ -17,7 +17,7 @@ Checked on 26 December 2026. Nothing was posted. Line numbers of Radiance Within
 3. `ui.layout` gives zeros: **confirmed by running** (the real `state-selectors.ts` with the class names of a production build).
 4. `match: { isDryRun }` never matches: **confirmed by running** (the real pipeline). `isDryRun: false` is worse than useless: the interceptor never runs at all.
 
-None is "not a bug", none is fixed on staging or in 0.6.4.
+None is "not a bug", none is fixed on staging or in 0.6.6.
 
 **Duplicates:** none found. Radiance Within has no issues or pull requests at all. In Lumiverse, all 69 issue titles, the titles of the newest 100 pull requests, and searches for the terms concerned were looked at. The closed #544 repairs one consequence of number 2, not its cause.
 
@@ -95,7 +95,7 @@ Found while porting an extension to Lumiverse.
 
 **Title:** Character thoughts use Holo Alpha 1's wording when Radiant Rays V3.4 is selected
 
-Version: 0.6.3, and the code is the same in 0.6.4.
+Version: 0.6.3, and the code is the same in 0.6.6.
 
 **What happens**
 
@@ -188,7 +188,7 @@ Found while porting an extension to Lumiverse.
 
 **Title:** Two places keep showing the old state: the Character State tab during Regenerate, and the workspace after a dialog
 
-Version: 0.6.3, and the code is the same in 0.6.4.
+Version: 0.6.3, and the code is the same in 0.6.6.
 
 ### 1. Character State tab during Regenerate
 
@@ -226,7 +226,7 @@ I tried this with the real workspace page in jsdom, not in a browser. Both found
 
 **Title:** Quick access: focus leaves the World State window, and the menu may close at once on phones
 
-Version: 0.6.3, and the code is the same in 0.6.4. Both are small.
+Version: 0.6.3, and the code is the same in 0.6.6. Both are small.
 
 ### 1. Escape doesn't close the World State window after "Use the Radiance Within preset"
 

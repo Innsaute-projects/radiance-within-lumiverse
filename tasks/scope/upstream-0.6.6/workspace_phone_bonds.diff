@@ -1,0 +1,18 @@
+--- baseline
++++ now
+@@ -275,5 +275,6 @@
+          button.btn.small [55,5261,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
+           svg [66,5270,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         button.btn.small.text-danger [134,5261,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
++         button.btn.small [134,5261,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
++         button.btn.small.text-danger [231,5261,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
+        article.b-person [36,5327,316,328] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+         header [55,5344,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -324,5 +325,6 @@
+          button.btn.small [55,5604,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
+           svg [66,5612,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         button.btn.small.text-danger [134,5604,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
++         button.btn.small [134,5604,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
++         button.btn.small.text-danger [231,5604,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
+       div.s-card-actions [36,5673,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        button.btn.secondary [36,5673,146,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Add a person

@@ -1,14 +1,14 @@
 # Changes from the original
 
 Everything that differs between this port and the original
-[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.4 (commit `41be75b`).
+[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.6 (commit `b2a4a23`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
 seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 124 of its 129 script files run in the port as they are, 19 of them with
+- The original's code is in `upstream/`, unedited. 127 of its 132 script files run in the port as they are, 19 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.

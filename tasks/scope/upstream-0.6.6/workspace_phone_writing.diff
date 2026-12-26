@@ -1,0 +1,173 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,2278] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,2278] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,2776] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,2776] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -57,5 +57,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,2278] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,2776] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -70,5 +70,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,2216] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,2714] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,78,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -77,70 +77,82 @@
+       svg [204,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
+       span [226,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
+-    div.page-heading [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     div [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.page-heading [16,139,356,126] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div [16,139,356,126] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       h1 [16,139,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Writing Check
+-      p [16,186,356,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px A quiet look at recent replies for the habits the Writing Style already warns about.
+-    section.panel.sys-switch [16,264,356,84] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     div.panel-body [17,265,354,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row.sys-row.is-on [41,280,306,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-copy [41,280,246,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.setting-label [41,280,246,52] rgb(230, 234, 240) rgba(0, 0, 0, 0) 16px Writing Check Toggle
+-         svg [41,284,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 16px 
+-         span.sys-state [41,310,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-          b.is-now [41,310,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-          b [87,311,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-       button.switch.on [305,294,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-        span [326,298,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    div.wk-page [16,372,356,1765] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     section.panel [16,372,356,573] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,373,354,212] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,392,316,173] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        h2 [36,392,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Writing check
+-        p [36,422,316,143] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Reads this chat’s recent story replies in the background for the habits the Radiance Within Writing Style already names. It runs here in the workspace’s own code: no model is called, nothing is sent anywhere and no reply is ever changed.
+-      div.panel-body [17,585,354,359] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row [36,604,316,161] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,604,256,143] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,604,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Quiet reminder for the next reply
+-         p [36,631,256,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px When a habit keeps coming back, the next roleplay reply receives a short note that points to the preset’s own rule. It is never shown in the chat, and an OOC reply ignores it.
+-        button.switch.on [310,663,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,667,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row [36,765,316,160] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,797,217,97] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,797,217,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Replies checked
+-         p [36,824,217,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px How far back the check reads. Most habits count only when they return across these replies.
+-        div.segmented [271,782,81,126] rgb(248, 245, 236) rgb(13, 29, 48) 16px 
+-         button [276,787,59,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px Last 6
+-         button.selected [276,827,64,37] rgb(255, 243, 213) rgba(217, 225, 231, 0.13) 13px Last 10
+-         button [276,866,67,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px Last 20
+-     section.panel [16,969,356,396] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,970,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,989,104,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        h2 [36,989,104,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px What it found
+-      div.panel-body [17,1033,354,331] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.s-empty [36,1052,316,204] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        svg [177,1091,34,34] rgb(244, 210, 145) rgba(0, 0, 0, 0) 16px 
+-        h3 [61,1139,266,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Nothing stands out
+-        p [61,1173,266,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Read the last 2 story replies of this chat. No habit returns often enough to note.
+-       details.s-details.wk-note [36,1274,316,52] rgb(248, 245, 236) rgb(23, 41, 59) 16px 
+-        summary [58,1275,272,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         span [58,1289,183,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px No reminder is needed now
+-         svg [314,1293,16,16] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-        div.s-details-body [58,1326,272,65] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         p [58,1326,272,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Only a habit marked “In the reminder” is sent, and none is.
+-     section.panel [16,1389,356,725] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,1390,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,1409,268,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        h2 [36,1409,268,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px How it stays out of the preset’s way
+-      div.panel-body [17,1453,354,660] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       ul.wk-scope [36,1472,316,622] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-        li [54,1472,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The narration bans (negated contrast, repeated openings, “If” openings, negative description) are read in narration only. Dialogue is exempt, as the Writing Style says.
+-        li [54,1581,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Dialogue is read only for what the preset governs there too: habitual “Wait,” openings, stock closing handoffs, and stock lines that keep returning.
+-        li [54,1690,298,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Names, status panels, hidden update blocks, relationship notices and OOC replies are left out.
+-        li [54,1777,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The word lists know English. In a story in another language, repeated phrasings, repeated openings and your message retold are still found.
+-        li [54,1886,298,208] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A word is never banned. Most habits count only when they return across several replies; a single cliché or stock ending is listed here but not sent. The reminder restates the preset’s own allowances: motivated repeats and a character’s established tics stay, a real physical effect may still be described, and no gesture or new event is added just to be different.
+-    footer.content-footer [16,2173,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,2197,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,2201,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,2197,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,2228,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,2230,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++      p [16,186,356,79] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px A quiet look at recent replies for the habits the Writing Style already warns about, and for phrases you are tired of.
++    section.panel.sys-switch [16,290,356,84] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     div.panel-body [17,291,354,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row.sys-row.is-on [41,306,306,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-copy [41,306,246,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.setting-label [41,306,246,52] rgb(230, 234, 240) rgba(0, 0, 0, 0) 16px Writing Check Toggle
++         svg [41,310,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 16px 
++         span.sys-state [41,336,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++          b.is-now [41,336,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++          b [87,337,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++       button.switch.on [305,320,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++        span [326,324,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++    div.wk-page [16,399,356,2237] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     section.panel [16,399,356,596] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,400,354,212] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,419,316,173] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h2 [36,419,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Writing check
++        p [36,448,316,143] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Reads this chat’s recent story replies in the background for the habits the Radiance Within Writing Style already names. It runs here in the workspace’s own code: no model is called, nothing is sent anywhere and no reply is ever changed.
++      div.panel-body [17,611,354,382] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-row [36,630,316,184] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,630,256,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,630,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Quiet reminder for the next reply
++         p [36,658,256,139] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px When a habit keeps coming back, the next roleplay reply receives a short note that points to the preset’s own rule. A phrase from your own list is named in it too. It is never shown in the chat, and an OOC reply ignores it.
++        button.switch.on [310,701,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [331,705,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row [36,814,316,160] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,846,217,97] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,846,217,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Replies checked
++         p [36,873,217,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px How far back the check reads. Most habits count only when they return across these replies.
++        div.segmented [271,831,81,126] rgb(248, 245, 236) rgb(13, 29, 48) 16px 
++         button [276,836,59,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px Last 6
++         button.selected [276,876,64,37] rgb(255, 243, 213) rgba(217, 225, 231, 0.13) 13px Last 10
++         button [276,916,67,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px Last 20
++     section.panel [16,1018,356,401] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,1019,354,164] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,1038,316,125] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h2 [36,1038,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Your own tired phrases
++        p [36,1068,316,95] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Add wording you have seen too often. Other forms of it count too: “smirks” also finds “smirked”, and “a shiver down his spine” finds “a cold shiver down her spine”.
++      div.panel-body [17,1183,354,235] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.wk-own [36,1202,316,197] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.wc-add [36,1202,316,94] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         input.input [36,1202,316,44] rgb(238, 240, 243) rgb(10, 26, 44) 14px 
++         button.btn [36,1256,134,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Add phrase
++          svg [52,1268,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++        p.wc-note [36,1310,316,90] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px When one of them stands in a reply, the next three replies are asked to do without it. That costs about 20 tokens each time, and nothing while none comes back.
++     section.panel [16,1444,356,396] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,1445,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,1464,104,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h2 [36,1464,104,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px What it found
++      div.panel-body [17,1508,354,331] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.s-empty [36,1527,316,204] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        svg [177,1566,34,34] rgb(244, 210, 145) rgba(0, 0, 0, 0) 16px 
++        h3 [61,1614,266,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Nothing stands out
++        p [61,1647,266,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Read the last 2 story replies of this chat. No habit returns often enough to note.
++       details.s-details.wk-note [36,1749,316,52] rgb(248, 245, 236) rgb(23, 41, 59) 16px 
++        summary [58,1750,272,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++         span [58,1764,183,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px No reminder is needed now
++         svg [314,1767,16,16] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++        div.s-details-body [58,1800,272,65] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         p [58,1800,272,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Only a habit marked “In the reminder” is sent, and none is.
++     section.panel [16,1863,356,748] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,1864,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,1883,268,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h2 [36,1883,268,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px How it stays out of the preset’s way
++      div.panel-body [17,1927,354,683] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       ul.wk-scope [36,1946,316,645] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++        li [54,1946,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The narration bans (negated contrast, repeated openings, “If” openings, negative description) are read in narration only. Dialogue is exempt, as the Writing Style says.
++        li [54,2056,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Dialogue is read only for what the preset governs there too: habitual “Wait,” openings, stock closing handoffs, and stock lines that keep returning.
++        li [54,2165,298,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Names, status panels, hidden update blocks, relationship notices and OOC replies are left out.
++        li [54,2251,298,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The word lists know English. In a story in another language, repeated phrasings, repeated openings and your message retold are still found.
++        li [54,2361,298,231] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Apart from your own list, a word is never banned. Most habits count only when they return across several replies; a single cliché or stock ending is listed here but not sent. The reminder restates the preset’s own allowances: motivated repeats and a character’s established tics stay, a real physical effect may still be described, and no gesture or new event is added just to be different.
++    footer.content-footer [16,2671,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,2695,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,2698,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,2695,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,2726,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,2728,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

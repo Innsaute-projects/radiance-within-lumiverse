@@ -7,6 +7,7 @@ import { createCore } from '../../src/core/core';
 import { preferencesKey } from '#up/preferences.js';
 import { normalizeState } from '#up/ui/workspace-state.js';
 import { projectBonds, storedBonds, valueOf } from '#up/ui/bonds-model.js';
+import { handleBondsAction } from '#up/ui/bonds-panels.js';
 import { Table, hidden } from './harness';
 import type { FakeLumiverse } from './fake-spindle';
 
@@ -168,4 +169,31 @@ test('character thoughts are asked for in the words of the preset in use', async
   host.set('u1', 'activeLoomPresetId', 'p-rays');
   const second = await table.play(chat, 'Two.', 'B.');
   expect(second.told).toContain(rays); expect(second.told).not.toContain(holo);
+});
+
+describe('two entries joined in the workspace', () => {
+  test('stay one through the save, the next prompt, a reply that uses the other name, and a swipe of it', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), { core } = view;
+    await table.play(chat, 'One.', `A.${bonds('The scarred merchant.Start: Affection 10, Trust 12 (he sold you a map)')}`);
+    await table.play(chat, 'Two.', `B.${bonds('Kadomon.Start: Affection 20, Trust 25 (he fed you)')}`);
+    const people = () => { const values = core.values()!; return projectBonds(storedBonds(values), core.services.bonds.read().replies, { fields: values['blockFields.bonds'] }).people.map((person: any) => [person.name, person.values.Trust, person.also ?? []]); };
+    expect(people().map(([name]: any) => name)).toEqual(['The scarred merchant', 'Kadomon']);
+    // What the page does with "Join them".
+    await save(core, host, values => {
+      const state: any = { nativeMode: true, values, host: { hasChat: true, bonds: core.services.bonds.read() } }, name = { value: 'Kadomon' };
+      handleBondsAction('bonds:join-save', { dataset: { name: 'Kadomon', other: 'The scarred merchant' }, closest: () => ({ dataset: {}, querySelector: () => name }) },
+        { state, modal() {}, closeModal() {}, changed() {}, render() {}, toast() {} });
+      Object.assign(values, state.values);
+    });
+    expect(people()).toEqual([['Kadomon', 12, ['The scarred merchant']]]);
+    const told = await table.peek(chat);
+    expect(told).toMatch(/\nKadomon: .*Trust 12/); expect(told).not.toContain('scarred merchant');
+    await table.play(chat, 'Three.', `C.${bonds('The scarred merchant.Trust: +4 (you kept your word)')}`);
+    expect(people()).toEqual([['Kadomon', 16, ['The scarred merchant']]]);
+    await table.redo(chat, 'swipe', `D.${bonds('Kadomon.Trust: -2 (a lie)')}`);
+    expect(people()).toEqual([['Kadomon', 10, ['The scarred merchant']]]);
+    // Another page, as after a reload.
+    expect((await table.view(chat)).core.values()!['bonds.people'].map((person: any) => person.name)).toEqual(['Kadomon']);
+    expect(table.errors()).toEqual([]);
+  });
 });
