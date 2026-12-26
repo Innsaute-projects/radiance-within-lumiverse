@@ -1,25 +1,25 @@
 # Bugs that are not the port's
 
-Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; none is fixed in the original's 0.6.6, and on 26 December 2026 none was
-fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
+Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; the original mended 1 to 4 in its
+0.6.8 (its issues 1 to 3), and on 26 December 2026 none was fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
 
 ## In Radiance Within (the original)
 
 1. **Character thoughts are asked for in the wrong preset's words.** `live-assembly.js` (`innerChatter`) takes them from the version in use in
    Dev mode, also when a fixed preset is selected. To see it: leave Holo Alpha 1 in use in Dev mode, import and select Radiant Rays V3.4, put
    Character thoughts among the blocks, send a message. The prompt says "Protect mysteries in freely chosen thoughts", which is Holo's. Run.
-   The port asks in the words of the preset in use.
+   The port asks in the words of the preset in use. **Mended in 0.6.8.**
 2. **The Character State tab stays on the old reply during Regenerate.** `index.js` gives `attachCharacterState` the plain `getContext`, not
    `storyContext`. To see it: "Open in the Background" on, Character State "In the World State window", open that tab, press Regenerate. The
-   other tabs show the story without the reply that is being replaced; this one shows that reply until the new one is finished. Run.
+   other tabs show the story without the reply that is being replaced; this one shows that reply until the new one is finished. Run. **Mended in 0.6.8.**
 3. **The workspace can stay behind the story.** `ui/main.js`, `storyUpdated`: nothing is drawn while a dialog is open or, on World State, Inventory,
    Notebook and Blocks, while a field has the focus, and it is not made up for. To see it: open the search with Ctrl+K, let a reply with updates
-   finish, press Escape. The old values stand until the next click. Run. The port does the same.
+   finish, press Escape. The old values stand until the next click. Run. **Mended in 0.6.8,** and with it in the port.
 4. **"Use the Radiance Within preset" takes the focus out of the World State window.** `host-buttons.js`, `turnOn` always focuses the Quick access
    button. To see it: select another preset, open World State, press the button in its note, press Escape. The window stays open. Run. The
-   port does not do this.
+   port does not do this. **Mended in 0.6.8.**
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
-   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code.
+   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code. Still in 0.6.8.
 6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
    a golden button. A `background-color` under the gradient mends it, as in the port's `src/workspace/frame.css`. Run. `host.css` has no hover rule for
@@ -30,6 +30,8 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
    World State (7 of 8 times). Run. The port replaces only what differs (`src/workspace/draw.ts`). On the user's phone (Android, Brave) nothing
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
+
+A fix for 6 and 7 on 0.6.8 is on the user's fork (`fix/phone-flicker`); they open the pull request, text in `~/radiance-pr/PR-body.md`.
 
 ## In Lumiverse 1.3.0
 

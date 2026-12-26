@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+Moved to Radiance Within 0.6.8, with 0.6.7 in it. All of its changes are in `upstream/CHANGELOG.md`.
+
+- **A notice when your Standing with somebody gets a new title.** Under the reply that changed it, above Character State, a small green or
+  red panel says "Your standing with Emilia has changed to Familiar". Point at it to see the title before and why it changed. It is off
+  when Standing is off.
+- **World State: nobody without an outfit any more.** Every reply asks for every detail, and names what is still missing for whoever is in
+  the scene. Other people have a condition too.
+- **Items say what they are.** You see it under the item and can edit it there.
+- **Mana, stamina, blood and your own trackers say why they changed** and how that shows, on Body State.
+- Long outfits, positions, conditions and opinions are no longer cut off after 160 letters, and outfits, hands and places are read better.
+- Fixed: the workspace missed an update that came while a dialog was open or a field was in use.
+
+The new instructions cost about 280 tokens more in each reply.
+
 ## 0.4.2
 
 - New: with a preset made of `[[tags]]`, such as the SillyTavern file "Radiance Within V1.0 Alpha", Radiance Within says why it is off

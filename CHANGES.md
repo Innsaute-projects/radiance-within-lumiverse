@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 127 of its 132 script files run in the port as they are, 19 of them with
+- The original's code is in `upstream/`, unedited. 128 of its 133 script files run in the port as they are, 19 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -40,7 +40,6 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar stands under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
-| With Character State in the World State window, its tab goes back to the reply before while a reply is regenerated. The original keeps the one being replaced. | Lumiverse empties a reply before it says that it is written again. |
 | A hidden update block quoted as code is hidden too. | Lumiverse takes tags out before it knows what is code. |
 | A hidden comment at the start of a line that never ends hides everything after it. | Lumiverse draws an open comment that way. |
 | A very short reply can show hidden lines in Lumiverse's message browser, in its chat list, and in the push notification for a finished reply, also on a lock screen. | They show the raw beginning of a message (a notification its first 120 characters), as SillyTavern's chat list does. |

@@ -487,6 +487,31 @@ await check('the story goes on while the workspace is open', async ({ page, fram
   assert.match(await frame.locator('.content-wrap').innerText(), /The north road/);
 });
 
+await check('an update behind a dialog or a field in use is drawn once it has closed or is left', async ({ page, frame, open, go }) => {
+  await open('inventory');
+  const reply = (lines: string) => page.evaluate((lines: string) => {
+    const { tell, core, nextSeq } = window.lab, messages = core().snapshot.messages, last = messages.at(-1)!, n = messages.length, at = new Date(Date.parse('2026-12-03T18:00:00Z') + n * 60000).toISOString();
+    tell({ type: 'rw:messages', chatId: 'chat-1', seq: nextSeq(), from: n, messages: [{ ...last, lumiId: `new-${n}`, is_user: false, send_date: at, gen_started: at, mes: `You go on.\n\n<!--\n${lines}\n-->` }] });
+  }, lines);
+  const sheet = frame.locator('.content-wrap');
+  await frame.locator('.topbar [data-action="search"]').first().click();
+  await reply('<Inventory_Update>\nItem+: brass key (in the pack) | About: Old, and warm to the touch | Why: found it\n</Inventory_Update>');
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(await sheet.innerText(), /brass key/, 'not under a dialog');
+  await page.keyboard.press('Escape');
+  await sheet.getByText('brass key').first().waitFor();
+  assert.match(await sheet.innerText(), /Old, and warm to the touch/);
+  await go('notebook');
+  const field = sheet.locator('select[name="notebookCap"]'), before = await sheet.innerText();
+  await field.focus();
+  await reply('<Notebook_Update>\nTruth+: T8 The brass key opens the mill.\nHidden from: Ari\n</Notebook_Update>');
+  await page.waitForTimeout(400);
+  assert.equal(await sheet.innerText(), before, 'not while a field is in use');
+  await field.blur();
+  await page.waitForTimeout(400);
+  assert.notEqual(await sheet.innerText(), before);
+});
+
 /** Lumiverse's chat routes for the port's page, over the story it shows. Resolves to what is asked of them. */
 async function lumiverseChats(page: any): Promise<[string, any][]> {
   const requests: [string, any][] = [];

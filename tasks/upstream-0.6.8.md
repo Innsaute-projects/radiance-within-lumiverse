@@ -121,3 +121,29 @@ ui/world-panels.js:     api.modal({ title: 'You', body: `<div class="s-modal-for
  ui/world-panels.js     |  31 +++++++++-----
  20 files changed, 278 insertions(+), 113 deletions(-)
 ```
+
+# What became of it
+
+**Part 1**
+- `host-buttons.js`, the menu's click and `turnOn`: ported to `src/frontend/inchat/buttons.ts`. The focus goes to the button when the menu closes and no longer after the preset was chosen. The World State window's own button never moved the focus here. Test: `tests/inchat/browser.ts`, "World State and Quick access at the message box".
+- `host.css`, `.bs-ring-notes`: taken as it is (`styles.ts` loads the file; the window's root has the same id).
+- `index.js`, `getContext: storyContext`: nothing to do. The port's `panel()` leaves out the reply that is being written since it was made; the line about it in `CHANGES.md` is gone, as there is no difference any more.
+
+**Parts 2, 3, 6:** empty.
+
+**Part 4, SillyTavern:** `native-scene.js` and `ui/dev-mode.js`: comments. `ui/main.js`, `release:use`: the sentence was there before and has its patch; both patches on that line still match.
+
+**Part 4b:** taken as they are. They speak of Body State, World State and Inventory only, or go to the model.
+
+**Part 5:** the script found none, and `ui/main.js` asks its host for nothing new. By hand:
+- `storyUpdated`, `drawStory`, `catchUp`, `storyMissed`, `pressed`: taken as they are. The port's own event `radiance-preset-changed` calls `storyUpdated()` and so is made up for too. `draw()` takes the focus off a field, which is a `focusout`, but `render()` has cleared `storyMissed` by then. Test: `tests/workspace/browser.ts`, "an update behind a dialog or a field in use is drawn once it has closed or is left".
+- `primeDevMode` after `release:use`: runs and finds no versions in the frame, as when the page opens. The popover's sizes come from `measure()` in `src/workspace/boot.ts`, which has always taken the preset in use.
+
+**Part 7**
+- `live-assembly.js`: not used by the port, whose thoughts are asked for in the words of the preset in use already.
+- `ui/dev-mode.js`, `ui/engine-sizes.js`, `ui/token-breakdown.js`: taken as they are; see `primeDevMode` above.
+- `native-scene.js`: a comment.
+- `ui/body-*.js`, `ui/body-state.css`, `ui/building-people.js`, `ui/live-panels.js`, `ui/world-live.css`, `ui/world-model.js`, `ui/world-panels.js`: taken as they are.
+- `manifest.json`, `CHANGELOG.md`: not used.
+
+**Contracts:** only the instructions changed (33 lines), each from `ui/world-model.js` or `ui/body-tracking.js`. Saved fields and presets did not.

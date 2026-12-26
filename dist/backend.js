@@ -2777,7 +2777,7 @@ var PARTS2 = Object.freeze({
 // upstream/ui/world-model.js
 var WORLD_KEY = /^w[0-9a-f]{16}$/;
 var WORLD_ABSORBED_MAX = 20000;
-var WORLD_LIMITS = Object.freeze({ cast: 24, items: 60, threads: 8, currencies: 12, qty: 9999, amount: 1000000000000, name: 80, item: 80, note: 80, why: 140, log: 60, thread: 200, ops: 240 });
+var WORLD_LIMITS = Object.freeze({ cast: 24, items: 60, threads: 8, currencies: 12, qty: 9999, amount: 1000000000000, name: 80, item: 80, note: 80, about: 160, why: 140, log: 60, thread: 200, ops: 240 });
 var SCENE_FIELDS = Object.freeze([
   { id: "date", line: "Date", label: "Calendar", size: 80 },
   { id: "season", line: "Season", label: "Season", size: 60 },
@@ -2795,16 +2795,16 @@ var OFFSCREEN_LIMIT = 4;
 var OFFSCREEN_LAPSE = 16;
 var STILL_HERE = 16;
 var FIELD2 = {
-  outfit: { id: "outfit", line: "Outfit", label: "Outfit", size: 160 },
-  position: { id: "position", line: "Position", label: "Position", size: 160 },
-  condition: { id: "condition", line: "Condition", label: "Condition", size: 160 },
+  outfit: { id: "outfit", line: "Outfit", label: "Outfit", size: 360 },
+  position: { id: "position", line: "Position", label: "Position", size: 200 },
+  condition: { id: "condition", line: "Condition", label: "Condition", size: 240 },
   hands: { id: "hands", line: "Hands", label: "In hands", size: 120 },
-  mood: { id: "mood", line: "Mood", label: "Mood", size: 80 },
-  agenda: { id: "agenda", line: "Agenda", label: "Agenda", size: 200 },
-  opinion: { id: "opinion", line: "Opinion", label: "Opinion of you", size: 160 }
+  mood: { id: "mood", line: "Mood", label: "Mood", size: 120 },
+  agenda: { id: "agenda", line: "Agenda", label: "Agenda", size: 240 },
+  opinion: { id: "opinion", line: "Opinion", label: "Opinion of you", size: 200 }
 };
 var PLAYER_FIELDS = Object.freeze([FIELD2.outfit, FIELD2.position, FIELD2.condition, FIELD2.hands]);
-var NPC_FIELDS = Object.freeze([FIELD2.outfit, FIELD2.position, FIELD2.mood, FIELD2.agenda, FIELD2.hands, FIELD2.opinion]);
+var NPC_FIELDS = Object.freeze([FIELD2.outfit, FIELD2.position, FIELD2.condition, FIELD2.mood, FIELD2.agenda, FIELD2.hands, FIELD2.opinion]);
 var PLAYER_IDS = new Set(PLAYER_FIELDS.map((item) => item.id));
 var NPC_IDS = new Set(NPC_FIELDS.map((item) => item.id));
 var SIZE = Object.fromEntries([...Object.values(FIELD2), ...SCENE_FIELDS].map((item) => [item.id, item.size]));
@@ -2823,7 +2823,7 @@ var WORLD_PARTS = Object.freeze([
   { id: "offscreen", group: "people", label: "Stepped away" },
   { id: "outfit", group: "details", label: "Outfits" },
   { id: "position", group: "details", label: "Positions" },
-  { id: "condition", group: "details", label: "Your condition" },
+  { id: "condition", group: "details", label: "Conditions" },
   { id: "hands", group: "details", label: "In hands" },
   { id: "feelings", group: "details", label: "Moods" },
   { id: "agenda", group: "details", label: "Agendas" },
@@ -2932,6 +2932,13 @@ var clip = (text, size) => {
   const clean = squash2(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
+var clipSaid = (text, size) => {
+  const clean = squash2(text);
+  if (clean.length <= size)
+    return clean;
+  const cut = clean.slice(0, size - 1), at = [/^(.*)[,;.](?=\s)/, /^(.*)\s/].map((end) => end.exec(cut)?.[1].length ?? 0).find((length) => length > size * 0.6);
+  return cut.slice(0, at || undefined).trimEnd() + "\u2026";
+};
 var folded = (text) => squash2(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
 var fold = remembered(folded);
 var words3 = (text) => fold(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
@@ -2942,7 +2949,7 @@ var CONTAINERS = "pockets?|bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?
 var PLACED = new RegExp(`\\b(?:in|inside|into|on|at|from|under|behind|across|over|within|against|around|down)\\s+(?:(?:his|her|their|my|your|its|the|a|an|one|both|each)\\s+)?(?:[\\w'-]+\\s+){0,2}?(?:${CONTAINERS})\\b`, "i");
 var STOWED = /\b(?:stowed|tucked|strapped|slung|sheathed|holstered|worn|wearing|packed|stashed|clipped|buckled|belted|pocketed|hanging from|hung from|hung at)\b/i;
 var LISTING = /\b(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?|quivers?)\s*\(/i;
-var HELD = /\b(?:hands?|palms?|fists?|fingers?|grip|grips|gripp(?:ed|ing)|grasp(?:s|ed|ing)?|hold(?:s|ing)?|held|clutch(?:es|ed|ing)?|cradl(?:es|ed|ing)|brandish(?:es|ed|ing)|wield(?:s|ed|ing)|raised|outstretched|aloft)\b/i;
+var HELD = /\b(?:hands?|palms?|fists?|fingers?|grip|grips|gripp(?:ed|ing)|grasp(?:s|ed|ing)?|hold(?:s|ing)?|held|clutch(?:es|ed|ing)?|cradl(?:es|ed|ing)|brandish(?:es|ed|ing)|wield(?:s|ed|ing)|raised|outstretched|aloft)\b|\b(?:arms?|wrists?)\s+(?:wrapped|locked|linked|folded|crossed|bound|tied|cuffed|chained|around|behind)\b|\b(?:bound|tied|cuffed|handcuffed|shackled|chained|manacled)\s+(?:together\s+)?(?:behind|in front)\b|\bcarr(?:y|ies|ying)\b.+\b(?:over|across|on)\s+(?:his|her|their|one|both)\s+(?:shoulders?|back)\b/i;
 var EMPTY_HANDS = /^(?:empty|none|nothing|free|bare|empty[- ]handed|-+|n\/a)\.?$|\b(?:hands?\s+(?:are|is)\s+(?:empty|free|bare)|empty[- ]handed|nothing\s+in\s+(?:(?:his|her|their|my|your|its)\s+)?hands?)\b/i;
 var HAND_SIDE = /\(\s*(?:in\s+)?(?:the\s+|his\s+|her\s+|their\s+|my\s+|your\s+|its\s+)?(?:left|right|both|each|one|off|main)(?:\s+hands?)?\s*\)/i;
 var TRAILING = /^(?:held|raised|gripped|clutched|tight(?:ly)?|loosely|ready|drawn|outstretched|up|out|aloft|lowered|forgotten)\b/i;
@@ -2983,16 +2990,29 @@ function handsParts(text) {
   return { value: kept.length ? clip(kept.join(", "), FIELD2.hands.size) : "Empty", dropped: things.length - kept.length };
 }
 var handsValue = (text) => handsParts(text).value;
-var MONEY = /\b\d[\d,.]*\s*(?:gold|silver|copper|platinum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pieces?)\b/i;
-var CONTENTS = /\b(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?|chests?)\s*(?:\(|(?:of|with|full of|containing|stuffed with)\s+(?!(?:leather|cloth|canvas|silk|wool|hide|fur)\b))/i;
+var MONEY = /(?<!\bworth (?:about |over |some )?)\b\d[\d,.]*\s*(?:gold|silver|copper|platinum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pieces?)\b(?:\s+(?:coins?|pieces?|crowns?|marks?)\b)?(?!\s+(?!(?:in|inside|on|at|and|or|hidden|tucked|left|total|sewn into)\b)\p{L})/iu;
+var LOOKS = "(?:leather|cloth|canvas|silk|wool(?:en|len)?|hide|fur|linen|cotton|velvet)\\b";
+var BAG = "(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?)";
+var CONTENTS = new RegExp(`\\b${BAG}\\s*(?:\\((?![^()]*\\b(?:${LOOKS}|(?:brown|black|white|red|blue|green|gr[ae]y|worn|empty|closed|slung|strapped|over|across)\\b))|(?:of|with|full of|containing|stuffed with)\\s+(?!(?:[a-z-]+\\s+){0,3}(?:${LOOKS}|(?:buckles?|straps?|clasps?|embroidery|trim(?:mings?)?|stitching|patch(?:es)?|handles?|fringes?|holes?|drawstrings?)\\b)))`, "i");
+var ONLY_BAG = new RegExp(`^(?:(?:an?|the|his|her|their|one|\\d+)\\s+)?(?:[\\p{L}-]+\\s+){0,2}${BAG}$`, "iu");
 function belongingsParts(text) {
   const clean = squash2(text);
   if (!clean)
     return { value: "", dropped: 0 };
-  const parts = listParts(clean), kept = parts.filter((part) => !MONEY.test(part) && !CONTENTS.test(part));
-  if (kept.length === parts.length)
-    return { value: clean, dropped: 0 };
-  return { value: kept.join(", "), dropped: parts.length - kept.length };
+  const parts = listParts(clean), kept = [];
+  let dropped = 0;
+  for (const part of parts) {
+    const at = [MONEY, CONTENTS].map((pattern) => pattern.exec(part)?.index ?? -1).filter((index) => index >= 0);
+    if (!at.length) {
+      kept.push(part);
+      continue;
+    }
+    dropped++;
+    const worn = /^(.*\S)\s+(?:with|and|holding|carrying|hiding|containing)\s+/i.exec(part.slice(0, Math.min(...at)))?.[1] ?? "";
+    if (worn && !ONLY_BAG.test(worn))
+      kept.push(worn);
+  }
+  return dropped ? { value: kept.join(", "), dropped } : { value: clean, dropped: 0 };
 }
 var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var fail = (strict, path, expectation) => {
@@ -3082,7 +3102,9 @@ function normalizeItems(value, { strict = false } = {}) {
     seen.add(itemFold(name));
     if (Object.hasOwn(item, "qty") && (!Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > WORLD_LIMITS.qty))
       fail(strict, `${path}.qty`, `a whole number from 1 to ${WORLD_LIMITS.qty}`);
-    const entry = { name, qty: quantity(item.qty), note: text(item, "note", WORLD_LIMITS.note, path, strict) }, why = text(item, "why", WORLD_LIMITS.why, path, strict);
+    const entry = { name, qty: quantity(item.qty), note: text(item, "note", WORLD_LIMITS.note, path, strict) }, why = text(item, "why", WORLD_LIMITS.why, path, strict), about = text(item, "about", WORLD_LIMITS.about, path, strict);
+    if (about)
+      entry.about = about;
     if (why)
       entry.why = why;
     if (isPlace(item.addedAt) && item.addedAt !== 0)
@@ -3185,7 +3207,7 @@ function castFromPeople(text) {
   const raw = String(text ?? "");
   const parts = /[;\n]/.test(raw) ? raw.split(/[;\n]+/) : raw.split(",");
   const seen = new Set;
-  return parts.map((part) => clip(part, WORLD_LIMITS.name)).filter((name) => name && !/^(?:me|you|myself|yourself|\{\{user\}\})$|\((?:me|you)\)$/i.test(name) && !seen.has(fold(name)) && seen.add(fold(name))).slice(0, WORLD_LIMITS.cast).map((name) => ({ name, present: true, note: "", outfit: "", position: "", mood: "", agenda: "", hands: "", opinion: "" }));
+  return parts.map((part) => clip(part, WORLD_LIMITS.name)).filter((name) => name && !/^(?:me|you|myself|yourself|\{\{user\}\})$|\((?:me|you)\)$/i.test(name) && !seen.has(fold(name)) && seen.add(fold(name))).slice(0, WORLD_LIMITS.cast).map((name) => ({ name, present: true, note: "", outfit: "", position: "", condition: "", mood: "", agenda: "", hands: "", opinion: "" }));
 }
 function storedWorld(values = {}) {
   const v = isRecord(values) ? values : {};
@@ -3280,7 +3302,7 @@ function rebaseWorld(before, full, wanted, { minutes = 0 } = {}) {
         out.items.push(entry);
     } else if (here) {
       here.qty += entry.qty - old.qty;
-      for (const key of ["name", "note", "why"])
+      for (const key of ["name", "note", "about", "why"])
         if (entry[key] !== old[key])
           here[key] = entry[key];
     }
@@ -3307,7 +3329,18 @@ var stripQuotes = (value) => {
 };
 var UNCHANGED = /^(?:(?:(?:still|exactly) )?(?:the )?same(?: (?:place|as (?:before|above|ever|earlier|previous(?:ly)?|last (?:time|turn|reply|scene))))?|(?:still )?unchanged(?: (?:from|since) .{1,40})?|(?:no|not) (?:real |new |visible )?change[sd]?(?: (?:from|since) .{1,40}| here| this (?:turn|reply))?|as before|n\/a|-+)[.\u3002]?$/i;
 var NO_SEASON = /^(?:unknown|none|unclear|unspecified|undetermined|not (?:yet )?(?:established|known|clear|stated|specified|mentioned|shown)|tbd|tba|\?+|\u2014|\u2013)\.?$/i;
-var PLACEHOLDERS = new Set([
+var ASKS = Object.freeze({
+  outfit: "everything worn, from head to foot, each piece with its color and material, and what is torn, wet or stained",
+  position: "the exact spot, the pose and what they are doing there",
+  condition: "how their body fares and why, such as tired, hungry, hurt, drunk or soaked; Fine when nothing ails them",
+  mood: "what they feel and what caused it, in a few words",
+  agenda: "what they want right now and how they go about it",
+  hands: "what each hand holds, or Empty",
+  about: "what it looks like, what it does and what state it is in",
+  passing: "a passing state and why, such as tired, hungry, drunk or soaked, never an injury, which belongs to Body State; Fine when nothing ails them"
+});
+var ALIKE = "the same for them";
+var PLACEHOLDERS = new Set([...Object.values(ASKS), ALIKE].map((text) => text.toLowerCase()).concat([
   "the new time",
   "the new place",
   "the new weather",
@@ -3354,15 +3387,17 @@ var PLACEHOLDERS = new Set([
   "an open goal",
   "an open question or tension",
   "a new open question or tension",
-  "#number of a thread that is settled or no longer matters"
-]);
+  "#number of a thread that is settled or no longer matters",
+  "its new description",
+  "name"
+]));
 var SLOT = /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/g;
 var onlySlots = (value) => /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/.test(value) && !value.replace(SLOT, "").replace(/(?:^|\s|\])x(?=\s|\[|$)|[\s\u00D7\u00B7,;:()\-\u2013\u2014\/|.+]+/gi, "").trim();
 var placeholder = (value) => {
   if (onlySlots(squash2(value)))
     return true;
   const v = squash2(value).toLowerCase().replace(/[.!]+$/, "");
-  return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash2(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now, in a few words)$/.test(v);
+  return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash2(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now(?: and why)?, in a few words)$/.test(v);
 };
 var SCENE_ALIAS = {
   date: "date",
@@ -3478,7 +3513,7 @@ var cellField = (text) => {
 function personLines(lines) {
   const out = [];
   for (let i = 0;i < lines.length; i++) {
-    const line = lines[i], cells = line.split(/\s*\|\s*/).map(plainLine).filter(Boolean);
+    const line = lines[i], cells = line.split(/\s*\|\s*|\s*;\s*(?=(?:Outfit|Position|Condition|Mood|Agenda|Hands|Opinion):\s)/).map(plainLine).filter(Boolean);
     if (cells.length > 1 && cells.slice(1).every(cellField)) {
       const [, name, first] = /^([^:.]{1,80}?)\s*[:.]\s*(.+)$/.exec(cells[0]) ?? [null, cells[0].replace(/:$/, ""), ""];
       if (first ? cellField(first) : !cellField(cells[0])) {
@@ -3527,7 +3562,13 @@ var SAME_TAIL = /\s*(?:\(\s*|[,;\u2013\u2014-]\s*)(?:still )?(?:unchanged|no cha
 var STILL = /^still\s+(?:in |at |on )?(?=\S)/i;
 var WHY_TAIL = /\s*[|\uFF5C]\s*(?:why|reason|because|note)\s*[:\uFF1A].*$/i;
 var NOT_SAID = /^(?:unknown|unclear|unspecified|undetermined|not (?:yet )?(?:known|clear|stated|specified|shown|revealed)|tbd|tba|\?+)\.?$/i;
-var FIT = /^(?:none|normal|fine|healthy|well|ok(?:ay)?|good|no (?:condition|conditions|issues?|ailments?)|nothing(?: (?:notable|special|wrong))?|unharmed|recovered|clear(?:ed)?)\.?$/i;
+var FIT = /^(?:none|normal|fine|healthy|well|ok(?:ay)?|good|no (?:condition|conditions|issues?|ailments?)|nothing(?: (?:notable|special|wrong))?|unharmed|unhurt|recovered|clear(?:ed)?)(?:\s*(?:[,;\u2013\u2014-]|and)\s*(?:unharmed|unhurt|uninjured|well|healthy|nothing (?:ails|wrong with) (?:him|her|them|it|me|you)|no (?:injuries|wounds|complaints|ailments)))?\.?$/i;
+var SAME_BUT = /^(?:still )?(?:the )?(?:same(?: (?:outfit|clothes|clothing|attire|place|spot|position|pose|mood))?(?: as (?:before|above|earlier|ever))?|unchanged|as before|no changes?)\s*(?:[,;:(\u2013\u2014-]\s*)?(?:(?:but|though|although|and|only|just)\s+|(?=(?:except|now|with|without|minus|plus)\b))(.{3,}?)\)?$/i;
+var STILL_WORN = /^(?:now\s+)?(?:with|without|no longer|no\b|minus|plus|also|torn|ripped|wet|damp|soaked|drenched|stained|blood\w*|mud\w*|dirty|dusty|open|unbuttoned|unlaced|untied|loosened|missing|removed|singed|burn(?:ed|t))\b/i;
+var wornNow = (text) => {
+  const steps = text.split(/\s*(?:\u2192|\u2794|\u279C|[-=]+>)\s*/).filter(Boolean);
+  return steps.length > 1 && STILL_WORN.test(steps.at(-1)) ? steps.join(", ") : latestOf(text);
+};
 var PHASES = /\b(?:simmer|building|build[- ]?up|rising|midpoint|tension|climax|peak|breather|cool[- ]?down|aftermath|opening|falling|calm|quiet|slow burn)\b/i;
 var COMES = /^(?:enter(?:s|ed|ing)?|arriv(?:es|ed|ing|als?)|joins?|joined|back|returns?|returned|present|here|in (?:the )?scene|cast|characters(?: present)?|people present)$/i;
 var GOES = /^(?:exit(?:s|ed)?|step(?:s|ped) (?:out|away)|walk(?:s|ed) (?:out|away|off)|went away)$/i;
@@ -3647,7 +3688,9 @@ function worldOps(body, dropped, whole = false) {
       }
       if (UNCHANGED.test(value) || NOT_SAID.test(value))
         continue;
-      const again = SAME_TAIL.test(value);
+      const more = SAME_BUT.exec(value), again = !more && SAME_TAIL.test(value);
+      if (more)
+        value = more[1];
       if (again)
         value = value.replace(SAME_TAIL, "");
       if (!value)
@@ -3656,15 +3699,17 @@ function worldOps(body, dropped, whole = false) {
         ops.push({ op: "set", who: name, field, value: "" });
         continue;
       }
-      const now = field === "agenda" ? value : latestOf(value);
-      let kept = { value: clip(now, SIZE[field]), dropped: 0 };
+      const now = field === "agenda" ? value : field === "outfit" ? wornNow(value) : latestOf(value);
+      let kept = { value: clipSaid(now, SIZE[field]), dropped: 0 };
       if (field === "hands")
         kept = handsParts(now);
-      else if (field === "outfit")
-        kept = belongingsParts(clip(now, SIZE[field]));
+      else if (field === "outfit") {
+        kept = belongingsParts(now);
+        kept.value = clipSaid(kept.value, SIZE[field]);
+      }
       dropped.count += kept.dropped;
       if (kept.value)
-        ops.push({ op: "set", who: name, field, value: kept.value, ...again ? { same: true } : {} });
+        ops.push({ op: "set", who: name, field, value: kept.value, ...again ? { same: true } : more && field !== "hands" ? { more: true } : {} });
       continue;
     }
     const scene = SCENE_ALIAS[key.toLowerCase()];
@@ -3807,18 +3852,21 @@ function itemEntries(value, several = false, lost = false) {
     return items;
   }).filter((item) => item && !/^(?:nothing(?: yet)?|none|empty)$/i.test(item.name));
 }
-var LINE_FIELDS = [["why", /^(?:why|reason|because|how|for|from|source|note)$/i], ["note", /^(?:where|place|kept|location)$/i], ["qty", /^(?:qty|quantity|count|how many|amount)$/i]];
+var LINE_FIELDS = [["why", /^(?:why|reason|because|how|for|from|source|note)$/i], ["note", /^(?:where|place|kept|location)$/i], ["qty", /^(?:qty|quantity|count|how many|amount)$/i], ["about", /^(?:about|desc(?:ription)?|details?|looks?(?: like)?|appearance|state|condition|effects?|properties)$/i]];
 function lineFields(value) {
   const [head, ...rest] = value.split(/[|\uFF5C]/).map(squash2), said = { head: narrow(head) };
+  let last = "";
   for (const part of rest) {
-    const pair = /^([^:\uFF1A]{1,20}?)\s*[:\uFF1A]\s*(.*)$/.exec(part), key = pair ? LINE_FIELDS.find(([, pattern]) => pattern.test(pair[1]))?.[0] : "why", text = pair && key ? pair[2] : part;
+    const pair = /^([^:\uFF1A]{1,20}?)\s*[:\uFF1A]\s*(.*)$/.exec(part), known = pair ? LINE_FIELDS.find(([, pattern]) => pattern.test(pair[1]))?.[0] : null;
+    const key = known ?? (last === "about" ? "about" : pair ? null : "why"), text = known ? pair[2] : part;
     if (!key || !text || placeholder(text) || UNCHANGED.test(text) || /^(?:none|unknown)\.?$/i.test(text))
       continue;
+    last = key;
     if (key === "qty") {
       if (/^\d{1,6}$/.test(narrow(text)))
         said.qty = Number(narrow(text));
     } else
-      said[key] = key === "note" ? narrow(text) : text;
+      said[key] = key === "note" ? narrow(text) : key === "about" && said.about ? `${said.about}, ${text}` : text;
   }
   return said;
 }
@@ -3897,7 +3945,7 @@ var thingsApart = (value) => value.replace(/\s*[|\uFF5C]\s*(?=(?:\p{L}[^|\uFF5C:
 function inventoryOps(body, dropped) {
   const ops = [];
   for (const line of linesOf(body)) {
-    const clean = plainLine(line);
+    const clean = plainLine(line).replace(/^([^|\uFF5C]*[^\s|\uFF5C,;\u2013\u2014-])\s*(?:[,;]|\s[-\u2013\u2014])\s*(?=About:\s)/i, "$1 | ").replace(/^(?=[^:\uFF1A|\uFF5C]{2,80}[|\uFF5C]\s*About:\s)/i, "Item: ");
     if (!clean || UNCHANGED.test(clean) || /^(?:none|nothing(?: changed)?|empty)[.\u3002]?$/i.test(clean))
       continue;
     const count = /^(\p{L}[^:|=]{0,59}?)\s*[:=]\s*([+\-\u2013\u2212])\s*(\d{1,6})$/u.exec(clean);
@@ -3918,8 +3966,15 @@ function inventoryOps(body, dropped) {
       who = squash2(lead.slice(0, dot));
       key = squash2(lead.slice(dot + 1)).toLowerCase();
     }
-    const extra = { ...said.why ? { why: clip(said.why, WORLD_LIMITS.why) } : {}, ...who ? { who } : {} };
-    const item = (op, { total, ...entry }) => ops.push({ op: total === undefined ? op : "item", ...entry, ...total !== undefined ? { qty: total } : said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}, ...said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}, ...extra });
+    const extra = { ...said.about ? { about: clipSaid(said.about, WORLD_LIMITS.about) } : {}, ...said.why ? { why: clip(said.why, WORLD_LIMITS.why) } : {}, ...who ? { who } : {} };
+    const named = extra.about ? itemEntries(value, /^(?:new )?items\b/.test(key)) : [], abouts = new Map;
+    if (named.length > 1) {
+      const each = said.about.split(/\s*;\s*/);
+      if (each.length === named.length)
+        named.forEach((entry, i) => abouts.set(entry.name, { about: clipSaid(each[i], WORLD_LIMITS.about) }));
+      delete extra.about;
+    }
+    const item = (op, { total, ...entry }) => ops.push({ op: total === undefined ? op : "item", ...entry, ...total !== undefined ? { qty: total } : said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}, ...said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}, ...extra, ...abouts.get(entry.name) });
     const several = /^(?:new )?items\b/.test(key);
     if (GAINED.test(key))
       for (const entry of itemEntries(value, several))
@@ -4201,8 +4256,19 @@ var findThread = (threads, text) => {
   const exact = threads.findIndex((item) => threadFold(item) === threadFold(text));
   return exact >= 0 ? exact : threads.findIndex((item) => sameThread(item, text));
 };
+var tooBrief = (outfit) => !outfit || outfit.length < 30 && /\p{Script=Latin}/u.test(outfit) && !/^(?:none|nothing|naked|nude|bare|no )/i.test(outfit);
+var unsaidOf = (record, fields) => fields.filter(({ id }) => id !== "condition" && (id === "outfit" ? tooBrief(record.outfit) : !record[id]));
+var unsaidKey = (who, what) => `${fold(who)}|${what}`;
+var asksNow = (view, who, what) => {
+  const times = view.unsaid?.get(unsaidKey(who, what)) ?? 0;
+  return times < 5 || times % 2 === 0;
+};
+var grown = (record, op) => {
+  const said = record[op.field];
+  return !op.more || !said ? op.value : said.toLowerCase().includes(op.value.toLowerCase()) ? said : `${clipSaid(said, Math.max(20, SIZE[op.field] - op.value.length - 2))}, ${op.value}`.slice(0, SIZE[op.field]);
+};
 function emptyPerson(name, present = true) {
-  return { name: clip(name, WORLD_LIMITS.name), present, note: "", outfit: "", position: "", mood: "", agenda: "", hands: "", opinion: "" };
+  return { name: clip(name, WORLD_LIMITS.name), present, note: "", outfit: "", position: "", condition: "", mood: "", agenda: "", hands: "", opinion: "" };
 }
 var PRESENT_SPLIT = /\s*(?:\u00B7|\u2022|,|\u3001|\uFF0C|;|\uFF1B|&|\/|\b[Aa][Nn][Dd]\b)\s*|\s+(?:und|et|y|e|\u0438|\u0456|i|och|og|oraz)\s+/;
 var WE = "(?:you|us|them|me)";
@@ -4435,7 +4501,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     return short && !recorded(op.name) ? { ...op, name: short } : op;
   };
   const repeated = new Set;
-  let listed = [], listedAt = -1;
+  let listed = [], listedAt = -1, had = false;
   const groups = cardGroups(card, { savedAt, savedCard, skipPart });
   let nextGroup = 0;
   const goes = (person, at, place = "") => {
@@ -4519,6 +4585,19 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     for (const person of quiet)
       goes(person, at);
   };
+  let countedAt = 0;
+  const countUnsaid = () => {
+    if (!countedAt)
+      return;
+    const lacking = [
+      ...SCENE_FIELDS.filter((field) => !view.scene[field.id]).map((field) => unsaidKey("", field.id)),
+      ...unsaidOf(view.player, PLAYER_FIELDS).map((field) => unsaidKey("{{user}}", field.id)),
+      ...view.cast.filter((person) => person.present).flatMap((person) => unsaidOf(person, NPC_FIELDS).map((field) => unsaidKey(person.name, field.id))),
+      ...view.items.filter((item) => !item.about).map((item) => unsaidKey(item.name, "about"))
+    ];
+    view.unsaid = new Map(lacking.map((key) => [key, (view.unsaid?.get(key) ?? 0) + 1]));
+    countedAt = 0;
+  };
   const book = nameBook();
   const blocksBefore = (index) => {
     while (nextGroup < groups.length && groups[nextGroup].index < index) {
@@ -4529,11 +4608,14 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
   for (const reply of list) {
     if (turn && reply?.index + 1 !== turn.at)
       endTurn();
+    if (countedAt && reply?.index + 1 !== countedAt)
+      countUnsaid();
     if (reply && Number.isSafeInteger(reply.index))
       blocksBefore(reply.index);
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
       continue;
     book.open(reply.index);
+    countedAt = reply.index + 1;
     const at = reply.index + 1, part = reply.part === "inventory" ? "inventory" : reply.part === "world" ? "world" : null;
     const replacement = reply.index === replacedAt;
     const dates = givenDates(reply.ops).map((date) => carryDate(view.scene.date, date)), daysOn = !dates.length && reply.ops.some((op) => op?.op === "days"), newDay = daysOn || dates.some((date) => !sameDate(date, view.scene.date));
@@ -4559,6 +4641,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     if (reply.index !== listedAt) {
       listed = [...view.threads];
       listedAt = reply.index;
+      had = view.items.length > 0;
     }
     for (const raw of [...reply.ops.filter((op) => op?.op === "thread-"), ...reply.ops.filter((op) => op?.op !== "thread-")]) {
       if (!raw || typeof raw.op !== "string")
@@ -4699,8 +4782,9 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
             }
             if (op.same && view.player[op.field])
               continue;
-            if (view.player[op.field] !== op.value) {
-              view.player[op.field] = op.value;
+            const value = grown(view.player, op);
+            if (view.player[op.field] !== value) {
+              view.player[op.field] = value;
               view.player.updatedAt = at;
               world = true;
             }
@@ -4721,7 +4805,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
             view.cast.push(person);
           }
           if (!op.same || !person[op.field])
-            person[op.field] = op.value;
+            person[op.field] = grown(person, op);
           person.present = true;
           person.note = "";
           delete person.awayAt;
@@ -4817,12 +4901,28 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
         }
         if (!item && op.op === "item+" && /^(?:Another|One more|Extra)\s/.test(op.name) && (item = findItem(view.items, op.name.replace(/^\w+(?: more)?\s+/, ""), false)))
           op = { ...op, name: item.name };
+        if (!item && op.op === "item" && op.about && op.qty === null && !op.note && had) {
+          const last = words3(op.name).map(singular).at(-1) ?? "", alike = last.length < 4 ? [] : view.items.filter((other) => {
+            const own = words3(other.name).map(singular).at(-1) ?? "";
+            return own.length > 3 && (own.endsWith(last) || last.endsWith(own));
+          });
+          if (alike.length !== 1) {
+            drop("inventory");
+            continue;
+          }
+          item = alike[0];
+        }
         if (item) {
           const qty = op.op === "item" ? op.qty === null ? item.qty : Math.max(0, op.qty) : Math.min(WORLD_LIMITS.qty, item.qty + (op.qty ?? 1));
           const like = conditionOf(op.note), place = placeOf(op.note), stays = !op.note || like && !place;
           const from = item.qty, moved = !stays && place.toLowerCase() !== placeOf(item.note).toLowerCase();
           const next = !op.note ? item.note : stays && placeOf(item.note) ? `${placeOf(item.note)}, ${like}` : op.note;
           const altered = moved || like.toLowerCase() !== conditionOf(item.note).toLowerCase() && !!like;
+          const told = !!op.about && op.about !== item.about;
+          if (told) {
+            item.about = op.about;
+            inventory = true;
+          }
           if (qty === from && !altered)
             continue;
           item.qty = qty;
@@ -4839,7 +4939,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
             event("items-full", at);
             continue;
           }
-          const added = { name: op.name, qty: Math.max(1, Math.min(WORLD_LIMITS.qty, op.qty ?? 1)), note: op.note || "", ...op.why ? { why: clip(op.why, WORLD_LIMITS.why) } : {}, addedAt: at };
+          const added = { name: op.name, qty: Math.max(1, Math.min(WORLD_LIMITS.qty, op.qty ?? 1)), note: op.note || "", ...op.about ? { about: op.about } : {}, ...op.why ? { why: clip(op.why, WORLD_LIMITS.why) } : {}, addedAt: at };
           view.items.push(added);
           inventory = true;
           recordChange(view.log, { at, kind: "item", name: added.name, from: 0, to: added.qty, why: op.why });
@@ -4908,6 +5008,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
       view.lastUpdate = at;
   }
   endTurn();
+  countUnsaid();
   blocksBefore(Infinity);
   if (partWay)
     return view;
@@ -4956,7 +5057,7 @@ function wealthRows(view, currencies = []) {
   return rows;
 }
 var formatAmount = (amount) => Number.isInteger(amount) ? amount.toLocaleString("en-US") : amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-var PROMPT = Object.freeze({ present: 10, items: 60 });
+var PROMPT = Object.freeze({ present: 10, items: 60, unsaid: 6, undescribed: 5 });
 var line = (key, value) => `${key}: ${value}`;
 var itemText = (item) => item.name + (item.qty > 1 ? ` x${item.qty}` : "") + (item.note ? ` (${clip([placeOf(item.note), conditionOf(item.note)].filter(Boolean).join(", ") || squash2(item.note), 60)})` : "");
 var listText = (items) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join("");
@@ -5052,28 +5153,13 @@ function worldPrompt(view, { user = "", world = true, inventory = true, off = []
     if (ask("arc"))
       block.push(`Arc: ${ARC_PHASES.slice(0, -1).join(", ")} or ${ARC_PHASES.at(-1)}`);
     if (on("player")) {
-      if (empty && on("outfit"))
-        block.push(`${name}.Outfit: what ${name} wears`);
-      if (on("position"))
-        block.push(`${name}.Position: where ${name} is now`);
-      if (empty && ask("condition"))
-        block.push(`${name}.Condition: the state ${name} is in`);
-      if (on("hands"))
-        block.push(`${name}.Hands: what ${name} holds now`);
+      for (const field of playerFields)
+        if (field.id !== "condition" || ask("condition"))
+          block.push(`${name}.${field.line}: ${ASKS[field.id === "condition" && body ? "passing" : field.id]}`);
     }
     if (on("cast")) {
-      if (empty && on("outfit"))
-        block.push("Name.Outfit: what they wear");
-      if (empty && on("position"))
-        block.push("Name.Position: where they are");
-      if (on("feelings"))
-        block.push("Name.Mood: a word or two");
-      if (on("agenda"))
-        block.push("Name.Agenda: what they want right now");
-      if (on("hands"))
-        block.push("Name.Hands: what they hold");
-      if (on("opinion"))
-        block.push(`Name.Opinion: how they see ${name} now, in a few words`);
+      for (const field of npcFields)
+        block.push(`Name.${field.line}: ${field.id === "opinion" ? `how they see ${name} now and why, in a few words` : block.some((said) => said === `${name}.${field.line}: ${ASKS[field.id]}`) ? ALIKE : ASKS[field.id]}`);
       if (on("offscreen") && !empty)
         block.push("Offscreen: Name = where they went, back soon");
       if (!empty)
@@ -5086,21 +5172,20 @@ function worldPrompt(view, { user = "", world = true, inventory = true, off = []
     block.push(`</${tag}>`);
   }
   if (first)
-    block.push("<Inventory_Update>", "Item+: item name xN (where it is kept) | Why: how they got it", "Wealth: how much of each currency, such as 12 silver", "</Inventory_Update>");
+    block.push("<Inventory_Update>", `Item+: item name xN (where it is kept) | About: ${ASKS.about} | Why: how they got it`, "Wealth: how much of each currency, such as 12 silver", "</Inventory_Update>");
   else if (inventory)
-    block.push("<Inventory_Update>", "Item+: item name xN (where it is kept) | Why: how they got it", "Item-: item name xN | Why: where it went", "Item: item name (the new place it is kept)", `Wealth: the new total of a currency that changed, such as 12 silver${view.wealth.some((item) => item.amount > 0) ? ", with its name spelled exactly as listed" : ""} | Why: what it was for`, "</Inventory_Update>");
+    block.push("<Inventory_Update>", `Item+: item name xN (where it is kept) | About: ${ASKS.about} | Why: how they got it`, "Item-: item name xN | Why: where it went", "Item: item name (the new place it is kept) | About: its new description", `Wealth: the new total of a currency that changed, such as 12 silver${view.wealth.some((item) => item.amount > 0) ? ", with its name spelled exactly as listed" : ""} | Why: what it was for`, "</Inventory_Update>");
   const rules = [];
   if (world) {
-    const fields = [];
-    if (on("player") && playerFields.length)
-      fields.push(`Fields for ${name}: ${playerFields.map((field) => field.line).join(", ")}.`);
     if (on("cast") && npcFields.length)
-      fields.push(`Fields for anyone else: ${npcFields.map((field) => field.line).join(", ")}.`);
-    rules.push(...fields);
+      rules.push(`Name is anyone in the scene but ${name}. ${empty ? "Everyone present gets" : "Whoever enters the scene, or comes back to it, gets"} every Name line in this reply.`);
+    const checked = ["position", "condition", "mood", "agenda"].filter((id) => on(DETAIL_PART[id])).map((id) => FIELD2[id].line);
+    if (!empty && on("cast") && checked.length)
+      rules.push(`Every reply, check the ${listText(checked)} of everyone in the scene, which shift often, and rewrite each line that no longer fits.`);
+    if (on("outfit") && (on("player") || on("cast")))
+      rules.push("Take an Outfit from the character card, the lore and the story; where they say nothing, choose what fits the setting and keep to it.");
     if (ask("clock"))
       rules.push(clockRuns ? `The clock runs on its own in real time between replies. Write Clock only when this reply moves time on by more than a few minutes, such as travel, a long talk, a time skip or sleep.${clockRunning ? "" : " The clock is not running yet, so write Clock in this reply."}` : empty && !view.scene.clock ? "" : "The clock does not run on its own: write Clock whenever this reply moves time on, with the new time.");
-    if (on("player") && ask("condition") && body)
-      rules.push("Condition is a passing state, such as tired or soaked; injuries belong to Body State.");
     if (ask("date")) {
       rules.push("Date is the full date in the story\u2019s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it." + (!view.scene.date ? empty ? "" : " No date is recorded yet: write Date in full in this reply." : " When a new day begins, also write Date." + (fullDate ? "" : ` The date recorded now, \u201C${view.scene.date}\u201D, is missing its ${[threeParts && "weekday", !date.day && "day", !date.month && "month", !date.year && "year"].filter(Boolean).join(" and ")}: write Date in full in this reply.`)));
     }
@@ -5127,6 +5212,27 @@ function worldPrompt(view, { user = "", world = true, inventory = true, off = []
   }
   if (inventory)
     rules.push(`The inventory is ${name}\u2019s alone: every item ${name} owns and has on them, with how many, and what they left in a safe place of their own, with that place. Wealth is only the money ${name} physically carries right now; money in a bank, a house or a chest does not count.`, first ? `Nothing is recorded in it yet, so in this reply write everything ${name} already has: what the persona, the character card, the lore and the story so far put in their pockets, bags and hands, one Item+ line each, and their money as Wealth. If ${name} truly has nothing, write only Items: nothing.` : `Every reply, check: did ${name} pick up, buy, find, make or receive something to keep, use up, eat, sell, give away, lose or put away something listed, or did money change hands? A gift, a quest reward and the price of a purchase count. Write one line for each, with a listed item named exactly as listed and how many of it came or went.`, `Leave out the clothes ${name} is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing.`);
+  const lacking = [];
+  if (world && !empty) {
+    const lacks = (who, record, fields, key = who) => {
+      const missing = unsaidOf(record, fields).filter((field) => asksNow(view, key, field.id)).map((field) => field.line);
+      if (missing.length && lacking.length < PROMPT.unsaid)
+        lacking.push(`${who}: ${missing.join(", ")}`);
+    };
+    const bare = SCENE_FIELDS.filter((field) => !["date", "clock"].includes(field.id) && ask(SCENE_PART[field.id]) && !view.scene[field.id] && asksNow(view, "", field.id)).map((field) => field.line);
+    if (bare.length)
+      lacking.push(bare.join(", "));
+    if (on("player"))
+      lacks(name, view.player, playerFields, "{{user}}");
+    if (on("cast"))
+      for (const person of recentlyActive(view))
+        lacks(person.name, person, npcFields);
+  }
+  const plain = inventory && !first ? view.items.filter((item) => !item.about && asksNow(view, item.name, "about")).slice(0, PROMPT.undescribed).map((item) => item.name) : [];
+  const still = [
+    lacking.length ? `Not recorded yet, or too brief: write these in full in this reply, for whoever is still in the scene: ${lacking.join("; ")}.` : "",
+    plain.length ? `Listed without a description, so also write Item: name | About: \u2026 for each in this reply\u2019s <Inventory_Update>: ${plain.join("; ")}.` : ""
+  ].filter(Boolean).join(" ");
   const extra = !inventory ? "" : first ? " <Inventory_Update> is the inventory\u2019s first fill in this reply; later ones report only changes." : " Leave out <Inventory_Update> when the inventory did not change.";
   const when = !world ? `Updates: ${first ? "write this hidden block in this roleplay reply, as the first fill," : "only when the inventory changed in this roleplay reply, write this hidden block"} ${BLOCK_PLACEMENT}. Write one change per line with its complete new value, and leave out every line that did not change:
 ` : empty ? `Updates: nothing is recorded yet, so this roleplay reply\u2019s hidden block is the first fill, in <World_State>: record the scene, ${name} and everyone present with what the story has shown, one line per field, ${BLOCK_PLACEMENT}.${extra} Later replies report only changes, in <World_Update>. An OOC reply has no block:
@@ -5138,7 +5244,7 @@ function worldPrompt(view, { user = "", world = true, inventory = true, off = []
 ` + block.join(`
 `) + `
 -->
-` + rules.filter(Boolean).join(" ") + (empty ? "" : " Most replies need only a few lines.");
+` + rules.filter(Boolean).join(" ") + (empty ? "" : still ? ` ${still}` : " Most replies need only a few lines.");
 }
 
 // upstream/ui/bond-trackers.js
@@ -6737,19 +6843,23 @@ function setAside(people, fields, { at, here = [], askers = null } = {}) {
   const waiting = found.length && askers?.() || [];
   return waiting.length ? found.filter((person) => !waiting.some((name) => isCalled(person, name))) : found;
 }
-var asLeft = (person, passing) => {
-  const at = person.log.at(-1)?.at;
-  let from = person.log.length;
-  while (from > 0 && person.log[from - 1].at === at)
+var asLeft = (person, passing, newest = Infinity, fields = []) => {
+  const { log } = person, at = log.at(-1)?.at, later = at > newest;
+  let from = log.length;
+  while (from > 0 && (later ? log[from - 1].at >= newest : log[from - 1].at === at))
     from--;
-  return { ...person, values: { ...person.values }, log: person.log.slice(from), passing };
+  const own = log.slice(from).map((entry, i) => {
+    const field = later && entry.kind === "edit" && findField(fields, entry.field), told = field && numeric(field) ? toldBy(log.slice(0, from + i), field) : undefined;
+    return told === undefined ? entry : { ...entry, from: told };
+  });
+  return { ...person, values: { ...person.values }, log: own, passing };
 };
 function toldBy(log, field) {
-  let value;
+  let value, moved = false;
   for (const entry of log) {
     if (entry.kind === "known") {
       const first = startsIn(entry.text).find(([label]) => fold2(label) === fold2(field.label));
-      if (first && finite2(value))
+      if (first && (finite2(value) || moved))
         return;
       if (first)
         value = first[1];
@@ -6759,6 +6869,8 @@ function toldBy(log, field) {
       value = finite2(entry.to) ? entry.to : null;
     else if (entry.kind === "change" && value !== undefined && finite2(entry.applied))
       value = round12((value ?? 0) + entry.applied);
+    else if (entry.kind === "change")
+      moved = true;
   }
   return value;
 }
@@ -6820,7 +6932,7 @@ function bondsHistory(stored, replies, { last = Infinity, ...options } = {}) {
         saved = Math.min(last, entry.at - 1);
   const left = (people) => {
     const since = people.map((person) => passingFrom(person, tracked));
-    return shownPeople({ people, kept: hidden }).map((person, i) => asLeft(person, since[i]));
+    return shownPeople({ people, kept: hidden }).map((person, i) => asLeft(person, since[i], last + 1, tracked));
   };
   const { fields } = projectBonds(stored, list, { ...options, onReply(index, view) {
     if (states.at(-1)?.index === index)
@@ -8650,7 +8762,8 @@ function trackerRecord(item, path, strict) {
     invalid(`${path}.unit`, "mL for the blood tracker", strict);
     return null;
   }
-  return { id, label, ...meter, unit, color: color.toUpperCase() };
+  const note = stringField(item, "note", "", path, strict, 160);
+  return { id, label, ...meter, unit, color: color.toUpperCase(), ...note ? { note } : {} };
 }
 function armorRecord(item, path, strict) {
   const id = recordId(item, path, strict);
@@ -8711,7 +8824,7 @@ function setBodyProjector(fn) {
 
 // upstream/ui/body-tracking.js
 var BODY_ABSORBED_MAX = 20000;
-var LIMITS2 = Object.freeze({ ops: 48, note: 200 });
+var LIMITS2 = Object.freeze({ ops: 48, note: 200, resource: 160 });
 var squash5 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 var fold5 = (value) => squash5(value).normalize("NFKC").toLowerCase().replace(/[\u2019']/g, "").replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
 var sameName2 = (a, b) => (fold5(a) || squash5(a)) === (fold5(b) || squash5(b));
@@ -8929,6 +9042,15 @@ function meterSaid(text) {
   const now = /^(?:(?:now |back )?(?:down|up|dropped|reduced|rose|raised|restored|recovered|fell)(?: back)? (?:to|at)|now(?: at)?|at|about|around|roughly|~)\s*(\d.*)$/.exec(said);
   return meterOf(now ? now[1] : said);
 }
+var resourceNote = (cells) => {
+  const said = cells.map(squash5).filter((cell) => cell && !/^[^\d:]{1,40}:\s*[-+\u2212]?\d/.test(cell) && !/^why it (?:changed|stands there)\b/i.test(cell) && !/^(?:none|n\/a|-+)$/i.test(cell) && !SAME2.test(cell)).join(", ").replace(/^(?:why|reason|note|because)\s*:\s*/i, "");
+  return said.length > LIMITS2.resource ? `${said.slice(0, LIMITS2.resource - 1).trimEnd()}\u2026` : said;
+};
+var ASIDE_NOTE = /^[-+\u2212\u2013]?\d[\d.,]*\s*[\p{L}%]{0,8}(?:\s*\/\s*\d[\d.,]*\s*[\p{L}%]{0,8})?\s*(?:[(\uFF08]\s*([^()\uFF08\uFF09]+)[)\uFF09]|(?:[,;\uFF0C\uFF1B]|\s[-\u2013\u2014])\s*(.+))$/u;
+var asideNote = (text) => {
+  const said = ASIDE_NOTE.exec(text), words = said?.[1] ?? said?.[2] ?? "";
+  return /^\p{L}{3}/u.test(words) && !/^(?:was|from|previously|formerly|of|max(?:imum)?|full|current(?:ly)?)\b[^\p{L}]*$/iu.test(words) && !/\u2192|->/.test(words) ? resourceNote([words]) : "";
+};
 var TEMPLATE = /^\W*(?:(?:body )?part\s*:\s*level\b|resource(?: name)?\s*\+?\s*:\s*(?:name |new )*value\b)/i;
 var SAME2 = /^(?:(?:still |the )*same(?: as before)?|(?:still )?unchanged|no changes?|as before|stable)\.?$/i;
 var NO_HARM = /^(?:no (?:new |visible |other )*(?:injur(?:y|ies)|wounds?|damage)|unhurt|uninjured|unharmed)\.?$/i;
@@ -8986,7 +9108,8 @@ function bodyOps(given, names = []) {
   const added = /^(?:resource\s*\+|new resource|resource added)$/i.test(squash5(name)) && /^(.{1,40}?)\s*[:|]?\s+(\d[\d,.]*)(?:\s*\/\s*(\d[\d,.]*))?\s*([\p{L}\p{M}%]{0,8})(?:\s*[|(\uFF08,;\uFF0C\uFF1B].*)?$/u.exec(squash5(rest));
   if (added) {
     const value = number(added[2]), max = number(added[3] ?? added[2]);
-    return value === null || !max ? [] : [{ op: "resource+", label: squash5(added[1]), value, max, unit: added[4] || "" }];
+    const note = resourceNote(rest.split("|").slice(1));
+    return value === null || !max ? [] : [{ op: "resource+", label: squash5(added[1]), value, max, unit: added[4] || "", ...note ? { note } : {} }];
   }
   const owned = /^([^.:]{1,40}?)(?:\.\s*|['\u2019]s\s+|\s+[-\u2013\u2014]\s+)(\S.*)$/.exec(name);
   if (owned && !/^[LR]$/.test(owned[1]) && bodyParts(owned[2]).length) {
@@ -9018,9 +9141,9 @@ function bodyOps(given, names = []) {
   if (SAME2.test(squash5(rest.split("|")[0])))
     return [{ op: "same" }];
   const cells = rest.split("|").map(squash5), [first, ...others] = squash5(cells[0].replace(/[(\uFF08][^()\uFF08\uFF09]*(?:[)\uFF09]|$)/g, " ")).split(NEXT_RESOURCE);
-  const meter = meterOf(first) ?? meterSaid(first);
+  const meter = meterOf(first) ?? meterSaid(first), note = !meter ? "" : resourceNote(cells.slice(1)) || (others.length ? "" : asideNote(cells[0]));
   return [
-    ...meter ? [{ op: "resource", label: squash5(name), ...meter }] : [],
+    ...meter ? [{ op: "resource", label: squash5(name), ...meter, ...note ? { note } : {} }] : [],
     ...others.flatMap((other) => bodyOps(/^[^\d:]+:/.test(other) ? other : other.replace(/\s+(?=\d)/, ": "), names)),
     ...cells.slice(1).filter((cell) => /^[^\d:]{1,40}:\s*[-+\u2212]?\d[\d.,]*\s*(?:\/\s*\d[\d.,]*)?/.test(cell)).flatMap((cell) => bodyOps(cell, names))
   ];
@@ -9119,13 +9242,22 @@ function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
         if (op.max && op.max > 0)
           tracker.max = Math.min(1e9, op.max);
         const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
+        const left = tracker.value;
         tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
+        if (op.note)
+          tracker.note = op.note;
+        else if (tracker.value !== left)
+          delete tracker.note;
         changed = true;
       } else if (op?.op === "resource+") {
         const known = view.trackers.find((item) => sameName2(item.label, op.label));
         if (known) {
           known.max = Math.min(1e9, op.max);
           known.value = Math.max(0, Math.min(known.max, op.value));
+          if (op.note)
+            known.note = op.note;
+          else
+            delete known.note;
           changed = true;
           continue;
         }
@@ -9136,7 +9268,7 @@ function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
         let id = slug(op.label);
         while (view.trackers.some((item) => item.id === id))
           id += "_2";
-        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === "blood" ? "mL" : op.unit.slice(0, 20), color: "#9CC5FF" });
+        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === "blood" ? "mL" : op.unit.slice(0, 20), color: "#9CC5FF", ...op.note ? { note: op.note } : {} });
         changed = true;
       }
     }
@@ -9211,7 +9343,7 @@ function bodyPrompt(view, { user = "", tracking = true } = {}) {
     "<Current_Body>",
     hurt.length ? hurt.map(partLine).join(`
 `) : `No injuries on record: ${who} is unhurt.`,
-    ...trackers.length ? [`Resources: ${trackers.map((item) => `${item.label} ${Math.round(item.value)}/${Math.round(item.max)}${item.unit ? ` ${item.unit}` : ""}`).join(", ")}`] : [],
+    ...trackers.length ? [`Resources: ${trackers.map((item) => `${item.label} ${Math.round(item.value)}/${Math.round(item.max)}${item.unit ? ` ${item.unit}` : ""}${item.note ? ` (${short(item.note, 80)})` : ""}`).join(", ")}`] : [],
     ...care.length ? [`Treatment so far: ${care.join("; ")}`] : [],
     ...gear.length ? [`Protective gear: ${gear.join(", ")}`] : [],
     "</Current_Body>"
@@ -9219,7 +9351,7 @@ function bodyPrompt(view, { user = "", tracking = true } = {}) {
   if (!tracking)
     return lines.join(`
 `);
-  lines.push(`When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, a treatment, healing over time${trackers.length ? ", a resource spent or recovered" : ""}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? " or resource" : ""} that changed, with its complete new state:`, "<!--", "<Body_Update>", "Part: level | conditions | what it looks like now", ...trackers.length ? ["Resource name: new value/max"] : [], "</Body_Update>", "-->", "Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.", "Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.", ...trackers.length ? ["Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max."] : [], `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`);
+  lines.push(`When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, a treatment, healing over time${trackers.length ? ", a resource spent or recovered" : ""}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? " or resource" : ""} that changed, with its complete new state:`, "<!--", "<Body_Update>", "Part: level | conditions | what it looks like now", ...trackers.length ? ["Resource name: new value/max | why it changed and how that shows, in a few words"] : [], "</Body_Update>", "-->", "Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.", "Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.", ...trackers.length ? ["Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max."] : [], `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`);
   return lines.join(`
 `);
 }
@@ -20043,7 +20175,7 @@ var picks = new Map;
 var ABILITY_PARTS = Object.freeze([["pros", "Pros", "is-pro"], ["drawbacks", "Drawbacks", "is-drawback"], ["cost", "Cost", "is-cost"], ["limits", "Limitations", "is-limit"]]);
 
 // upstream/ui/live-panels.js
-var PERSON_ROWS = ["agenda", "hands", "opinion", "position", "outfit"].map((id) => NPC_FIELDS.find((field) => field.id === id));
+var PERSON_ROWS = ["agenda", "hands", "opinion", "position", "condition", "outfit"].map((id) => NPC_FIELDS.find((field) => field.id === id));
 
 // upstream/ui/world-panels.js
 var icon3 = (name) => icon({ edit: "pen", x: "close" }[name] || name);
@@ -20052,9 +20184,10 @@ var note = (text, tone = "") => `<div class="s-note ${esc(tone)}">${icon3("info"
 var footer = (label, action, extra = "") => btn2("Cancel", "close-modal", "", "btn secondary") + btn2(label, action, extra, "btn primary");
 var dialogOf = (el) => el.closest("dialog") || document.querySelector("dialog[open]") || el.closest('[role="dialog"]') || document;
 var read = (root, name) => (root.querySelector(`[name="${esc(name)}"]`)?.value?.trim() || "").slice(0, 65536);
+var oneLine2 = (root, name) => read(root, name).replace(/\s+/g, " ");
 var fold15 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-function modalField(name, label, value = "", type = "text", hint = "", extra = "") {
-  return `<label class="s-modal-field"><span>${esc(label)}</span>${type === "textarea" ? `<textarea name="${esc(name)}" rows="3" maxlength="4000" placeholder="${esc(hint)}">${esc(value)}</textarea>` : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="400" placeholder="${esc(hint)}" ${extra}>`}</label>`;
+function modalField(name, label, value = "", type = "text", hint = "", extra = "", max = type === "textarea" ? 4000 : 400) {
+  return `<label class="s-modal-field"><span>${esc(label)}</span>${type === "textarea" ? `<textarea name="${esc(name)}" rows="${max < 400 ? 2 : 3}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>${esc(value)}</textarea>` : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>`}</label>`;
 }
 function modalSelect(name, label, options, value) {
   return `<label class="s-modal-field"><span>${esc(label)}</span><span class="select-wrap"><select name="${esc(name)}">${options.map((o) => `<option value="${esc(o.value)}" ${o.value === value ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${icon3("down")}</span></label>`;
@@ -20181,6 +20314,17 @@ var nameAttr = (name) => `data-name="${esc(name)}"`;
 var FEED_LABEL = Object.fromEntries(CARD_FEEDS.map((feed) => [feed.id, feed.label]));
 var lineName = (item) => item.path ? `${item.label} (the \u2192 line)` : item.label;
 var findByName = (list, name) => list.find((entry) => fold15(entry.name) === fold15(name)) || list.find((entry) => ("qty" in entry ? sameItem : sameName)(entry.name, name));
+var DETAIL_HINTS = {
+  outfit: "Everything worn, from head to foot, with colors and materials",
+  position: "Where exactly, and doing what",
+  condition: "Tired, hurt, soaked, and from what",
+  mood: "What they feel and why",
+  agenda: "What they want right now",
+  hands: "At most one thing per hand, or Empty",
+  opinion: "A few words, such as \u201Cwary, but curious\u201D"
+};
+var sizeOf = (id) => NPC_FIELDS.find((field) => field.id === id).size;
+var detailField = (who, field, value) => modalField(`${who}-${field.id}`, field.label, value || "", ["outfit", "condition", "position", "agenda", "opinion"].includes(field.id) ? "textarea" : "text", DETAIL_HINTS[field.id], "", field.size);
 function personEditor(api, person) {
   const away = person && !person.present;
   api.modal({
@@ -20189,7 +20333,7 @@ function personEditor(api, person) {
       ${modalSelect("person-where", "Where they are", [{ value: "here", label: "In the scene" }, { value: "away", label: "Stepped away, back soon" }], away ? "away" : "here")}
       ${modalField("person-note", "If they stepped away, where they went", person?.note || "", "text", "To fetch water")}
       <p class="w-hint">Stepped away is only for someone coming back soon. Someone leaving for a long time can be removed; the story brings them back when they return.</p>
-      ${NPC_FIELDS.map((field) => modalField(`person-${field.id}`, field.label, person?.[field.id] || "", "text", field.id === "hands" ? "At most one thing per hand" : field.id === "opinion" ? "A few words, such as \u201Cwary, but curious\u201D" : "")).join("")}
+      ${NPC_FIELDS.map((field) => detailField("person", field, person?.[field.id])).join("")}
       <p class="w-hint">In hands keeps only what is held. What they own stays unknown until the story shows it.</p></div>`,
     footer: footer(person ? "Save changes" : "Add person", "world:person-save")
   });
@@ -20197,7 +20341,7 @@ function personEditor(api, person) {
 function itemEditor(api, item) {
   api.modal({
     title: item ? `Edit ${item.name}` : "Add an item",
-    body: `<div class="s-modal-form" data-guard-changes data-item="${esc(item?.name || "")}">${modalField("item-name", "Item", item?.name || "", "text", "Rope")}${modalField("item-qty", "How many", String(item?.qty || 1), "number", "", `min="1" max="${WORLD_LIMITS.qty}" step="1"`)}${modalField("item-note", "Where it is kept", item?.note || "", "text", "Backpack, belt pouch, coat pocket")}${modalField("item-why", "How they got it", item?.why || "", "text", "Bought at the market")}</div>`,
+    body: `<div class="s-modal-form" data-guard-changes data-item="${esc(item?.name || "")}">${modalField("item-name", "Item", item?.name || "", "text", "Rope")}${modalField("item-qty", "How many", String(item?.qty || 1), "number", "", `min="1" max="${WORLD_LIMITS.qty}" step="1"`)}${modalField("item-note", "Where it is kept", item?.note || "", "text", "Backpack, belt pouch, coat pocket")}${modalField("item-about", "What it is", item?.about || "", "textarea", "What it looks like, what it does and what state it is in", "", WORLD_LIMITS.about)}${modalField("item-why", "How they got it", item?.why || "", "text", "Bought at the market")}</div>`,
     footer: footer(item ? "Save item" : "Add item", "world:item-save")
   });
 }
@@ -20455,13 +20599,13 @@ function handleWorldAction(action, el, api) {
     save(api, view, "The inventory is empty. The next story reply fills it in.", [["item-new"]]);
   } else if (a === "player-edit") {
     const player = worldView(api.state).player;
-    api.modal({ title: "You", body: `<div class="s-modal-form" data-guard-changes>${PLAYER_FIELDS.map((field) => modalField(`player-${field.id}`, field.label, player[field.id] || "", "text", field.id === "hands" ? "At most one thing per hand, or Empty" : "")).join("")}<p class="w-hint">In hands keeps only what is held. Pockets, bags and worn storage belong in the Inventory.</p></div>`, footer: footer("Save", "world:player-save") });
+    api.modal({ title: "You", body: `<div class="s-modal-form" data-guard-changes>${PLAYER_FIELDS.map((field) => detailField("player", field, player[field.id])).join("")}<p class="w-hint">In hands keeps only what is held. Pockets, bags and worn storage belong in the Inventory.</p></div>`, footer: footer("Save", "world:player-save") });
   } else if (a === "player-save") {
     const d = dialogOf(el), view = absorbWorld(api);
-    const hands = handsParts(read(d, "player-hands")), outfit = belongingsParts(read(d, "player-outfit").slice(0, 160));
+    const hands = handsParts(read(d, "player-hands")), outfit = belongingsParts(oneLine2(d, "player-outfit").slice(0, sizeOf("outfit")));
     for (const field of PLAYER_FIELDS)
       if (touched(d, `player-${field.id}`))
-        view.player[field.id] = field.id === "hands" ? hands.value : field.id === "outfit" ? outfit.value : read(d, `player-${field.id}`).slice(0, field.size);
+        view.player[field.id] = field.id === "hands" ? hands.value : field.id === "outfit" ? outfit.value : oneLine2(d, `player-${field.id}`).slice(0, field.size);
     save(api, view, "Your character is updated." + handsNote(hands.dropped) + outfitNote(outfit.dropped), [["player-edit"]]);
   } else if (a === "person-new") {
     if (worldView(api.state).cast.length >= WORLD_LIMITS.cast) {
@@ -20497,7 +20641,7 @@ function handleWorldAction(action, el, api) {
       person = emptyPerson(newName);
       view.cast.push(person);
     }
-    const hands = handsParts(read(d, "person-hands")), outfit = belongingsParts(read(d, "person-outfit").slice(0, 160)), note = belongingsParts(read(d, "person-note").slice(0, 160));
+    const hands = handsParts(read(d, "person-hands")), outfit = belongingsParts(oneLine2(d, "person-outfit").slice(0, sizeOf("outfit"))), note = belongingsParts(read(d, "person-note").slice(0, 160));
     const wasAway = !person.present;
     if (edited("name"))
       person.name = newName;
@@ -20512,7 +20656,7 @@ function handleWorldAction(action, el, api) {
       stepAway(api, person);
     for (const field of NPC_FIELDS)
       if (edited(field.id))
-        person[field.id] = field.id === "hands" ? hands.value : field.id === "outfit" ? outfit.value : read(d, `person-${field.id}`).slice(0, field.size);
+        person[field.id] = field.id === "hands" ? hands.value : field.id === "outfit" ? outfit.value : oneLine2(d, `person-${field.id}`).slice(0, field.size);
     save(api, view, `${person.name} is saved.` + handsNote(hands.dropped) + outfitNote(outfit.dropped + (person.present ? 0 : note.dropped)), [person.present ? ["person", person.name, "edit"] : ["away", person.name, "edit"]]);
   } else if (a === "person-away" || a === "person-back") {
     const view = absorbWorld(api), person = findByName(view.cast, name);
@@ -20584,6 +20728,13 @@ function handleWorldAction(action, el, api) {
         item.why = why;
       else
         delete item.why;
+    }
+    const about = read(d, "item-about").replace(/\s+/g, " ").slice(0, WORLD_LIMITS.about);
+    if (edited("about")) {
+      if (about)
+        item.about = about;
+      else
+        delete item.about;
     }
     if (from !== count || moved)
       recordChange(view.log, { at, own: true, kind: "item", name: called, from, to: count, where: moved && from === count ? placeOf(kept) || kept : "" });
@@ -21308,7 +21459,7 @@ var parentOf = (before, after) => {
   const far = before.match(PARENTS), between = far ? before.slice(far.index + far[0].length).replace(new RegExp(SMALL5.source, "giu"), " ").trim() : "";
   return !!between || PARENTS.test(after) || PARENT_NEAR.test(before) || PARENT_NEAR.test(after) || /\u6709\u4E2A|\u6709\u500B|\u6709\u4E00|\u304C\u3044\u308B|\u304C\u3042\u308B|\u3092\u6301\u3064|\uC788\uB294|\uC788\uC74C|\u092E\u093E\u0902|o\u011Flu var|k\u0131z\u0131 var/.test(before + after);
 };
-var LOOKS = inside("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
+var LOOKS2 = inside("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
 var LOOKS_AGE_ENGLISH = /\b(?:looks?|looking|appears?)(?: (?!than|as|at|for|after)[a-z]+){0,3} (?:(\d{1,5})(?![\d%]|[.,]\d)|ten|eleven|twelve|(?:thir|four|fif|six|seven)teen)\b(?! (?:times|feet|foot|inches|percent|people|men|days|years (?:older|younger)))/i;
 var LOOKS_AGE = new RegExp(`(?:sieht|wirkt|aussehen|wygl\u0105d\\p{L}*|\\p{L}*parai\\p{L}*|air|aparent\\p{L}*|parece\\p{L}*|sembra|dimostra|\u0432\u044B\u0433\u043B\u044F\u0434\\p{L}*|\u0432\u0438\u0433\u043B\u044F\u0434\u0430\\p{L}*|vypad\\p{L}*|lijkt|ziet eruit|ser ut|ligner|n\xE4ytt\xE4\xE4|arat\u0103|kin\xE9z\\p{L}*|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u05E0\u05E8\u05D0\u05D9\u05EA?|terlihat|tampak|tr\xF4ng|\u898B\u305F\u76EE|\u5916\u898B|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\uC678\uBAA8)(?: (?!than|als|que|als)\\p{L}+){0,3}\\D? ?(?:${NUMBER3}(?!\\d|[.,]\\d)(?! ?%)|(?<teen>(?!(?:once|elf|ti)${END2})(?:${some([TEENS])}))${END2})`.normalize("NFKC"), "giu");
 var CHILD = String.raw(__rawTemplate([
@@ -21426,7 +21577,7 @@ function childIn(part) {
 var CHILDREN = new RegExp(`${START3}(?:${some([CHILD])})(?:\uC774|\uC778|\uC785\uB2C8\uB2E4|\uC774\uB2E4)?${END2}`, "giu");
 var saysChild = (text, { whole = false } = {}) => segments(text).some((part) => childIn(part) && (!whole || part.split(" ").length < 4));
 var looksChild = (text) => segments(thousand(text)).some((part) => {
-  if (!LOOKS.test(part))
+  if (!LOOKS2.test(part))
     return false;
   const [match] = part.matchAll(LOOKS_AGE), age = match?.groups.teen ? 10 : Number(match?.groups.number);
   if (age > 0 && age < 18)
@@ -21434,7 +21585,7 @@ var looksChild = (text) => segments(thousand(text)).some((part) => {
   const said = LOOKS_AGE_ENGLISH.exec(part);
   if (said && (!said[1] || Number(said[1]) > 0 && Number(said[1]) < 18))
     return true;
-  const after = part.slice(part.search(LOOKS));
+  const after = part.slice(part.search(LOOKS2));
   return CHILD_INSIDE.test(part) || new RegExp(CHILDREN.source, "iu").test(after) || /\bkind(?:es|lich)?\b.*|\bbarn\b/iu.test(after) && !/\blook|\bappear/i.test(part);
 });
 var saysAdult = (text) => segments(text).some((part) => {
@@ -21951,7 +22102,7 @@ var AGES = [new RegExp(`\\b${NUMBER4}[- ]?(?:years?|yrs?)[- ]?old\\b`, "i"), new
 var KIDS = /^(?:child|children|kids?|toddlers?|infants?|new-?borns?|baby|babies|boys?|girls?|minors?|teens?|teenagers?|adolescents?|pre-?teens?|tweens?|youngsters?|juveniles?|school-?(?:girl|boy|child|kid)s?|lads?|lass(?:ie)?s?|urchins?|kiddos?|pupils?|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th))-?graders?)$/i;
 var YOUNG2 = /\bunderaged?\b|\b(?:early|mid|late)[- ]teens\b|\bpre-?schoolers?\b|\bschool-?aged?\b|\bteen-?aged?\b(?! years)|\bin (?:his|her|their) (?:early |late |mid-?)?teens\b|\b(?:high|middle|elementary|primary|secondary|grade)[- ]?school(?:er|ers|[- ](?:student|pupil|girl|boy|kid|freshman|senior|junior|sophomore)s?)\b/i;
 var NOT_GROWN = /\bnot (?:yet |quite |even )*(?:an? )?(?:adult|grown|of age)\b/i;
-var LOOKS2 = /\b(?:looks?|looking|appears?|appearance|resembles?|body|form)\b.{0,30}\b(?:child|kid|girl|boy|toddler|teen(?:ager)?)\b|\bchild-?(?:sized|bodied)\b/i;
+var LOOKS3 = /\b(?:looks?|looking|appears?|appearance|resembles?|body|form)\b.{0,30}\b(?:child|kid|girl|boy|toddler|teen(?:ager)?)\b|\bchild-?(?:sized|bodied)\b/i;
 var judged = new Map;
 function minor(role, nature = "") {
   const key = `${role}
@@ -21965,7 +22116,7 @@ ${nature}`;
 }
 function isMinor(role, nature) {
   const said = plainText(squash16(role)), more = plainText(squash16(nature)), all = `${said}; ${more}`;
-  if (LOOKS2.test(all) || looksChild(all) || NOT_GROWN.test(all))
+  if (LOOKS3.test(all) || looksChild(all) || NOT_GROWN.test(all))
     return true;
   let grown = false;
   for (const phrase of [...said.replace(/\by\/o\b/gi, "yo").split(/[;/]/), more])
@@ -24753,7 +24904,7 @@ function attachDialogue({ getContext, currentScope, document: document2, storage
   };
 }
 var PALETTE_SLOT = "radiance-within:dialogue-colors";
-var oneLine2 = (value, size) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, size);
+var oneLine3 = (value, size) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, size);
 var HEX = /#[\da-f]{6}(?![\da-f])/gi;
 var LEAD5 = /^(?:[\s>*\u2022\u00B7|,;.)\]}{"'`-]+|\d{1,3}[.)]\s+)+/;
 var MARKS = /^[\s"\u201C'`[*_]+|[\s"\u201D'`\]*_]+$/g;
@@ -24775,7 +24926,7 @@ function colorPicks(line) {
       name = /^["'\s]*>\s*([^<>]{1,100})<\/font>/i.exec(after)?.[1] ?? /^[\s"'`]*[=:\uFF1A\u2192]\s*([^=:\uFF1A#<>]{1,100})$/.exec(after)?.[1] ?? "";
     name = name.replace(MARKS, "");
     if (name && name.length <= SPEAKER_LIMITS.name && /\p{L}/u.test(name) && !/[<>=]/.test(name) && !EXAMPLE3.test(name))
-      picks.push({ name: oneLine2(name, SPEAKER_LIMITS.name), color: hex[0].toUpperCase() });
+      picks.push({ name: oneLine3(name, SPEAKER_LIMITS.name), color: hex[0].toUpperCase() });
   }
   return picks;
 }
@@ -30125,7 +30276,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.4.2",
+  version: "0.5.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

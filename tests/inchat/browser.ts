@@ -700,6 +700,7 @@ await check('World State and Quick access at the message box', async ({ page, st
   assert.match(await menu.innerText(), /Off: the Radiance Within preset is not selected\.\s+Use the Radiance Within preset\s+Abilities/);
   await page.evaluate(() => { window.rwLab.host.presetSwitch = 'refuses'; });
   await press('#radiance-quick-menu [data-action="use-release"]');
+  assert.equal(await focused(), 'radiance-within-quick-button', 'the focus is back at the button, at once');
   await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'));
   assert.deepEqual(await page.evaluate(() => window.rwLab.back.calls.at(-1)!.args), [{ kind: 'warning', text: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.' }]);
 });

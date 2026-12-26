@@ -98,8 +98,9 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
     menu.addEventListener('click', event => {
       const node = event.target instanceof Element ? event.target.closest<HTMLElement>('.radiance-quick-item') : null;
       if (!node) return;
-      closeMenu({ focus: false });
-      if (node.dataset.action === 'use-release') { void turnOn().then(() => lasting(quick)?.focus({ preventScroll: true })); return; }
+      const use = node.dataset.action === 'use-release';
+      closeMenu({ focus: use });
+      if (use) { void turnOn(); return; }
       openPage(node.dataset.page || null, lasting(quick));
     });
     menu.addEventListener('keydown', event => {
