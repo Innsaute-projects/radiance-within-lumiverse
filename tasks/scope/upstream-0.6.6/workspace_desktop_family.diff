@@ -1,0 +1,51 @@
+--- baseline
++++ now
+@@ -175,6 +175,6 @@
+           i.fd-legend-original [603,849,9,9] rgb(158, 180, 195) rgba(188, 170, 206, 0.07) 14px 
+         p.fd-tree-help [339,872,660,34] rgb(129, 155, 174) rgba(0, 0, 0, 0) 13px Select a person to explore their connections. Use their camera button to add a picture.
+-      section.ft-member-panel [1018,383,328,455] rgb(248, 245, 236) rgb(16, 38, 56) 16px 
+-       header.ft-member-header [1019,384,326,191] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      section.ft-member-panel [1018,383,328,497] rgb(248, 245, 236) rgb(16, 38, 56) 16px 
++       header.ft-member-header [1019,384,326,232] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         div.ft-member-identity [1037,404,290,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          button.ft-portrait-edit [1037,412,58,58] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -186,23 +186,24 @@
+           h2 [1111,426,140,27] rgb(248, 245, 236) rgba(0, 0, 0, 0) 20px Bram
+           p [1111,456,140,22] rgb(213, 196, 159) rgba(0, 0, 0, 0) 14px Cousin
+-        div.ft-member-tools [1037,495,290,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.ft-member-actions [1037,495,290,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.ft-member-tools [1037,495,290,104] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.ft-member-actions [1037,495,290,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+           button.btn.btn-sm.ft-picture-action [1037,495,143,36] rgb(239, 219, 175) rgba(219, 193, 137, 0.05) 14px Add picture
+            svg [1056,505,17,17] rgb(239, 219, 175) rgba(0, 0, 0, 0) 14px 
+           button.btn.btn-sm.btn-subtle [1185,495,143,36] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px Edit
+            svg [1230,505,17,17] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px 
+-         p#family-details-story-m_bvcvbb-picture-help.ft-picture-hint [1037,538,290,20] rgb(143, 170, 187) rgba(0, 0, 0, 0) 13px PNG, JPEG or WebP · up to 6 MB
+-       div.ft-detail-tabs [1019,575,326,45] rgb(248, 245, 236) rgba(12, 33, 49, 0.153) 16px 
+-        button#family-details-story-m_bvcvbb-tab-profile.ft-detail-tab [1033,576,56,44] rgb(240, 216, 163) rgba(0, 0, 0, 0) 14px Profile
+-        button#family-details-story-m_bvcvbb-tab-connections.ft-detail-tab [1129,576,98,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Connections
+-        button#family-details-story-m_bvcvbb-tab-growth.ft-detail-tab [1267,576,64,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Growth
+-       div.ft-member-content.has-profile [1019,620,326,218] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div#family-details-story-m_bvcvbb-panel-profile.ft-detail-pane [1037,656,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         section.ft-profile-section [1037,656,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          dl.ft-profile-fields [1037,656,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-           div.ft-profile-short [1037,656,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-            dt [1037,656,290,21] rgb(175, 195, 208) rgba(0, 0, 0, 0) 14px Age / life stage
+-            dd [1037,684,290,27] rgb(209, 221, 229) rgba(0, 0, 0, 0) 16px 51
+-          p.ft-empty-copy.ft-open-fields [1037,743,290,71] rgb(161, 186, 202) rgba(0, 0, 0, 0) 14px Not recorded yet: Species, appearance, height, scent, clothing, personality, voice, interests, skills, background, needs.
++          button.btn.btn-sm.btn-subtle [1037,536,91,36] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px Join with…
++         p#family-details-story-m_bvcvbb-picture-help.ft-picture-hint [1037,580,290,20] rgb(143, 170, 187) rgba(0, 0, 0, 0) 13px PNG, JPEG or WebP · up to 6 MB
++       div.ft-detail-tabs [1019,616,326,45] rgb(248, 245, 236) rgba(12, 33, 49, 0.153) 16px 
++        button#family-details-story-m_bvcvbb-tab-profile.ft-detail-tab [1033,617,56,44] rgb(240, 216, 163) rgba(0, 0, 0, 0) 14px Profile
++        button#family-details-story-m_bvcvbb-tab-connections.ft-detail-tab [1129,617,98,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Connections
++        button#family-details-story-m_bvcvbb-tab-growth.ft-detail-tab [1267,617,64,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Growth
++       div.ft-member-content.has-profile [1019,661,326,218] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div#family-details-story-m_bvcvbb-panel-profile.ft-detail-pane [1037,697,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         section.ft-profile-section [1037,697,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          dl.ft-profile-fields [1037,697,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++           div.ft-profile-short [1037,697,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++            dt [1037,697,290,21] rgb(175, 195, 208) rgba(0, 0, 0, 0) 14px Age / life stage
++            dd [1037,725,290,27] rgb(209, 221, 229) rgba(0, 0, 0, 0) 16px 51
++          p.ft-empty-copy.ft-open-fields [1037,784,290,71] rgb(161, 186, 202) rgba(0, 0, 0, 0) 14px Not recorded yet: Species, appearance, height, scent, clothing, personality, voice, interests, skills, background, needs.
+      section.panel.ft-story-card [338,929,1008,296] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+       header.panel-head [339,930,1006,65] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 

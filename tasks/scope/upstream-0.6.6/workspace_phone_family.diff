@@ -1,0 +1,16 @@
+--- baseline
++++ now
+@@ -182,8 +182,9 @@
+         div.ft-member-tools [36,1175,316,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          div.ft-member-actions [36,1175,316,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          button.btn.btn-sm.ft-picture-action [36,1175,156,36] rgb(239, 219, 175) rgba(219, 193, 137, 0.05) 14px Add picture
+-           svg [62,1185,17,17] rgb(239, 219, 175) rgba(0, 0, 0, 0) 14px 
+-          button.btn.btn-sm.btn-subtle [197,1175,156,36] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px Edit
+-           svg [249,1185,17,17] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px 
++          button.btn.btn-sm.ft-picture-action [36,1175,126,36] rgb(239, 219, 175) rgba(219, 193, 137, 0.05) 14px Add picture
++           svg [47,1185,17,17] rgb(239, 219, 175) rgba(0, 0, 0, 0) 14px 
++          button.btn.btn-sm.btn-subtle [167,1175,89,36] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px Edit
++           svg [186,1185,17,17] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px 
++          button.btn.btn-sm.btn-subtle [261,1175,91,36] rgb(170, 194, 209) rgba(0, 0, 0, 0) 14px Join with…
+          p#family-details-story-m_bvcvbb-picture-help.ft-picture-hint [36,1218,316,20] rgb(143, 170, 187) rgba(0, 0, 0, 0) 13px PNG, JPEG or WebP · up to 6 MB
+        div.ft-detail-tabs [17,1257,354,45] rgb(248, 245, 236) rgba(12, 33, 49, 0.153) 16px 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+Moved to Radiance Within 0.6.6, with 0.6.5 in it. All of its changes are in `upstream/CHANGELOG.md`.
+
+- **Join two entries that are one person or one group** with "Join with…": on a person in Bonds, on a member of the Family Tree and in
+  the editor of an audience in Fame & Infamy. You see what comes out before anything changes. A join cannot be undone.
+- **Writing Check: your own list of tired phrases,** up to 40. The next replies are told to avoid one that came back.
+- **NPC Relationships:** "Your character does not know after all" makes a couple or a single moment a secret again, and you can write
+  since when two people are together.
+- **Notebook:** you can correct the clues planted for a truth.
+- **Every system reads many more ways of wording a report,** so fewer lines are lost or misread. The instructions to the AI grew by
+  about 40 tokens in all.
+
 ## 0.3.0
 
 Moved to Radiance Within 0.6.4. All of its changes are in `upstream/CHANGELOG.md`.
