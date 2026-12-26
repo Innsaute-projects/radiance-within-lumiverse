@@ -159,3 +159,6 @@
 2026-12-26 13:11:54	11	built	W6 without A-13, D-17; check --browsers passed, --e2e PASS on the second run (first: D-9 drawer); scope: D-17 only; report tasks/task-11.report.md
 2026-12-26 13:13:16	11	verify	CONCERNS 1
 2026-12-26 13:22:20	11	verify	NO CONCERNS
+2026-12-26 13:23:47	orch	note	wave 5 merged: check, seams PASS, scope D-17 only; baseline 552558a (now baseline-v7) -> 403a858
+2026-12-26 13:24:04	11	done	37b96fc + 7a56d72 verified (round 2, no concerns)
+2026-12-26 13:24:04	orch	note	wave 6: task 12 launched alone, from the records commit that follows
