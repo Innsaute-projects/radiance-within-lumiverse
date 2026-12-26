@@ -1044,6 +1044,114 @@ await check('Character State in the window on a phone', async ({ page, start, sh
   assert.ok(wide <= 1, `${wide}px too wide`);
 }, PHONE);
 
+// ------------------------------------------------------ beside Megumin Suite --
+// Megumin Suite 11.5 for Lumiverse: its card as blocks/render.js builds it (buildBlocksCard) in the box that
+// features/blocks/chat.js hangs under a reply (wrapperFor), its button as lumi/window.js builds it (buildLauncher), and
+// the few rules of style.css that decide what of them is shown.
+const MEGUMIN_STYLE = `.meg-blocks { border: 1px solid #888; } .meg-blocks.meg-blocks-empty { display: none; } .meg-blocks-tabs { display: flex; } .meg-blocks.meg-blocks-shut .meg-blocks-panel { display: none; } .meg-choices { display: flex; flex-direction: column; }`;
+const tab = (id: string, label: string, on = false) => `<button type="button" class="meg-blocks-tab${on ? ' active' : ''}" data-key="${id}" data-block-id="${id}" title="${label}" aria-label="${label}"><span class="meg-blocks-tab-emoji">*</span><span class="meg-blocks-tab-label">${label}</span></button>`;
+const megCard = (choices: boolean) => `<div class="meg-blocks${choices ? '' : ' meg-blocks-shut'}" data-meg-blocks="1"><div class="meg-blocks-tabs">${tab('world_state', 'World State')}${choices ? tab('cyoa', 'Choices', true) : ''}<button type="button" class="meg-blocks-collapse" title="Fold">v</button></div><div class="meg-blocks-panel"><div class="meg-block-body" data-key="world_state" data-block-id="world_state" style="display: none;"><p>Tracked: the ford</p></div>${choices ? '<div class="meg-block-body meg-choices-pane" data-key="cyoa" data-block-id="cyoa"><div class="meg-choices-intro"><p>What now?</p></div><div class="meg-choices"><button type="button" class="meg-choice" data-choice="Follow the tracks"><span class="meg-choice-num">1</span><span class="meg-choice-body"><span class="meg-choice-label">Follow the tracks</span></span></button></div></div>' : ''}</div></div>`;
+const EMPTY_CARD = '<div class="meg-blocks meg-blocks-empty" data-meg-blocks="1"></div>';
+const BUTTON = '<button id="prompt-slot-fixed-btn" class="meg-float-btn" type="button" title="Megumin Suite" aria-label="Megumin Suite">M</button>';
+/** Hangs a card under a message, as Megumin Suite does. */
+const hang = (page: any, id: string, card: string) => page.evaluate(([message, html, style]: string[]) => {
+  if (!document.getElementById('meg-style')) document.head.insertAdjacentHTML('beforeend', `<style id="meg-style">${style}</style>`);
+  const box = window.rwLab.ctx.dom.inject(window.rwLab.chatView.row(message!)!.querySelector('[data-component="MessageContent"]'), '<div class="meg-blocks-host"></div>');
+  box.classList.add('meg-blocks-inject');
+  box.firstElementChild.innerHTML = html;
+}, [id, card, MEGUMIN_STYLE]);
+
+await check('Megumin Suite’s cards make way while a Radiance Within preset is in use, choices stay', async ({ page, start, shot, pause }) => {
+  await start();
+  await hang(page, 'm3', megCard(false));
+  await hang(page, 'm5', megCard(true));
+  // Its preview, in a window of its own.
+  await page.evaluate((html: string) => document.body.insertAdjacentHTML('beforeend', `<div id="meg-preview" style="position:fixed;bottom:0;right:0">${html}</div>`), megCard(false));
+  const row = (id: string) => page.locator(`.row[data-message-id="${id}"] .meg-blocks`);
+  const seen = async () => ({
+    trackers: await row('m3').isVisible(), card: await row('m5').isVisible(), tabs: await row('m5').locator('.meg-blocks-tabs').isVisible(),
+    state: await row('m5').locator('.meg-block-body[data-key="world_state"]').isVisible(), choice: await row('m5').locator('.meg-choice').isVisible(),
+  });
+  const HIDDEN = { trackers: false, card: true, tabs: false, state: false, choice: true }, SHOWN = { trackers: true, card: true, tabs: true, state: false, choice: true };
+  await pause();
+  assert.deepEqual(await seen(), HIDDEN);
+  await row('m5').scrollIntoViewIfNeeded();
+  await shot('megumin-choices');
+  await page.evaluate(() => document.querySelector('.meg-choice')!.addEventListener('click', () => (window as any).chosen = true));
+  await row('m5').locator('.meg-choice').click();
+  assert.equal(await page.evaluate(() => (window as any).chosen), true);
+  assert.equal(await page.locator('#meg-preview .meg-blocks').isVisible(), true, 'its own window is left alone');
+  // Another preset: the cards are the reader's again.
+  await page.evaluate(() => window.rwLab.back.context({ presetActive: false, presetName: 'Megumin Suite V11 Universal' }));
+  await pause();
+  assert.deepEqual(await seen(), SHOWN);
+  // While another chat is on its way, they stay as they are.
+  await page.evaluate(() => window.rwLab.back.leave());
+  await pause();
+  assert.deepEqual(await seen(), SHOWN);
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ presetActive: true, presetName: 'Radiance Within Holo Alpha 1' }, back.chat()); chatView.show(back.chat()); });
+  await pause();
+  assert.deepEqual(await seen(), HIDDEN);
+  // The extension goes, and so does its rule. (The make-believe page has one `ctx.dom` for all, so it takes the cards too.)
+  await page.evaluate(() => window.rwLab.stop());
+  await hang(page, 'm3', megCard(false));
+  await pause();
+  assert.equal(await row('m3').isVisible(), true);
+});
+
+await check('the World State window says that Megumin Suite is switched on too', async ({ page, start, shot, hud, world, pause }) => {
+  const NOTE = /Megumin Suite is also switched on\. Switch it off in Lumiverse’s extension list, or the two will clash\./;
+  const button = (html: string) => page.evaluate((markup: string) => { document.querySelector('.meg-float')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="meg-float" style="position:fixed;right:0;bottom:0">${markup}</div>`); }, html);
+  const off = (on: boolean) => page.evaluate((value: boolean) => document.getElementById('prompt-slot-fixed-btn')!.classList.toggle('ps-suite-off', value), on);
+  /** The page is looked at once a second. */
+  const says = async (said: boolean) => { await pause(1300); assert[said ? 'match' : 'doesNotMatch'](await hud.innerText(), NOTE); };
+  await start();
+  await world();
+  await says(false);
+  await button(BUTTON);
+  await says(true);
+  await shot('megumin-warning');
+  assert.equal(await page.locator('#prompt-slot-fixed-btn').isVisible(), true, 'its button stays');
+  await off(true);
+  await says(false);
+  await off(false);
+  await says(true);
+  await button('');
+  await says(false);
+  // A card with nothing in it says nothing; a card says so also without the button.
+  await hang(page, 'm3', EMPTY_CARD);
+  await says(false);
+  await hang(page, 'm5', megCard(false));
+  await says(true);
+  await page.evaluate(() => document.querySelector('.row[data-message-id="m5"] .meg-blocks-inject')!.remove());
+  await says(false);
+  // Lumiverse takes replies far from the view out of the page: the answer stays for as long as the chat does.
+  await button(BUTTON);
+  await off(true);
+  await says(false);
+  await hang(page, 'm5', megCard(false));
+  await says(true);
+  await page.evaluate(() => document.querySelector('.row[data-message-id="m5"] .meg-blocks-inject')!.remove());
+  await says(true);
+  // Another chat, while the page still has the last one's replies.
+  await hang(page, 'm5', megCard(false));
+  await page.evaluate(() => { const { back } = window.rwLab, other = back.chat().slice(0, 1); back.leave(); back.open({}, other); });
+  await pause();
+  await world();
+  await says(false);
+});
+
+await check('the dock standing open follows Megumin Suite too', async ({ page, start, dock, pause }) => {
+  await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
+  await dock.locator('.rp-tab').first().waitFor();
+  const says = async (said: boolean) => { await pause(1300); assert[said ? 'match' : 'doesNotMatch'](await dock.innerText(), /Megumin Suite is also switched on\./); };
+  await says(false);
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<button id="prompt-slot-fixed-btn" class="meg-float-btn" type="button">M</button>'));
+  await says(true);
+  await page.evaluate(() => document.getElementById('prompt-slot-fixed-btn')!.classList.add('ps-suite-off'));
+  await says(false);
+});
+
 await check('teardown leaves nothing', async ({ page, start, world, pause }) => {
   await start({ settings: { dock: { on: true } } });
   await world();

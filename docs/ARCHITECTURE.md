@@ -57,7 +57,7 @@ applied locally at once and sent to the backend with the revision it was based o
 | `src/backend/preset.ts` | Installing, finding and checking the preset |
 | `src/frontend/client.ts` | `createClient(ctx)`: the frontend's side of the protocol |
 | `src/frontend/index.ts` | `setup(ctx)` |
-| `src/frontend/inchat/*` | World State window, dock, Character State bar, streaming veil, drawer tab |
+| `src/frontend/inchat/*` | World State window, dock, Character State bar, streaming veil, drawer tab, and the warning and card rules beside Megumin Suite (`megumin.ts`: it only looks at Megumin's button and cards; nothing of it is called) |
 | `src/frontend/workspace-window.ts` | `openWorkspace(ctx, client, page?)`: hosts the workspace frame |
 | `src/workspace/*` | What runs inside the frame |
 | `scripts/build.ts`, `scripts/patches.ts` | The build |

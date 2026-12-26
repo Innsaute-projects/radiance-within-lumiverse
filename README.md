@@ -33,7 +33,9 @@ Paths below use Lumiverse's data folder: `DATA_DIR`, or `data` inside the Lumive
 3. Enable **Radiance Within**.
 4. Open its permissions and press **Enable All**. Most of them are not granted on their own.
 5. If you have **Megumin Suite**, disable that extension while you use this one, as the original asks. Its own off switch is not
-   enough: it would still draw cards from the hidden blocks, Notebook secrets among them.
+   enough: it still draws its cards from the hidden blocks, Notebook secrets
+   among them, and they show with any other preset. While it is enabled, a reply with no page open waits about
+   four seconds longer.
 
 The built files are in `dist/`, so nothing has to be built.
 

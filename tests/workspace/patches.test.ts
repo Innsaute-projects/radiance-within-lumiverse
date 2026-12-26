@@ -40,6 +40,12 @@ test('what the preset buttons answer does not speak of SillyTavern', async () =>
   expect(words).not.toContain('SillyTavern');
 });
 
+test('the warning beside Megumin Suite names Lumiverse’s extension list', async () => {
+  const card = applyPatches('host-world-card.js', await read('host-world-card.js'));
+  expect(card).toContain('<b>Megumin Suite is also switched on.</b> Switch it off in Lumiverse’s extension list, or the two will clash.');
+  expect(card).not.toContain('SillyTavern');
+});
+
 test('no page speaks of SillyTavern or of what only stands there', async () => {
   // Never on a page of the port. Whatever upstream adds to this list has to be looked at.
   const unseen = [

@@ -1,0 +1,5 @@
+# task-12: 09e392d and uncommitted changes against baseline (403a858)
+# source  scripts/patches.ts                 | 1 +
+# source  src/frontend/inchat/world-panel.ts | 7 ++++---
+# source  src/frontend/index.ts              | 2 ++
+UNCHANGED

@@ -44,6 +44,8 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | A hidden comment at the start of a line that never ends hides everything after it. | Lumiverse draws an open comment that way. |
 | A very short reply can show hidden lines in Lumiverse's message browser, in its chat list, and in the push notification for a finished reply, also on a lock screen. | They show the raw beginning of a message (a notification its first 120 characters), as SillyTavern's chat list does. |
 | Multiplayer guests receive the raw text of a reply, and see a tracker block that the model wrote without its hidden comment. | Guests do not run this extension's page. |
+| With Megumin Suite installed too, its cards under replies are hidden while a Radiance Within preset is in use; of a card with choices only the choices show. With another preset they show as usual. | The original hides them always. With Megumin's own preset that would leave them nowhere to be read. |
+| Megumin Suite's floating button stays. | The original hides it. It is the way to Megumin Suite's own off switch. |
 
 ### The workspace
 
@@ -136,7 +138,7 @@ twice, and two windows that save the same story are told about it in the origina
 
 ## 4. Patches to the original's files
 
-50 small text replacements in 18 files, made while building. Each must match exactly once, or the build stops. The full list
+51 small text replacements in 19 files, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -144,7 +146,7 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
-| 31 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+| 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
 
 ## 5. Not changed
 
@@ -153,6 +155,7 @@ is in `scripts/patches.ts`.
 - The trackers run only while a Radiance Within preset is in use, known by its name. A renamed copy is your own preset.
   (The original also runs them with the two kinds of presets under "Left out".)
 - Swipes, edits, deleted messages, Continue and branches count as in the original. What you set by hand comes along to a branch.
+- Beside Megumin Suite the World State window warns that it is switched on too, as in the original.
 - Settings carry over to new chats, and can be shared by all chats.
 - Workspaces exported from the original's Settings page have the same format.
 - The credits and the license, CC BY-NC 4.0. See `NOTICE.md`.

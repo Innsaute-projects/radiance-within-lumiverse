@@ -369,6 +369,9 @@ describe('of two choices of a setting the newer one counts', () => {
       Date.now = () => clock() + 3_600_000;
       a.core.setDock({ size: 120 }); await table.host.settle();
     } finally { Date.now = clock; }
+    // Also one that waited a moment on its way out.
+    const send = b.page.ctx.sendToBackend;
+    b.page.ctx.sendToBackend = (message: any) => send(message.type === 'rw:settings-patch' ? { ...message, ages: Object.fromEntries(Object.keys(message.patch).map(key => [key, 5])) } : message);
     b.core.setDock({ size: 80 }); await table.host.settle();
     const result = [size(a), size(b)];
     a.dispose(); b.dispose();
