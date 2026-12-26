@@ -127,3 +127,17 @@
 2026-12-26 10:50:31	8	verify	CONCERNS 2
 2026-12-26 10:50:50	8	done	cb5180f verified (round 2, CONCERNS 2): 7 (the backend's clock set back) fixed by orch at the merge; 8 (sharing overruled while its texts are taken) accepted, rare
 2026-12-26 11:03:02	orch	note	wave 2 merged: check --browsers --e2e PASS in one run, seams PASS; scope: 1 area, ask on rw:snapshot (D-20); baseline bac95b3 (now baseline-v4) -> 04c6f50
+2026-12-26 11:03:47	9	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-aa6184b8d9e39d66f, branch worktree-agent-aa6184b8d9e39d66f
+2026-12-26 11:08:39	9	assumption	a lab of my own (LAB_NAME=task9, ports 7890/7891) to try the new full.ts checks and the preset editor before the one --e2e run
+2026-12-26 11:10:30	9	parked	task9 dev e2e, log .check/e2e-dev.log
+2026-12-26 11:12:45	9	parked	6b2f53cc45f23f48 second dev e2e, log .check/e2e-dev2.log
+2026-12-26 11:16:44	9	parked	a22c1cc8226617932 helper: preset editor check
+2026-12-26 11:20:58	9	parked	final check.sh --e2e, log in the scratchpad
+2026-12-26 11:30:22	9	built	W4 and D-18 built and checked (--e2e PASS); report tasks/task-9.report.md
+2026-12-26 11:31:28	9	verify	CONCERNS 4
+2026-12-26 11:31:55	9	note	verify: all four concerns are defects, sent to the owner
+2026-12-26 11:33:59	9	question	review fix 4 as worded skips the check on nearly every reply (write is faster than any host answer); building: run the check when the answer arrives
+2026-12-26 11:34:04	9	note	fix 4 as the owner proposes: the profile's switches are asked for beside the preset and the check runs when they come; the reply never waits
+2026-12-26 11:37:05	9	built	four review fixes, check.sh PASS; report appended
+2026-12-26 11:37:33	9	verify	CONCERNS 1
+2026-12-26 11:37:46	9	done	9cc3974 verified (round 2, CONCERNS 1): the workspace hears when a late check is done, fixed by orch at the merge

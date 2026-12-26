@@ -1,0 +1,41 @@
+CONCERNS 4
+Reviewed f27115e..511f7da
+Every source change ties to C-2, C-6, C-7, A-3, C-9 or D-18. Uncommitted in the worktree: only dist/. The preset snapshot changes and the changed marker list are covered (D-13).
+Concerns (all by reading only):
+1. "Use this preset" can now fail where it used to just select: bringUpToDate in install, preset.ts. The upgrade is a write with a revision check, and any error in it is turned into "unavailable" by installPreset. If the preset was saved elsewhere between the listing and the write (Lumiverse's preset editor open and autosaving, a second device), or the host refuses the write, a perfectly usable unedited older copy is not selected at all.
+2. An open "{{" with a stray "}}" further on: closed in user-session.ts. The two are paired however far apart they stand, so nothing is escaped, and Lumiverse gets everything between them as one macro. The instruction is all slots joined, with story text in it: an unfinished "{{" in one custom block or note and a "}}" from code or JSON in a later one can garble whole tracker sections in between, the very damage the escaping is there to prevent. No warning follows, since nothing fails.
+3. The macro call sits in every reply whose instruction has any "{{" left, story text included: macros in user-session.ts, called from write in chat-session.ts. It holds the chat's queue for up to 10 s, in previews too. During that time saves, reads and snapshots of that chat wait, and pressing Stop is only noticed once the call has answered or timed out. A slow macro of another extension is enough.
+4. After the prompt is ready, blockStates asks Lumiverse once more for the active preset, in prompt of chat-session.ts, with no time limit, while the mirror is still held. The reply waits for a lookup that only serves the warning. Errors are caught, a call that hangs is not. The switches are also read after assembly: a profile changed in between is compared with a request built from the old one, which gives a false "missing section" toast.
+Looked at beyond their own case without a concern: presetOf moved before write (remembered, and dropped on PRESET_CHANGED), listeners still seeing system messages before the role is changed, host messages left alone, the just-sent message counted for {{lastMessage}}, swipe / regenerate / continue, the kept block id on upgrade and restore.
+Design choices:
+- An older copy is only brought up to date when the player presses "Use this preset"; somebody already using it keeps the old order and is told nothing, since it does not count as edited (D-18, W4; per plan, but doubtful: those players have no reason to press it).
+- An edited older copy is left alone and answered with "changed"; the banner's Restore brings it to the shipped version, overwriting the edits, with samplers untouched (the user, D-18 and the later question).
+- The upgrade is silent: the answer is "selected", as if nothing had been written (W4).
+- The card's post-history instructions stand after the chat and the trackers' instruction, before Roleplay Planning (D-13). Switching that block off drops the card's text altogether and counts as edited (W4).
+- An older post-history block with a text of its own counts as edited (W4).
+- A block limited to some characters counts as edited, the optional Dialogue Colors too, so existing players with such a limit now get the banner (W4).
+- A profile's block switches count for the check of a request, not for "edited". A profile that switches a core section off warns at each reply (W4; per plan, but doubtful: it was a deliberate choice, and Restore cannot settle it).
+- With "Use system prompt" off, the trackers' instruction goes out as a message of the user (W4, as SillyTavern).
+- Macros are filled over the whole instruction, so macros in story text run too, and other extensions' macros may change things on swipes and stopped replies; not in previews (W4, as SillyTavern).
+- {{lastMessage}} and {{lastCharMessage}} give the message as the port's copy of the chat has it, not the cleaned history, so a reply's hidden blocks may come along (W4 names only the source; as SillyTavern by the design; worth a look by the user).
+- Names, group members and last messages are the port's; everything else is Lumiverse's, with its own formats: server time, 24 hours, another {{random}} and {{roll}}; variables set in a block do not last (W4; rows for CHANGES.md are in the report, not yet in the file).
+- Macros that cannot be filled within 10 s or fail go to the model as written, with only a log line for the player to find (W4).
+- When every "{{" is an open one, Lumiverse is not asked (the owner).
+- The upgrade changes only marker and lock and keeps the rest of the block (the owner).
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 511f7da..9cc3974
+Every change ties to concerns 1 to 4. Uncommitted in the worktree: only dist/. By the report, --e2e has not run since these fixes (left to after the merge by the orchestrator).
+Earlier concerns:
+1. Resolved: a failed upgrade is logged and the copy is selected all the same; Restore still says that it failed.
+2. Resolved between slots: each slot's text is closed on its own. Within one slot, all custom blocks together included, an open "{{" can still pair with a later "}}" (accepted by the orchestrator).
+3. Resolved for Stop, which now ends the wait. Without a Stop, a slow answer still holds the chat's queue for up to 10 s, in previews too: the limit W4 chose.
+4. Resolved: the switches are asked for before the request is built, and the reply does not wait for them. A hanging lookup only leaves the check undone.
+New concerns (by reading only):
+5. The status in the workspace while the check waits: checkWhenKnown in chat-session.ts against refreshStatus in workspace/bridge.ts. The waiting state is "unverified", which upstream words as "It could not be checked.", though it is only not checked yet. When the late result comes, no page is told. A page that asked in between keeps that line until something else makes it ask again; with a slow answer that comes after the reply's own update, that is until the next event. Small: the toast for a missing section still comes.
+Looked at beyond their own case without a concern: a newer reply, another preset, a stop or a closed chat while the check waits; the request copied before anything can change it; storyInstructions' only caller; the joined text being the same as before when no brace is open.
+New design choices:
+- The check runs after the reply has been sent off, so its toast can come a little later, during the reply (the owner, with the orchestrator's yes).
+- Nothing is said about a stopped reply, a chat that is gone, or a request a newer one has replaced (the owner).
+- If the switches never come, the status stays "It could not be checked." and no toast is shown (the owner).
+- A failed upgrade is not told to the player, only logged; the next press tries again (the owner).
