@@ -63,7 +63,8 @@ export function createViewCore(first: Snapshot, { clientId, send }: ViewCoreOpti
       rivals: attachRivals(services), family: attachFamily(services), relations: attachRelations(services), writing: attachWriting(services),
       publicContext: null, sounds: null, language: null,
     },
-    refresh() {}, dispose() {},
+    refresh() {}, dispose() {}, waiting: () => false,
+    take(message) { if (message.type === 'rw:store-set') store.set(message.key, { value: message.value, rev: message.baseRev }); else Object.assign(snapshot.settings, message.patch); },
     apply(message: BackendMessage) {
       if (message.type === 'rw:snapshot') Object.assign(snapshot, message.snapshot);
       if ('seq' in message) snapshot.seq = message.seq;

@@ -205,6 +205,10 @@ export interface ViewCore extends Core {
   apply(message: BackendMessage): boolean;
   /** Called after the chat, the store, the settings or the context changed, whoever changed it. */
   onChange(listener: (what: 'chat' | 'messages' | 'store' | 'settings' | 'context' | 'generating') => void): () => void;
+  /** A write made in the workspace frame. It counts here at once and is kept like this page's own; the caller sends it. */
+  take(message: Extract<FrontendMessage, { type: 'rw:store-set' | 'rw:settings-patch' }>): void;
+  /** Whether anything written here is not confirmed by the backend yet. */
+  waiting(): boolean;
 }
 export interface ViewCoreOptions {
   clientId: string;
@@ -219,9 +223,19 @@ export interface RadianceClient {
   readonly core: ViewCore | null;
   onChange: ViewCore['onChange'];
   call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
-  /** Every backend message in one piece, for relaying to the workspace frame. */
+  /**
+   * Every backend message in one piece, for relaying to the workspace frame. Snapshots and settings have the writes of
+   * this page in them that the backend has not confirmed yet.
+   */
   onBackendMessage(listener: (message: BackendMessage) => void): () => void;
-  /** Sends a message as is; the frame's own messages go through here. */
+  /**
+   * The workspace's messages go through here: its writes are taken into this page's copy and sent under this page's id,
+   * and its question after a gap is this page's own. The one of its opening goes as it is.
+   */
   send(message: FrontendMessage): void;
+  /** ViewCore.waiting of this page, also while `core` is null. */
+  waiting(): boolean;
+  /** A save made in the workspace was refused: somebody else saved first. */
+  onRefused(listener: (key: string) => void): () => void;
   dispose(): void;
 }

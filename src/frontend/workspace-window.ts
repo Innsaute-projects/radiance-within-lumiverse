@@ -8,7 +8,7 @@
 import type { SpindleFrontendContext, SpindleSandboxFrameHandle } from 'lumiverse-spindle-types';
 import hostCss from '#up/host.css' with { type: 'text' };
 import type { BackendMessage, RadianceClient } from '../shared/contract';
-import type { ChatPage, FromFrame, ToFrame } from '../workspace/messages';
+import { savesMatter, type ChatPage, type FromFrame, type ToFrame } from '../workspace/messages';
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
 import { boundPresetGoesFirst, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
@@ -27,6 +27,7 @@ const LEAVE_LIMIT = 1_000;
 const PRESET_LIMIT = 4_000;
 /** How long a save may go unconfirmed before the window says so. */
 const SAVE_LIMIT = 10_000;
+const UNCONFIRMED = 'Lumiverse has not confirmed your latest changes yet';
 
 // Upstream's own rules for the dialog stand in host.css. What follows is what SillyTavern's page gives it, and
 // Lumiverse's "UI scale", which also zooms lengths that are measured from the screen.
@@ -42,10 +43,11 @@ const CSS = `${hostCss}
 
 export interface WorkspaceWindow { close(): void }
 
-let current: WorkspaceWindow | null = null;
-/** Whether the workspace is on the page now, for what only a closed one leaves unsaid. */
-export const workspaceOpen = (): boolean => current !== null;
-let windows = 0;
+let current: (WorkspaceWindow & { shows(key: string): boolean }) | null = null;
+/** Whether the workspace on the page says itself what becomes of a save of `key`, for what only a closed one leaves unsaid. */
+export const workspaceShows = (key: string): boolean => current?.shows(key) === true;
+/** Each opening asks under a name of its own, or the backend would take it for the last one said again. */
+let openings = 0;
 
 /**
  * Opens the workspace on `page` (a page id of upstream's, such as "bonds"), or on the page last used. Does
@@ -55,7 +57,8 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   if (current) return current;
 
   const returnTo = from ?? focused();
-  const clientId = `${client.clientId}:workspace-${++windows}`;
+  // The page's: its writes count as the page's, which keeps them when this window is gone.
+  const clientId = client.clientId;
   // `persistent` leaves out the modal's own close button and backdrop click, which ask nobody.
   const modal = ctx.ui.showModal({ title: TITLE, persistent: true });
   // Neither Lumiverse's styles nor a theme's reach into this.
@@ -93,15 +96,19 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   /** The page is drawn and can be asked whether it may close. */
   let running = false;
   let leaving = false, closed = false, unanswered = false;
+  /** The page is through with closing, and only the last saves are waited for. */
+  let closing = false;
+  /** Sharing as last seen: between two chats there is no core to ask. */
+  let shared = false;
   let told = '';
   let releaseLock: (() => void) | null = null;
   let closeTimer = 0, saveTimer = 0, looking = 0;
   const abort = new AbortController();
-  const unsaved = new Set<string>();
   const cleanups: (() => void)[] = [];
 
   const toFrame = (message: ToFrame) => frame?.postMessage(message);
   const scopeNow = () => client.core?.workspaceScope() ?? null;
+  const matters = (key: string) => !!scope && savesMatter(client.core ?? { sharing: () => shared }, key, scope);
 
   function firstSnapshot(): Promise<void> {
     if (client.core) return Promise.resolve();
@@ -117,6 +124,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
     await firstSnapshot();
     if (closed) return;
     scope = scopeNow();
+    shared = client.core?.sharing() === true;
     if (!scope) { status.textContent = 'Open a Lumiverse chat with an active persona to use this workspace.'; return; }
     if (!navigator.locks?.request) { await addFrame(); return; }
     await navigator.locks.request(scope, { ifAvailable: true }, async lock => {
@@ -139,7 +147,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   function startFromNow(): Promise<void> {
     const core = client.core, current = core?.currentScope();
     if (!core || !current || core.rawStorage.getItem(current) !== null) return Promise.resolve();
-    const ask = `${clientId}:open`, chatId = core.snapshot.context.chatId;
+    const ask = `${clientId}:open-${++openings}`, chatId = core.snapshot.context.chatId;
     const question = () => client.send({ type: 'rw:hello', clientId, chatId, ask, opening: true });
     return new Promise(resolve => {
       const timer = window.setTimeout(() => { status.textContent = UNABLE; }, START_LIMIT);
@@ -190,8 +198,8 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
       case 'ws:open': running = true; return;
       case 'ws:failed': status.textContent = UNABLE; return;
       case 'ws:send':
-        if (message.message.type === 'rw:store-set') watchSave(message.message.key);
         client.send(message.message);
+        if (message.message.type === 'rw:store-set' || message.message.type === 'rw:settings-patch') watchSave();
         return;
       case 'ws:call': {
         const { id, method, args } = message;
@@ -205,7 +213,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
       }
       case 'ws:download': saveFile(message.name, message.mime, message.bytes); return;
       case 'ws:link': openLink(message.url); return;
-      case 'ws:close': finish(); return;
+      case 'ws:close': leave(); return;
       case 'ws:stay':
         clearTimeout(closeTimer);
         if (unanswered) { unanswered = false; status.textContent = TITLE; }
@@ -234,24 +242,33 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
 
   // Upstream knows at once whether a save worked. Here the page has shown it as saved by the time the backend
   // hears of it. A failure is told to the page (src/workspace/boot.ts); this is for when nothing comes back.
-  function watchSave(key: string): void {
-    unsaved.add(key);
+  function watchSave(): void {
     clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => { if (unsaved.size) status.textContent = 'Lumiverse has not confirmed your latest changes yet'; }, SAVE_LIMIT);
+    saveTimer = window.setTimeout(() => { if (client.waiting()) status.textContent = UNCONFIRMED; }, SAVE_LIMIT);
   }
+  /** After the page took a backend message in: what is confirmed now, and what was refused while the window waited to close. */
   function settleSaves(message: BackendMessage): void {
-    const keys = message.type === 'rw:store' ? message.entries.map(entry => entry.key)
-      : message.type === 'rw:store-conflict' ? [message.entry.key] : message.type === 'rw:store-failed' ? [message.key] : null;
-    if (!keys || !('origin' in message) || message.origin !== clientId || !unsaved.size) return;
-    for (const key of keys) unsaved.delete(key);
-    if (unsaved.size) return;
+    const refused = message.type === 'rw:store-conflict' ? message.entry.key : message.type === 'rw:store-failed' ? message.key : null;
+    // It stays, and the page in it says why (boot.ts).
+    if (closing && refused !== null && 'origin' in message && message.origin === clientId && matters(refused)) { closing = false; clearTimeout(closeTimer); return; }
+    if (client.waiting()) return;
     clearTimeout(saveTimer);
-    status.textContent = TITLE;
+    if (status.textContent === UNCONFIRMED) status.textContent = TITLE;
+    if (closing) finish();
+  }
+
+  /** The page in the frame has nothing against closing. A save that is on its way is given a moment to be refused. */
+  function leave(): void {
+    clearTimeout(closeTimer);
+    if (unanswered) { unanswered = false; status.textContent = TITLE; }
+    if (leaving || !client.waiting()) { finish(); return; }
+    closing = true;
+    closeTimer = window.setTimeout(finish, LEAVE_LIMIT);
   }
 
   function dismiss(force = false): void {
     if (closed || leaving) return;
-    if (!running || (unanswered && !force)) { finish(); return; }
+    if (closing || !running || (unanswered && !force)) { finish(); return; }
     // The page asks first when an editor holds unsaved changes or its last save failed.
     toFrame({ type: 'ws:close-request', force });
     clearTimeout(closeTimer);
@@ -282,10 +299,12 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   cleanups.push(client.onBackendMessage(message => {
-    settleSaves(message);
+    // The frame first: what this settles may close the window.
     if (relaying && message.type !== 'rw:reply') toFrame({ type: 'ws:backend', message });
+    settleSaves(message);
   }));
   cleanups.push(client.onChange(() => {
+    if (client.core) shared = client.core.sharing();
     // Another chat or persona has a workspace of its own.
     if (scope !== undefined && scopeNow() !== scope) dismiss(true);
     else tellFrame();
@@ -308,7 +327,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
     if (returnTo?.isConnected) returnTo.focus();
   });
 
-  current = { close: () => dismiss(true) };
+  current = { close: () => dismiss(true), shows: matters };
   dialog.showModal();
   open().catch((error: unknown) => {
     if (closed) return;

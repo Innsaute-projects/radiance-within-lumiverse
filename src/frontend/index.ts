@@ -3,7 +3,8 @@
 // hidden updates out of sight. Everything reads from one client; setup() returns what takes all of it away again.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { createClient } from './client.ts';
-import { openWorkspace, workspaceOpen } from './workspace-window.ts';
+import { scopeParts } from '#up/host-state.js';
+import { openWorkspace, workspaceShows } from './workspace-window.ts';
 import { createButtons } from './inchat/buttons.ts';
 import { attachCharacterBars } from './inchat/character-bar.ts';
 import { createChatList } from './inchat/chat-list.ts';
@@ -79,10 +80,21 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     let unsavedSaid = false;
     cleanups.push(client.onBackendMessage(() => queueMicrotask(() => {
       if (!client.core) return;
-      const unsaved = !!client.core?.snapshot.unsaved?.length;
-      if (unsaved && !unsavedSaid && !workspaceOpen()) void client.call('toast', { kind: 'warning', text: 'Your latest changes could not be saved. Export a copy in Settings to keep them.' }).catch(() => {});
+      const keys = client.core.snapshot.unsaved ?? [], unsaved = keys.length > 0;
+      if (unsaved && !unsavedSaid && !keys.some(workspaceShows)) void client.call('toast', { kind: 'warning', text: 'Your latest changes could not be saved. Export a copy in Settings to keep them.' }).catch(() => {});
       unsavedSaid = unsaved;
     })));
+
+    // A save of the workspace that somebody else's came before, told after its window closed. The text and the settings
+    // of one save are two, said once.
+    let refusedAt = 0;
+    cleanups.push(client.onRefused(key => {
+      // A chat's own, or settings that every chat or the next new one goes by.
+      if (workspaceShows(key) || !(scopeParts(key) || client.core?.sharing() || client.core && !client.core.snapshot.context.chatId)) return;
+      if (Date.now() - refusedAt < 2000) return;
+      refusedAt = Date.now();
+      void client.call('toast', { kind: 'warning', text: 'Your latest changes in the workspace were not saved, because the same workspace was changed somewhere else first.' }).catch(() => {});
+    }));
 
     let chat = readers.chatId(), scope = client.core?.currentScope() ?? null, left = false;
     /** The window and the menu close, and the dock and the bars forget what they showed. */

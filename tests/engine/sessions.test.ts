@@ -36,8 +36,9 @@ async function twoUnsaved() {
   return { table, host, one, a, b, before };
 }
 /** What the workspace window says when it opens on a chat that was never saved. */
-const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: `${view.client.clientId}:workspace-1`, chatId: chat, ask, opening: true });
-const askAgain = (view: { client: any }, chat: string) => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
+const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask, opening: true });
+/** A question of the page's own, past the client, which makes its own of one handed to it. */
+const askAgain = (view: { page: any; client: any }, chat: string) => view.page.ctx.sendToBackend({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
 /** The snapshots that reach a page from now on, whole also when they came in parts. */
 function snapshots(view: { client: any }) {
   const got: any[] = [];

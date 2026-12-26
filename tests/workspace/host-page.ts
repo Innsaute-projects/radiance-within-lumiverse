@@ -11,7 +11,7 @@ const sent: FrontendMessage[] = [];
 const calls: { method: string; args: unknown[] }[] = [];
 const store = new Map<string, { value: string | null; rev: number; by?: string }>();
 const relays = new Set<(message: BackendMessage) => void>();
-let seq = 1, core: ViewCore, mute = false;
+let seq = 1, core: ViewCore, mute = false, answersAfter = 5;
 // away: another chat is open and its snapshot is not in (client.ts).
 let away = false;
 const viewers = new Set<Parameters<ViewCore['onChange']>[0]>();
@@ -21,6 +21,8 @@ function tell(message: BackendMessage): void {
   for (const relay of relays) relay(message);
 }
 function send(message: FrontendMessage): void {
+  // As client.ts takes the frame's writes: into the page's copy, under the page's id.
+  if (message.type === 'rw:store-set' || message.type === 'rw:settings-patch') { message = { ...message, clientId }; core.take(message); }
   sent.push(message);
   if (mute) return;
   setTimeout(() => {
@@ -38,7 +40,7 @@ function send(message: FrontendMessage): void {
       Object.assign(settings, message.patch);
       tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings } });
     }
-  }, 5);
+  }, answersAfter);
 }
 function write(key: string, value: string | null, origin?: string): void {
   const rev = (store.get(key)?.rev ?? 0) + 1;
@@ -68,6 +70,8 @@ const client: RadianceClient = {
   },
   onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
   send,
+  waiting: () => core.waiting(),
+  onRefused: () => () => {},
   dispose() {},
 };
 /** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `slow`: how long the backend takes to add one. */
@@ -104,6 +108,8 @@ function move(on: boolean): void {
 const lab = {
   move, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
+  /** A slow line: how long the backend's answers take. */
+  slow: (ms: number) => { answersAfter = ms; },
   open: (page?: string) => openWorkspace(ctx, client, page),
   nextSeq: () => ++seq,
 };

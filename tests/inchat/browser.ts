@@ -653,6 +653,19 @@ await check('a save that failed is said once', async ({ page, start, pause }) =>
   assert.equal((await said()).length, 2);
 });
 
+await check('a save refused after the workspace closed is said once', async ({ page, start, pause }) => {
+  await start();
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).text));
+  // The text and the settings of one save.
+  const refuse = () => page.evaluate(() => { const { back } = window.rwLab, scope = back.core.workspaceScope()!; back.refuse(scope); back.refuse('radiance-within:preferences:user-1'); });
+  await page.evaluate(() => { window.rwLab.workspaceOpen = true; });
+  await refuse(); await pause(60);
+  assert.deepEqual(await said(), [], 'the open workspace says it itself');
+  await page.evaluate(() => { window.rwLab.workspaceOpen = false; });
+  await refuse(); await pause(60);
+  assert.deepEqual(await said(), ['Your latest changes in the workspace were not saved, because the same workspace was changed somewhere else first.']);
+});
+
 // ----------------------------------------------------------------- the dock --
 await check('Open in the Background', async ({ page, start, shot, hud, dock, edge, pause, drawer }) => {
   await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });

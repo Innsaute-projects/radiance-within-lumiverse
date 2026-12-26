@@ -2,6 +2,7 @@
 // no storage, no network, so it also runs in a sandboxed frame.
 import { MAX_VALUE, TOO_LARGE, type BackendMessage, type RadianceSettings, type Snapshot, type StMessage, type ViewCore, type ViewCoreOptions } from '../shared/contract';
 import { createStore } from '../compat/store';
+import { scopeParts } from '#up/host-state.js';
 import { sameMessage, updateMessage } from '../compat/messages';
 import { createCore } from './core';
 
@@ -26,6 +27,8 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   // A write counts here at once and is confirmed later. Until then the backend's news about its key is older
   // than what stands here; if somebody else was first, a conflict says so.
   const pending = new Set<string>();
+  // Settings have no revisions: what was sent and is not shown by the backend yet stays on top of what it says. Null: removed.
+  const changed = new Map<string, unknown>();
   const sendWrite = (key: string) => send({ type: 'rw:store-set', clientId, id: `${clientId}:${++writes}`, key, value: store.getItem(key), baseRev: store.revOf(key) });
   const store = createStore(first.store, ({ key, value }) => {
     // Refused at once, as a full localStorage refuses it: the caller shows it, and nothing of it is sent.
@@ -46,6 +49,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     for (const key of new Set([...Object.keys(now), ...Object.keys(known)])) if (!same(now[key], known[key])) patch[key] = now[key] ?? null;
     if (!Object.keys(patch).length) return;
     known = structuredClone(now);
+    for (const [key, value] of Object.entries(patch)) changed.set(key, value);
     send({ type: 'rw:settings-patch', clientId, patch: patch as Partial<RadianceSettings> });
     queueMicrotask(() => { if (!disposed) tell('settings'); });
   }
@@ -65,10 +69,17 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     for (const message of next) chat.push(message);
     return changed;
   }
+  /** A patch of settings laid over a copy of them: null takes one away. */
+  function lay(settings: RadianceSettings, patch: Iterable<[string, unknown]>): void {
+    for (const [key, value] of patch) if (value === null || value === undefined) delete settings[key]; else settings[key] = structuredClone(value);
+  }
   function setSettings(settings: RadianceSettings): boolean {
-    if (same(snapshot.settings, settings)) return false;
-    snapshot.settings = structuredClone(settings);
-    known = structuredClone(settings);
+    const next = structuredClone(settings);
+    for (const [key, value] of changed) if (same(next[key] ?? null, value)) changed.delete(key);
+    lay(next, changed);
+    if (same(snapshot.settings, next)) return false;
+    snapshot.settings = next;
+    known = structuredClone(next);
     return true;
   }
   function adopt(entries: { key: string; value: string | null; rev: number }[]): boolean {
@@ -83,7 +94,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   function applySnapshot(next: Snapshot): void {
     const scope = core.workspaceScope(), before = snapshot.context, { generating, running } = snapshot;
     snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
-    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? []; snapshot.fresh = next.fresh;
+    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? [];
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
       // What was lost on the way is sent again; what had arrived is confirmed by standing here.
@@ -94,10 +105,14 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     const stored = adopt([...gone, ...next.store]);
     for (const key of pending) sendWrite(key);
     const settings = setSettings(next.settings);
+    // After the texts: sharing goes on only once everyone's settings are there (core.ts, setSharing).
+    if (changed.size) send({ type: 'rw:settings-patch', clientId, patch: Object.fromEntries(changed) as Partial<RadianceSettings> });
+    // With sharing switched here and not known there yet, the backend's text of an unsaved chat is not the one it will run on.
+    snapshot.fresh = changed.has('sharedSettings') ? undefined : next.fresh;
     const moved = before.chatId !== next.context.chatId || scope !== core.workspaceScope();
     const messages = setMessages(0, next.messages);
     snapshot.store = store.entries();
-    core.changedOwner(next.fresh);
+    core.changedOwner(snapshot.fresh);
     if (moved) { tell('chat'); return; }
     if (!same(before, next.context)) tell('context');
     if (settings) tell('settings');
@@ -116,6 +131,26 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     ...core,
     get snapshot() { snapshot.store = store.entries(); return snapshot; },
     onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    take(message) {
+      if (disposed) return;
+      if (message.type === 'rw:store-set') {
+        const { key, value, baseRev } = message;
+        pending.add(key);
+        // The revision the frame built on: this page may have heard of a newer one, and sending it again must not overwrite that.
+        store.adopt(key, value, baseRev);
+        // As the backend does: only the chat that was saved forgets what it ran on.
+        if (scopeParts(key)?.[3] === snapshot.context.chatId) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+        tell('store');
+      } else {
+        const shared = core.sharing();
+        for (const [key, value] of Object.entries(message.patch)) changed.set(key, value ?? null);
+        lay(snapshot.settings, Object.entries(message.patch));
+        known = structuredClone(snapshot.settings);
+        if (shared !== core.sharing()) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+        tell('settings');
+      }
+    },
+    waiting: () => pending.size > 0 || changed.size > 0,
     dispose() { disposed = true; listeners.clear(); core.dispose(); },
     apply(message: BackendMessage): boolean {
       if (disposed) return true;

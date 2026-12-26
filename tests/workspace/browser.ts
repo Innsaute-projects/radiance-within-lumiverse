@@ -212,7 +212,7 @@ await check('a change is saved, and export gives a file', async ({ page, frame, 
   await frame.getByText('Body State is off.').waitFor();
   const made = await saves(page);
   assert.equal(made.length, before + 1);
-  assert.match(made.at(-1).clientId, /^page:workspace-/);
+  assert.equal(made.at(-1).clientId, 'page', 'the frame’s writes are the page’s');
   assert.equal(JSON.parse(made.at(-1).value).values['bodyState.enabled'], false);
   await page.waitForTimeout(100);
   assert.equal(await page.evaluate(() => window.lab.store.get(window.lab.scope)!.value), made.at(-1).value, 'the backend has it');
@@ -286,6 +286,47 @@ await check('a save the backend could not write', async ({ page, frame, open, go
   assert.equal(JSON.parse((await saves(page)).at(-1).value).values['bodyState.enabled'], false, 'with what was changed meanwhile');
   await go('settings');
   await frame.getByText('Saved in Lumiverse').waitFor();
+});
+
+await check('closing waits a moment for the last save, which a window opened again shows', async ({ page, frame, open, closeButton, gone }) => {
+  await open('body');
+  const toggle = () => frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
+  const off = frame.getByText('Body State is off', { exact: true });
+  await page.evaluate(() => window.lab.slow(400));
+  await toggle();
+  await closeButton.click();
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('iframe').count(), 1, 'not before the answer');
+  await gone();
+  // No answer at all: it closes all the same, and the page still holds the save.
+  await open('body');
+  await page.evaluate(() => window.lab.mute(true));
+  await off.waitFor();
+  await toggle();
+  await off.waitFor({ state: 'detached' });
+  await closeButton.click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('iframe').count(), 1);
+  await gone();
+  await open('body');
+  await page.waitForTimeout(300);
+  assert.equal(await off.count(), 0, 'on again, as it was left');
+});
+
+await check('a save refused while the window closes keeps it open, and it says why', async ({ page, frame, open, go, closeButton }) => {
+  await open('body');
+  await go('quests');
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    const { store, scope, slow } = window.lab, now = store.get(scope)!;
+    store.set(scope, { value: now.value, rev: now.rev + 1 });
+    slow(400);
+  });
+  await frame.locator('[data-action="system:toggle"][data-system="quests"]').first().click();
+  await closeButton.click();
+  await frame.getByText('A newer workspace exists. Export this draft and reopen.').waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await page.locator('iframe').count(), 1);
 });
 
 await check('a save nobody confirms', async ({ page, frame, open }) => {
@@ -611,12 +652,15 @@ await check('an unsaved chat’s workspace waits for the answer to its own quest
   await page.waitForTimeout(500);
   assert.equal(await page.locator('iframe').count(), 0, 'another snapshot is no answer');
   assert.equal(await status.innerText(), 'Opening workspace…');
+  const asks = () => page.evaluate(() => window.lab.sent.flatMap(message => message.type === 'rw:hello' ? [message.ask] : []));
+  const [first] = await asks();
   // Closed while it waits, it holds on to nothing: it opens the next time.
   await closeButton.click();
   await gone();
   await page.evaluate(() => { window.lab.sent.length = 0; });
   await press();
   await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  assert.notEqual((await asks())[0], first, 'or the backend takes it for the first one said again, and keeps its text');
   await answer(true);
   await frame.locator('.app-shell').waitFor();
   assert.equal(await status.innerText(), 'Radiance Within');

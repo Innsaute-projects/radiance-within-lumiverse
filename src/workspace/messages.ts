@@ -1,6 +1,14 @@
 // What the workspace window (src/frontend/workspace-window.ts) and the page in its sandboxed frame
 // (src/workspace/boot.ts) say to each other. BackendMessage and FrontendMessage pass through unchanged.
-import type { BackendCalls, BackendMessage, FrontendMessage, Snapshot } from '../shared/contract';
+import { scopeParts } from '#up/host-state.js';
+import type { BackendCalls, BackendMessage, Core, FrontendMessage, Snapshot } from '../shared/contract';
+
+/**
+ * Whether a save of `key` is part of what a workspace of `scope` saves. A chat is saved without the settings it hands on
+ * to new chats, unless they are everyone's or there is no chat (index.js, settled.setItem).
+ */
+export const savesMatter = (core: Pick<Core, 'sharing'>, key: string, scope: string): boolean =>
+  key === scope || scopeParts(scope)?.[1] === 'home' || core.sharing();
 
 export type CallMethod = keyof BackendCalls;
 /** What only the chat page knows. Upstream's workspace reads both from it whenever it draws. */
@@ -20,7 +28,10 @@ export interface PresetSummary {
 }
 
 export type ToFrame =
-  /** Answers ws:ready. `page` is the page to open on, `clientId` marks the store writes made in this frame. */
+  /**
+   * Answers ws:ready. `page` is the page to open on, `clientId` is the page's own: the store writes made in this frame
+   * count as the page's.
+   */
   | { type: 'ws:init'; clientId: string; snapshot: Snapshot; page: string | null; chatPage: ChatPage }
   | { type: 'ws:backend'; message: BackendMessage }
   | { type: 'ws:chat-page'; chatPage: ChatPage }

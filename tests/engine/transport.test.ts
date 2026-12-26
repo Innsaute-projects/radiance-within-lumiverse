@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_VALUE, TOO_LARGE, type BackendMessage, type FrontendMessage, type PartMessage } from '../../src/shared/contract';
 import { PART, PartReceiver, PartSender } from '../../src/shared/parts';
+import { createViewCore } from '../../src/core/view-core';
+import { createBridge } from '../../src/workspace/bridge';
 import { Table, change, world } from './harness';
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -109,7 +111,7 @@ describe('saves', () => {
     await host.settle();
     expect(view.core.storage.getItem(scope)).toBe(before); expect(view.page.said.length).toBe(said);
     // And by the backend, for whoever sends it all the same.
-    view.client.send({ type: 'rw:store-set', clientId: 'x', id: '1', key: scope, value: 'x'.repeat(MAX_VALUE + 1), baseRev: 0 }); await host.settle();
+    view.page.ctx.sendToBackend({ type: 'rw:store-set', clientId: 'x', id: '1', key: scope, value: 'x'.repeat(MAX_VALUE + 1), baseRev: 0 }); await host.settle();
     expect(view.page.seen.filter((message: any) => message.type === 'rw:store-failed')).toEqual([{ type: 'rw:store-failed', origin: 'x', key: scope, error: TOO_LARGE }]);
   }, 20_000);
 
@@ -142,8 +144,165 @@ describe('saves', () => {
     const scope = view.core.currentScope()!, state = JSON.parse(view.core.storage.getItem(scope)!); state.values['world.currencies'] = ['royal coin'];
     view.page.lose(); await host.settle();
     view.client.send({ type: 'rw:store-set', clientId: 'frame', id: 'frame:1', key: scope, value: JSON.stringify(state), baseRev: view.core.snapshot.store.find(entry => entry.key === scope)!.rev });
-    await host.settle(); expect(coins(view)).not.toEqual(['royal coin']);
+    await host.settle();
+    // The page shows it already; the backend has not heard of it.
+    expect(coins(view)).toEqual(['royal coin']); expect(coins(await table.view(chat))).not.toEqual(['royal coin']);
     view.page.reconnect(); await host.settle(100);
-    expect(coins(view)).toEqual(['royal coin']);
+    expect(coins(view)).toEqual(['royal coin']); expect(coins(await table.view(chat))).toEqual(['royal coin']);
+  });
+});
+
+type View = Awaited<ReturnType<Table['view']>>;
+const maxTruths = (view: View) => view.core.values()!['notebook.maxTruths'];
+/** The text of the open chat's workspace with one value changed, as a page would save it. */
+function withTruths(core: { storage: { getItem(key: string): string | null }; workspaceScope(): string | null }, truths: number): [string, string] {
+  const scope = core.workspaceScope()!, state = JSON.parse(core.storage.getItem(scope)!);
+  state.values['notebook.maxTruths'] = truths;
+  return [scope, JSON.stringify(state)];
+}
+/** A core of the workspace frame, over a copy of the page's as ws:init gives it; its writes go where the window sends them. */
+const frameOf = (view: View, send = (message: FrontendMessage) => view.client.send(structuredClone(message))) =>
+  createViewCore(structuredClone(view.core.snapshot), { clientId: view.client.clientId, send });
+const reconnect = async (table: Table, view: View) => { view.page.reconnect(); await table.host.settle(120); };
+
+describe('writes that are not confirmed yet', () => {
+  /** A workspace window as workspace-window.ts and boot.ts wire it, without the page in it. */
+  function openWindow(view: View) {
+    const core = frameOf(view);
+    const workspace = createBridge(core, { call: async () => [] as any, close() {}, chatPage: () => ({ room: 'none', dialogue: [] }), storyUpdated() {}, statusChanged() {} });
+    const stop = view.client.onBackendMessage(message => { workspace.receive(structuredClone(message)); });
+    const state = workspace.bridge.load();
+    return { state, close: stop, save(truths: number) { state.values['notebook.maxTruths'] = truths; workspace.bridge.save(state); } };
+  }
+
+  test('a workspace opened again before its save is confirmed shows it, and can go on', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat);
+    const one = openWindow(view);
+    one.save(5);
+    one.close();
+    // Nothing has been answered yet.
+    const two = openWindow(view), shown = two.state.values['notebook.maxTruths'];
+    await table.host.settle(60);
+    let refused = '';
+    try { two.save(1); } catch (error) { refused = (error as Error).message; }
+    await table.host.settle(60);
+    const stored = maxTruths(view), left = view.client.waiting();
+    two.close(); view.dispose();
+    expect({ shown, refused, stored, left }).toEqual({ shown: 5, refused: '', stored: 1, left: false });
+  });
+
+  test('sharing switched on while the line is down is on after the reconnect, and what was changed under it is everyone\'s', async () => {
+    const table = new Table(), first = table.host.newChat(), second = table.host.newChat(), view = await table.view(first);
+    await change(view.client, table.host, values => { values['notebook.maxTruths'] = 3; });
+    view.page.lose();
+    expect(view.core.setSharing(true, view.core.workspaceScope()!)).toBe(true);
+    await change(view.client, table.host, values => { values['notebook.maxTruths'] = 5; });
+    await reconnect(table, view);
+    const other = await table.view(second);
+    const result = { page: view.core.sharing(), backend: other.core.sharing(), here: maxTruths(view), there: maxTruths(other), left: view.client.waiting() };
+    other.dispose(); view.dispose();
+    expect(result).toEqual({ page: true, backend: true, here: 5, there: 5, left: false });
+  });
+
+  test('sharing switched on and off again while the line is down stays off, and the change under it stays', async () => {
+    const table = new Table(), first = table.host.newChat(), second = table.host.newChat(), view = await table.view(first);
+    view.page.lose();
+    view.core.setSharing(true, view.core.workspaceScope()!);
+    await change(view.client, table.host, values => { values['notebook.maxTruths'] = 7; });
+    view.core.setSharing(false, view.core.workspaceScope()!);
+    await reconnect(table, view);
+    const other = await table.view(second), again = await table.view(first);
+    const result = { page: view.core.sharing(), backend: other.core.sharing(), here: maxTruths(again), left: view.client.waiting() };
+    again.dispose(); other.dispose(); view.dispose();
+    expect(result).toEqual({ page: false, backend: false, here: 7, left: false });
+  });
+
+  test('"Open in the Background" switched on while the line is down is on after the reconnect', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat);
+    view.page.lose();
+    view.core.setDock({ on: true });
+    await reconnect(table, view);
+    const other = await table.view(chat), result = [view.core.dock().on, other.core.dock().on];
+    other.dispose(); view.dispose();
+    expect(result).toEqual([true, true]);
+  });
+
+  test('a setting changed before a restarted backend knows the page is answered to it', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat);
+    await table.restart();
+    view.core.setDock({ on: true });
+    await table.host.settle(120);
+    const told = view.page.seen.filter((message: any) => message.type === 'rw:settings' && message.seq === 0).length;
+    const result = [told, view.core.dock().on, view.client.waiting()];
+    view.dispose();
+    expect(result).toEqual([1, true, false]);
+  });
+
+  test('a frame that has not heard of another device\'s save does not overwrite it', async () => {
+    const table = new Table(), chat = table.host.newChat(), a = await table.view(chat), b = await table.view(chat), sent: FrontendMessage[] = [];
+    const frame = frameOf(a, message => sent.push(message));
+    await change(b.client, table.host, values => { values['notebook.maxTruths'] = 4; });
+    expect(maxTruths(a)).toBe(4);
+    frame.storage.setItem(...withTruths(frame, 9));
+    for (const message of sent) a.client.send(message);
+    await table.host.settle(120);
+    const result = [maxTruths(a), maxTruths(b), a.client.waiting()];
+    frame.dispose(); a.dispose(); b.dispose();
+    expect(result).toEqual([4, 4, false]);
+  });
+
+  /** Device A has lost its line, B saves first, A saves and reconnects: what A's page is told about the refusal. */
+  async function overtaken(save: (view: View) => void) {
+    const table = new Table(), chat = table.host.newChat(), a = await table.view(chat), b = await table.view(chat), refused: string[] = [], heard: string[] = [];
+    a.client.onRefused(key => refused.push(key));
+    a.client.onBackendMessage(message => heard.push(message.type));
+    a.page.lose();
+    await change(b.client, table.host, values => { values['notebook.maxTruths'] = 4; });
+    const scope = a.core.workspaceScope()!;
+    save(a);
+    await reconnect(table, a);
+    a.dispose(); b.dispose();
+    expect(heard).toContain('rw:store-conflict');
+    return { refused, scope };
+  }
+  test('a save refused after the window closed is said by the page', async () => {
+    const { refused, scope } = await overtaken(view => {
+      const frame = frameOf(view);
+      frame.storage.setItem(...withTruths(frame, 5));
+      frame.dispose(); // the window closes
+    });
+    expect(refused).toContain(scope);
+  });
+  test('a refused write of the page\'s own is told to nobody', async () => {
+    expect((await overtaken(view => view.core.storage.setItem(...withTruths(view.core, 5)))).refused).toEqual([]);
+  });
+});
+
+describe('the workspace\'s questions', () => {
+  const hellos = (view: View) => view.page.said.filter((message: any) => message.type === 'rw:hello') as any[];
+
+  test('after a gap it is the page\'s own', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat), before = hellos(view).length;
+    view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat });
+    await table.host.settle(60);
+    const asked = hellos(view).slice(before);
+    view.dispose();
+    expect(asked.map(message => [message.chatId, typeof message.ask, message.opening])).toEqual([[chat, 'string', undefined]]);
+  });
+
+  test('its opening one and the page\'s own wait beside each other behind a long save', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), before = hellos(view).length;
+    const held: any[] = [], release = view.page.hold(payload => held.push(payload));
+    const scope = view.core.workspaceScope()!, state = JSON.parse(view.core.storage.getItem(scope)!);
+    state.values['world.notes'] = 'x'.repeat(PART * 6);
+    view.core.storage.setItem(scope, JSON.stringify(state));
+    view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: 'open', opening: true });
+    view.page.reconnect();
+    await host.settle(80);
+    release(); for (const message of held) view.page.deliver(message);
+    await host.settle(200);
+    const asked = hellos(view).slice(before).map(message => message.opening === true ? 'opening' : 'own');
+    view.dispose();
+    expect(asked).toEqual(['opening', 'own']);
   });
 });

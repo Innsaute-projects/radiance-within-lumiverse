@@ -485,7 +485,7 @@ export class UserSession {
     }
     this.sendStore([key], clientId, page);
   }
-  private async settingsPatch(patch: Partial<RadianceSettings>): Promise<void> {
+  private async settingsPatch(patch: Partial<RadianceSettings>, session: string | undefined): Promise<void> {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
     await this.start();
     const shared = this.settings.sharedSettings === true;
@@ -493,6 +493,8 @@ export class UserSession {
     const switched = shared !== (this.settings.sharedSettings === true);
     for (const chat of this.chats.values()) if (switched) chat.core.changedOwner(); else chat.core.refresh();
     this.settingsChanged();
+    // A page this backend does not know, from before a restart. The number makes it ask for everything.
+    if (!this.pages.has(session ?? '')) this.post({ type: 'rw:settings', seq: 0, settings: this.settings }, session);
   }
 
   receive(message: FrontendMessage, session: string | undefined): void {
@@ -507,7 +509,7 @@ export class UserSession {
     else if (message.type === 'rw:context-changed') this.contextChanged();
     // Writes keep their order.
     else if (message.type === 'rw:store-set') this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
-    else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message.patch)).catch(fail);
+    else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message.patch, session)).catch(fail);
     else if (message.type === 'rw:call') void this.answer(message, session);
   }
   private async answer({ id, method, args }: Extract<FrontendMessage, { type: 'rw:call' }>, session: string | undefined): Promise<void> {
