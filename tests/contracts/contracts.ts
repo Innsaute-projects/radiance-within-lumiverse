@@ -1,7 +1,9 @@
 // What others rely on, as exact items: the lines of the prompts, the fields of messages and saved files, the notices,
 // and the blocks of the presets. snapshot/ holds what was agreed. A difference passes only when a line of
 // tasks/approved-changes/*.tsv names it exactly: kind, scenario (or *), item, line of decisions.md.
-//   scripts/bun.sh tests/contracts/contracts.ts --update     takes today's behaviour as agreed (the orchestrator, after a merge)
+//   scripts/bun.sh tests/contracts/contracts.ts --list       every difference once, with the scenarios it is in
+//   scripts/bun.sh tests/contracts/contracts.ts --update     takes today's behaviour as agreed (the orchestrator after a merge,
+//                                                            or whoever moves the port to a newer original: docs/UPDATING.md)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -50,7 +52,14 @@ export function approvals(): string[][] {
 }
 
 if (import.meta.main) {
-  if (process.argv[2] !== '--update') { console.error('usage: contracts.ts --update'); process.exit(2); }
+  if (process.argv[2] === '--list') {
+    const where = new Map<string, string[]>();
+    for (const { kind, scenario, item } of differences(agreed(), await current())) { const line = `${kind}: ${item}`; where.set(line, [...where.get(line) ?? [], scenario]); }
+    for (const [line, scenarios] of where) console.log(`${line}\n    in ${scenarios.join(', ')}`);
+    console.log(`${where.size} different lines`);
+    process.exit(0);
+  }
+  if (process.argv[2] !== '--update') { console.error('usage: contracts.ts --list | --update'); process.exit(2); }
   const areas = await current();
   await rm(SNAPSHOT, { recursive: true, force: true }); await mkdir(SNAPSHOT);
   for (const [area, text] of Object.entries(areas)) await Bun.write(join(SNAPSHOT, file(area)), `${area}\n${text}\n`);
