@@ -151,3 +151,4 @@
 2026-12-26 12:13:24	10	done	9f40e79 verified (round 2, CONCERNS 2): 4 (a passing failure rests until a restart) fixed by orch at the merge: again after ten minutes; 5 (a comment inside a bare block) accepted, as upstream's filter
 2026-12-26 12:29:43	orch	note	full gate on 4c860a7: FAIL in 2 of 4 e2e groups, both 'AudioContext encountered an error': Lumiverse's own sound and this machine's audio link (WSLg), nothing of the port's; the test Chrome now has no audio output. No push; whole run again on the new commit
 2026-12-26 12:39:59	orch	note	wave 4 merged: check --browsers --e2e PASS in one run on 552558a, seams PASS, scope UNCHANGED; baseline 270e0e4 (now baseline-v6) -> 552558a; pushing main (D-26)
+2026-12-26 12:43:19	orch	note	wave 5: task 11 launched alone; base 7edd69f; task 12 follows after its merge
