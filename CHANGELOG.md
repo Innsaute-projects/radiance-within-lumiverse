@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Fixed: golden buttons in the workspace flashed dark when the pointer came to them.
+
 ## 0.4.0
 
 Moved to Radiance Within 0.6.6, with 0.6.5 in it. All of its changes are in `upstream/CHANGELOG.md`.

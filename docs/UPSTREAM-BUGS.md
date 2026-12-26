@@ -20,6 +20,10 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
    port does not do this.
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
    goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code.
+6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
+   `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
+   a golden button. A `background-color` under the gradient mends it, as in the port's `src/workspace/frame.css`. Run. `host.css` has no hover rule for
+   `.rw-ext .btn-primary` at all, so one would turn dark blue there, but none is shown there today. Read.
 
 ## In Lumiverse 1.3.0
 
@@ -36,7 +40,7 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
    chat there, delete the branch. `GET /api/v1/audio/<id>` is 404 while the first chat still names it. Run.
 6. **A preset an extension adds is missing from the Loom list until the page is reloaded**, and the list shows "-- Select Preset --" though the preset is in use:
    every player sees it after their first "Use this preset". `createPreset` in `src/db/preset-operations.ts` announces nothing, unlike an update or a
-   deletion. Also for a preset made on another device. Fix ready on 26 December, not posted yet: `~/lumiverse-pr/preset-created` (branch
-   `fix/announce-created-presets`), text in `~/lumiverse-pr/preset-created-body.md`. Run.
+   deletion. Also for a preset made on another device. Fix ready on 26 December: `~/lumiverse-pr/preset-created` (branch
+   `fix/announce-created-presets`, pushed to the fork; the user opens the pull request), text in `~/lumiverse-pr/preset-created-body.md`. Run.
 
 Pull requests of 26 December, against `staging`: 2 is #596, 3 is #597, 4 is #598. Item 1 is #590. Item 5 has none yet.

@@ -54,6 +54,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Stories are saved by the server, not in the browser, so every device you use sees the same ones. The header says "Saved in Lumiverse", and messages about a save speak of Lumiverse, not of the browser's storage. | The server writes the prompt, so it needs them. |
 | A save that fails shows a moment later. The window can also say that a change is "not confirmed" or that Lumiverse "does not answer". The save is tried again for as long as Lumiverse runs. | Saves travel to the server. The browser's storage answers at once. |
 | The page behind the open workspace is slightly darker. | The window stands inside Lumiverse's own dialog. |
+| A golden button does not flash dark when the pointer comes to it. | A fault of the original's looks, mended here at the owner's wish. |
 | Escape closes the workspace while a reply is being written and does not stop the reply. | Lumiverse would otherwise take the key for itself. |
 | The Family Tree names a character card by its id. | Lumiverse has no card file names. |
 

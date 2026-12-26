@@ -1,7 +1,7 @@
 # Handoff (2026-12-26)
 - **Where:** `main`, 0.4.0 = the original's 0.6.6 (its newest on 26 December), tasks 1 to 14 merged and reviewed. The full gate passed in one run on `b1f6de2` (tag `baseline`); after it only records and `tasks/automation-plan.md`. Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
 - **Pushed** twice on 26 December, each time as the user allowed (D-26, D-32); the second push has 0.4.0. Anything after that stays local until they say so. Tags are never pushed.
-- **Running:** nothing here. Lumiverse pull request for the preset list (docs/UPSTREAM-BUGS.md, Lumiverse item 6) is prepared, waits for the user to try it by hand and to allow posting. The user is also reading `tasks/automation-plan.md`.
+- **Running:** nothing here. Lumiverse pull request for the preset list (docs/UPSTREAM-BUGS.md, Lumiverse item 6) is prepared, tried by the user and pushed to their fork; they open the pull request. The user is also reading `tasks/automation-plan.md`.
 - **Next, 1:** the automation, `tasks/automation-plan.md`: the user has the summary; the push is done; next would be a trial run in the cloud, then weekly task or only a weekly look. A newer original goes by `docs/UPDATING.md`.
 - **Next, 2:** to look at some time: WebKit says "ResizeObserver loop" when the dock is turned on in a running page (task 12's report).
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.

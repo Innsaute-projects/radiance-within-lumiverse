@@ -846,6 +846,21 @@ await check('another chat closes the workspace at once, and one asked for meanwh
   await frame.locator('.app-shell').waitFor();
 });
 
+await check('a golden button is never see-through as the pointer comes to it', async ({ page, frame, open, go }) => {
+  await open();
+  await go('quests');
+  const gold = frame.locator('.btn-primary:visible').first();
+  const under = () => gold.evaluate((button: HTMLElement) => getComputedStyle(button).backgroundColor);
+  assert.equal(await under(), 'rgb(245, 220, 165)');
+  // Stopped as it begins: the gradient is gone, and the colour below has not moved yet.
+  await gold.evaluate((button: HTMLElement) => { button.addEventListener('transitionrun', () => { for (const one of button.getAnimations()) { one.pause(); one.currentTime = 0; } }, { once: true }); });
+  await gold.hover();
+  await page.waitForTimeout(100);
+  assert.equal(await under(), 'rgb(245, 220, 165)');
+  await gold.evaluate((button: HTMLElement) => { for (const one of button.getAnimations()) one.finish(); });
+  assert.equal(await under(), 'rgb(255, 240, 198)');
+});
+
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await open('family');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.getByText('Add picture', { exact: true }).click()]);
