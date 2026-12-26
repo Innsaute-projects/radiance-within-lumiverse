@@ -7,11 +7,13 @@ A-7 fixed. Cause: the backend's first save made the page's save a conflict. user
 A-8 fixed. Cause: any end cleared `justSent`. `Running.answers`, `settle`, `started`. Test: backend.test.ts "end of an old reply".
 
 Review fixes and D-22 (these replace W3.md where they differ; for task 8):
-- Concern 1: `rw:hello.opening` stands beside `asks` (`showOpening`). A page that shows the chat is answered from memory, in the chat's turn; any other goes through `read` outside `asks`, not through `show` as asked, or a crossing question of the page would leave the window unanswered. `sendSnapshot(page, chat, ask, keep)`: `keep` stops a later snapshot replacing the answer on its way. The window takes only its own `ask`; after START_LIMIT it says so and waits on. A hello lost on the way therefore needs close and reopen.
+- Concern 1: `rw:hello.opening` stands beside `asks` (`showOpening`). A page that shows the chat is answered from memory, in the chat's turn; any other goes through `read` outside `asks`, not through `show` as asked, or a crossing question of the page would leave the window unanswered. `sendSnapshot(page, chat, ask, keep)`: `keep` stops a later snapshot replacing the answer on its way. The window takes only its own `ask`; after START_LIMIT it says so and waits on.
 - Concern 2: `lastShown` (by the page's client id, the part before ':') instead of a field on the chat, so a second page does not overwrite it.
 - D-22: other pages no longer stop the forgetting; when `freshText` changes, they get a snapshot (`forgetUnsaved`, only inside `chat.run`). Accepted: a workspace open there is refused its next save.
 - W2's `fromWindow` and W1's `post` rule must pass `opening` and the window's `ask` on unchanged.
 - Concern 3 stays, as accepted.
+- Concern 4: while its answer is out, any other snapshot makes the window say the question again, same `ask`, no timer. Tests: browser.ts "lost is said again".
+- "A repeat gets the same text" did not hold by itself (it forgot anew, so a save elsewhere in between changed it): the backend now forgets once per `ask` (`opened`, `answeredBefore`). Concern 5 accepted (D-22).
 
 Checks: `scripts/check.sh` PASS (all groups, Chrome). No `--browsers`, no `--e2e`; the two-tab and Start-over steps of the design were not tried in a real Lumiverse.
 Old tests changed: none but this task's own (the two-page limit of W3.md, D-22). tests/workspace/host-page.ts now answers `rw:hello` with its `ask`, or no workspace would open there. Six repros removed after joining them.

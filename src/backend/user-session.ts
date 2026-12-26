@@ -51,6 +51,8 @@ export class UserSession {
   private openings = new Map<string, object>();
   /** The chat each load of a page was last shown, by its client id: a session is a new one after every lost connection. */
   private lastShown = new Map<string, string | null>();
+  /** The workspace's question that was last answered, by session. */
+  private opened = new Map<string, string>();
   /** Snapshots somebody waits for by name. A later one does not take their place on the way. */
   private awaited = new WeakSet<BackendMessage>();
   private outboxes = new Map<string, PartSender<BackendMessage>>();
@@ -360,11 +362,14 @@ export class UserSession {
       unsaved: [...this.unsaved.keys()].filter(key => this.concerns(key, context.chatId)),
     };
     const message: BackendMessage = { type: 'rw:snapshot', snapshot, ...(ask === undefined ? {} : { ask }) };
-    if (keep) this.awaited.add(message);
+    if (keep) {
+      this.awaited.add(message);
+      if (ask !== undefined) this.opened.set(page.session ?? '', ask);
+    }
     this.post(message, page.session);
   }
   pageClosed(session: string): void {
-    this.pages.delete(session); this.asks.delete(session); this.openings.delete(session); this.inboxes.delete(session);
+    this.pages.delete(session); this.asks.delete(session); this.openings.delete(session); this.opened.delete(session); this.inboxes.delete(session);
     this.outboxes.get(session)?.clear();
     this.outboxes.delete(session);
   }
@@ -401,7 +406,7 @@ export class UserSession {
     if (page && chat && page.chatId === chatId) {
       await chat.run(async () => {
         if (page.chatId !== chatId || this.pages.get(id) !== page) return;
-        await this.forgetUnsaved(chat, session);
+        if (!this.answeredBefore(id, ask)) await this.forgetUnsaved(chat, session);
         await this.sendSnapshot(page, chat, ask, true);
       });
       return;
@@ -410,6 +415,11 @@ export class UserSession {
     this.openings.set(id, mine);
     await this.read(chatId, session, () => this.openings.get(id) === mine, { client, opening: true, ask });
   }
+  /**
+   * The window says its question again when it may have been lost. One that was answered gets the same text: the page
+   * may be open on it by now.
+   */
+  private answeredBefore(session: string, ask: string | undefined): boolean { return ask !== undefined && this.opened.get(session) === ask; }
   /**
    * Forgets what an unsaved chat runs on, for the page of `session`. When that changes the text, the other pages that
    * show the chat get it too, so that all of them agree with the backend. Only inside chat.run().
@@ -435,7 +445,7 @@ export class UserSession {
     // Upstream forgets what an unsaved chat runs on when the chat is opened or its workspace is. A page that only asks
     // again keeps it, also one that is unknown here because it lost its connection.
     const again = !known && client !== undefined && this.lastShown.get(client) === chatId;
-    if (chat && (opening || (known?.chatId !== chatId && !again))) {
+    if (chat && ((opening && !this.answeredBefore(id, ask)) || (known?.chatId !== chatId && !again))) {
       await chat.run(() => this.forgetUnsaved(chat, session));
       if (!wanted()) return;
     }

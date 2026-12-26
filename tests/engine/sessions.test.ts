@@ -36,7 +36,7 @@ async function twoUnsaved() {
   return { table, host, one, a, b, before };
 }
 /** What the workspace window says when it opens on a chat that was never saved. */
-const openWorkspace = (view: { client: any }, chat: string) => view.client.send({ type: 'rw:hello', clientId: `${view.client.clientId}:workspace-1`, chatId: chat, ask: 'open', opening: true });
+const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: `${view.client.clientId}:workspace-1`, chatId: chat, ask, opening: true });
 const askAgain = (view: { client: any }, chat: string) => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
 /** The snapshots that reach a page from now on, whole also when they came in parts. */
 function snapshots(view: { client: any }) {
@@ -328,6 +328,17 @@ describe('users and pages', () => {
       expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before]);
     });
   }
+
+  test('the workspace’s question said again gets the same text, another window’s the settings of now', async () => {
+    const { table, host, one, a, before } = await twoUnsaved(), got = snapshots(a);
+    openWorkspace(a, one); await host.settle(60);
+    const b = await table.view(host.newChat());
+    await change(b.client, host, values => { values['seeds.enabled'] = before; });
+    openWorkspace(a, one); await host.settle(60);
+    expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before, !before]);
+    openWorkspace(a, one, 'next'); await host.settle(60);
+    expect(got.filter(message => message.ask === 'next').map(startsFrom)).toEqual([before]);
+  });
 
   test('the answer to the workspace’s question is not replaced on its way by a later snapshot', async () => {
     const table = new Table(), { host } = table, chat = host.newChat('u1', { greeting: 'long '.repeat(150_000) }), view = await table.view(chat);

@@ -15,6 +15,7 @@ import { boundPresetGoesFirst, presetWorked, useRadiancePreset, type UsePresetOp
 
 const TITLE = 'Radiance Within';
 const UNABLE = 'Unable to open the workspace. Check the host version and the active chat.';
+const OPENING = 'Opening workspace…';
 const NOT_LOADED = 'The workspace could not load. Check that Lumiverse is still running, then close this window and open it again.';
 /** How long the backend may take for the first snapshot before the window says that it cannot open. */
 const START_LIMIT = 20_000;
@@ -67,7 +68,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   const status = document.createElement('span');
   status.id = 'radiance-within-status';
   status.setAttribute('role', 'status');
-  status.textContent = 'Opening workspace…';
+  status.textContent = OPENING;
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'menu_button';
@@ -132,18 +133,27 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
 
   // Upstream's addFrame forgets what an unsaved chat runs on, so that the workspace opens with the settings of now.
   // The backend keeps that text, so it is asked, and the frame gets the answer with the snapshot. Only the answer to
-  // this question will do, and the page is not opened without it: it would change under the open page.
+  // this question will do, and the page is not opened without it: it would change under the open page. A question can
+  // be lost, with the line or a restart. Any other snapshot shows that the backend is heard again, so it is asked once
+  // more. Not by a timer: on a slow line that would only put copies behind the first.
   function startFromNow(): Promise<void> {
     const core = client.core, current = core?.currentScope();
     if (!core || !current || core.rawStorage.getItem(current) !== null) return Promise.resolve();
-    const ask = `${clientId}:open`;
+    const ask = `${clientId}:open`, chatId = core.snapshot.context.chatId;
+    const question = () => client.send({ type: 'rw:hello', clientId, chatId, ask, opening: true });
     return new Promise(resolve => {
       const timer = window.setTimeout(() => { status.textContent = UNABLE; }, START_LIMIT);
-      const stop = client.onBackendMessage(message => { if (message.type === 'rw:snapshot' && message.ask === ask) { done(); resolve(); } });
+      const stop = client.onBackendMessage(message => {
+        if (message.type !== 'rw:snapshot') return;
+        if (message.ask !== ask) { question(); return; }
+        done();
+        status.textContent = OPENING;
+        resolve();
+      });
       const done = () => { clearTimeout(timer); stop(); };
       // Closed while waiting: the tab's lock is given up only once this is through.
       cleanups.push(() => { done(); resolve(); });
-      client.send({ type: 'rw:hello', clientId, chatId: core.snapshot.context.chatId, ask, opening: true });
+      question();
     });
   }
 
