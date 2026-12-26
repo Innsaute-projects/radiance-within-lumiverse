@@ -61,4 +61,7 @@
 
 /* The Character State bar stands under the reply, across the message's width. As a tab it reads like the others. */
 .radiance-cstate:not(.is-tab) { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
+/* The notices of a new title stand between the reply and its bar, as wide as the bar. */
+.radiance-notices { margin: 12px 0 10px; font-family: var(--mainFontFamily); }
+.radiance-notices .radiance-notice { font-size: 15px; }
 @container radiance-cstate (max-width: 420px) { .radiance-cstate .radiance-cstate-head { padding: 8px 14px; } }

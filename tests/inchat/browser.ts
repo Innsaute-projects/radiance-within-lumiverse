@@ -131,6 +131,63 @@ await check('bars follow the story', async ({ page, start, bar, bars, pause }) =
   assert.equal(await bars(), '--c-c-O');
 });
 
+await check('a reply that changed a title of Standing says so, above its bar', async ({ page, start, shot, pause }) => {
+  await start();
+  // Each message that has notices: what they say, and what stands in its part, from the top.
+  const parts = () => page.evaluate(() => Object.fromEntries(window.rwLab.back.chat().flatMap(({ lumiId }) => {
+    const roots = [...window.rwLab.chatView.row(lumiId)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].map(host => host.shadowRoot!), found = roots.filter(root => root.querySelector('.radiance-notices'));
+    if (found.length > 1) throw new Error(`${lumiId} has its notices twice`);
+    return found.map(root => [lumiId, [...[...root.querySelectorAll('.radiance-notice')].map(one => `${one.classList.contains('is-up') ? '+' : '-'} ${one.querySelector('.radiance-notice-text')!.textContent}`), ...[...root.children].filter(node => node.tagName === 'DIV').map(node => node.classList[0]!.replace('radiance-', ''))]]);
+  })));
+  const says = async (...lines: string[]) => { await page.evaluate((bonds: string[]) => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She looks up.', { Bonds_Update: bonds, NPC_Inner_Chatter: ['Mira: Well then.'] })]); }, lines); await pause(300); };
+  assert.deepEqual(await parts(), {}, 'points alone are no news');
+  await says('Mira.Known: Standing 23 (old friends)', 'Rem.Known: Affection 12, Standing -23 (you broke her fence)');
+  assert.deepEqual(await parts(), {}, 'nor is a first impression');
+  await says('Mira.Standing: +3 (you kept your word)', 'Rem.Standing: -3 (you laughed at her)');
+  const both = ['+ Your standing with Mira has changed to Familiar', '- Your standing with Rem has changed to Disliked', 'notices', 'cstate'];
+  assert.deepEqual(await parts(), { m11: both });
+  assert.equal(await page.locator('.row[data-message-id="m11"] .radiance-notice').first().getAttribute('title'), 'Was Stranger. you kept your word');
+  assert.equal(await page.locator('.card .radiance-notice').count(), 0, 'never in the message');
+  // It comes in once, and not again when Lumiverse puts the row back.
+  await pause(900);
+  await page.locator('.row[data-message-id="m11"]').scrollIntoViewIfNeeded();
+  await shot('standing-notice');
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0);
+  await page.evaluate(() => { window.rwLab.chatView.unmount('m11'); });
+  await pause();
+  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.mount(back.chat().at(-1)!); });
+  await pause(300);
+  assert.deepEqual([await parts(), await page.locator('.radiance-notices.is-new').count()], [{ m11: both }, 0]);
+  // With the bars in the window the notices stay, and the bar comes back below them.
+  await page.evaluate(() => window.rwLab.back.core.setDock({ people: 'window' }));
+  await pause(300);
+  assert.deepEqual(await parts(), { m11: both.slice(0, 3) });
+  assert.equal(await page.locator('.radiance-cstate:not(.is-tab)').count(), 0);
+  await page.evaluate(() => window.rwLab.back.core.setDock({ people: 'reply' }));
+  await pause(300);
+  assert.deepEqual(await parts(), { m11: both });
+  // Another version of the reply has its own, or none.
+  const swipe = async (at: number, bonds: string[]) => { await page.evaluate(([at, bonds]: any) => { const { put, back, story } = window.rwLab, chat = back.chat(), last = chat.at(-1)!; put(chat.length - 1, [{ ...last, swipe_id: at, mes: `She waits.\n\n${story.hidden({ Bonds_Update: bonds, NPC_Inner_Chatter: ['Mira: Hm.'] })}` }]); }, [at, bonds]); await pause(300); };
+  await swipe(1, ['Rem.Standing: -3 (you laughed at her)']);
+  assert.deepEqual(await parts(), { m11: both.slice(1) });
+  await swipe(2, ['Mira.Trust: +1 (you waited)']);
+  assert.deepEqual(await parts(), {});
+  assert.equal(await page.locator('.row[data-message-id="m11"] .radiance-cstate').count(), 1);
+  await swipe(0, ['Mira.Standing: +3 (you kept your word)']);
+  assert.deepEqual(await parts(), { m11: [both[0], 'notices', 'cstate'] });
+  // While it goes on there is neither, and then it is there once.
+  await page.evaluate(() => window.rwLab.back.generating(true, 'continue'));
+  await pause();
+  assert.deepEqual(await parts(), {});
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause();
+  assert.deepEqual(await parts(), { m11: [both[0], 'notices', 'cstate'] });
+  // Another chat takes them along.
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-2' }, []); chatView.show([]); });
+  await pause();
+  assert.equal(await page.locator('.radiance-notices').count(), 0);
+});
+
 await check('no bar while a reply is written', async ({ page, start, bars, pause }) => {
   await start();
   // The new reply's message is left out of the chat until it has text, so until then the one before it is the newest.

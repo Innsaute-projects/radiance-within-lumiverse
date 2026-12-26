@@ -126,3 +126,22 @@ ui/bonds-panels.js:     <p class="w-hint">One reply moves Standing by ${reply} a
  ui/standing-notice.js    | 56 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
  7 files changed, 137 insertions(+), 12 deletions(-)
 ```
+
+# What became of it
+
+**Part 1, `host-character-state.js`:** ported to `src/frontend/inchat/character-bar.ts`.
+- `notices`, `noticesOf`: ported, by message id instead of message object.
+- `greeted`, `is-new`: ported. The class goes once the notice has come in, or it would come in again whenever Lumiverse puts a reply that was scrolled away back on the page.
+- `said`, `NOTICES_CLASS`, `partOf`, `announce`: ported in another form. The notices and the bar of a reply are one injected part (`Bar.notices`, `Bar.box`), so the notices always stand above the bar. Either can be there without the other.
+- The line in `sync`: ported; as there, it does not ask whether the bars are in the World State window.
+- `dispose`: the part goes as a whole (`drop`), as before.
+- The comments: taken where they fit.
+
+**Part 2, `ui/standing-notice.js`:** used as it is, imported by `character-bar.ts`. It names neither SillyTavern nor the browser.
+
+**Part 4b, the hint on the Bonds page:** taken as it is; the settings it speaks of are on that page.
+
+**Part 7:**
+- `host-character-state.css`: taken as it is, with the margins, font and font size of the port's bar over it (`inchat.css`).
+- `ui/bonds-model.js`, `ui/bonds-panels.js`: taken as they are. `manifest.json`, `CHANGELOG.md`: not used.
+- Tests: `tests/inchat/browser.ts`, "a reply that changed a title of Standing says so, above its bar". The original's own tests of the reading run in `check.sh` (group `upstream`).
