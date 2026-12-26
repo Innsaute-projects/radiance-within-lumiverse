@@ -78,7 +78,7 @@ Black anatomy must also carry a distinct cross and an explicit **Lost / unrespon
 | `bodyState.enabled` | Boolean display preference |
 | `bodyState.regions` | Fixed anatomy records `{ id, severity, conditions, note, treatment }` |
 | `bodyState.organs` | Fixed organ records with the same shape |
-| `bodyState.trackers` | Editable records `{ id, label, value, max, unit, color }` |
+| `bodyState.trackers` | Editable records `{ id, label, value, max, unit, color }`, and `note` once a reply said why the amount changed and how that shows (160 characters, shown under the trackers; it goes when the amount changes without a new one) |
 | `bodyState.armor` | Editable records `{ id, name, slot, condition, max, notes }` |
 
 Region IDs are `head`, `thorax`, `stomach` (displayed as Abdomen), `right_arm`, `left_arm`, `right_leg` and `left_leg`.

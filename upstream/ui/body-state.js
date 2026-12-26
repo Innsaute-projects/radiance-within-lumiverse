@@ -165,6 +165,8 @@ function trackerRing(item, page) {
     <span class="bs-ring-name">${trackerSymbol(item)}<span>${esc(item.label)}</span></span>${amount ? `<small class="bs-ring-amount">${esc(amount)}</small>` : ''}
   </button>`;
 }
+// What the story said about each amount: why it stands there and how that shows.
+const trackerNotes = list => { const told = list.filter(item => item.note); return told.length ? `<ul class="bs-ring-notes">${told.map(item => `<li style="--resource-color:${color(item.color)}"><b>${esc(item.label)}</b> ${esc(item.note.charAt(0).toUpperCase() + item.note.slice(1))}</li>`).join('')}</ul>` : ''; };
 const liveHead = (symbol, title, extra = '') => `<header class="bs-live-head"><h3>${icon(symbol)}<span>${esc(title)}</span></h3>${extra}</header>`;
 
 function liveGear(state, player, page) {
@@ -211,7 +213,7 @@ function liveRings(state, page) {
   const customize = button(`${icon('sliders')}<span>Customize</span>`, 'trackers', `title="Customize the trackers${page ? '' : ' on the Body State page'}"`, 'bs-text-action');
   const tools = page ? `<span class="bs-live-tools">${customize}${button(icon('plus'), 'tracker-new', 'aria-label="Add a tracker" title="Add a tracker"', 'bs-small-action')}</span>` : customize;
   return `<section class="bs-live-card bs-live-rings" aria-label="Trackers">${liveHead('activity', 'Trackers', tools)}
-    ${list.length ? `<div class="bs-ring-list">${list.map(item => trackerRing(item, page)).join('')}</div>` : `<p class="bs-live-none">No trackers. Add the resources your story uses${page ? '' : ' on the Body State page'}.</p>`}
+    ${list.length ? `<div class="bs-ring-list">${list.map(item => trackerRing(item, page)).join('')}</div>${trackerNotes(list)}` : `<p class="bs-live-none">No trackers. Add the resources your story uses${page ? '' : ' on the Body State page'}.</p>`}
   </section>`;
 }
 
@@ -380,7 +382,7 @@ function openTrackerEditor(api, item = null) {
   const amountFields = asPercent
     ? field('Remaining (%)', input('value', percent(source.value, source.max), 'number', 'min="0" max="100" step="any"'))
     : `${field('Current amount', input('value', source.value, 'number', 'min="0" step="any"'))}${field('Maximum amount', input('max', source.max, 'number', 'min="0.1" step="any"'))}${field('Unit', input('unit', source.unit, 'text', source.id === 'blood' ? 'readonly' : 'maxlength="16" placeholder="e.g. mL, points"'))}`;
-  api.modal({ title: item ? `Edit ${item.label.toLowerCase()}` : 'Add a resource tracker', body: `<div class="bs-editor" data-body-form="tracker" data-guard-changes data-id="${esc(source.id)}">${field('Tracker name', input('label', source.label, 'text', 'maxlength="60" placeholder="e.g. Focus, energy, hunger"'))}<div class="form-grid">${amountFields}${field('Color', input('color', color(source.color), 'color', 'class="bs-color-input"'))}</div></div>`, footer: `${item ? button('Remove tracker', 'tracker-remove', `data-id="${esc(item.id)}"`, 'btn btn-danger bs-modal-secondary') : ''}${cancel}${button('Save tracker', 'tracker-save', '', 'btn btn-primary')}` });
+  api.modal({ title: item ? `Edit ${item.label.toLowerCase()}` : 'Add a resource tracker', body: `<div class="bs-editor" data-body-form="tracker" data-guard-changes data-id="${esc(source.id)}">${field('Tracker name', input('label', source.label, 'text', 'maxlength="60" placeholder="e.g. Focus, energy, hunger"'))}<div class="form-grid">${amountFields}${field('Color', input('color', color(source.color), 'color', 'class="bs-color-input"'))}</div>${field('Why it stands there', input('note', source.note || '', 'text', 'maxlength="160" placeholder="e.g. Winded after the climb"'))}</div>`, footer: `${item ? button('Remove tracker', 'tracker-remove', `data-id="${esc(item.id)}"`, 'btn btn-danger bs-modal-secondary') : ''}${cancel}${button('Save tracker', 'tracker-save', '', 'btn btn-primary')}` });
 }
 
 function openTrackers(api) {
@@ -482,8 +484,9 @@ export function handleBodyAction(name, el, api) {
     const previous = list.find(record => record.id === id), asPercent = isPercentTracker(previous);
     const amount = read(form, 'value') === '' ? NaN : Number(read(form, 'value'));
     if (asPercent && (!Number.isFinite(amount) || amount < 0 || amount > 100)) { api.toast('Enter a percentage between 0 and 100.'); return true; }
-    // The story's own change to an amount you did not touch stays.
-    const item = { id, label: read(form, 'label'), value: previous && !touched(form, 'value') ? previous.value : asPercent ? amount * previous.max / 100 : amount, max: asPercent ? previous.max : Number(read(form, 'max')), unit: asPercent ? previous.unit : read(form, 'unit'), color: read(form, 'color') };
+    // The story's own change to an amount or a reason you did not touch stays.
+    const note = previous && !touched(form, 'note') ? previous.note : read(form, 'note');
+    const item = { id, label: read(form, 'label'), value: previous && !touched(form, 'value') ? previous.value : asPercent ? amount * previous.max / 100 : amount, max: asPercent ? previous.max : Number(read(form, 'max')), unit: asPercent ? previous.unit : read(form, 'unit'), color: read(form, 'color'), ...(note ? { note } : {}) };
     if (!item.label || !Number.isFinite(item.value) || !Number.isFinite(item.max) || item.max <= 0 || item.value < 0 || item.value > item.max) { api.toast('Enter a name and an amount between zero and a positive maximum.'); return true; }
     if (!/^#[0-9a-f]{6}$/i.test(item.color)) { api.toast('Choose a valid tracker color.'); return true; }
     try { saveCollection(api, 'trackers', form.dataset.id ? list.map(record => record.id === id ? item : record) : [...list, item]); } catch { api.toast('Check the tracker details and try again.'); return true; }

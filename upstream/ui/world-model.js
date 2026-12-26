@@ -32,7 +32,7 @@ import { isPlace } from './message-place.js';
 
 export const WORLD_KEY = /^w[0-9a-f]{16}$/;
 export const WORLD_ABSORBED_MAX = 20000;
-export const WORLD_LIMITS = Object.freeze({ cast: 24, items: 60, threads: 8, currencies: 12, qty: 9999, amount: 1e12, name: 80, item: 80, note: 80, why: 140, log: 60, thread: 200, ops: 240 });
+export const WORLD_LIMITS = Object.freeze({ cast: 24, items: 60, threads: 8, currencies: 12, qty: 9999, amount: 1e12, name: 80, item: 80, note: 80, about: 160, why: 140, log: 60, thread: 200, ops: 240 });
 export const SCENE_FIELDS = Object.freeze([
   { id: 'date', line: 'Date', label: 'Calendar', size: 80 },
   { id: 'season', line: 'Season', label: 'Season', size: 60 },
@@ -54,16 +54,16 @@ export const OFFSCREEN_LAPSE = 16;
 // Somebody no reply spoke of for this many messages is no longer in the scene.
 const STILL_HERE = 16;
 const FIELD = {
-  outfit: { id: 'outfit', line: 'Outfit', label: 'Outfit', size: 160 },
-  position: { id: 'position', line: 'Position', label: 'Position', size: 160 },
-  condition: { id: 'condition', line: 'Condition', label: 'Condition', size: 160 },
+  outfit: { id: 'outfit', line: 'Outfit', label: 'Outfit', size: 360 },
+  position: { id: 'position', line: 'Position', label: 'Position', size: 200 },
+  condition: { id: 'condition', line: 'Condition', label: 'Condition', size: 240 },
   hands: { id: 'hands', line: 'Hands', label: 'In hands', size: 120 },
-  mood: { id: 'mood', line: 'Mood', label: 'Mood', size: 80 },
-  agenda: { id: 'agenda', line: 'Agenda', label: 'Agenda', size: 200 },
-  opinion: { id: 'opinion', line: 'Opinion', label: 'Opinion of you', size: 160 },
+  mood: { id: 'mood', line: 'Mood', label: 'Mood', size: 120 },
+  agenda: { id: 'agenda', line: 'Agenda', label: 'Agenda', size: 240 },
+  opinion: { id: 'opinion', line: 'Opinion', label: 'Opinion of you', size: 200 },
 };
 export const PLAYER_FIELDS = Object.freeze([FIELD.outfit, FIELD.position, FIELD.condition, FIELD.hands]);
-export const NPC_FIELDS = Object.freeze([FIELD.outfit, FIELD.position, FIELD.mood, FIELD.agenda, FIELD.hands, FIELD.opinion]);
+export const NPC_FIELDS = Object.freeze([FIELD.outfit, FIELD.position, FIELD.condition, FIELD.mood, FIELD.agenda, FIELD.hands, FIELD.opinion]);
 const PLAYER_IDS = new Set(PLAYER_FIELDS.map(item => item.id));
 const NPC_IDS = new Set(NPC_FIELDS.map(item => item.id));
 const SIZE = Object.fromEntries([...Object.values(FIELD), ...SCENE_FIELDS].map(item => [item.id, item.size]));
@@ -79,7 +79,7 @@ export const WORLD_PARTS = Object.freeze([
   { id: 'player', group: 'people', label: 'You' }, { id: 'cast', group: 'people', label: 'People in the scene' },
   { id: 'offscreen', group: 'people', label: 'Stepped away' },
   { id: 'outfit', group: 'details', label: 'Outfits' }, { id: 'position', group: 'details', label: 'Positions' },
-  { id: 'condition', group: 'details', label: 'Your condition' }, { id: 'hands', group: 'details', label: 'In hands' },
+  { id: 'condition', group: 'details', label: 'Conditions' }, { id: 'hands', group: 'details', label: 'In hands' },
   { id: 'feelings', group: 'details', label: 'Moods' }, { id: 'agenda', group: 'details', label: 'Agendas' },
   { id: 'opinion', group: 'details', label: 'Opinions of you' },
 ]);
@@ -166,6 +166,8 @@ const remembered = make => {
 };
 const squash = remembered(text => String(text ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim());
 const clip = (text, size) => { const clean = squash(text); return clean.length > size ? clean.slice(0, size - 1).trimEnd() + '…' : clean; };
+// A long description ends after a whole part or word, never in the middle of one.
+const clipSaid = (text, size) => { const clean = squash(text); if (clean.length <= size) return clean; const cut = clean.slice(0, size - 1), at = [/^(.*)[,;.](?=\s)/, /^(.*)\s/].map(end => end.exec(cut)?.[1].length ?? 0).find(length => length > size * .6); return cut.slice(0, at || undefined).trimEnd() + '…'; };
 const folded = text => squash(text).toLowerCase().replace(/^(?:the|a|an)\s+/, '');
 const fold = remembered(folded);
 const words = text => fold(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
@@ -182,7 +184,7 @@ const CONTAINERS = 'pockets?|bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch
 const PLACED = new RegExp(`\\b(?:in|inside|into|on|at|from|under|behind|across|over|within|against|around|down)\\s+(?:(?:his|her|their|my|your|its|the|a|an|one|both|each)\\s+)?(?:[\\w'-]+\\s+){0,2}?(?:${CONTAINERS})\\b`, 'i');
 const STOWED = /\b(?:stowed|tucked|strapped|slung|sheathed|holstered|worn|wearing|packed|stashed|clipped|buckled|belted|pocketed|hanging from|hung from|hung at)\b/i;
 const LISTING = /\b(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?|quivers?)\s*\(/i;
-const HELD = /\b(?:hands?|palms?|fists?|fingers?|grip|grips|gripp(?:ed|ing)|grasp(?:s|ed|ing)?|hold(?:s|ing)?|held|clutch(?:es|ed|ing)?|cradl(?:es|ed|ing)|brandish(?:es|ed|ing)|wield(?:s|ed|ing)|raised|outstretched|aloft)\b/i;
+const HELD = /\b(?:hands?|palms?|fists?|fingers?|grip|grips|gripp(?:ed|ing)|grasp(?:s|ed|ing)?|hold(?:s|ing)?|held|clutch(?:es|ed|ing)?|cradl(?:es|ed|ing)|brandish(?:es|ed|ing)|wield(?:s|ed|ing)|raised|outstretched|aloft)\b|\b(?:arms?|wrists?)\s+(?:wrapped|locked|linked|folded|crossed|bound|tied|cuffed|chained|around|behind)\b|\b(?:bound|tied|cuffed|handcuffed|shackled|chained|manacled)\s+(?:together\s+)?(?:behind|in front)\b|\bcarr(?:y|ies|ying)\b.+\b(?:over|across|on)\s+(?:his|her|their|one|both)\s+(?:shoulders?|back)\b/i;
 const EMPTY_HANDS = /^(?:empty|none|nothing|free|bare|empty[- ]handed|-+|n\/a)\.?$|\b(?:hands?\s+(?:are|is)\s+(?:empty|free|bare)|empty[- ]handed|nothing\s+in\s+(?:(?:his|her|their|my|your|its)\s+)?hands?)\b/i;
 // "(left)", "(right hand)", "(in both hands)": which hand holds it.
 const HAND_SIDE = /\(\s*(?:in\s+)?(?:the\s+|his\s+|her\s+|their\s+|my\s+|your\s+|its\s+)?(?:left|right|both|each|one|off|main)(?:\s+hands?)?\s*\)/i;
@@ -220,16 +222,27 @@ export function handsParts(text) {
 }
 export const handsValue = text => handsParts(text).value;
 
-// Outfits and notes describe a person, never what they own: parts naming an
-// amount of money or a bag with its contents are dropped.
-const MONEY = /\b\d[\d,.]*\s*(?:gold|silver|copper|platinum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pieces?)\b/i;
-const CONTENTS = /\b(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?|chests?)\s*(?:\(|(?:of|with|full of|containing|stuffed with)\s+(?!(?:leather|cloth|canvas|silk|wool|hide|fur)\b))/i;
+// Outfits and notes describe a person, never what they own: an amount of money or a bag with its
+// contents is dropped, and what it was in stays ("Long coat with a purse of 12 silver" is a long coat).
+// "3 gold buttons", "a 2 piece suit" and "a robe worth 50 gold" are no money on them.
+const MONEY = /(?<!\bworth (?:about |over |some )?)\b\d[\d,.]*\s*(?:gold|silver|copper|platinum|coins?|credits?|dollars?|crowns?|marks?|gp|sp|cp|pieces?)\b(?:\s+(?:coins?|pieces?|crowns?|marks?)\b)?(?!\s+(?!(?:in|inside|on|at|and|or|hidden|tucked|left|total|sewn into)\b)\p{L})/iu;
+// "satchel (rope, 2 apples)" lists what is in it; "satchel (brown leather)" and "with a brass buckle" say how it looks.
+const LOOKS = '(?:leather|cloth|canvas|silk|wool(?:en|len)?|hide|fur|linen|cotton|velvet)\\b', BAG = '(?:bags?|backpacks?|packs?|knapsacks?|rucksacks?|pouch(?:es)?|satchels?|purses?|wallets?|sacks?)';
+const CONTENTS = new RegExp(`\\b${BAG}\\s*(?:\\((?![^()]*\\b(?:${LOOKS}|(?:brown|black|white|red|blue|green|gr[ae]y|worn|empty|closed|slung|strapped|over|across)\\b))|(?:of|with|full of|containing|stuffed with)\\s+(?!(?:[a-z-]+\\s+){0,3}(?:${LOOKS}|(?:buckles?|straps?|clasps?|embroidery|trim(?:mings?)?|stitching|patch(?:es)?|handles?|fringes?|holes?|drawstrings?)\\b)))`, 'i');
+const ONLY_BAG = new RegExp(`^(?:(?:an?|the|his|her|their|one|\\d+)\\s+)?(?:[\\p{L}-]+\\s+){0,2}${BAG}$`, 'iu');
 export function belongingsParts(text) {
   const clean = squash(text);
   if (!clean) return { value: '', dropped: 0 };
-  const parts = listParts(clean), kept = parts.filter(part => !MONEY.test(part) && !CONTENTS.test(part));
-  if (kept.length === parts.length) return { value: clean, dropped: 0 };
-  return { value: kept.join(', '), dropped: parts.length - kept.length };
+  const parts = listParts(clean), kept = [];
+  let dropped = 0;
+  for (const part of parts) {
+    const at = [MONEY, CONTENTS].map(pattern => pattern.exec(part)?.index ?? -1).filter(index => index >= 0);
+    if (!at.length) { kept.push(part); continue; }
+    dropped++;
+    const worn = /^(.*\S)\s+(?:with|and|holding|carrying|hiding|containing)\s+/i.exec(part.slice(0, Math.min(...at)))?.[1] ?? '';
+    if (worn && !ONLY_BAG.test(worn)) kept.push(worn);
+  }
+  return dropped ? { value: kept.join(', '), dropped } : { value: clean, dropped: 0 };
 }
 
 // -------------------------------------------------------------- validation --
@@ -284,7 +297,8 @@ export function normalizeItems(value, { strict = false } = {}) {
     if (!name || seen.has(itemFold(name))) { fail(strict, `${path}.name`, 'an item name used once'); continue; }
     seen.add(itemFold(name));
     if (Object.hasOwn(item, 'qty') && (!Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > WORLD_LIMITS.qty)) fail(strict, `${path}.qty`, `a whole number from 1 to ${WORLD_LIMITS.qty}`);
-    const entry = { name, qty: quantity(item.qty), note: text(item, 'note', WORLD_LIMITS.note, path, strict) }, why = text(item, 'why', WORLD_LIMITS.why, path, strict);
+    const entry = { name, qty: quantity(item.qty), note: text(item, 'note', WORLD_LIMITS.note, path, strict) }, why = text(item, 'why', WORLD_LIMITS.why, path, strict), about = text(item, 'about', WORLD_LIMITS.about, path, strict);
+    if (about) entry.about = about;
     if (why) entry.why = why;
     if (isPlace(item.addedAt) && item.addedAt !== 0) entry.addedAt = item.addedAt;
     result.push(entry);
@@ -372,7 +386,7 @@ export function castFromPeople(text) {
   const parts = /[;\n]/.test(raw) ? raw.split(/[;\n]+/) : raw.split(',');
   const seen = new Set();
   return parts.map(part => clip(part, WORLD_LIMITS.name)).filter(name => name && !/^(?:me|you|myself|yourself|\{\{user\}\})$|\((?:me|you)\)$/i.test(name) && !seen.has(fold(name)) && seen.add(fold(name)))
-    .slice(0, WORLD_LIMITS.cast).map(name => ({ name, present: true, note: '', outfit: '', position: '', mood: '', agenda: '', hands: '', opinion: '' }));
+    .slice(0, WORLD_LIMITS.cast).map(name => ({ name, present: true, note: '', outfit: '', position: '', condition: '', mood: '', agenda: '', hands: '', opinion: '' }));
 }
 
 // The author's stored world, from workspace values.
@@ -454,7 +468,7 @@ export function rebaseWorld(before, full, wanted, { minutes = 0 } = {}) {
   for (const entry of want.items) {
     const old = item(had.items, entry.name), here = item(out.items, entry.name);
     if (!old) { if (here) Object.assign(here, entry); else out.items.push(entry); }
-    else if (here) { here.qty += entry.qty - old.qty; for (const key of ['name', 'note', 'why']) if (entry[key] !== old[key]) here[key] = entry[key]; }
+    else if (here) { here.qty += entry.qty - old.qty; for (const key of ['name', 'note', 'about', 'why']) if (entry[key] !== old[key]) here[key] = entry[key]; }
   }
   out.items = out.items.filter(entry => entry.qty > 0);
   const purse = (wealth, name) => wealth.find(entry => sameCurrency(entry.currency, name));
@@ -479,19 +493,32 @@ const UNCHANGED = /^(?:(?:(?:still|exactly) )?(?:the )?same(?: (?:place|as (?:be
 // The preset fills a template's unknown fields with "unknown" or "none": a season
 // that is not known yet is no season, so the story can still record it later.
 const NO_SEASON = /^(?:unknown|none|unclear|unspecified|undetermined|not (?:yet )?(?:established|known|clear|stated|specified|mentioned|shown)|tbd|tba|\?+|—|–)\.?$/i;
+// What each line of the update block asks for (see worldPrompt).
+const ASKS = Object.freeze({
+  outfit: 'everything worn, from head to foot, each piece with its color and material, and what is torn, wet or stained',
+  position: 'the exact spot, the pose and what they are doing there',
+  condition: 'how their body fares and why, such as tired, hungry, hurt, drunk or soaked; Fine when nothing ails them',
+  mood: 'what they feel and what caused it, in a few words',
+  agenda: 'what they want right now and how they go about it',
+  hands: 'what each hand holds, or Empty',
+  about: 'what it looks like, what it does and what state it is in',
+  // The player's own Condition where Body State keeps the injuries.
+  passing: 'a passing state and why, such as tired, hungry, drunk or soaked, never an injury, which belongs to Body State; Fine when nothing ails them',
+});
+const ALIKE = 'the same for them';
 // A model that copies the example block word for word changes nothing.
-const PLACEHOLDERS = new Set(['the new time', 'the new place', 'the new weather', 'the scene’s new mood', "the scene's new mood", 'a word or two', 'what they want right now',
+const PLACEHOLDERS = new Set([...Object.values(ASKS), ALIKE].map(text => text.toLowerCase()).concat(['the new time', 'the new place', 'the new weather', 'the scene’s new mood', "the scene's new mood", 'a word or two', 'what they want right now',
   'what they hold', 'where they went', 'a new open goal', 'a goal that is settled', '#number of a goal that is settled or no longer matters', 'item name xn (where it is kept)', 'item name (the new place it is kept)', 'item name xn', 'item name', 'where it is kept', 'the new place it is kept', 'how they got it', 'where it went', 'what it was for',
   'the new total of a currency that changed, such as 12 silver', 'name = where they went',
   'the new date, only when a new day begins', 'the full date with weekday, day, month and year, only when a new day begins', 'the full date with weekday, day, month and year', 'the full date with day, month and year, only when a new day begins', 'the full date with day, month and year', 'the new time as hh:mm on a 24-hour clock', 'hh:mm', 'where they went, back soon', 'name = where they went, back soon',
   'early simmer, building, midpoint tension, climax or breather', 'setup, escalation, complication, crisis or resolution',
   'the new season, only when it turns', 'the season',
-  'the time as hh:mm on a 24-hour clock', 'where the scene is', 'the weather', 'the scene’s mood', "the scene's mood", 'what they wear', 'where they are', 'an open goal', 'an open question or tension', 'a new open question or tension', '#number of a thread that is settled or no longer matters']);
+  'the time as hh:mm on a 24-hour clock', 'where the scene is', 'the weather', 'the scene’s mood', "the scene's mood", 'what they wear', 'where they are', 'an open goal', 'an open question or tension', 'a new open question or tension', '#number of a thread that is settled or no longer matters', 'its new description', 'name']));
 // A value that is only a [bracketed] or <angled> slot is a template, not a change.
 // Several slots with only separators between them ("[item] x[N] ([where])") are a template too.
 const SLOT = /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/g;
 const onlySlots = value => /\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\}/.test(value) && !value.replace(SLOT, '').replace(/(?:^|\s|\])x(?=\s|\[|$)|[\s×·,;:()\-–—\/|.+]+/gi, '').trim();
-const placeholder = value => { if (onlySlots(squash(value))) return true; const v = squash(value).toLowerCase().replace(/[.!]+$/, ''); return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now, in a few words)$/.test(v); };
+const placeholder = value => { if (onlySlots(squash(value))) return true; const v = squash(value).toLowerCase().replace(/[.!]+$/, ''); return PLACEHOLDERS.has(v) || /^(?:\[[^\]]*\]|<[^>]*>|\{\{[^}]*\}\})$/.test(squash(value)) || /^(?:the new total of a currency that changed\b.*|how much of each currency\b.*|(?:where the scene is|the new place), from the room out\b.*|what .{1,80} wears|the state .{1,80} is in|where .{1,80} is now|what .{1,80} holds now|how they see .{1,80} now(?: and why)?, in a few words)$/.test(v); };
 const SCENE_ALIAS = {
   date: 'date', calendar: 'date', day: 'date', 'current date': 'date', clock: 'clock', 'current time': 'clock',
   season: 'season', 'current season': 'season', 'time of year': 'season',
@@ -549,7 +576,7 @@ const cellField = text => { const label = squash(FIELD_CELL.exec(text)?.[1] ?? '
 function personLines(lines) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i], cells = line.split(/\s*\|\s*/).map(plainLine).filter(Boolean);
+    const line = lines[i], cells = line.split(/\s*\|\s*|\s*;\s*(?=(?:Outfit|Position|Condition|Mood|Agenda|Hands|Opinion):\s)/).map(plainLine).filter(Boolean);
     if (cells.length > 1 && cells.slice(1).every(cellField)) {
       const [, name, first] = /^([^:.]{1,80}?)\s*[:.]\s*(.+)$/.exec(cells[0]) ?? [null, cells[0].replace(/:$/, ''), ''];
       if (first ? cellField(first) : !cellField(cells[0])) { out.push(...[first, ...cells.slice(1)].filter(Boolean).map(cell => `${name}.${cell}`)); continue; }
@@ -593,7 +620,12 @@ const SAME_TAIL = /\s*(?:\(\s*|[,;–—-]\s*)(?:still )?(?:unchanged|no change|
 // "angry | Why: insulted": the reason is not part of the value.
 const WHY_TAIL = /\s*[|｜]\s*(?:why|reason|because|note)\s*[:：].*$/i;
 const NOT_SAID = /^(?:unknown|unclear|unspecified|undetermined|not (?:yet )?(?:known|clear|stated|specified|shown|revealed)|tbd|tba|\?+)\.?$/i;
-const FIT = /^(?:none|normal|fine|healthy|well|ok(?:ay)?|good|no (?:condition|conditions|issues?|ailments?)|nothing(?: (?:notable|special|wrong))?|unharmed|recovered|clear(?:ed)?)\.?$/i;
+const FIT = /^(?:none|normal|fine|healthy|well|ok(?:ay)?|good|no (?:condition|conditions|issues?|ailments?)|nothing(?: (?:notable|special|wrong))?|unharmed|unhurt|recovered|clear(?:ed)?)(?:\s*(?:[,;–—-]|and)\s*(?:unharmed|unhurt|uninjured|well|healthy|nothing (?:ails|wrong with) (?:him|her|them|it|me|you)|no (?:injuries|wounds|complaints|ailments)))?\.?$/i;
+// "Same as before, but the cloak is soaked": what was said stands, with this added to it.
+const SAME_BUT = /^(?:still )?(?:the )?(?:same(?: (?:outfit|clothes|clothing|attire|place|spot|position|pose|mood))?(?: as (?:before|above|earlier|ever))?|unchanged|as before|no changes?)\s*(?:[,;:(–—-]\s*)?(?:(?:but|though|although|and|only|just)\s+|(?=(?:except|now|with|without|minus|plus)\b))(.{3,}?)\)?$/i;
+// "White blouse, black skirt → torn at the hem" says what became of it, not what is worn instead.
+const STILL_WORN = /^(?:now\s+)?(?:with|without|no longer|no\b|minus|plus|also|torn|ripped|wet|damp|soaked|drenched|stained|blood\w*|mud\w*|dirty|dusty|open|unbuttoned|unlaced|untied|loosened|missing|removed|singed|burn(?:ed|t))\b/i;
+const wornNow = text => { const steps = text.split(/\s*(?:→|➔|➜|[-=]+>)\s*/).filter(Boolean); return steps.length > 1 && STILL_WORN.test(steps.at(-1)) ? steps.join(', ') : latestOf(text); };
 const PHASES = /\b(?:simmer|building|build[- ]?up|rising|midpoint|tension|climax|peak|breather|cool[- ]?down|aftermath|opening|falling|calm|quiet|slow burn)\b/i;
 const COMES = /^(?:enter(?:s|ed|ing)?|arriv(?:es|ed|ing|als?)|joins?|joined|back|returns?|returned|present|here|in (?:the )?scene|cast|characters(?: present)?|people present)$/i, GOES = /^(?:exit(?:s|ed)?|step(?:s|ped) (?:out|away)|walk(?:s|ed) (?:out|away|off)|went away)$/i;
 const NO_THREADS = /^(?:none|nothing|no|n\/a|nil|[-–—]+|no (?:new |open |other )*threads?|none (?:new|open|yet|so far))[.!]?$/i;
@@ -661,17 +693,18 @@ function worldOps(body, dropped, whole = false) {
       if (!name || name.length > WORLD_LIMITS.name || fold(name) === 'name') continue;
       if (!field) { dropped.count++; continue; }
       if (UNCHANGED.test(value) || NOT_SAID.test(value)) continue;
-      const again = SAME_TAIL.test(value);
+      const more = SAME_BUT.exec(value), again = !more && SAME_TAIL.test(value);
+      if (more) value = more[1];
       if (again) value = value.replace(SAME_TAIL, '');
       if (!value) continue;
       if (field === 'condition' && FIT.test(value)) { ops.push({ op: 'set', who: name, field, value: '' }); continue; }
       // "calm → furious" is furious now; an agenda may name its steps that way.
-      const now = field === 'agenda' ? value : latestOf(value);
-      let kept = { value: clip(now, SIZE[field]), dropped: 0 };
+      const now = field === 'agenda' ? value : field === 'outfit' ? wornNow(value) : latestOf(value);
+      let kept = { value: clipSaid(now, SIZE[field]), dropped: 0 };
       if (field === 'hands') kept = handsParts(now);
-      else if (field === 'outfit') kept = belongingsParts(clip(now, SIZE[field]));
+      else if (field === 'outfit') { kept = belongingsParts(now); kept.value = clipSaid(kept.value, SIZE[field]); }
       dropped.count += kept.dropped;
-      if (kept.value) ops.push({ op: 'set', who: name, field, value: kept.value, ...(again ? { same: true } : {}) });
+      if (kept.value) ops.push({ op: 'set', who: name, field, value: kept.value, ...(again ? { same: true } : more && field !== 'hands' ? { more: true } : {}) });
       continue;
     }
     const scene = SCENE_ALIAS[key.toLowerCase()];
@@ -789,13 +822,17 @@ function itemEntries(value, several = false, lost = false) {
   }).filter(item => item && !/^(?:nothing(?: yet)?|none|empty)$/i.test(item.name));
 }
 // "… | Why: bought at the market | Where: backpack": the first part, and what the others say.
-const LINE_FIELDS = [['why', /^(?:why|reason|because|how|for|from|source|note)$/i], ['note', /^(?:where|place|kept|location)$/i], ['qty', /^(?:qty|quantity|count|how many|amount)$/i]];
+const LINE_FIELDS = [['why', /^(?:why|reason|because|how|for|from|source|note)$/i], ['note', /^(?:where|place|kept|location)$/i], ['qty', /^(?:qty|quantity|count|how many|amount)$/i], ['about', /^(?:about|desc(?:ription)?|details?|looks?(?: like)?|appearance|state|condition|effects?|properties)$/i]];
 function lineFields(value) {
   const [head, ...rest] = value.split(/[|｜]/).map(squash), said = { head: narrow(head) };
+  let last = '';
   for (const part of rest) {
-    const pair = /^([^:：]{1,20}?)\s*[:：]\s*(.*)$/.exec(part), key = pair ? LINE_FIELDS.find(([, pattern]) => pattern.test(pair[1]))?.[0] : 'why', text = pair && key ? pair[2] : part;
+    const pair = /^([^:：]{1,20}?)\s*[:：]\s*(.*)$/.exec(part), known = pair ? LINE_FIELDS.find(([, pattern]) => pattern.test(pair[1]))?.[0] : null;
+    // "About: hand-drawn | shows the sewers", "About: a purse | Size: palm-sized": more of the description.
+    const key = known ?? (last === 'about' ? 'about' : pair ? null : 'why'), text = known ? pair[2] : part;
     if (!key || !text || placeholder(text) || UNCHANGED.test(text) || /^(?:none|unknown)\.?$/i.test(text)) continue;
-    if (key === 'qty') { if (/^\d{1,6}$/.test(narrow(text))) said.qty = Number(narrow(text)); } else said[key] = key === 'note' ? narrow(text) : text;
+    last = key;
+    if (key === 'qty') { if (/^\d{1,6}$/.test(narrow(text))) said.qty = Number(narrow(text)); } else said[key] = key === 'note' ? narrow(text) : key === 'about' && said.about ? `${said.about}, ${text}` : text;
   }
   return said;
 }
@@ -878,7 +915,8 @@ const thingsApart = value => value.replace(/\s*[|｜]\s*(?=(?:\p{L}[^|｜:：]*?
 function inventoryOps(body, dropped) {
   const ops = [];
   for (const line of linesOf(body)) {
-    const clean = plainLine(line);
+    // "Item: Rope, About: hemp" and "Rope | About: hemp" are written "Item: Rope | About: hemp".
+    const clean = plainLine(line).replace(/^([^|｜]*[^\s|｜,;–—-])\s*(?:[,;]|\s[-–—])\s*(?=About:\s)/i, '$1 | ').replace(/^(?=[^:：|｜]{2,80}[|｜]\s*About:\s)/i, 'Item: ');
     if (!clean || UNCHANGED.test(clean) || /^(?:none|nothing(?: changed)?|empty)[.。]?$/i.test(clean)) continue;
     const count = /^(\p{L}[^:|=]{0,59}?)\s*[:=]\s*([+\-–−])\s*(\d{1,6})$/u.exec(clean);
     const steps = /^(\p{L}[^:|=]{0,59}?)\s*[:=]\s*[x×]?\s*\d{1,6}\s*(?:→|->|=>)\s*[x×]?\s*(\d{1,6})$/u.exec(clean);
@@ -892,8 +930,16 @@ function inventoryOps(body, dropped) {
     // "Kai.Item+: rope" is Kai's own line only when Kai is the player.
     const dot = lead.lastIndexOf('.');
     if (dot > 0 && inventoryKey(squash(lead.slice(dot + 1)).toLowerCase())) { who = squash(lead.slice(0, dot)); key = squash(lead.slice(dot + 1)).toLowerCase(); }
-    const extra = { ...(said.why ? { why: clip(said.why, WORLD_LIMITS.why) } : {}), ...(who ? { who } : {}) };
-    const item = (op, { total, ...entry }) => ops.push({ op: total === undefined ? op : 'item', ...entry, ...(total !== undefined ? { qty: total } : said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}), ...(said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}), ...extra });
+    const extra = { ...(said.about ? { about: clipSaid(said.about, WORLD_LIMITS.about) } : {}), ...(said.why ? { why: clip(said.why, WORLD_LIMITS.why) } : {}), ...(who ? { who } : {}) };
+    // A description on a line that names several things says which is meant of none of them, unless
+    // there is one for each: "Phone; Purse | About: black flip phone; red leather".
+    const named = extra.about ? itemEntries(value, /^(?:new )?items\b/.test(key)) : [], abouts = new Map();
+    if (named.length > 1) {
+      const each = said.about.split(/\s*;\s*/);
+      if (each.length === named.length) named.forEach((entry, i) => abouts.set(entry.name, { about: clipSaid(each[i], WORLD_LIMITS.about) }));
+      delete extra.about;
+    }
+    const item = (op, { total, ...entry }) => ops.push({ op: total === undefined ? op : 'item', ...entry, ...(total !== undefined ? { qty: total } : said.qty !== undefined && entry.qty === null ? { qty: said.qty } : {}), ...(said.note && !entry.note ? { note: clip(said.note, WORLD_LIMITS.note) } : {}), ...extra, ...abouts.get(entry.name) });
     const several = /^(?:new )?items\b/.test(key);
     if (GAINED.test(key)) for (const entry of itemEntries(value, several)) item('item+', entry);
     else if (LOST.test(key)) for (const entry of itemEntries(value.replace(/\s[-−–](\d{1,6})(?=\s*(?:\(|$))/, ' x$1'), several, true)) {
@@ -1156,8 +1202,18 @@ const sameThread = (a, b) => { const x = threadFold(a), y = threadFold(b); retur
 // An exact thread first, then the one a shortened name points to.
 const findThread = (threads, text) => { const exact = threads.findIndex(item => threadFold(item) === threadFold(text)); return exact >= 0 ? exact : threads.findIndex(item => sameThread(item, text)); };
 
+// "Dark hood" tells little of what somebody wears; that they wear nothing says it all. Only
+// letters that spell words out are counted: "黒いローブ" is not brief.
+const tooBrief = outfit => !outfit || (outfit.length < 30 && /\p{Script=Latin}/u.test(outfit) && !/^(?:none|nothing|naked|nude|bare|no )/i.test(outfit));
+const unsaidOf = (record, fields) => fields.filter(({ id }) => id !== 'condition' && (id === 'outfit' ? tooBrief(record.outfit) : !record[id]));
+// What a record lacks is asked for in the next four replies, then in every other one: a cat has no more
+// to wear than its collar, and a stranger no opinion yet. view.unsaid counts the replies without it.
+const unsaidKey = (who, what) => `${fold(who)}|${what}`;
+const asksNow = (view, who, what) => { const times = view.unsaid?.get(unsaidKey(who, what)) ?? 0; return times < 5 || times % 2 === 0; };
+// What a line that only adds to the last one makes of it.
+const grown = (record, op) => { const said = record[op.field]; return !op.more || !said ? op.value : said.toLowerCase().includes(op.value.toLowerCase()) ? said : `${clipSaid(said, Math.max(20, SIZE[op.field] - op.value.length - 2))}, ${op.value}`.slice(0, SIZE[op.field]); };
 export function emptyPerson(name, present = true) {
-  return { name: clip(name, WORLD_LIMITS.name), present, note: '', outfit: '', position: '', mood: '', agenda: '', hands: '', opinion: '' };
+  return { name: clip(name, WORLD_LIMITS.name), present, note: '', outfit: '', position: '', condition: '', mood: '', agenda: '', hands: '', opinion: '' };
 }
 
 // What the character's own status block says, over the story's own lines.
@@ -1398,7 +1454,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
   };
   const repeated = new Set();
   // The open threads as each reply was given them.
-  let listed = [], listedAt = -1;
+  let listed = [], listedAt = -1, had = false;
   // Status block readings, applied at their own message.
   const groups = cardGroups(card, { savedAt, savedCard, skipPart });
   let nextGroup = 0;
@@ -1451,14 +1507,24 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
     if (quiet.length && quiet.length === here.length) quiet.splice(quiet.indexOf(quiet.reduce((last, person) => person.seenAt > last.seenAt ? person : last)), 1);
     for (const person of quiet) goes(person, at);
   };
+  let countedAt = 0;
+  const countUnsaid = () => {
+    if (!countedAt) return;
+    const lacking = [...SCENE_FIELDS.filter(field => !view.scene[field.id]).map(field => unsaidKey('', field.id)), ...unsaidOf(view.player, PLAYER_FIELDS).map(field => unsaidKey('{{user}}', field.id)),
+      ...view.cast.filter(person => person.present).flatMap(person => unsaidOf(person, NPC_FIELDS).map(field => unsaidKey(person.name, field.id))), ...view.items.filter(item => !item.about).map(item => unsaidKey(item.name, 'about'))];
+    view.unsaid = new Map(lacking.map(key => [key, (view.unsaid?.get(key) ?? 0) + 1]));
+    countedAt = 0;
+  };
   // Old names a reply still uses after it gave the new one.
   const book = nameBook();
   const blocksBefore = index => { while (nextGroup < groups.length && groups[nextGroup].index < index) { const group = groups[nextGroup++]; applyCardGroup(view, group, { skipPart, isPlayer, room, running, dated: groups.some(other => other.feeds === 'date' && other.index === group.index) }); } };
   for (const reply of list) {
     if (turn && reply?.index + 1 !== turn.at) endTurn();
+    if (countedAt && reply?.index + 1 !== countedAt) countUnsaid();
     if (reply && Number.isSafeInteger(reply.index)) blocksBefore(reply.index);
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0) continue;
     book.open(reply.index);
+    countedAt = reply.index + 1;
     const at = reply.index + 1, part = reply.part === 'inventory' ? 'inventory' : reply.part === 'world' ? 'world' : null;
     const replacement = reply.index === replacedAt;
     // Whether this reply gives a new date, wherever its Date line stands.
@@ -1469,7 +1535,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
     if (reply.over > 0) event(`${part}-long`, at, reply.over);
     // The same inventory block twice in one reply counts once.
     if (part === 'inventory') { const same = `${reply.index}|${JSON.stringify(reply.ops)}`; if (repeated.has(same)) continue; repeated.add(same); }
-    if (reply.index !== listedAt) { listed = [...view.threads]; listedAt = reply.index; }
+    if (reply.index !== listedAt) { listed = [...view.threads]; listedAt = reply.index; had = view.items.length > 0; }
     // What a reply settles makes room for what it opens, whichever it wrote first.
     for (const raw of [...reply.ops.filter(op => op?.op === 'thread-'), ...reply.ops.filter(op => op?.op !== 'thread-')]) {
       if (!raw || typeof raw.op !== 'string') continue;
@@ -1545,7 +1611,8 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
             if (skipPart.has('player')) continue;
             if (!PLAYER_IDS.has(op.field)) { drop('world'); continue; }
             if (op.same && view.player[op.field]) continue;
-            if (view.player[op.field] !== op.value) { view.player[op.field] = op.value; view.player.updatedAt = at; world = true; }
+            const value = grown(view.player, op);
+            if (view.player[op.field] !== value) { view.player[op.field] = value; view.player.updatedAt = at; world = true; }
             continue;
           }
           if (skipPart.has('cast')) continue;
@@ -1557,7 +1624,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
             person = { ...emptyPerson(who), addedAt: at };
             view.cast.push(person);
           }
-          if (!op.same || !person[op.field]) person[op.field] = op.value;
+          if (!op.same || !person[op.field]) person[op.field] = grown(person, op);
           person.present = true; person.note = ''; delete person.awayAt; delete person.place; person.updatedAt = at; world = true;
         }
       } else if (op.op === 'come') {
@@ -1614,6 +1681,12 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
         const more = item ? null : /^(.+?)\s*([+-])\s*(\d{1,3})$/.exec(op.name), base = more && op.qty === null ? findItem(view.items, more[1], false) : null;
         if (base) { item = base; op = { ...op, op: 'item', qty: Math.max(0, base.qty + Number(`${more[2]}${more[3]}`)) }; }
         if (!item && op.op === 'item+' && /^(?:Another|One more|Extra)\s/.test(op.name) && (item = findItem(view.items, op.name.replace(/^\w+(?: more)?\s+/, ''), false))) op = { ...op, name: item.name };
+        // A line that only describes something is about a listed item, whatever it calls it; it gives nobody a new one.
+        if (!item && op.op === 'item' && op.about && op.qty === null && !op.note && had) {
+          const last = words(op.name).map(singular).at(-1) ?? '', alike = last.length < 4 ? [] : view.items.filter(other => { const own = words(other.name).map(singular).at(-1) ?? ''; return own.length > 3 && (own.endsWith(last) || last.endsWith(own)); });
+          if (alike.length !== 1) { drop('inventory'); continue; }
+          item = alike[0];
+        }
         if (item) {
           // "Item:" sets how many, or only the note when no number is given.
           const qty = op.op === 'item' ? (op.qty === null ? item.qty : Math.max(0, op.qty)) : Math.min(WORLD_LIMITS.qty, item.qty + (op.qty ?? 1));
@@ -1622,6 +1695,9 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
           const from = item.qty, moved = !stays && place.toLowerCase() !== placeOf(item.note).toLowerCase();
           const next = !op.note ? item.note : stays && placeOf(item.note) ? `${placeOf(item.note)}, ${like}` : op.note;
           const altered = moved || like.toLowerCase() !== conditionOf(item.note).toLowerCase() && !!like;
+          // What it looks like or does, said for the first time or anew.
+          const told = !!op.about && op.about !== item.about;
+          if (told) { item.about = op.about; inventory = true; }
           if (qty === from && !altered) continue;
           item.qty = qty;
           if (altered) item.note = clip(next, WORLD_LIMITS.note);
@@ -1631,7 +1707,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
           inventory = true;
         } else if ((op.qty ?? 1) > 0) {
           if (view.items.length >= WORLD_LIMITS.items) { event('items-full', at); continue; }
-          const added = { name: op.name, qty: Math.max(1, Math.min(WORLD_LIMITS.qty, op.qty ?? 1)), note: op.note || '', ...(op.why ? { why: clip(op.why, WORLD_LIMITS.why) } : {}), addedAt: at };
+          const added = { name: op.name, qty: Math.max(1, Math.min(WORLD_LIMITS.qty, op.qty ?? 1)), note: op.note || '', ...(op.about ? { about: op.about } : {}), ...(op.why ? { why: clip(op.why, WORLD_LIMITS.why) } : {}), addedAt: at };
           view.items.push(added); inventory = true;
           recordChange(view.log, { at, kind: 'item', name: added.name, from: 0, to: added.qty, why: op.why });
         }
@@ -1677,6 +1753,7 @@ export function projectWorld(stored, replies, { absorbed = [], playerNames = [],
     if (world || inventory) view.lastUpdate = at;
   }
   endTurn();
+  countUnsaid();
   blocksBefore(Infinity);
   if (partWay) return view;
   // Off screen keeps only those coming back soon: the most recent few, and
@@ -1724,7 +1801,7 @@ export function wealthRows(view, currencies = []) {
 export const formatAmount = amount => Number.isInteger(amount) ? amount.toLocaleString('en-US') : amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ----------------------------------------------------------------- prompt --
-const PROMPT = Object.freeze({ present: 10, items: 60 });
+const PROMPT = Object.freeze({ present: 10, items: 60, unsaid: 6, undescribed: 5 });
 const line = (key, value) => `${key}: ${value}`;
 const itemText = item => item.name + (item.qty > 1 ? ` x${item.qty}` : '') + (item.note ? ` (${clip([placeOf(item.note), conditionOf(item.note)].filter(Boolean).join(', ') || squash(item.note), 60)})` : '');
 const listText = items => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items.join('');
@@ -1812,18 +1889,10 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
     if (ask('pace')) block.push(`Scene phase: ${SCENE_PACES.slice(0, -1).join(', ')} or ${SCENE_PACES.at(-1)}`);
     if (ask('arc')) block.push(`Arc: ${ARC_PHASES.slice(0, -1).join(', ')} or ${ARC_PHASES.at(-1)}`);
     if (on('player')) {
-      if (empty && on('outfit')) block.push(`${name}.Outfit: what ${name} wears`);
-      if (on('position')) block.push(`${name}.Position: where ${name} is now`);
-      if (empty && ask('condition')) block.push(`${name}.Condition: the state ${name} is in`);
-      if (on('hands')) block.push(`${name}.Hands: what ${name} holds now`);
+      for (const field of playerFields) if (field.id !== 'condition' || ask('condition')) block.push(`${name}.${field.line}: ${ASKS[field.id === 'condition' && body ? 'passing' : field.id]}`);
     }
     if (on('cast')) {
-      if (empty && on('outfit')) block.push('Name.Outfit: what they wear');
-      if (empty && on('position')) block.push('Name.Position: where they are');
-      if (on('feelings')) block.push('Name.Mood: a word or two');
-      if (on('agenda')) block.push('Name.Agenda: what they want right now');
-      if (on('hands')) block.push('Name.Hands: what they hold');
-      if (on('opinion')) block.push(`Name.Opinion: how they see ${name} now, in a few words`);
+      for (const field of npcFields) block.push(`Name.${field.line}: ${field.id === 'opinion' ? `how they see ${name} now and why, in a few words` : block.some(said => said === `${name}.${field.line}: ${ASKS[field.id]}`) ? ALIKE : ASKS[field.id]}`);
       // Nobody recorded yet can step away or leave, and no thread can be settled.
       if (on('offscreen') && !empty) block.push('Offscreen: Name = where they went, back soon');
       if (!empty) block.push('Left: Name');
@@ -1832,18 +1901,17 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
     else if (on('threads')) block.push(`Thread+: a new open ${goal}`, `Thread-: #number of a ${quests ? 'thread' : 'goal'} that is settled or no longer matters`);
     block.push(`</${tag}>`);
   }
-  if (first) block.push('<Inventory_Update>', 'Item+: item name xN (where it is kept) | Why: how they got it', 'Wealth: how much of each currency, such as 12 silver', '</Inventory_Update>');
-  else if (inventory) block.push('<Inventory_Update>', 'Item+: item name xN (where it is kept) | Why: how they got it', 'Item-: item name xN | Why: where it went', 'Item: item name (the new place it is kept)', `Wealth: the new total of a currency that changed, such as 12 silver${view.wealth.some(item => item.amount > 0) ? ', with its name spelled exactly as listed' : ''} | Why: what it was for`, '</Inventory_Update>');
+  if (first) block.push('<Inventory_Update>', `Item+: item name xN (where it is kept) | About: ${ASKS.about} | Why: how they got it`, 'Wealth: how much of each currency, such as 12 silver', '</Inventory_Update>');
+  else if (inventory) block.push('<Inventory_Update>', `Item+: item name xN (where it is kept) | About: ${ASKS.about} | Why: how they got it`, 'Item-: item name xN | Why: where it went', 'Item: item name (the new place it is kept) | About: its new description', `Wealth: the new total of a currency that changed, such as 12 silver${view.wealth.some(item => item.amount > 0) ? ', with its name spelled exactly as listed' : ''} | Why: what it was for`, '</Inventory_Update>');
   const rules = [];
   if (world) {
-    const fields = [];
-    if (on('player') && playerFields.length) fields.push(`Fields for ${name}: ${playerFields.map(field => field.line).join(', ')}.`);
-    if (on('cast') && npcFields.length) fields.push(`Fields for anyone else: ${npcFields.map(field => field.line).join(', ')}.`);
-    rules.push(...fields);
+    if (on('cast') && npcFields.length) rules.push(`Name is anyone in the scene but ${name}. ${empty ? 'Everyone present gets' : 'Whoever enters the scene, or comes back to it, gets'} every Name line in this reply.`);
+    const checked = ['position', 'condition', 'mood', 'agenda'].filter(id => on(DETAIL_PART[id])).map(id => FIELD[id].line);
+    if (!empty && on('cast') && checked.length) rules.push(`Every reply, check the ${listText(checked)} of everyone in the scene, which shift often, and rewrite each line that no longer fits.`);
+    if (on('outfit') && (on('player') || on('cast'))) rules.push('Take an Outfit from the character card, the lore and the story; where they say nothing, choose what fits the setting and keep to it.');
     if (ask('clock')) rules.push(clockRuns
       ? `The clock runs on its own in real time between replies. Write Clock only when this reply moves time on by more than a few minutes, such as travel, a long talk, a time skip or sleep.${clockRunning ? '' : ' The clock is not running yet, so write Clock in this reply.'}`
       : empty && !view.scene.clock ? '' : 'The clock does not run on its own: write Clock whenever this reply moves time on, with the new time.');
-    if (on('player') && ask('condition') && body) rules.push('Condition is a passing state, such as tired or soaked; injuries belong to Body State.');
     if (ask('date')) {
       rules.push('Date is the full date in the story’s own calendar: the weekday, the day, the month and the year, such as Monday, 1 May, Year 417. Take the year from the lorebook or the story when they give one; otherwise choose one that fits the setting and keep counting from it.' +
         (!view.scene.date ? (empty ? '' : ' No date is recorded yet: write Date in full in this reply.') : ' When a new day begins, also write Date.' +
@@ -1869,6 +1937,21 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
     first ? `Nothing is recorded in it yet, so in this reply write everything ${name} already has: what the persona, the character card, the lore and the story so far put in their pockets, bags and hands, one Item+ line each, and their money as Wealth. If ${name} truly has nothing, write only Items: nothing.`
       : `Every reply, check: did ${name} pick up, buy, find, make or receive something to keep, use up, eat, sell, give away, lose or put away something listed, or did money change hands? A gift, a quest reward and the price of a purchase count. Write one line for each, with a listed item named exactly as listed and how many of it came or went.`,
     `Leave out the clothes ${name} is wearing, food and drink finished on the spot, and things only borrowed, used or carried for someone else in passing.`);
+  // What the current state still lacks, or says in too few words, by name: people who came in
+  // later, and everything recorded before this was asked for.
+  const lacking = [];
+  if (world && !empty) {
+    const lacks = (who, record, fields, key = who) => { const missing = unsaidOf(record, fields).filter(field => asksNow(view, key, field.id)).map(field => field.line); if (missing.length && lacking.length < PROMPT.unsaid) lacking.push(`${who}: ${missing.join(', ')}`); };
+    const bare = SCENE_FIELDS.filter(field => !['date', 'clock'].includes(field.id) && ask(SCENE_PART[field.id]) && !view.scene[field.id] && asksNow(view, '', field.id)).map(field => field.line);
+    if (bare.length) lacking.push(bare.join(', '));
+    if (on('player')) lacks(name, view.player, playerFields, '{{user}}');
+    if (on('cast')) for (const person of recentlyActive(view)) lacks(person.name, person, npcFields);
+  }
+  const plain = inventory && !first ? view.items.filter(item => !item.about && asksNow(view, item.name, 'about')).slice(0, PROMPT.undescribed).map(item => item.name) : [];
+  const still = [
+    lacking.length ? `Not recorded yet, or too brief: write these in full in this reply, for whoever is still in the scene: ${lacking.join('; ')}.` : '',
+    plain.length ? `Listed without a description, so also write Item: name | About: … for each in this reply’s <Inventory_Update>: ${plain.join('; ')}.` : '',
+  ].filter(Boolean).join(' ');
   // The preset's World State modes: a <World_Update> holds only what changed,
   // and when nothing did its whole body is exactly No changes. OOC replies
   // carry no HUD, so they carry no block either.
@@ -1879,5 +1962,5 @@ export function worldPrompt(view, { user = '', world = true, inventory = true, o
       ? `Updates: nothing is recorded yet, so this roleplay reply’s hidden block is the first fill, in <World_State>: record the scene, ${name} and everyone present with what the story has shown, one line per field, ${BLOCK_PLACEMENT}.${extra} Later replies report only changes, in <World_Update>. An OOC reply has no block:\n`
       : `Updates: write this hidden block in every roleplay reply, ${BLOCK_PLACEMENT}. Write one change per line with its complete new value, and leave out every line that did not change.${extra} When nothing in the World_Update changed, its entire body is exactly No changes. An OOC reply has no block:\n`;
   return parts.join('\n') + '\n' + when +
-    '<!--\n' + block.join('\n') + '\n-->\n' + rules.filter(Boolean).join(' ') + (empty ? '' : ' Most replies need only a few lines.');
+    '<!--\n' + block.join('\n') + '\n-->\n' + rules.filter(Boolean).join(' ') + (empty ? '' : still ? ` ${still}` : ' Most replies need only a few lines.');
 }

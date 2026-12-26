@@ -34,7 +34,7 @@ const go = (label, page, symbol = '') => `<button type="button" class="btn btn-s
 
 
 const facts = (record, fields) => fields.filter(field => record[field.id]).map(field => `<div><dt>${esc(field.label)}</dt><dd>${esc(record[field.id])}</dd></div>`).join('');
-const PERSON_ROWS = ['agenda', 'hands', 'opinion', 'position', 'outfit'].map(id => NPC_FIELDS.find(field => field.id === id));
+const PERSON_ROWS = ['agenda', 'hands', 'opinion', 'position', 'condition', 'outfit'].map(id => NPC_FIELDS.find(field => field.id === id));
 // A panel with nothing to show yet, or a part switched off, with the page that changes it.
 const emptyPanel = (text, action = '') => `<div class="rp-panel-empty">${esc(text)}</div>${action ? `<footer class="rp-panel-foot"><span></span>${action}</footer>` : ''}`;
 // A running story clock keeps ticking where it is shown: the minutes up to the
@@ -194,9 +194,9 @@ export function renderLiveInventory(state, model, live) {
   const columns = (hands ? 2 : 0) + rows.length;
   const itemRow = item => {
     const change = itemChange.get(item.name.trim().toLowerCase()), n = delta(change);
-    // What it is like ("cracked") and how it was got, in one small line.
-    const about = [conditionOf(item.note), item.why].filter(text => typeof text === 'string' && text.trim()).map(itemTitle).join(' · ');
-    return `<li${n ? ` class="${n > 0 ? 'is-gain' : 'is-loss'}"` : ''}><span>${esc(itemTitle(item.name))}${about ? `<small title="${esc(about)}">${esc(about)}</small>` : ''}</span>${item.qty > 1 ? `<b>×${esc(item.qty)}</b>` : ''}${n ? `<em title="Changed in the latest reply">${esc(Number(change.from) <= 0 ? 'new' : signed(n))}</em>` : ''}${tool('item', item)}</li>`;
+    // What it is, then what it is like now ("cracked") and how it was got, each in a small line.
+    const what = typeof item.about === 'string' ? itemTitle(item.about) : '', about = [conditionOf(item.note), item.why].filter(text => typeof text === 'string' && text.trim()).map(itemTitle).join(' · ');
+    return `<li${n ? ` class="${n > 0 ? 'is-gain' : 'is-loss'}"` : ''}><span>${esc(itemTitle(item.name))}${what ? `<small class="is-about">${esc(what)}</small>` : ''}${about ? `<small title="${esc(about)}">${esc(about)}</small>` : ''}</span>${item.qty > 1 ? `<b>×${esc(item.qty)}</b>` : ''}${n ? `<em title="Changed in the latest reply">${esc(Number(change.from) <= 0 ? 'new' : signed(n))}</em>` : ''}${tool('item', item)}</li>`;
   };
   const cards = groups.map(group => `<article class="rp-inv-group"><header>${icon(group.where ? 'archive' : 'user')}<h3>${esc(group.where || 'Carried')}</h3><span>${group.items.length}</span></header><ul>${group.items.map(itemRow).join('')}</ul></article>`).join('');
   return `${moved.length ? `<section class="rp-inv-changes" aria-label="Changed in the latest reply"><span class="rp-scene-label">${icon('refresh')}This reply</span><ul>${moved.join('')}</ul></section>` : ''}

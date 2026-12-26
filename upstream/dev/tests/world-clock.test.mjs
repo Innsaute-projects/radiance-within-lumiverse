@@ -165,7 +165,7 @@ test('Parts the author switches off leave the prompt and the update block, and s
   assert.equal(view.threads.length, 2);
   const text = worldPrompt(view, { user: 'Kai', off: ['clock', 'feelings', 'threads'] });
   assert.doesNotMatch(text, /^Clock:|Name\.Mood|\.Mood:|^Thread|Thread\+/m);
-  assert.match(text, /Fields for anyone else: Outfit, Position, Agenda, Hands, Opinion\./);
+  assert.deepEqual([...text.matchAll(/^Name\.(\w+): /gm)].map(match => match[1]), ['Outfit', 'Position', 'Condition', 'Agenda', 'Hands', 'Opinion']);
   assert.match(text, /^Loc: The roof$/m);
   const quiet = worldPrompt(view, { user: 'Kai', off: ['cast', 'player'] });
   assert.doesNotMatch(quiet, /Kai\.[A-Z]|archive keeper|Name\.Agenda|Offscreen/);

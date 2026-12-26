@@ -757,8 +757,9 @@ export function attachHostButtons({document, hostWindow, local, readValues = () 
     menu.addEventListener('click', event => {
       const button = event.target.closest('.radiance-quick-item');
       if (!button) return;
-      closeMenu({focus: false});
-      if (button.dataset.action === 'use-release') { void turnOn(); return; }
+      const use = button.dataset.action === 'use-release';
+      closeMenu({focus: use});
+      if (use) { void turnOn(); return; }
       openWorkspace(button.dataset.page || null, quickButton);
     });
     menu.addEventListener('keydown', event => {
@@ -778,13 +779,14 @@ export function attachHostButtons({document, hostWindow, local, readValues = () 
     quickButton.classList.add('is-open');
     menu.querySelector('.radiance-quick-item')?.focus({preventScroll: true});
   }
+  // Leaves the focus where it is: the World State window has this button too, and hears Escape
+  // only while the focus is in it.
   async function turnOn() {
     let state = 'unavailable';
     try { state = (await useRelease())?.state ?? 'unavailable'; } catch { state = 'unavailable'; }
     const message = RELEASE_MESSAGES[state] ?? RELEASE_MESSAGES.unavailable;
     const toast = hostWindow.toastr;
     if (toast) (['added', 'selected'].includes(state) ? toast.success : toast.warning).call(toast, message, 'Radiance Within');
-    quickButton.focus({preventScroll: true});
   }
   function closeMenu({focus = true} = {}) {
     if (!menu) return;

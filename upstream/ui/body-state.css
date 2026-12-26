@@ -115,6 +115,8 @@
 .bs-workspace .bs-ring-name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bs-workspace .bs-ring-name .icon{flex:none;width:13px;height:13px}
 .bs-workspace .bs-ring-amount{max-width:100%;color:#9fb3c2;font-size:.72rem;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bs-workspace .bs-ring-notes{display:grid;gap:4px;margin:10px 0 0;padding:10px 0 0;border-top:1px solid #dce6ef13;list-style:none;color:#c3d0da;font-size:.8125rem;line-height:1.5}
+.bs-workspace .bs-ring-notes b{color:color-mix(in srgb,var(--resource-color),#fff 25%);font-weight:600}
 .bs-workspace .bs-live-now-list{display:grid;gap:6px}
 .bs-workspace .bs-live-now,.bs-workspace .bs-history-item{display:flex;align-items:stretch;gap:10px;width:100%;min-width:0;padding:7px 10px 7px 8px;border:1px solid #c1d9e414;border-radius:7px;background:#c1d9e405;color:inherit;text-align:left;line-height:1.5}
 .bs-workspace .bs-live-now:hover,.bs-workspace .bs-history-item:hover,.bs-workspace .bs-live-now:focus-visible,.bs-workspace .bs-history-item:focus-visible{border-color:#d3c29355;background:#e4ecf108}

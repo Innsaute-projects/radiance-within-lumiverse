@@ -9,6 +9,7 @@ import { RELEASES, olderReleaseNames, releaseName } from '../extension/release/c
 import { renderBuildingDiagram } from '../extension/ui/building-diagram.js';
 import { renderLiveWorld } from '../extension/ui/live-panels.js';
 import { changeHistory } from '../extension/ui/inventory-log.js';
+import { freshChatState } from '../extension/ui/workspace-state.js';
 
 const read = path => readFileSync(new URL(`../extension/${path}`, import.meta.url), 'utf8');
 const said = h => h.elements.get('toasts').children.map(item => item.innerHTML).join(' ');
@@ -77,4 +78,52 @@ test('A name written from right to left keeps to its own place in a sentence', (
   // Values that stand alone take their direction from their own script, in the window, the bar and the pages.
   assert.match(read('ui/live-panels.css'), /\.rw-ext :is\(dd,blockquote,strong,h3,h4\),[^{]*\.rp-scene-mood>p,[^{]*\{unicode-bidi:plaintext\}/);
   assert.match(read('ui/radiance.css'), /:is\(#page-content,#modal\) :is\(dd,blockquote,strong,h3,h4\),[^{]*textarea,[^{]*\{unicode-bidi:plaintext\}/);
+});
+
+test('An update that comes behind a dialog or a field in use is drawn once, when the dialog has closed or the field is left', async () => {
+  const h = harness({}, { bridge: { load: () => null, fresh: () => freshChatState(), save() {}, hasChat: true } });
+  const app = h.elements.get('app'), dialog = h.elements.get('modal'), document = h.context.document, page = document.activeElement;
+  let html = app.innerHTML, draws = 0;
+  Object.defineProperty(app, 'innerHTML', { get: () => html, set: value => { html = value; draws++; } });
+  const field = name => { const node = h.node('INPUT'); node.name = name; node.matches = selector => selector.split(', ').includes('input'); return node; };
+  const button = h.node('BUTTON'); button.matches = () => false;
+  const frame = () => { h.flushFrames(); const count = draws; draws = 0; return count; };
+  const reply = () => h.emitWindow('radiance-story-updated');
+  const focus = async to => { const from = document.activeElement; document.activeElement = page; await h.emit('focusout', from, { relatedTarget: to }); document.activeElement = to; };
+  h.test.navigate('inventory'); await h.flushTimers(); frame();
+  await reply(); await reply();
+  assert.equal(frame(), 1, 'at once with nothing in the way');
+  assert.equal(frame(), 0);
+  // Behind a dialog, however many come.
+  const open = () => h.test.api.modal({ title: 'Find a setting', body: '<p>…</p>' }), close = async () => { h.test.api.closeModal(); await h.emitNode(dialog, 'close'); };
+  open(); await reply(); assert.equal(frame(), 0); await reply(); assert.equal(frame(), 0);
+  await close(); assert.equal(frame(), 1, 'once it has closed');
+  open(); await close(); assert.equal(frame(), 0, 'nothing was missed');
+  // The dialog's own button draws the page: that is the one time.
+  open(); await reply(); frame(); await close(); h.test.render(); assert.equal(frame(), 1);
+  open(); await reply(); frame(); h.test.render(); frame(); await close(); assert.equal(frame(), 0, 'the page behind it was drawn since');
+  // Another dialog in its place.
+  open(); await reply(); frame(); h.test.api.closeModal(); open(); await h.emitNode(dialog, 'close'); assert.equal(frame(), 0);
+  await close(); assert.equal(frame(), 1);
+  // In a field, and on from one field to the next.
+  const name = field('currencyName'), other = field('other');
+  await focus(name); await reply(); assert.equal(frame(), 0);
+  await focus(other); assert.equal(frame(), 0, 'the next field has the focus');
+  await focus(button); assert.equal(frame(), 1);
+  await focus(name); await focus(button); assert.equal(frame(), 0);
+  // A dialog that gives the focus back to the field it was opened from.
+  await focus(name); open(); await reply(); frame(); await close(); document.activeElement = name; assert.equal(frame(), 0);
+  await focus(page); assert.equal(frame(), 1);
+  // A button pressed to leave the field stays there until it was clicked.
+  await focus(name); await reply(); frame();
+  await h.emit('pointerdown', button, { button: 0 }); await focus(button); assert.equal(frame(), 0, 'while it is pressed');
+  await h.emit('pointerup', button, { button: 0 }); assert.equal(frame(), 1);
+  await focus(name); await reply(); frame();
+  await h.emit('pointerdown', button, { button: 0 }); await focus(button); await h.emit('pointerup', button, { button: 0 }); h.test.render(); assert.equal(frame(), 1, 'its click drew the page');
+  // Dev mode looks again as well.
+  let looked = 0; h.test.state.host.dev.load = async () => { looked++; return { activeId: '', versions: [] }; };
+  h.test.navigate('devmode'); await h.flushTimers(); frame(); looked = 0;
+  open(); await reply(); frame(); assert.equal(looked, 0);
+  await close(); frame(); assert.equal(looked, 1);
+  document.activeElement = page;
 });

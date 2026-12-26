@@ -578,8 +578,9 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
       readPeople: () => characterState?.panel() ?? null,
       presetName: () => selectedPresetName(getContext()),
       readDock: dock, chatKey: currentScope});
-    // Character thoughts and Bonds in a bar at the end of each reply, or in a tab of the window.
-    characterState = attachCharacterState({document, hostWindow, local: storage, getContext,
+    // Character thoughts and Bonds in a bar at the end of each reply, or in a tab of the window. The
+    // tab is read at that moment of a swipe or regeneration too; the bars are drawn later, from the chat as it is.
+    characterState = attachCharacterState({document, hostWindow, local: storage, getContext: storyContext,
       // Without the time of the save: every page opened in the workspace saves it anew.
       readState: () => { const scope = currentScope(); return scope ? `${scope}\n${settled.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null; },
       openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, world: worldState, palette, inWindow: () => peopleInWindow(dock())});

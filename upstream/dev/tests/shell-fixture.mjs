@@ -42,8 +42,9 @@ const source=(await fs.readFile(sourcePath,'utf8')).replace(/^import .*;\r?\n/gm
 const controllerSource=(await fs.readFile(new URL('../extension/ui/token-popover.js',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
 const results=[];
 const check=async(name,fn)=>{try{await fn();results.push({name,passed:true});}catch(e){results.push({name,passed:false,error:e.message,stack:e.stack?.split('\n').slice(0,4).join('\n')});}};
-export function harness(initialStore={}){
- const docListeners=new Map(),winListeners=new Map(),nodeListeners=new Map(),selectorNodes=new Map(),elements=new Map(),storage=new Map(Object.entries(initialStore)),timers=new Map(),blobs=new Map();
+// bridge: the host side of a chat, to run the workspace as it runs inside SillyTavern.
+export function harness(initialStore={},{bridge=null}={}){
+ const docListeners=new Map(),winListeners=new Map(),nodeListeners=new Map(),selectorNodes=new Map(),elements=new Map(),storage=new Map(Object.entries(initialStore)),timers=new Map(),blobs=new Map(),frames=[];
  let lastInput,lastAnchor,timerID=0,urlID=0;
  const classList={toggle(){},add(){},remove(){},contains(){return false;}};
  const node=(tag='DIV')=>{
@@ -75,20 +76,21 @@ export function harness(initialStore={}){
  const tokenShell=node('DIV');tokenShell.className='navigation-shell';tokenShell.appendChild(tokenTrigger);tokenShell.appendChild(tokenPanel);elements.get('app').appendChild(tokenShell);
  selectorNodes.set('.brand-tokens',tokenTrigger);selectorNodes.set('.token-popover',tokenPanel);selectorNodes.set('.navigation-shell',tokenShell);
  globalThis.document=document;
- const context=vm.createContext({withApprovedReports,...ui,...story,...settings,...workspace,...token,...colors,...body,...family,...building,...reputation,...quests,...rivals,...npcRelationships,...devMode,...worldCurrency,...abilities,...seeds,...writingCheck,...systems,...systemSwitch,releaseName,document,navigator:{clipboard:{writeText:async(text)=>{context.copiedText=text;}}},window:{location:{search:''},innerWidth:1280,innerHeight:900,scrollY:0,scrollTo(){},addEventListener(type,fn){const list=winListeners.get(type)||[];list.push(fn);winListeners.set(type,list);},removeEventListener(){}},
+ const context=vm.createContext({withApprovedReports,...ui,...story,...settings,...workspace,...token,...colors,...body,...family,...building,...reputation,...quests,...rivals,...npcRelationships,...devMode,...worldCurrency,...abilities,...seeds,...writingCheck,...systems,...systemSwitch,releaseName,document,navigator:{clipboard:{writeText:async(text)=>{context.copiedText=text;}}},requestAnimationFrame(fn){frames.push(fn);return frames.length;},window:{location:{search:bridge?'?host=1':''},parent:{radianceWorkspaceFor:()=>bridge},innerWidth:1280,innerHeight:900,scrollY:0,scrollTo(){},addEventListener(type,fn){const list=winListeners.get(type)||[];list.push(fn);winListeners.set(type,list);},removeEventListener(){}},
   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
-  JSON,structuredClone,Blob,URLSearchParams,URL:{createObjectURL(blob){const url=`blob:smoke-${++urlID}`;blobs.set(url,blob);return url;},revokeObjectURL(){}},
+  JSON,structuredClone,queueMicrotask,Blob,URLSearchParams,URL:{createObjectURL(blob){const url=`blob:smoke-${++urlID}`;blobs.set(url,blob);return url;},revokeObjectURL(){}},
   setTimeout(fn,delay=0){const id=++timerID;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id),console,
  });
  vm.runInContext(`"use strict";\n${controllerSource}\n${source}\n globalThis.test={get state(){return state;},get closed(){return closed;},get storageAvailable(){return storageAvailable;},tabs,freshState,renderSidebar,changed,saveNow,render,renderToolbar,searchResults,renderScopeButton,action,navigate,exportPreview,api};`,context,{filename:'main.js'});
  const emit=async(type,target,extra={})=>{const event={target,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},key:'',metaKey:false,ctrlKey:false,...extra};for(const fn of docListeners.get(type)||[])await fn(event);return event;};
  const emitWindow=async(type,extra={})=>{for(const fn of winListeners.get(type)||[])await fn({type,...extra});};
  const flushTimers=async(maxDelay=250)=>{for(const [id,timer] of [...timers])if(timer.delay<=maxDelay){timers.delete(id);await timer.fn();}};
+ const flushFrames=()=>{for(const fn of frames.splice(0))fn();};
  const emitNode=async(node,type,extra={})=>{const event={target:node,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...extra};for(const fn of nodeListeners.get(node)?.get(type)||[])await fn(event);return event;};
  const click=async(dataset,attrs={})=>{const el={...node('BUTTON'),dataset,...attrs};el.closest=selector=>el.matches(selector)?el:null;await emit('click',el);return el;};
  const change=async(key,value,type='text')=>{const el={...node(type==='select'?'SELECT':'INPUT'),type,value:String(value),dataset:{setting:key}};el.matches=selector=>selector==='[data-setting]';await emit('change',el);return el;};
  const importPayload=async(payload)=>{await context.test.action('import',{});lastInput.files=[{size:JSON.stringify(payload).length,text:async()=>JSON.stringify(payload)}];await lastInput.onchange();};
- return {context,test:context.test,tokenTrigger,tokenLabel,tokenPanel,emit,emitNode,emitWindow,flushTimers,click,change,node,elements,selectorNodes,storage,docListeners,importPayload,get lastInput(){return lastInput;},get lastAnchor(){return lastAnchor;},blobs};
+ return {context,test:context.test,tokenTrigger,tokenLabel,tokenPanel,emit,emitNode,emitWindow,flushTimers,flushFrames,click,change,node,elements,selectorNodes,storage,docListeners,importPayload,get lastInput(){return lastInput;},get lastAnchor(){return lastAnchor;},blobs};
 }
 
 

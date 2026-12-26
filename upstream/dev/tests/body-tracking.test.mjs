@@ -183,7 +183,7 @@ test('a resource line is read whatever stands around its number', () => {
     ['Stamina: -20', '4700/5000', '60/100', '50/200'], ['Stamina: +15 (a short rest)', '4700/5000', '95/100', '50/200'], ['Stamina: +50', '4700/5000', '100/100', '50/200'], ['Stamina: −20 | sprinting', '4700/5000', '60/100', '50/200'], ['Mana: -10%', '4700/5000', '80/100', '30/200'], ['Blood: -300 mL', '4400/5000', '80/100', '50/200'],
   ]) assert.deepEqual(after(lines), [blood, stamina, mana, 0], lines);
   // A new resource too; and a line without an amount is still left out and counted.
-  assert.deepEqual(opsOf('Resource+: Focus 60/100 | Why: the ring wakes'), [{ op: 'resource+', label: 'Focus', value: 60, max: 100, unit: '' }]);
+  assert.deepEqual(opsOf('Resource+: Focus 60/100 | Why: the ring wakes'), [{ op: 'resource+', label: 'Focus', value: 60, max: 100, unit: '', note: 'the ring wakes' }]);
   assert.deepEqual([after('Stamina: exhausted'), after('Stamina: 3/5 of normal'), after('Stamina: 2 hours of rest needed')].map(seen => [seen[1], seen[3]]), [['80/100', 1], ['80/100', 1], ['80/100', 1]]);
 });
 

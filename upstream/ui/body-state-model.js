@@ -224,7 +224,9 @@ function trackerRecord(item, path, strict) {
     invalid(`${path}.unit`, 'mL for the blood tracker', strict);
     return null;
   }
-  return { id, label, ...meter, unit, color: color.toUpperCase() };
+  // Why it stands where it does, and how that shows: kept only once something was said.
+  const note = stringField(item, 'note', '', path, strict, 160);
+  return { id, label, ...meter, unit, color: color.toUpperCase(), ...(note ? { note } : {}) };
 }
 function armorRecord(item, path, strict) {
   const id = recordId(item, path, strict);

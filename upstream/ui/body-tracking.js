@@ -9,7 +9,7 @@ import { locateHiddenBlocks, replyKey, takenIn, BLOCK_PLACEMENT } from './reply-
 import { plainRow, saysNoNews } from './loose-lines.js';
 
 export const BODY_ABSORBED_MAX = 20000;
-const LIMITS = Object.freeze({ ops: 48, note: 200 });
+const LIMITS = Object.freeze({ ops: 48, note: 200, resource: 160 });
 const squash = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const fold = value => squash(value).normalize('NFKC').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{M}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 // Resources have names in the language of the story: Мана and Выносливость are two.
@@ -151,6 +151,12 @@ function meterSaid(text) {
   const now = /^(?:(?:now |back )?(?:down|up|dropped|reduced|rose|raised|restored|recovered|fell)(?: back)? (?:to|at)|now(?: at)?|at|about|around|roughly|~)\s*(\d.*)$/.exec(said);
   return meterOf(now ? now[1] : said);
 }
+// "45/100 | winded after the climb": why a resource stands where it does. The cells of a line that
+// name another resource, or repeat the example, say nothing about this one.
+const resourceNote = cells => { const said = cells.map(squash).filter(cell => cell && !/^[^\d:]{1,40}:\s*[-+−]?\d/.test(cell) && !/^why it (?:changed|stands there)\b/i.test(cell) && !/^(?:none|n\/a|-+)$/i.test(cell) && !SAME.test(cell)).join(', ').replace(/^(?:why|reason|note|because)\s*:\s*/i, ''); return said.length > LIMITS.resource ? `${said.slice(0, LIMITS.resource - 1).trimEnd()}…` : said; };
+// "0/100 (spent on Shamak)", "0/100, spent on Shamak": the reason without its bar.
+const ASIDE_NOTE = /^[-+−–]?\d[\d.,]*\s*[\p{L}%]{0,8}(?:\s*\/\s*\d[\d.,]*\s*[\p{L}%]{0,8})?\s*(?:[(（]\s*([^()（）]+)[)）]|(?:[,;，；]|\s[-–—])\s*(.+))$/u;
+const asideNote = text => { const said = ASIDE_NOTE.exec(text), words = said?.[1] ?? said?.[2] ?? ''; return /^\p{L}{3}/u.test(words) && !/^(?:was|from|previously|formerly|of|max(?:imum)?|full|current(?:ly)?)\b[^\p{L}]*$/iu.test(words) && !/→|->/.test(words) ? resourceNote([words]) : ''; };
 // The lines of the example in bodyPrompt, copied as they stand.
 const TEMPLATE = /^\W*(?:(?:body )?part\s*:\s*level\b|resource(?: name)?\s*\+?\s*:\s*(?:name |new )*value\b)/i;
 const SAME = /^(?:(?:still |the )*same(?: as before)?|(?:still )?unchanged|no changes?|as before|stable)\.?$/i;
@@ -202,7 +208,8 @@ function bodyOps(given, names = []) {
   const added = /^(?:resource\s*\+|new resource|resource added)$/i.test(squash(name)) && /^(.{1,40}?)\s*[:|]?\s+(\d[\d,.]*)(?:\s*\/\s*(\d[\d,.]*))?\s*([\p{L}\p{M}%]{0,8})(?:\s*[|(（,;，；].*)?$/u.exec(squash(rest));
   if (added) {
     const value = number(added[2]), max = number(added[3] ?? added[2]);
-    return value === null || !max ? [] : [{ op: 'resource+', label: squash(added[1]), value, max, unit: added[4] || '' }];
+    const note = resourceNote(rest.split('|').slice(1));
+    return value === null || !max ? [] : [{ op: 'resource+', label: squash(added[1]), value, max, unit: added[4] || '', ...(note ? { note } : {}) }];
   }
   // "Kei.Left arm", "Kei's left arm" and "Kei - Left arm" are this body only when Kei is the player.
   const owned = /^([^.:]{1,40}?)(?:\.\s*|['’]s\s+|\s+[-–—]\s+)(\S.*)$/.exec(name);
@@ -225,8 +232,8 @@ function bodyOps(given, names = []) {
   if (SAME.test(squash(rest.split('|')[0]))) return [{ op: 'same' }];
   // A resource on record: "Stamina: 40/100" or "Stamina: 40", whatever else the line says about it.
   const cells = rest.split('|').map(squash), [first, ...others] = squash(cells[0].replace(/[(（][^()（）]*(?:[)）]|$)/g, ' ')).split(NEXT_RESOURCE);
-  const meter = meterOf(first) ?? meterSaid(first);
-  return [...(meter ? [{ op: 'resource', label: squash(name), ...meter }] : []), ...others.flatMap(other => bodyOps(/^[^\d:]+:/.test(other) ? other : other.replace(/\s+(?=\d)/, ': '), names)),
+  const meter = meterOf(first) ?? meterSaid(first), note = !meter ? '' : resourceNote(cells.slice(1)) || (others.length ? '' : asideNote(cells[0]));
+  return [...(meter ? [{ op: 'resource', label: squash(name), ...meter, ...(note ? { note } : {}) }] : []), ...others.flatMap(other => bodyOps(/^[^\d:]+:/.test(other) ? other : other.replace(/\s+(?=\d)/, ': '), names)),
     // "Mana: 40/100 | Stamina: 60/100"
     ...cells.slice(1).filter(cell => /^[^\d:]{1,40}:\s*[-+−]?\d[\d.,]*\s*(?:\/\s*\d[\d.,]*)?/.test(cell)).flatMap(cell => bodyOps(cell, names))];
 }
@@ -316,15 +323,18 @@ export function projectBody(stored, replies, { absorbed = [], tail = null } = {}
         if (op.max && op.max > 0) tracker.max = Math.min(1e9, op.max);
         // A share of the most there is, or a change to what was there.
         const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
+        const left = tracker.value;
         tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
+        // What was said of another amount no longer fits.
+        if (op.note) tracker.note = op.note; else if (tracker.value !== left) delete tracker.note;
         changed = true;
       } else if (op?.op === 'resource+') {
         const known = view.trackers.find(item => sameName(item.label, op.label));
-        if (known) { known.max = Math.min(1e9, op.max); known.value = Math.max(0, Math.min(known.max, op.value)); changed = true; continue; }
+        if (known) { known.max = Math.min(1e9, op.max); known.value = Math.max(0, Math.min(known.max, op.value)); if (op.note) known.note = op.note; else delete known.note; changed = true; continue; }
         if (view.trackers.length >= 12) { view.events.push({ kind: 'resources-full', at, name: op.label }); continue; }
         let id = slug(op.label);
         while (view.trackers.some(item => item.id === id)) id += '_2';
-        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === 'blood' ? 'mL' : op.unit.slice(0, 20), color: '#9CC5FF' });
+        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === 'blood' ? 'mL' : op.unit.slice(0, 20), color: '#9CC5FF', ...(op.note ? { note: op.note } : {}) });
         changed = true;
       }
     }
@@ -408,7 +418,7 @@ export function bodyPrompt(view, { user = '', tracking = true } = {}) {
     `Body State: ${who}'s body as the story has left it, carried between replies. It is a continuity record: keep the story consistent with it, and where it disagrees with events the chat has shown, those events win.`,
     '<Current_Body>',
     hurt.length ? hurt.map(partLine).join('\n') : `No injuries on record: ${who} is unhurt.`,
-    ...(trackers.length ? [`Resources: ${trackers.map(item => `${item.label} ${Math.round(item.value)}/${Math.round(item.max)}${item.unit ? ` ${item.unit}` : ''}`).join(', ')}`] : []),
+    ...(trackers.length ? [`Resources: ${trackers.map(item => `${item.label} ${Math.round(item.value)}/${Math.round(item.max)}${item.unit ? ` ${item.unit}` : ''}${item.note ? ` (${short(item.note, 80)})` : ''}`).join(', ')}`] : []),
     ...(care.length ? [`Treatment so far: ${care.join('; ')}`] : []), ...(gear.length ? [`Protective gear: ${gear.join(', ')}`] : []),
     '</Current_Body>',
   ];
@@ -418,7 +428,7 @@ export function bodyPrompt(view, { user = '', tracking = true } = {}) {
     '<!--',
     '<Body_Update>',
     'Part: level | conditions | what it looks like now',
-    ...(trackers.length ? ['Resource name: new value/max'] : []),
+    ...(trackers.length ? ['Resource name: new value/max | why it changed and how that shows, in a few words'] : []),
     '</Body_Update>',
     '-->',
     'Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.',

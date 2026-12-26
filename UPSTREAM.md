@@ -1,7 +1,7 @@
 # Upstream snapshot
 
 `upstream/` is a verbatim copy of [RadianceWithin](https://github.com/stalinjozef346-cmyk/RadianceWithin)
-at commit `710df5b3e8f4c80db1309c6c5454937ba8491f9e` (version 0.6.7, 2026-12-25), without its `.gitattributes` and `.gitignore`.
+at commit `6d8aa3eb6ab6d57e6421234f189014bac5d34b3e` (version 0.6.8, 2026-12-26), without its `.gitattributes` and `.gitignore`.
 
 Never edit a file in there. Where the port needs different behaviour it either supplies a different host object
 (`src/compat`), replaces the module with one of its own, or patches the text at build time (`scripts/patches.ts`),

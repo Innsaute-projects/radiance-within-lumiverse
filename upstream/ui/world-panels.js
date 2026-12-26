@@ -25,11 +25,12 @@ const note = (text, tone = '') => `<div class="s-note ${esc(tone)}">${icon('info
 const footer = (label, action, extra = '') => btn('Cancel', 'close-modal', '', 'btn secondary') + btn(label, action, extra, 'btn primary');
 const dialogOf = el => el.closest('dialog') || document.querySelector('dialog[open]') || el.closest('[role="dialog"]') || document;
 const read = (root, name) => (root.querySelector(`[name="${esc(name)}"]`)?.value?.trim() || '').slice(0, 65536);
+const oneLine = (root, name) => read(root, name).replace(/\s+/g, ' ');
 const fold = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-function modalField(name, label, value = '', type = 'text', hint = '', extra = '') {
+function modalField(name, label, value = '', type = 'text', hint = '', extra = '', max = type === 'textarea' ? 4000 : 400) {
   return `<label class="s-modal-field"><span>${esc(label)}</span>${type === 'textarea'
-    ? `<textarea name="${esc(name)}" rows="3" maxlength="4000" placeholder="${esc(hint)}">${esc(value)}</textarea>`
-    : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="400" placeholder="${esc(hint)}" ${extra}>`}</label>`;
+    ? `<textarea name="${esc(name)}" rows="${max < 400 ? 2 : 3}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>${esc(value)}</textarea>`
+    : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>`}</label>`;
 }
 function modalSelect(name, label, options, value) {
   return `<label class="s-modal-field"><span>${esc(label)}</span><span class="select-wrap"><select name="${esc(name)}">${options.map(o => `<option value="${esc(o.value)}" ${o.value === value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>${icon('down')}</span></label>`;
@@ -347,6 +348,14 @@ export function renderWorldPanels(page, state) {
 // --------------------------------------------------------------- actions --
 // People match the way the story names them (the/a dropped); items also fold plurals.
 const findByName = (list, name) => list.find(entry => fold(entry.name) === fold(name)) || list.find(entry => ('qty' in entry ? sameItem : sameName)(entry.name, name));
+// What a person's or the player's detail says, with an example of what belongs there. The longer
+// ones get room for a few lines.
+const DETAIL_HINTS = {
+  outfit: 'Everything worn, from head to foot, with colors and materials', position: 'Where exactly, and doing what', condition: 'Tired, hurt, soaked, and from what',
+  mood: 'What they feel and why', agenda: 'What they want right now', hands: 'At most one thing per hand, or Empty', opinion: 'A few words, such as “wary, but curious”',
+};
+const sizeOf = id => NPC_FIELDS.find(field => field.id === id).size;
+const detailField = (who, field, value) => modalField(`${who}-${field.id}`, field.label, value || '', ['outfit', 'condition', 'position', 'agenda', 'opinion'].includes(field.id) ? 'textarea' : 'text', DETAIL_HINTS[field.id], '', field.size);
 function personEditor(api, person) {
   const away = person && !person.present;
   api.modal({
@@ -355,7 +364,7 @@ function personEditor(api, person) {
       ${modalSelect('person-where', 'Where they are', [{ value: 'here', label: 'In the scene' }, { value: 'away', label: 'Stepped away, back soon' }], away ? 'away' : 'here')}
       ${modalField('person-note', 'If they stepped away, where they went', person?.note || '', 'text', 'To fetch water')}
       <p class="w-hint">Stepped away is only for someone coming back soon. Someone leaving for a long time can be removed; the story brings them back when they return.</p>
-      ${NPC_FIELDS.map(field => modalField(`person-${field.id}`, field.label, person?.[field.id] || '', 'text', field.id === 'hands' ? 'At most one thing per hand' : field.id === 'opinion' ? 'A few words, such as “wary, but curious”' : '')).join('')}
+      ${NPC_FIELDS.map(field => detailField('person', field, person?.[field.id])).join('')}
       <p class="w-hint">In hands keeps only what is held. What they own stays unknown until the story shows it.</p></div>`,
     footer: footer(person ? 'Save changes' : 'Add person', 'world:person-save'),
   });
@@ -363,7 +372,7 @@ function personEditor(api, person) {
 function itemEditor(api, item) {
   api.modal({
     title: item ? `Edit ${item.name}` : 'Add an item',
-    body: `<div class="s-modal-form" data-guard-changes data-item="${esc(item?.name || '')}">${modalField('item-name', 'Item', item?.name || '', 'text', 'Rope')}${modalField('item-qty', 'How many', String(item?.qty || 1), 'number', '', `min="1" max="${WORLD_LIMITS.qty}" step="1"`)}${modalField('item-note', 'Where it is kept', item?.note || '', 'text', 'Backpack, belt pouch, coat pocket')}${modalField('item-why', 'How they got it', item?.why || '', 'text', 'Bought at the market')}</div>`,
+    body: `<div class="s-modal-form" data-guard-changes data-item="${esc(item?.name || '')}">${modalField('item-name', 'Item', item?.name || '', 'text', 'Rope')}${modalField('item-qty', 'How many', String(item?.qty || 1), 'number', '', `min="1" max="${WORLD_LIMITS.qty}" step="1"`)}${modalField('item-note', 'Where it is kept', item?.note || '', 'text', 'Backpack, belt pouch, coat pocket')}${modalField('item-about', 'What it is', item?.about || '', 'textarea', 'What it looks like, what it does and what state it is in', '', WORLD_LIMITS.about)}${modalField('item-why', 'How they got it', item?.why || '', 'text', 'Bought at the market')}</div>`,
     footer: footer(item ? 'Save item' : 'Add item', 'world:item-save'),
   });
 }
@@ -560,11 +569,11 @@ export function handleWorldAction(action, el, api) {
     save(api, view, 'The inventory is empty. The next story reply fills it in.', [['item-new']]);
   } else if (a === 'player-edit') {
     const player = worldView(api.state).player;
-    api.modal({ title: 'You', body: `<div class="s-modal-form" data-guard-changes>${PLAYER_FIELDS.map(field => modalField(`player-${field.id}`, field.label, player[field.id] || '', 'text', field.id === 'hands' ? 'At most one thing per hand, or Empty' : '')).join('')}<p class="w-hint">In hands keeps only what is held. Pockets, bags and worn storage belong in the Inventory.</p></div>`, footer: footer('Save', 'world:player-save') });
+    api.modal({ title: 'You', body: `<div class="s-modal-form" data-guard-changes>${PLAYER_FIELDS.map(field => detailField('player', field, player[field.id])).join('')}<p class="w-hint">In hands keeps only what is held. Pockets, bags and worn storage belong in the Inventory.</p></div>`, footer: footer('Save', 'world:player-save') });
   } else if (a === 'player-save') {
     const d = dialogOf(el), view = absorbWorld(api);
-    const hands = handsParts(read(d, 'player-hands')), outfit = belongingsParts(read(d, 'player-outfit').slice(0, 160));
-    for (const field of PLAYER_FIELDS) if (touched(d, `player-${field.id}`)) view.player[field.id] = field.id === 'hands' ? hands.value : field.id === 'outfit' ? outfit.value : read(d, `player-${field.id}`).slice(0, field.size);
+    const hands = handsParts(read(d, 'player-hands')), outfit = belongingsParts(oneLine(d, 'player-outfit').slice(0, sizeOf('outfit')));
+    for (const field of PLAYER_FIELDS) if (touched(d, `player-${field.id}`)) view.player[field.id] = field.id === 'hands' ? hands.value : field.id === 'outfit' ? outfit.value : oneLine(d, `player-${field.id}`).slice(0, field.size);
     save(api, view, 'Your character is updated.' + handsNote(hands.dropped) + outfitNote(outfit.dropped), [['player-edit']]);
   } else if (a === 'person-new') {
     if (worldView(api.state).cast.length >= WORLD_LIMITS.cast) { api.toast(`The World State keeps up to ${WORLD_LIMITS.cast} people. Remove someone first.`); return true; }
@@ -587,14 +596,14 @@ export function handleWorldAction(action, el, api) {
       person = emptyPerson(newName);
       view.cast.push(person);
     }
-    const hands = handsParts(read(d, 'person-hands')), outfit = belongingsParts(read(d, 'person-outfit').slice(0, 160)), note = belongingsParts(read(d, 'person-note').slice(0, 160));
+    const hands = handsParts(read(d, 'person-hands')), outfit = belongingsParts(oneLine(d, 'person-outfit').slice(0, sizeOf('outfit'))), note = belongingsParts(read(d, 'person-note').slice(0, 160));
     const wasAway = !person.present;
     if (edited('name')) person.name = newName;
     if (edited('where')) person.present = read(d, 'person-where') !== 'away';
     person.note = person.present ? '' : edited('note') ? note.value : person.note;
     if (person.present) { delete person.awayAt; if (wasAway) delete person.seenAt; }
     else if (!wasAway || !person.awayAt) stepAway(api, person);
-    for (const field of NPC_FIELDS) if (edited(field.id)) person[field.id] = field.id === 'hands' ? hands.value : field.id === 'outfit' ? outfit.value : read(d, `person-${field.id}`).slice(0, field.size);
+    for (const field of NPC_FIELDS) if (edited(field.id)) person[field.id] = field.id === 'hands' ? hands.value : field.id === 'outfit' ? outfit.value : oneLine(d, `person-${field.id}`).slice(0, field.size);
     save(api, view, `${person.name} is saved.` + handsNote(hands.dropped) + outfitNote(outfit.dropped + (person.present ? 0 : note.dropped)), [person.present ? ['person', person.name, 'edit'] : ['away', person.name, 'edit']]);
   } else if (a === 'person-away' || a === 'person-back') {
     const view = absorbWorld(api), person = findByName(view.cast, name);
@@ -636,6 +645,8 @@ export function handleWorldAction(action, el, api) {
     Object.assign(item, { name: called, qty: count, note: kept });
     const why = read(d, 'item-why').replace(/\s+/g, ' ').slice(0, WORLD_LIMITS.why);
     if (edited('why')) { if (why) item.why = why; else delete item.why; }
+    const about = read(d, 'item-about').replace(/\s+/g, ' ').slice(0, WORLD_LIMITS.about);
+    if (edited('about')) { if (about) item.about = about; else delete item.about; }
     if (from !== count || moved) recordChange(view.log, { at, own: true, kind: 'item', name: called, from, to: count, where: moved && from === count ? placeOf(kept) || kept : '' });
     if (from !== count) delete item.addedAt;
     save(api, view, `${called} is saved.`, [['item', called, 'edit']]);

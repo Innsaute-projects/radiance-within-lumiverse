@@ -12,7 +12,7 @@ Both follow the original Megumin Suite World State line format ([render.js](http
 | `{{user}}.Carrying`: hands, pockets, bag | `Hands`: only what is held in the hands, at most one thing per hand, or `Empty`. Applies to the player and to everyone else. |
 | Player inventory inside the World State | A separate, player-only Inventory with items and Wealth. |
 | NPC belongings could appear in the World State | Never recorded. Other characters' belongings stay unknown until the story shows them. |
-| NPC fields Outfit, Position, Mood, Agenda, Secret | Outfit, Position, Mood, Agenda, Hands and a new **Opinion** (how they see the player now, in a few words). |
+| NPC fields Outfit, Position, Mood, Agenda, Secret | Outfit, Position, Condition, Mood, Agenda, Hands and a new **Opinion** (how they see the player now, in a few words). |
 | Secret and Seed lines | Secrets are left to the Notebook; events still to come to Planted Seeds ([seeds.md](seeds.md)), a sealed section of the World State page. |
 | Off-screen list grows with everyone who ever left | Only people who stepped away and are coming back soon: at most 4, and they drop out after 16 messages. Someone leaving for a long time leaves the World State. |
 | One Time line | A Calendar (date) and a separate 24-hour story Clock that runs in real time. |
@@ -87,27 +87,33 @@ Date: … (only when a new day begins)      Clock: HH:MM
 Season: … (only when it turns)
 Loc: …          Wx: …          Atmosphere: …
 Scene phase: …  Arc: …
-Kai.Position: …  Kai.Hands: …
-Name.Mood: …     Name.Agenda: …  Name.Hands: …  Name.Opinion: …
+Kai.Outfit: …    Kai.Position: …   Kai.Condition: …  Kai.Hands: …
+Name.Outfit: …   Name.Position: …  Name.Condition: …
+Name.Mood: …     Name.Agenda: …    Name.Hands: …     Name.Opinion: …
 Offscreen: Name = where they went, back soon
 Left: Name
 Thread+: a new open goal
 Thread-: a goal that is settled
 </World_Update>
 <Inventory_Update>
-Item+: item name xN (where it is kept)
-Item-: item name xN
+Item+: item name xN (where it is kept) | About: what it is | Why: how they got it
+Item-: item name xN | Why: where it went
+Item: item name (new place) | About: its new description
 Wealth: 12 silver
 </Inventory_Update>
 -->
 ```
+
+Every detail line is in the example of every reply, with what belongs in it (`ASKS` in `ui/world-model.js`). After the rules, whatever the current state still lacks is asked for by name: "Not recorded yet, or too brief: write these in full in this reply, for whoever is still in the scene: Roswaal: Outfit; Tom: Outfit". This covers the scene's own lines, the player and at most six people present, never a part that is switched off or fed by the status block, and never a Condition, since an empty one means that nothing ails them. An outfit of less than 30 letters counts as too brief, unless it says that nothing is worn. Items without a description are asked for in the same way, up to five in a reply. Something still missing after four replies is asked for in every other one only, so a cat is not asked for its clothes for ever.
 
 Reading rules:
 
 - Blocks are found the same way as the Notebook's (`ui/reply-blocks.js`): inside an HTML comment anywhere (so Continue keeps the update), bare at the very end, or inside the final `<Blocks>` envelope. The Notebook and World State may share one comment. A `<World_Update>` whose body is JSON belongs to the one-turn **Request update on next reply** feature and is never read as tracking; that request is not offered while World State tracking is on, so one reply never carries two `<World_Update>` blocks in different forms. A `<World_State>` (the preset's own first-fill form) is read as a world update only inside an HTML comment.
 - Each line carries the complete new value. `No changes`, `same` and `unchanged` are ignored.
 - `Hands` keeps at most two held things. The value is split into parts (commas, `and a…`, `and the…`; a trailing `held out`, or a part that only says where the last thing went, such as `, sheathed at her hip` or `, in her left hand`, stays with its part). A part that says it is held (hand, palm, grip, holding) is kept. Otherwise a part is dropped when it is put in, on, at or across a container or a place on the body (pocket, bag, belt, hip, waistband, boot, coat, back…), stowed, tucked, slung, sheathed or worn, or when it is a bag listing contents (`backpack (rope, rations)`). Something held that happens to be a container stays (`a pack of cards`). Nothing left means `Empty`; `Her hands are empty` is `Empty`. `Carrying` and `Holding` count as Hands.
-- An Outfit (anyone's) and an Offscreen note drop parts naming money or a bag's contents, since belongings are not part of the World State.
+- An Outfit (anyone's) and an Offscreen note drop an amount of money or a bag's contents, since belongings are not part of the World State; the garment it was in stays. `3 gold buttons`, `worth 50 gold` and `satchel (brown leather)` describe and stay.
+- `Same as before, but the cloak is soaked` and `… → torn at the hem` add to an outfit. An outfit holds 360 characters, a condition and an agenda 240, a position and an opinion 200, a mood 120.
+- `About:` on an item line is its description (160 characters). It is shown under the item and can be edited there, and is not sent back to the AI. On a line that names several items it counts only when there is one description for each.
 - A line copied from the example block, or a value made only of `[bracketed]` slots and separators (`[item name] x[N] ([where it is kept])`), changes nothing; the name `Name` is ignored. Markdown emphasis (`*`, `_`) around keys is removed before reading.
 - Lines for anyone's Inventory, Items, Gold, Wealth or Secret inside `<World_Update>`, and any field the page does not keep, are left out and counted on the page.
 - The player is `{{user}}`, `user`, `player`, `you`, `your`, `yourself`, the persona's full name or any word of it (`Kai` for `Kai Tanaka`), unless someone in the cast has that name. Only Outfit, Position, Condition and Hands apply to the player.
@@ -119,7 +125,7 @@ Reading rules:
 - `Wealth:` sets the named currencies' totals; `Wealth+:` and `Wealth-:` change them, never below 0. `Gold: 5`, `$40`, `1,250 credits` and `3 gold coins` are understood; a currency name is at most three words, and `(in her purse)`-style tails are removed. A plain `coins` or `pieces` under a `Gold:`/`Silver:`/`Copper:` key takes that currency. Someone else's money is left out: under a `Gold:`/`Silver:`/`Copper:` key, anything but that currency or plain coins (`Gold: Mira 30`); a "currency" that is a person's name or a word of one (`Wealth: Tomas 9` with Old Tomas in the cast); and a capitalised name before an amount (`Wealth: Rook 7`) unless it is a money word (gold, crowns, credits…), a story currency or one already carried. Story currencies match singular and plural. Spending a currency the player does not carry changes nothing.
 - Replies are applied oldest first and counted from 1. Swipes, edits and deleted replies change the projection with them; a swipe or regeneration does not see the reply it replaces.
 - Each block in a reply has its own key, so **Continue**, which adds a block to the same reply, does not count the first block twice once it was taken in.
-- The story receives item names and counts only. Where an item is kept stays on the Inventory page and is not sent.
+- The story receives item names, counts and where each is kept. Descriptions stay on the Inventory page.
 - A chat saved before the Inventory existed tracks it whenever World State is in the stack, matching what its workspace shows.
 
 ### Swipes after an edit
@@ -164,8 +170,8 @@ Each story reply ends with hidden update blocks that only the workspace reads. T
 
 ## The pages
 
-- **World State**: the overview (Calendar, Season, Clock, Location, Weather and Atmosphere pills, the Arc phase and Scene phase bars, open threads), the **Story clock**, the story tracking switch and status, **You** (Outfit, Position, Condition, In hands), **In the scene** (a card per person with Mood in the header, then Agenda, In hands, Opinion of you, Position, Outfit), **Stepped away** (where each person went, since which message, and their opinion of you; at most 4), **Planted seeds** (sealed, see [seeds.md](seeds.md)), **The character's own status block** and **What the World State tracks**. Story changes show "Reply N"; the badge clears once the author edits that entry. The status line reports the last reply that changed this page and how many details were left out.
-- **Inventory**: money carried per currency, every item with how many and where it is kept, and the same tracking switch.
+- **World State**: the overview (Calendar, Season, Clock, Location, Weather and Atmosphere pills, the Arc phase and Scene phase bars, open threads), the **Story clock**, the story tracking switch and status, **You** (Outfit, Position, Condition, In hands), **In the scene** (a card per person with Mood in the header, then Agenda, In hands, Opinion of you, Position, Condition, Outfit), **Stepped away** (where each person went, since which message, and their opinion of you; at most 4), **Planted seeds** (sealed, see [seeds.md](seeds.md)), **The character's own status block** and **What the World State tracks**. Story changes show "Reply N"; the badge clears once the author edits that entry. The status line reports the last reply that changed this page and how many details were left out.
+- **Inventory**: money carried per currency, every item with how many, where it is kept, what it is and how it was got, and the same tracking switch.
 - **Response preview** (HUD): separate World State and Inventory tabs. The World State tab shows Scene phase and Arc phase bars, a sealed Planted seeds line, and people who stepped away with their opinion of you; the Inventory tab counts kinds of items.
 - Names are checked the way the story matches them: `Archive keeper` is refused while `The archive keeper` exists, and `ropes` while `Rope` exists. Removing a person or an item asks first; editors warn before closing with unsaved changes. Money fields refuse text a number field cannot read, a new currency without an amount, a currency already listed, and more than 12 currencies.
 - The author's first edit takes the story's changes so far into the stored values and records those reply blocks as taken in, so they count once. Turning tracking off keeps what the story did.

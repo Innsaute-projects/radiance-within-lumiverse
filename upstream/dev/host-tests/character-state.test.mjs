@@ -234,6 +234,23 @@ test('A bar comes with the finished reply, never while it is written, and the on
   st.host.dispose();
 });
 
+test('Beside the open window, a reply written again leaves the bars under the older replies exactly as they are', async () => {
+  const { st, page, bridge } = await open([you('Hello.', 0), said(FIRST, 1), you('Sorry.', 2), said(SECOND, 3), you('Go on.', 4), said(next(1), 5)]), seen = [], save = st.saveReply;
+  bridge.setDock({ on: true, people: 'reply' }); await settle();
+  await click(page.head(1));
+  assert.equal(page.bars(), '-O-c-O');
+  const old = page.bar(1), html = old.innerHTML;
+  st.saveReply = async function (...args) { page.draw(); await settle(); seen.push([page.bars(), page.bar(1) === old, page.bar(1).innerHTML === html]); return save.apply(this, args); };
+  for (const [n, how] of [[2, 'regenerate'], [3, 'swipe'], [4, 'regenerate']]) {
+    await (how === 'swipe' ? st.swipeNew({ text: next(n) }) : st.generate(how, { text: next(n) })); page.draw(); await settle();
+    assert.deepEqual(seen.splice(0).map(([bars, ...same]) => [bars.slice(0, 4), ...same]), [['-O-c', true, true]], how);
+    assert.equal(page.bars(), '-O-c-O', how);
+    assert.match(page.text(5), new RegExp(`Thought ${n}\\.[^]*reason ${n}`));
+  }
+  assert.deepEqual(st.errors, []);
+  st.host.dispose();
+});
+
 test('Editing or deleting a reply, and another chat, leave each bar with its own story', async () => {
   const { st, page } = await open();
   await click(page.head(1));

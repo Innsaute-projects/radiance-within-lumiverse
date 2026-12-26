@@ -10,7 +10,7 @@ export function getTokenSummary() {
 
 export function renderTokenBreakdown() {
   const estimate = size => '~' + Math.ceil(size / 4).toLocaleString('en-US');
-  // The version chosen in Dev mode, once it has loaded; the bundled release until then.
+  // The version that is sent (the fixed preset selected, or the one chosen in Dev mode), once it has loaded; the bundled release until then.
   const sizes = getEngineSizes() ?? publicSectionSizes;
   return `<section class="tb-breakdown" aria-label="Prompt token count">
     <h2>Payload breakdown</h2>

@@ -348,6 +348,47 @@ test('It is locked in its place: no dragging, no Escape, no click away; one butt
   h.host.dispose();
 });
 
+test('“Use the Radiance Within preset” in the window leaves the focus in it, so Escape still closes it; from Quick access it goes to that button', async () => {
+  const fetch = globalThis.fetch, hosts = [];
+  globalThis.fetch = async url => new Response(readFileSync(url));
+  try {
+    const h = await open({ dock: { on: false } }); hosts.push(h.host);
+    const { document, ctx } = h, asked = [], BUTTON = '[data-act="use-release"]', NAME = 'Radiance Within Holo Alpha 1';
+    const settings = ctx.chatCompletionSettings; let works = true;
+    ctx.getPresetManager = () => ({ findPreset: () => 7, savePreset: async () => {}, selectPreset: async value => { asked.push(value); if (works) settings.preset_settings_openai = NAME; } });
+    // Where a key goes: to what has the focus, or to the page when that is gone.
+    const press = key => (document.activeElement?.isConnected ? document.activeElement : document.body).send('keydown', { key });
+    const button = h.find('radiance-within-hud-button'), quick = h.find('radiance-within-quick-button');
+    settings.preset_settings_openai = 'Default';
+    button.click();
+    h.win().querySelector(BUTTON).focus(); h.win().querySelector(BUTTON).click(); await h.settle();
+    assert.deepEqual(asked, [7]);
+    assert.equal(h.win().querySelector(BUTTON), null, 'the note is gone');
+    assert.ok(h.win().contains(document.activeElement), 'the focus is in the window');
+    press('Escape');
+    assert.equal(h.win(), null);
+    assert.equal(document.activeElement, button);
+    // It could not be selected: the button is still there, with the focus.
+    works = false; settings.preset_settings_openai = 'Default'; ctx.getPresetManager = () => ({});
+    button.click();
+    h.win().querySelector(BUTTON).focus(); h.win().querySelector(BUTTON).click(); await h.settle();
+    assert.equal(document.activeElement, h.win().querySelector(BUTTON));
+    press('Escape');
+    assert.equal(h.win(), null);
+    // From the Quick access menu, which closes, the focus goes back to its button.
+    quick.click();
+    const use = h.find('radiance-quick-menu').querySelector('[data-action="use-release"]');
+    use.focus(); use.click(); await h.settle();
+    assert.equal(h.find('radiance-quick-menu'), null);
+    assert.equal(document.activeElement, quick);
+    // Beside the chat you go on typing where you were.
+    const side = await open(), typing = side.find('send_textarea'); hosts.push(side.host);
+    side.ctx.chatCompletionSettings.preset_settings_openai = 'Default'; await side.st.emit('OAI_PRESET_CHANGED_AFTER'); await side.settle();
+    typing.focus(); side.win().querySelector(BUTTON).send('mousedown'); side.win().querySelector(BUTTON).click(); await side.settle();
+    assert.equal(side.document.activeElement, typing);
+  } finally { globalThis.fetch = fetch; for (const host of hosts) host.dispose(); }
+});
+
 test('Each tab starts at its top, and keeps its place when a reply draws it again', async () => {
   const h = await open(), { st } = h, go = id => h.win().querySelector(`[data-rw-tab="${id}"]`).click();
   h.body().scrollTop = 600;
@@ -433,6 +474,33 @@ test('Character State as a tab of the window shows what the bar under the newest
   assert.doesNotMatch(text(), /Юлия/);
   bridge.setDock({ people: 'reply' }); await h.settle();
   assert.equal(tab(), null);
+  h.host.dispose();
+});
+
+test('While a reply is written again, the Character State tab is without the reply it replaces, as the other tabs are', async () => {
+  const says = (thought, change) => `She pours.\n<!--\n<World_Update>\nMira.Mood: Pleased\n</World_Update>\n<Bonds_Update>\n${change}\n</Bonds_Update>\n<NPC_Inner_Chatter>\nMira: ${thought}\n</NPC_Inner_Chatter>\n-->`;
+  const h = await open({ dock: { on: true, people: 'window' } }), bridge = await h.bridge(), state = { ...normalizeState(bridge.load() ?? bridge.fresh(), { strict: false, nativeMode: true }), nativeMode: true };
+  Object.assign(state.values, { 'blockStack.order': ['world', 'inventory', 'quests', 'body', 'bonds', 'chatter'] });
+  bridge.save({ schemaVersion: 3, values: state.values, subtabs: {}, activeTab: 'world' }); await h.settle();
+  const text = () => flat(h.win().querySelector('[data-rw-panel="people"]').textContent), shown = [], { saveReply } = Object.getPrototypeOf(h.st);
+  h.st.saveReply = async (...args) => { await tick(60); shown.push(text()); return saveReply.apply(h.st, args); };
+  const write = async (type, thought, change, more) => { if (type === 'normal') await h.st.userSays('Go on.'); await (type === 'swipe' ? h.st.swipeNew({ text: says(thought, change) }) : h.st.generate(type, { text: says(thought, change), ...more })); await h.settle(); return shown.at(-1); };
+  h.win().querySelector('[data-rw-tab="people"]').click(); await h.settle();
+  await write('normal', 'First thought.', 'Mira.Known: Affection 20, Trust 30 (a guest)');
+  assert.match(await write('normal', 'Second thought.', 'Mira.Trust: +1 (you stayed)'), /First thought\./, 'a send is told all of it');
+  assert.match(text(), /Second thought\.[^]*you stayed/);
+  for (const [type, more] of [['regenerate'], ['swipe'], ['regenerate', { streaming: false }]]) {
+    const during = await write(type, `Another thought after a ${type}.`, 'Mira.Trust: -1 (you lied)', more);
+    assert.match(during, /First thought\.[^]*Trust ?30/, type);
+    assert.doesNotMatch(during, /Second thought|Another thought|you stayed|you lied/, type);
+    assert.match(text(), new RegExp(`Another thought after a ${type}\\.[^]*you lied`), 'the new one is there when it is done');
+  }
+  // The only reply of the chat written again: nothing of it is left meanwhile.
+  h.st.chat.splice(0, h.st.chat.length, { name: 'Mira', is_user: false, mes: says('Only thought.', 'Mira.Known: Affection 9, Trust 9 (new)'), send_date: '2026-03-01T09:00:00Z', extra: {} });
+  await h.st.emit('MESSAGE_DELETED', 1); await h.settle();
+  assert.match(text(), /Only thought\./);
+  assert.doesNotMatch(await write('regenerate', 'Its next version.', 'Mira.Known: Affection 8, Trust 8 (new)'), /Only thought|Trust/);
+  assert.match(text(), /Its next version\./);
   h.host.dispose();
 });
 

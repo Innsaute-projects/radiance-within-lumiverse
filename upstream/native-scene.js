@@ -12,7 +12,7 @@ export { customBlockTags, inStack, keptBlocks, lastTag, PANEL_TAGS, panelBlocks,
 const SLOT = 'radiance-within:reply-panels';
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
 
-// innerChatter(): the Inner Chatter text of the preset version in use, or ''.
+// innerChatter(): the Inner Chatter text of the preset selected in SillyTavern, or ''.
 export function attachScene({ getContext, currentScope, storage, isReleaseSelected, innerChatter = () => '' }) {
   function values(scope) {
     if (!scope || currentScope() !== scope) return null;

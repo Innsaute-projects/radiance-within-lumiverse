@@ -6,7 +6,8 @@ import { MEGUMIN_TAGS, versionSections } from '../extension/release/engine-forma
 import { createVersionStore, loadBuiltinSources } from '../extension/release/version-store.js';
 import { createLiveAssembly } from '../extension/live-assembly.js';
 import { attachReleaseRuntime, getReleaseStatus, matchesRelease, radianceActive, selectedMode } from '../extension/release-runtime.js';
-import { releaseName } from '../extension/release/contract.js';
+import { frameName } from '../extension/release/frame.js';
+import { RELEASES, olderReleaseNames, releaseName } from '../extension/release/contract.js';
 
 const sources = new URL('../extension/release/sources/', import.meta.url);
 const builtin = await loadBuiltinSources(sources, async url => new Response(await readFile(url)));
@@ -130,6 +131,32 @@ test('The player’s pronouns and language reach their tags with every version; 
   const without = cards(), handed = await live.fillMegumin(without);
   assert.equal(at(without, '[[Language]]'), `${MEGUMIN_TAGS.indexOf('[[Language]]')}\nend`);
   assert.equal(handed.has('[[pronouns]]'), false);
+});
+
+test('Character thoughts are asked for in the words of the preset selected in SillyTavern, not of the version in use in Dev mode', async () => {
+  let saved = null, sources = builtin;
+  const make = () => createVersionStore({ read: () => structuredClone(saved), write: value => { saved = structuredClone(value); }, loadBuiltin: async () => sources, makeId: () => 'v-1' });
+  let store = make(), selected = frameName;
+  const context = () => ({ mainApi: 'openai', chatCompletionSettings: { preset_settings_openai: selected, prompts: selected === 'Mine' ? [{ identifier: 'main', content: '[[prompt1]] [[main]]' }] : [] } });
+  const words = name => { selected = name; return createLiveAssembly({ getContext: context, store }).innerChatter(); };
+  const [holo, rays] = RELEASES;
+  await store.ensureLoaded();
+  const own = Object.fromEntries(RELEASES.map(item => [item.name, store.get(item.id).engine.npc_inner_chatter.trim()]));
+  assert.notEqual(own[holo.name], own[rays.name]);
+  // Whatever is in use in Dev mode, a fixed preset has its own words.
+  assert.ok(store.add({ label: 'Mine', engineText: JSON.stringify({ label: 'Mine', p1: 'My engine.', npc_inner_chatter: 'My own thoughts rule.' }), styleText: 'My style.' }).ok);
+  for (const id of [holo.id, rays.id, 'v-1']) {
+    assert.ok(store.setActive(id));
+    for (const item of RELEASES) assert.equal(words(item.name), own[item.name], `${item.name} with ${id} in use`);
+    // The live preset, your own preset of [[tags]] and a fixed one of an earlier version go by Dev mode.
+    const active = id === 'v-1' ? 'My own thoughts rule.' : store.get(id).engine.npc_inner_chatter.trim();
+    for (const name of [frameName, 'Mine', olderReleaseNames[0]]) assert.equal(words(name), active, `${name} with ${id} in use`);
+  }
+  // One whose file could not be read lends no other preset's words: the block is worded as without a preset.
+  sources = { ...builtin, styles: {}, engines: {} }; store = make();
+  await store.ensureLoaded();
+  assert.equal(words(rays.name), '');
+  assert.equal(words(holo.name), own[holo.name]);
 });
 
 test('with the Megumin preset selected the runtime fills each request, checks it, and counts as Radiance being on', async () => {

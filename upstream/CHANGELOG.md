@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.8 (2026-12-26)
+
+- **World State: nobody without an outfit any more.** After the first reply the AI was no longer asked for outfits, for other people's positions or for your own condition, so whoever came into the scene later never got them. Now every reply has a line for each detail, with a clear description of what belongs in it, and whatever is still missing in the scene, for you or for somebody present is asked for by name.
+- **Other people have a condition too**, such as "Bruised left cheek, tired". Before, only yours was kept.
+- **Items say what they are**: what they look like, what they do and what state they are in. You see it under the item and can edit it there. The AI is asked to describe items you already carry, a few at a time.
+- **Mana, stamina, blood and your own trackers say why they changed and how that shows**, such as "Spent on Shamak, dizzy". You see it under the trackers on Body State.
+- Long outfits, positions, conditions and opinions are no longer cut off after 160 letters.
+- **Reading:** "same as before, but soaked" adds to an outfit and no longer replaces it. A coat with gold buttons, or with a purse in it, stays a coat. Tied hands no longer count as empty. A place somebody only talks about no longer moves them there on the Building Layout.
+- **Character thoughts follow the preset you selected.** With Radiant Rays V3.4 they were asked for in the wording of Holo Alpha 1 (#1).
+- **Character State tab:** while a reply is regenerated it no longer shows the reply being replaced. **The extension window** catches up on an update that came while a dialog was open or a field was in use (#2).
+- **Escape** closes the World State window again after "Use the Radiance Within preset" (#3).
+
+The new instructions cost about 280 tokens more in each reply, and the fuller descriptions a little on top.
+
+All tests passed on this version. It was also tried in SillyTavern with two real story replies in a chat that had been missing these details. The first reply gave the outfits, agendas and opinions that two people had lacked for several replies, and somebody who had just arrived came in with every line. The second described an item the player had carried since the start, and said why blood, mana and stamina had fallen. The three reported errors were tested on a model of SillyTavern's page only, not in SillyTavern itself. Outfits of animals, groups named on one line and the many other wordings were tested with written examples.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
 ## 0.6.7 (2026-12-25)
 
 - **A notice when your Standing with somebody gets a new title.** Under the reply that changed it, above Character State, a small panel says "Your standing with Emilia has changed to Familiar". It is a faint green with pluses at both sides when you rose, and a faint red with minuses when you fell. Points alone never bring one up, only a new title does. Point at it to see the title before and why it changed.

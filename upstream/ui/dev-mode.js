@@ -3,7 +3,7 @@
 import { icon, esc, card, badge } from './ui.js';
 import { SLOTS, versionSections, outline, sizeGroups, LIMITS, lf } from '../release/engine-format.js';
 import { buildFramePreset, frameName } from '../release/frame.js';
-import { markers, hostPrompts } from '../release/contract.js';
+import { RELEASES, markers, hostPrompts } from '../release/contract.js';
 import { createVersionStore, loadBuiltinSources } from '../release/version-store.js';
 import { setEngineSizes } from './engine-sizes.js';
 
@@ -68,7 +68,13 @@ async function getVersion(api, id) {
 function summaryOf(id) { return status?.versions.find(version => version.id === id) ?? null; }
 function activeSummary() { return summaryOf(status?.activeId) ?? status?.versions[0] ?? null; }
 
-// Loads the version list (and the active version's sizes for the token popover) once, or again on demand.
+// The version whose text is sent: a fixed preset selected in SillyTavern sends its own, whatever is in use here.
+function sentId(api) {
+  const { presetMode, presetName } = api.state.host ?? {};
+  return (presetMode === 'release' && RELEASES.find(release => release.name === presetName)?.id) || status.activeId;
+}
+
+// Loads the version list (and the sizes of the version that is sent, for the token popover) once, or again on demand.
 export function primeDevMode(api, { force = false } = {}) {
   if (loading && !force) return loading;
   const ticket = ++generation;
@@ -81,8 +87,8 @@ export function primeDevMode(api, { force = false } = {}) {
       status = next;
       frame = nextFrame;
       loadError = next?.builtinError || '';
-      const active = await getVersion(api, status.activeId);
-      if (active) setEngineSizes(sizeGroups(active));
+      const sent = await getVersion(api, sentId(api)) ?? await getVersion(api, status.activeId);
+      if (sent) setEngineSizes(sizeGroups(sent));
       if (!readerId || !summaryOf(readerId)) readerId = status.activeId;
     } catch (error) {
       if (ticket === generation) loadError = error?.message || 'Dev mode could not load its versions.';

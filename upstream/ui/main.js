@@ -294,6 +294,7 @@ function restoreControlFocus(container,saved,focus=true){
  return el||null;
 }
 function render(){
+ storyMissed=false;
  tokenPopover.reset();
  const tab=tabs.find(item=>item.id===state.activeTab)||tabs[0],scroll=window.scrollY;
  const focused=captureControlFocus(app),returnFocus=dialog.open?captureControlFocus(app,lastFocus):null,navScroll=document.querySelector('.nav-scroll')?.scrollTop||0;
@@ -480,7 +481,7 @@ async function validateImportedPictures(candidate) {
 }
 async function action(name,el={dataset:{}}){
  switch(name){
-  case'release:use':case'release:restore':{const result=await state.host?.useRelease?.({restore:name==='release:restore'});const outcome=result?.state;await checkRelease();if(RELEASE_RESULT[outcome])toast(RELEASE_RESULT[outcome],{error:!['added','selected'].includes(outcome)});else if(outcome==='changed')toast('The Radiance Within preset is selected. It was edited; you can restore it from the note at the top.');else toast('SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.',{error:true});render();return;}
+  case'release:use':case'release:restore':{const result=await state.host?.useRelease?.({restore:name==='release:restore'});const outcome=result?.state;await checkRelease();if(RELEASE_RESULT[outcome])toast(RELEASE_RESULT[outcome],{error:!['added','selected'].includes(outcome)});else if(outcome==='changed')toast('The Radiance Within preset is selected. It was edited; you can restore it from the note at the top.');else toast('SillyTavern did not select the preset. Pick “'+releaseName+'” in the Chat Completion presets.',{error:true});render();void primeDevMode(api,{force:true}).then(updateTokenSummary);return;}
   case'mobile-nav':sidebarOpen=true;render();document.querySelector('.navigation-shell [data-nav]')?.focus();return;
   case'close-nav':sidebarOpen=false;render();document.querySelector('[data-action="mobile-nav"]')?.focus();return;
   case'toolbar-more':openWorkspaceActions();return;
@@ -615,14 +616,25 @@ dialog.addEventListener('cancel',event=>{event.preventDefault();requestClose();}
 dialog.addEventListener('keydown',event=>{if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;if(tokenPopover.handleKeydown(event))return;event.preventDefault();requestClose();});
 dialog.addEventListener('focusin',event=>{if(event.target.closest?.('[data-guard-changes]')&&event.target.matches?.('input,textarea,select'))guardFocus=event.target;});
 // One finished reply is told of several times within a moment: the page is drawn again once, with the last.
-let storyFrame = 0;
-window.addEventListener('radiance-story-updated', () => { storyFrame ||= requestAnimationFrame(() => { storyFrame = 0; storyUpdated(); }); });
+// An update that comes while a dialog is open or a field is in use is missed until the dialog has closed
+// or the field is left. It is drawn then, unless the page was drawn again meanwhile (render).
+let storyFrame = 0, storyNews = false, storyMissed = false, pressed = false;
+function drawStory() { storyFrame ||= requestAnimationFrame(() => { storyFrame = 0; if (storyNews || storyMissed) storyUpdated(); }); }
+const catchUp = () => { if (storyMissed && !pressed) drawStory(); };
+window.addEventListener('radiance-story-updated', () => { storyNews = true; drawStory(); });
 function storyUpdated() {
-  if (nativeMode && state.activeTab === 'devmode' && !dialog.open) { void primeDevMode(api, {force: true}); return; }
-  if (!nativeMode || !['blocks','world','inventory','bonds','abilities','relationships','layout','quests','body','family','reputation','rivals','addons','preset','notebook','writing'].includes(state.activeTab) || dialog.open) return;
-  if (document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
+  storyNews = storyMissed = false;
+  if (!nativeMode || !['blocks','world','inventory','bonds','abilities','relationships','layout','quests','body','family','reputation','rivals','addons','preset','notebook','writing','devmode'].includes(state.activeTab)) return;
+  if (dialog.open) { storyMissed = true; return; }
+  if (state.activeTab === 'devmode') { void primeDevMode(api, {force: true}); return; }
+  if (document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) { storyMissed = true; return; }
   render();
 }
+dialog.addEventListener('close', catchUp);
+document.addEventListener('focusout', catchUp);
+// A button pressed to leave a field stays where it is until its click is done. A list keeps its own press.
+document.addEventListener('pointerdown', event => { pressed = event.button === 0 && !event.target.closest?.('select'); }, true);
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { pressed = false; catchUp(); }, true);
 // SillyTavern's Close button and Esc ask before the workspace goes away. An editor with
 // unsaved changes asks first, as its own Cancel does. When saving keeps failing, a
 // second Close within a few seconds closes without saving: the toast says so.

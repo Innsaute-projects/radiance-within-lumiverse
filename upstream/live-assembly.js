@@ -5,6 +5,8 @@
 import { SLOTS, macroName, meguminCleanup, versionSections } from './release/engine-format.js';
 import { frameIdentifier, enabledSlots } from './release/frame.js';
 import { meguminDict, fillMeguminMessages } from './megumin-preset.js';
+import { RELEASES } from './release/contract.js';
+import { selectedMode } from './release-runtime.js';
 
 // addonOn(key): whether the add-on a slot belongs to (Dialogue Colors) is switched on for the
 // chat being answered. An add-on slot sends nothing while it is off, as Megumin leaves [[COLOR]] empty.
@@ -121,9 +123,12 @@ export function createLiveAssembly({ getContext, store, addonOn = () => false, p
       return fillMeguminMessages(messages, meguminDict(sections, { colorOn: addonAllows('dialogueColor'), extras }),
         text => typeof substitute === 'function' ? substitute(text) : text);
     },
-    // The preset's own Inner Chatter text, or '' when it has none.
+    // The selected preset's own Inner Chatter text, or '' when it has none. A fixed preset sends its
+    // own text whatever is in use in Dev mode, so its thoughts are asked for in its own words too.
     innerChatter() {
-      const text = store.active()?.engine?.npc_inner_chatter;
+      const context = getContext(), name = context?.chatCompletionSettings?.preset_settings_openai;
+      const fixed = selectedMode(context) === 'release' ? RELEASES.find(release => release.name === name) : null;
+      const text = (fixed ? store.get(fixed.id) : store.active())?.engine?.npc_inner_chatter;
       return typeof text === 'string' ? meguminCleanup(text).trim() : '';
     },
     dispose: unregister,

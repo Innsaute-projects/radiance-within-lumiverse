@@ -13,6 +13,8 @@ import { createVersionStore } from '../extension/release/version-store.js';
 import { attachReleaseRuntime, getReleaseStatus, radianceActive } from '../extension/release-runtime.js';
 import { renderStory, storyDefaults } from '../extension/ui/story-panels.js';
 import { primeDevMode, renderDevMode } from '../extension/ui/dev-mode.js';
+import { renderTokenBreakdown } from '../extension/ui/token-breakdown.js';
+import { RELEASES } from '../extension/release/contract.js';
 
 const chat = (values, extra = {}) => ({ ...freshChatState(), ...extra, values: { ...freshChatState().values, ...values } });
 const strict = state => normalizeState(state, { strict: true, nativeMode: true });
@@ -131,6 +133,19 @@ test('The Preset page says what is really sent for each kind of preset', () => {
   assert.match(fixed, /Selected in SillyTavern<\/dt><dd>Radiance Within Holo Alpha 1</);
   assert.doesNotMatch(megumin + fixed, /\$\{/);
   assert.doesNotMatch(megumin + fixed, /attributable|Reported host|Request inspection|observed/);
+});
+
+test('The size estimate is of the preset selected in SillyTavern: a fixed one’s own text, else the version in use', async () => {
+  const [holo, rays] = RELEASES, texts = { [holo.id]: 'a'.repeat(4000), [rays.id]: 'b'.repeat(800) };
+  const dev = { load: async () => ({ activeId: holo.id, versions: RELEASES.map(item => ({ id: item.id, label: item.name, builtin: true, active: item === holo })), limit: 12 }), frameStatus: () => null, version: id => texts[id] ? { id, engine: { p1: texts[id] }, style: '' } : null };
+  const state = { activeTab: 'preset', values: {}, subtabs: {}, host: { dev } };
+  const core = async (presetMode, presetName) => { Object.assign(state.host, { presetMode, presetName }); await primeDevMode({ state, render() {} }, { force: true }); return /Engine core<\/dt><dd>~([\d,]+)/.exec(renderTokenBreakdown())[1]; };
+  assert.equal(await core('frame', 'Radiance Within Live'), '1,000');
+  assert.equal(await core('release', rays.name), '200');
+  assert.equal(await core('release', holo.name), '1,000');
+  assert.equal(await core('release', 'Radiance Within v3.2.1'), '1,000', 'all that is known of it is its name');
+  assert.equal(await core('release', RELEASES[2].name), '1,000', 'one that could not be read');
+  assert.equal(await core('megumin', 'Mine'), '1,000');
 });
 
 test('Dev mode says that a preset made of [[tags]] needs no install; the Preset page offers the writing styles', async () => {

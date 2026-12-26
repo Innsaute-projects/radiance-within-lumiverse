@@ -63,7 +63,7 @@ test('A first fill is asked for in full, without the words of later changes', ()
   // Afterwards the lines are those of a change again.
   const later = ask(after([['Date: 1 May, Year 417\nClock: 21:05\nLoc: Halden\nScene phase: Building\nArc: Setup']]));
   assert.match(later, /^Date: the full date with weekday, day, month and year, only when a new day begins$/m);
-  assert.match(later, /When a new day begins, also write Date\..*Write them only when that shifts\..*Most replies need only a few lines\.$/s);
+  assert.match(later, /When a new day begins, also write Date\..*Write them only when that shifts\./s);
   assert.match(block(later, 'World_Update'), /^Left: Name$/m);
   // The example copied word for word records nothing, whichever it is.
   for (const text of [first, later, ask(after([]), { body: true, quests: true }), ask(after([['Loc: Halden', 'Wealth: 2 gold']]), { body: true, quests: true })]) {
@@ -96,7 +96,7 @@ function story(extra = {}) {
 test('Injuries are left to Body State and quests to the journal while those are on', async () => {
   const told = story().turn('Loc: Halden\nAri.Condition: tired');
   let prompt = (await told.ask())['radiance-within:world-state'];
-  assert.match(prompt, /Condition is a passing state, such as tired or soaked; injuries belong to Body State\./);
+  assert.match(prompt, /^Ari\.Condition: a passing state and why, .*never an injury, which belongs to Body State/m);
   assert.match(prompt, /A thread is an open question or tension; quests and tasks belong to the quest journal\./);
   assert.match(prompt, /^Thread\+: a new open question or tension$/m);
   Object.assign(told.values, { 'bodyState.enabled': false, 'questState.tracking': false });

@@ -204,3 +204,11 @@ test('a position in other words puts someone in the room it names, or in none', 
   for (const position of ['Kitchen → Living Room', 'Moved from the kitchen to the living room', 'Gone quiet by the window', 'Gone to sleep on the sofa', 'Missing a shoe, on the sofa', 'Not here to fight, by the door', 'Travelling with you', 'Heading to the kitchen', 'Kitchen doorway → sofa', 'unknown', 'same as before']) assert.equal(where(position), 'here', position);
   for (const position of ['→ '.repeat(80), 'moved from '.repeat(16), 'x - '.repeat(40)]) { const from = performance.now(); where(position); assert.ok(performance.now() - from < 400); }
 });
+
+test('a place that is only spoken of, or that something came from, is not where they are', () => {
+  const mansion = plan('Roswaal Mansion', ['Kitchen', 'Living Room', 'Hallway', 'Library', 'Bathroom']), kitchen = roomOf(mansion, 'Kitchen');
+  for (const position of ['Crouched behind the counter, hiding from the men in the hallway', 'Pacing between the table and the sink, thinking about the fight in the library', 'On a stool by the hearth, mending a coat for the maid in the library',
+    'At the table opposite Subaru, telling him what she found in the bathroom', 'Seated on the bench, reading aloud from a book found in the library', 'At the stove; Ram is in the library, so she is cooking alone', 'At the counter, chopping vegetables she brought in from the garden',
+    'At the stove, stirring the stew and listening to the voices from the library']) assert.equal(whereabouts(mansion, kitchen, position, 'Rem'), null, position);
+  for (const [position, name] of [['On the sofa, reading a book in the living room', 'Living Room'], ['By the window, talking to Ram in the library', 'Library'], ['Fast asleep on the couch, in the living room', 'Living Room'], ['Kneeling, scrubbing the tiles in the bathroom', 'Bathroom']]) assert.equal(whereabouts(mansion, kitchen, position, 'Rem')?.room?.name, name, position);
+});

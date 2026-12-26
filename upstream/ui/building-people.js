@@ -69,6 +69,9 @@ const WENT_FROM = /\b(?:gone|went|goes|moved|moves|walked|crossed|came|come|retu
 const PART = /\b(?:middle|cent(?:er|re)|corner|back|front|end|side|floor|edge|heart|depths|rear|half|part|top|bottom|foot)$/u;
 const RIDES = /^(?:carriage|coach|wagon|cart|car|van|truck|boat|ship|train|taxi|cab|bus)$/u;
 const OPEN_AIR = /^(?:outside|outdoors)$/u;
+// "Thinking about the fight in the library", "with a book found in the library": a place somebody only
+// speaks of, thinks of, hides from or has something from.
+const TOLD_OF = /\b(?:about|(?:hiding|hidden|sheltering|recovering|recovered) from|for (?:the|a|an|his|her|their)|what|whatever|who|whom|which|that|is|are|was|were|found|used|left|seen|saw|heard|happened|bought|taken|took|stolen|fetched|brought|carried)\b[^,;:]*\s(?:in|inside|from|at)$/u;
 const TOWN_HALL = /^(?:town|city|guild|village) hall$/u;
 // "In the stuffy room" is this one; "in the trophy room" is not.
 const ROOM_FOR = /^(?:trophy|games?|control|engine|interrogation|briefing|map|mirror|boiler|locker|server|staff|teachers?|waiting|changing|dressing|fitting|treatment|examination|operating|tea|spare|private|vip|hotel|class)$/u;
@@ -105,13 +108,16 @@ function placesIn(text, rooms) {
     let start = i;
     while (start > 0 && i - start < 3 && /^\p{L}+$/u.test(list[start - 1]) && !DET.test(list[start - 1]) && !/^(?:in|inside|within|into|at|on|onto|to|from|of|by|near|beside|behind|outside|under|with|and|or|toward|towards|between|through|past|around|before|against|over|just|is|upstairs|downstairs)$/u.test(list[start - 1]) && !INSIDE.test(list[start - 1])) start--;
     const det = start > 0 && DET.test(list[start - 1]) ? list[start - 1] : '', from = det ? start - 1 : start;
+    const clauseLead = list.slice(0, from).join(' ').replace(/^.*[,;:.()–—-]\s*/u, '');
     let lead = list.slice(Math.max(0, from - 5), from).join(' ').replace(/^.*[,;:.()–—-]\s*/u, ''), words = list.slice(start, end), next = list[end] ?? '';
     // No small word before it: only a position that opens with the place ("Kitchen, by the stove").
     const alone = !lead && (from === 0 || /[,;:.()–—-]/u.test(list[from - 1])) && !list.slice(start, i).some(word => /(?:ing|ed)$/u.test(word) && !KIND_WORDS.has(word));
     if (!lead && !alone || /^(?:entrance|entry)$/u.test(words.join(' ')) && !named) { i = end - 1; continue; }
     const head = list[end - 1], of = / of$/u.test(' ' + lead) ? (' ' + lead).replace(/ of$/u, '').trim() : null;
     let how = 'none';
-    if (/\b(?:not (?:\p{L}+ )?(?:in|inside)|half (?:in|inside|into|out in))$/u.test(lead)) how = 'none';
+    const late = list.slice(0, i).some(word => /^[,;]$/u.test(word));
+    if (late && TOLD_OF.test(clauseLead)) how = 'none';
+    else if (/\b(?:not (?:\p{L}+ )?(?:in|inside)|half (?:in|inside|into|out in))$/u.test(lead)) how = 'none';
     // "The capital's finest dress", "a bath of moonlight": no place at all.
     else if (!isPlace(next) && !FURNISHED.test(next) && !DOORS.test(next) && next && text.includes(`${head}'s ${next}`) || next === 'of' && /^(?:bath|path|field|sea|ocean|forest|hill|mountain|cave|river|lake|desert)$/u.test(head) || head === 'path' && OWN.test(det) || next === '-' && /^\p{L}/u.test(list[end + 1] ?? '')) how = 'none';
     else if (DOORS.test(next) && /\boutside(?: of)?$/u.test(lead)) how = 'outside';
@@ -125,7 +131,7 @@ function placesIn(text, rooms) {
     else if (/\b(?:down|along|up)$/u.test(lead) && /^(?:hall|hallway|corridor|passage|passageway)$/u.test(head)) how = 'in';
     else if (/\bon$/u.test(lead)) how = ON_PLACE.test(head) ? 'in' : 'none';
     else if (/\bat$/u.test(lead)) how = isOutdoorWord(head) || TOWN_HALL.test(words.join(' ')) || isBuildingWord(head) && !isRoomWord(head) ? 'in' : 'none';
-    found.push({ how, words, head, own: OWN.test(det) ? det : '', owner: words.length > 1 && !named && text.includes(`${words.at(-2)}'s ${head}`) ? words.at(-2) : '', next, late: list.slice(0, i).some(word => /^[,;]$/u.test(word)) });
+    found.push({ how, words, head, own: OWN.test(det) ? det : '', owner: words.length > 1 && !named && text.includes(`${words.at(-2)}'s ${head}`) ? words.at(-2) : '', next, late });
     i = end - 1;
   }
   return found;

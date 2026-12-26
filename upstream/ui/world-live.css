@@ -7,7 +7,7 @@
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact > header { flex-wrap: nowrap; min-height: 0; padding: 10px 10px 9px 12px; gap: 10px; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact .rp-character-who { display: grid; gap: 2px; flex: 1; min-width: 0; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact h3 { min-width: 0; line-height: 1.35; }
-:is(#radiance-hud-window, .w-live) .rp-character-mood { overflow: hidden; color: #b9c9d6; font-size: .78rem; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+:is(#radiance-hud-window, .w-live) .rp-character-mood { overflow: hidden; color: #b9c9d6; font-size: .78rem; line-height: 1.35; overflow-wrap: anywhere; }
 :is(#radiance-hud-window, .w-live) .rp-character-more { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border: 1px solid #dce6ef1f; border-radius: 6px; color: #b5c7d5; }
 :is(#radiance-hud-window, .w-live) .rp-character-more[hidden] { display: none; }
 :is(#radiance-hud-window, .w-live) .rp-character-more:hover { color: #f4d391; background: #e4ecf10b; }
@@ -20,7 +20,6 @@
 :is(#radiance-hud-window, .w-live) .rp-character.has-color.is-compact dl > div { box-shadow: 0 0 0 1px color-mix(in srgb, var(--who-name) 12%, #dce6ef16); }
 :is(#radiance-hud-window, .w-live) .rp-you.is-compact { margin-bottom: 0; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact dl > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; line-height: 1.55; }
-:is(#radiance-hud-window, .w-live) .rp-character.is-compact.is-open .rp-character-mood { white-space: normal; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact.is-open dl > div { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact dt { display: inline; margin-right: 6px; padding: 0; font-size: .6875rem; line-height: inherit; }
 :is(#radiance-hud-window, .w-live) .rp-character.is-compact dd { display: inline; font-size: .8125rem; line-height: inherit; }
@@ -115,6 +114,9 @@
 :is(#radiance-hud-window, .w-live) .rp-inv-group li:first-child { border-top: 0; }
 :is(#radiance-hud-window, .w-live) .rp-inv-group li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 :is(#radiance-hud-window, .w-live) .rp-inv-group li small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 1px; color: #9fb3c2; font-size: .75rem; line-height: 1.45; }
+/* What the item is, before how it was got; all of it on the page, four lines in the window. */
+:is(#radiance-hud-window, .w-live) .rp-inv-group li small.is-about { -webkit-line-clamp: 4; line-clamp: 4; color: #c3d0da; }
+.w-live .rp-inv-group li small.is-about { -webkit-line-clamp: unset; line-clamp: none; }
 :is(#radiance-hud-window, .w-live) .rp-inv-group li > b { color: #f1cc83; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 /* A narrower window: the scene boxes and coins two to a row, a lone last box across the row.
    Kept after the Inventory rules so these win. */
