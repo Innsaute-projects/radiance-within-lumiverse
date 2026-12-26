@@ -63,7 +63,15 @@ export class FakeLumiverse {
   bindings = new Map<string, { preset_id: string; block_states: Record<string, boolean>; [key: string]: unknown }>();
   /** REST requests of pages that fail with a server error, and every one that was made. */
   refuse: (request: string) => boolean = () => false;
+  /** A promise here keeps the request waiting, until it resolves or the page gives up. */
+  stall: (request: string) => Promise<unknown> | void = () => {};
   requests: string[] = [];
+  /** What they carried. */
+  bodies = new Map<string, any>();
+  /** Audio files. Lumiverse deletes those a deleted chat's messages name, whoever else names them. */
+  audio = new Set<string>();
+  /** Lumiverse does not open a chat by its route. */
+  noRoute = false;
   /** Names of storage files whose reading fails. */
   broken = new Set<string>();
   updates = 0;
@@ -189,7 +197,7 @@ export class FakeLumiverse {
     this.emit('CHAT_FORKED', { sourceChatId: chatId, forkedChatId: id }, source.user);
     return id;
   }
-  deleteChat(id: string): void { const user = this.user(id); this.chats.delete(id); this.rows = this.rows.filter(row => row.chat_id !== id); this.emit('CHAT_DELETED', { id }, user); }
+  deleteChat(id: string): void { const user = this.user(id); for (const row of this.messages(id)) for (const item of row.extra.attachments ?? []) if (item.type === 'audio') this.audio.delete(item.image_id); this.chats.delete(id); this.rows = this.rows.filter(row => row.chat_id !== id); this.emit('CHAT_DELETED', { id }, user); }
   /** Its chats go first, each with an event of its own; a group's chats stay. */
   deleteCharacter(id: string, user = 'u1'): void { for (const chat of [...this.chats.values()]) if (chat.user === user && chat.character_id === id && !chat.metadata.group) this.deleteChat(chat.id); this.characters.delete(id); this.emit('CHARACTER_DELETED', { id, status: 'completed' }, user); }
   /** A setting an extension's backend is not told about; pages are. */
@@ -204,6 +212,9 @@ export class FakeLumiverse {
       const method = init.method ?? 'GET', path = url.replace('/api/v1/', ''), body = init.body ? JSON.parse(String(init.body)) : undefined;
       const request = `${method} ${path}`;
       this.requests.push(request);
+      this.bodies.set(request, body);
+      const held = this.stall(request);
+      if (held) await new Promise((resolve, reject) => { void held.then(resolve); init.signal?.addEventListener('abort', () => reject(init.signal!.reason)); });
       if (this.refuse(request)) return Response.json({ error: 'Internal Server Error' }, { status: 500 });
       const missing = () => Response.json({ error: 'Not found' }, { status: 404 });
       const own = (id: string) => this.chats.get(id)?.user === user ? this.chats.get(id)! : null;
@@ -224,6 +235,13 @@ export class FakeLumiverse {
         // New ids, places counted from 0, and no event at all (bulkInsertMessages).
         body.messages.forEach((message: any, index: number) => this.rows.push({ ...copy(message), id: this.id('m'), chat_id: id, index_in_chat: index, parent_message_id: null, branch_id: null, created_at: message.send_date }));
         return Response.json({ chat_id: id, name: this.chats.get(id)!.name, message_count: body.messages.length }, { status: 201 });
+      }
+      // An edit of a message deletes no file (updateMessage).
+      if (method === 'PUT' && (found = /^chats\/([^/]+)\/messages\/([^/]+)$/.exec(path)) && own(found[1]!)) {
+        const row = this.row(found[2]!);
+        row.extra = copy(body.extra);
+        this.emit('MESSAGE_EDITED', { chatId: row.chat_id, message: row }, user);
+        return Response.json(row);
       }
       found = /^chats\/([^/]+)(\/export|\/metadata)?$/.exec(path);
       const chat = found && own(found[1]!);
@@ -475,7 +493,7 @@ export class FakeLumiverse {
     const ctx = {
       // host-actions.ts: a route of Lumiverse's own, opened as its links open it.
       host: { extensionInstallationId: 'x', surfaces: { invoke: (ref: { kind: string; id: string }, params: { chatId: string }) => {
-        if (ref.kind !== 'route' || ref.id !== '/chat/:chatId') throw new Error(`HOST_ACTION_UNMAPPED:${ref.kind}:${ref.id}`);
+        if (self.noRoute || ref.kind !== 'route' || ref.id !== '/chat/:chatId') throw new Error(`HOST_ACTION_UNMAPPED:${ref.kind}:${ref.id}`);
         if (!self.chats.has(params.chatId)) throw new Error('no such chat');
         opened.open(params.chatId);
       } } },

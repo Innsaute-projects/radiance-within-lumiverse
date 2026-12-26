@@ -11,7 +11,7 @@ import type { BackendMessage, RadianceClient } from '../shared/contract';
 import { savesMatter, type ChatPage, type FromFrame, type ToFrame } from '../workspace/messages';
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
-import { continueInNewChat } from './next-chat';
+import { continueChat } from './next-chat';
 import { boundPresetGoesFirst, presetInUse, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
@@ -45,8 +45,6 @@ export interface WorkspaceWindow { close(): void }
 let current: (WorkspaceWindow & { shows(key: string): boolean }) | null = null;
 /** Whether the workspace on the page says itself what becomes of a save of `key`, for what only a closed one leaves unsaid. */
 export const workspaceShows = (key: string): boolean => current?.shows(key) === true;
-/** The new chat that is being made, if one is: asked a second time, there is still only one. */
-let continuing: Promise<string> | null = null;
 /** Each opening asks under a name of its own, or the backend would take it for the last one said again. */
 let openings = 0;
 
@@ -207,7 +205,7 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
       case 'ws:call': {
         const { id, method, args } = message;
         const answer: Promise<unknown> = method === 'useRelease' ? useRelease(args[0] as UsePresetOptions | undefined)
-          : method === 'continueChat' ? continueChat(args[0], Number(args[1]))
+          : method === 'continueChat' ? nextChat(args[0], Number(args[1]))
           : (client.call as (method: string, ...args: unknown[]) => Promise<unknown>)(method, ...args);
         answer.then(
           value => toFrame({ type: 'ws:reply', id, ok: true, value }),
@@ -224,8 +222,8 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
   }
 
   // The chat page does it (next-chat.ts). This window closes when the new chat opens.
-  function continueChat(state: unknown, count: number): Promise<string> {
-    return continuing ??= continueInNewChat({ ctx, client, state, count, wanted: () => !closed }).finally(() => { continuing = null; });
+  function nextChat(state: unknown, count: number): Promise<string> {
+    return continueChat({ ctx, client, state, count, wanted: () => !closed, close: finish });
   }
 
   // The backend can add the preset, but only this side can select it. As upstream, 'not-selected' is the answer

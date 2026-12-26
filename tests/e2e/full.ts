@@ -231,6 +231,18 @@ await check('a story goes on in a new chat, with what was tracked, and the old c
   const chat = await lab.newChat('Long story'), say = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
   await lab.script(say.map((word, at) => `Mira says ${word.toLowerCase()}${hide({ World_Update: `Loc: The Copper Kettle, Harrow (cellar)\nClock: 1${at}:40\nWx: Fog`, ...(at === 0 ? { Inventory_Update: 'Item+: brass key (in the pocket)' } : {}) })}`));
   for (const word of say) await lab.send(word, { chatId: chat });
+  // A voice on the last reply: a file that Lumiverse deletes with any chat whose messages name it.
+  const form = new FormData(), wav = new Uint8Array(44 + 1600);
+  wav.set(new TextEncoder().encode('RIFF'), 0); wav.set(new TextEncoder().encode('WAVEfmt '), 8); wav.set(new TextEncoder().encode('data'), 36);
+  const header = new DataView(wav.buffer);
+  for (const [at, value] of [[4, wav.length - 8], [16, 16], [24, 8000], [28, 16000], [40, 1600]] as const) header.setUint32(at, value, true);
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) header.setUint16(at, value, true);
+  form.append('audio', new File([wav], 'voice.wav', { type: 'audio/wav' }));
+  const voice = await (await fetch(`${URL_BASE}/api/v1/audio`, { method: 'POST', headers: { cookie: lab.cookie, origin: URL_BASE }, body: form })).json() as { id: string };
+  const played = async () => (await fetch(`${URL_BASE}/api/v1/audio/${voice.id}`, { headers: { cookie: lab.cookie, origin: URL_BASE } })).status;
+  const spoken = (await lab.messages(chat)).at(-1)! as any;
+  await lab.request('PUT', `/chats/${chat}/messages/${spoken.id}`, { extra: { ...spoken.extra, attachments: [{ type: 'audio', image_id: voice.id, mime_type: 'audio/wav' }] } });
+  assert.equal(await played(), 200);
   // A preset bound to this chat, and a place where the history the model is sent begins.
   const preset = (await lab.request<{ value: string }>('GET', '/settings/activeLoomPresetId')).value;
   await lab.request('PUT', `/preset-profiles/chat/${chat}`, { preset_id: preset, block_states: {} });
@@ -254,6 +266,17 @@ await check('a story goes on in a new chat, with what was tracked, and the old c
   await frame.locator('[data-action="next-chat"]').click();
   await frame.locator('#next-replies').selectOption('5');
   await shot('next-chat-dialog');
+  // The last step before it opens fails: the new chat is taken away again, and the old one keeps its voice.
+  const chats = async () => (await lab.request<any>('GET', `/chats/character-chats/${lab.seed.characterId}`)).length;
+  const count = await chats();
+  await page.route('**/api/v1/chats/*/metadata', (route: any) => route.fulfill({ status: 500, json: {} }));
+  await frame.getByRole('button', { name: 'Start the new chat' }).click();
+  await frame.getByText('The new chat could not be saved. This chat is as it was.').waitFor();
+  assert.equal(await chats(), count);
+  assert.equal(await played(), 200);
+  assert.deepEqual(await lab.messages(chat), before);
+  assert.deepEqual(await record(), old);
+  await page.unroute('**/api/v1/chats/*/metadata');
   await frame.getByRole('button', { name: 'Start the new chat' }).click();
   await page.waitForURL((url: URL) => url.pathname.startsWith('/chat/') && url.pathname !== `/chat/${chat}`);
   const next = new URL(page.url()).pathname.split('/').at(-1)!;

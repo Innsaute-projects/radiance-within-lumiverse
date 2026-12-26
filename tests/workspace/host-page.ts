@@ -66,6 +66,7 @@ const client: RadianceClient = {
   },
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
+    if (method === 'saveRecords' && records.hold) await new Promise<void>(done => { records.held.push(done); });
     if (method !== 'useRelease') return structuredClone(answers[method]) as any;
     // In this Lumiverse a preset's id is its name.
     const presetId = (args[0] as { name?: string }).name ?? chat.presetName!;
@@ -78,6 +79,8 @@ const client: RadianceClient = {
   onRefused: () => () => {},
   dispose() {},
 };
+/** `hold`: saveRecords waits in `held` until it is let go. */
+const records = { hold: false, held: [] as (() => void)[] };
 /** The chats opened by their route. */
 const opened: string[] = [];
 /** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `hold`: the ones the backend is still adding until `held` lets them go. */
@@ -114,7 +117,7 @@ function move(on: boolean): void {
 }
 
 const lab = {
-  move, opened, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  move, opened, records, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
   hold: () => { held = []; },
   release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },

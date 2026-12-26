@@ -12,3 +12,6 @@ Design: tasks/next-chat.md.
 
 ## Finished
 - full check.sh --e2e PASS; check-scope: upstream Abilities only; report written; committing
+
+## Review round 1 (7 fixes, coordinator message): in progress
+- round 1 fixes and tests done, e2e PASS in own lab, LV audio bug reproduced, report updated; running check.sh + --e2e tests/e2e/full.ts, then commit, log built

@@ -1,8 +1,8 @@
 // "Continue in a new chat" (src/frontend/next-chat.ts), as upstream's dev/host-tests/next-chat.test.mjs has it: the
 // new chat tells the AI what the old one did, counts nothing twice, and the old chat stays as it was.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { createBridge } from '../../src/workspace/bridge';
-import { continueInNewChat, type NextChat } from '../../src/frontend/next-chat';
+import { continueChat, continueInNewChat, type NextChat } from '../../src/frontend/next-chat';
 import { bondsView } from '#up/ui/bonds-panels.js';
 import { switchSystem, takeInStory } from '#up/ui/system-switch.js';
 import { SYSTEMS } from '#up/ui/systems.js';
@@ -138,7 +138,7 @@ describe('the new chat goes on where the old one stopped', () => {
     host.chats.get(chat)!.metadata.context_history_anchor_message_id = host.messages(chat)[0]!.id;
     await go(1);
     expect(host.chats.get(open(view))!.metadata).not.toHaveProperty('context_history_anchor_message_id');
-    expect(host.requests.some(request => request.startsWith('PATCH'))).toBe(false);
+    expect(host.bodies.get(host.requests.find(request => request.startsWith('PATCH'))!)).not.toHaveProperty('context_history_anchor_message_id');
   });
 });
 
@@ -163,6 +163,89 @@ describe('the old chat’s own preset binding', () => {
     await go(1);
     expect(host.bindings.size).toBe(0);
     expect(host.requests.filter(request => request.includes('preset-profiles')).map(request => request.split(' ')[0])).toEqual(['GET']);
+  });
+});
+
+describe('the audio of the old chat', () => {
+  /** A voice on the last reply, which goes along. */
+  async function voiced(refuse: (request: string) => boolean) {
+    const s = await story({ replies: REPLIES.slice(0, 2) });
+    s.host.last(s.chat).extra.attachments = [{ type: 'audio', image_id: 'voice-1' }, { type: 'image', image_id: 'picture-1' }];
+    s.host.audio.add('voice-1');
+    s.host.refuse = refuse;
+    return s;
+  }
+
+  test('stays when the new chat is taken away again: its messages let go of it first', async () => {
+    const { host, chat, go } = await voiced(request => request.startsWith('PATCH'));
+    await expect(go(1)).rejects.toThrow(/^The new chat could not be saved\. This chat is as it was\.$/);
+    await host.settle(80);
+    expect([...host.audio]).toEqual(['voice-1']);
+    expect([...host.chats.keys()]).toEqual([chat]);
+    const changes = host.requests.filter(request => /^(PUT|DELETE) chats/.test(request));
+    expect(changes.map(request => request.split(' ')[0])).toEqual(['PUT', 'DELETE']);
+    expect(host.bodies.get(changes[0]!).extra.attachments).toEqual([{ type: 'image', image_id: 'picture-1' }]);
+    expect(host.last(chat).extra.attachments).toHaveLength(2);
+  });
+
+  test('keeps the new chat standing when they cannot let go, and says its name', async () => {
+    const { host, go } = await voiced(request => request.startsWith('PATCH') || /^PUT chats/.test(request));
+    await expect(go(1)).rejects.toThrow('The new chat could not be finished, but “Mira - Part 2” stays in your chat list, as deleting it could take this chat’s audio with it.');
+    await host.settle(80);
+    expect(host.chats.size).toBe(2);
+    expect([...host.audio]).toEqual(['voice-1']);
+    expect(host.requests.some(request => request.startsWith('DELETE'))).toBe(false);
+  });
+});
+
+describe('the new chat becomes a branch only once its records are there', () => {
+  test('it is made without the mark, also of a chat that is a branch itself, and gets it before it is opened', async () => {
+    const { table, host, chat, view, go } = await story({ replies: REPLIES.slice(0, 2) });
+    Object.assign(host.chats.get(chat)!.metadata, { branched_from: 'an-older-one', branch_at_message: 'm-0' });
+    let records = 0;
+    host.refuse = request => { if (request.startsWith('PATCH')) records = [...host.files.keys()].filter(path => path.includes(`/${[...host.chats.keys()].at(-1)}/`)).length; return false; };
+    await go(1);
+    const imported = host.bodies.get('POST chats/import').chat.metadata;
+    expect(imported).not.toHaveProperty('branched_from');
+    expect(imported).not.toHaveProperty('branch_at_message');
+    expect(records).toBe(1);
+    expect(host.chats.get(open(view))!.metadata).toMatchObject({ branched_from: chat, branch_at_message: host.last(chat).id });
+    expect(table.errors()).toEqual([]);
+  });
+});
+
+describe('when only the opening fails', () => {
+  test('the chat is there with everything: the player is told where, and the window closes', async () => {
+    const { table, host, chat, view, go } = await story({ replies: REPLIES.slice(0, 2) });
+    host.noRoute = true;
+    let closed = 0;
+    expect(await go(1, { close: () => { closed++; } })).toBe('Mira - Part 2');
+    expect(closed).toBe(1);
+    expect(open(view)).toBe(chat);
+    const next = [...host.chats.keys()].at(-1)!;
+    expect(host.chats.get(next)!.metadata.branched_from).toBe(chat);
+    expect([...host.files.keys()].some(path => path.includes(`/${next}/`))).toBe(true);
+    expect(toasts(table)).toContain('Your story goes on in “Mira - Part 2”. You find it in your chat list.');
+    expect(host.requests.some(request => request.startsWith('DELETE'))).toBe(false);
+  });
+});
+
+describe('asked twice', () => {
+  test('there is one new chat for each chat, and a request that hangs for one holds up no other', async () => {
+    const { table, host, chat, view } = await story({ replies: REPLIES.slice(0, 1) });
+    const second = host.newChat(), other = await table.view(second);
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    host.stall = request => request === `GET chats/${chat}/export` ? held : undefined;
+    const ask = (of: View) => continueChat({ ctx: of.page.ctx, client: of.client, state: sent(of), count: 1, wanted: () => true, request: host.fetch('u1') });
+    const first = ask(view);
+    expect(ask(view)).toBe(first);
+    expect(await ask(other)).toStartWith('Mira - Part ');
+    release();
+    await first;
+    await host.settle(80);
+    expect(host.requests.filter(request => request === `GET chats/${chat}/export`)).toHaveLength(1);
+    expect(host.chats.size).toBe(4);
   });
 });
 
@@ -214,8 +297,14 @@ describe('nothing is made when it cannot be finished', () => {
     await refused(({ host }) => { host.refuse = request => request.startsWith('PATCH'); }, /could not be saved/);
   });
   test('when its records cannot be saved: the new chat and its binding are taken away again', async () => {
-    const { host } = await refused(({ host }) => { host.fullDisk = true; }, /^Lumiverse’s storage is full, so no new chat was made\./);
+    // Whatever kept them from the disk: the player is not told to delete chats for it.
+    const { host } = await refused(({ host }) => { host.fullDisk = true; }, /^The new chat could not be saved\. This chat is as it was\.$/);
     expect(host.requests.filter(request => request.startsWith('DELETE')).map(request => request.split('/')[0])).toEqual(['DELETE preset-profiles', 'DELETE chats']);
+  });
+  test('when the window is closed after the records are saved, right before the new chat would open', async () => {
+    let closed = false;
+    const { host } = await refused(s => { s.host.refuse = request => { if (request.startsWith('PATCH')) closed = true; return false; }; }, /could not be saved/, { wanted: () => !closed });
+    expect(host.requests.filter(request => request.startsWith('PATCH'))).toHaveLength(1);
   });
   test('when the window that asked is closed while the chat is read', async () => {
     let requests: string[] = [];
@@ -231,6 +320,18 @@ describe('nothing is made when it cannot be finished', () => {
       view.dispose();
     }
     expect(host.requests).toEqual([]);
+  });
+
+  test('a request that is never answered ends by itself, and every one has a limit', async () => {
+    const original = AbortSignal.timeout.bind(AbortSignal), limits: number[] = [];
+    const spy = spyOn(AbortSignal, 'timeout').mockImplementation(ms => { limits.push(ms); return original(30); });
+    try {
+      const { host } = await refused(({ host }) => { host.stall = request => request === 'POST chats/import' ? new Promise(() => {}) : undefined; }, /could not be saved/);
+      expect(limits).toEqual(host.requests.map(request => request === 'POST chats/import' ? 60_000 : 30_000));
+      host.stall = request => request.startsWith('GET chats/character-chats') ? new Promise(() => {}) : undefined;
+      const { go } = await story({ replies: REPLIES.slice(0, 1) });
+      await expect(go(1, { request: host.fetch('u1') })).rejects.toThrow('Lumiverse did not answer.');
+    } finally { spy.mockRestore(); }
   });
 
   test('records are kept for no chat of somebody else’s, and for none that is gone', async () => {

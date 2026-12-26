@@ -404,24 +404,30 @@ await check('the story goes on while the workspace is open', async ({ page, fram
   assert.match(await frame.locator('.content-wrap').innerText(), /The north road/);
 });
 
-await check('continue in a new chat: the dialog as in the original, and what it asks Lumiverse', async at => {
-  const original = await visit('original');
-  // Twelve replies, so that there is a choice of how many go along.
-  await original.page.evaluate(() => { const { st } = (window as any).original; const pair = st.chat.slice(-2); for (let i = 0; i < 10; i++) st.chat.push(...structuredClone(pair)); });
-  await at.page.evaluate(() => { const { lab } = window, pair = lab.messages.slice(-2);
-    lab.start(lab.snapshot({ messages: [...lab.messages, ...Array.from({ length: 10 }, (_, i) => pair.map(message => ({ ...message, lumiId: `${message.lumiId}-${i}` }))).flat()] })); });
+/** Lumiverse's chat routes for the port's page, over the story it shows. Resolves to what is asked of them. */
+async function lumiverseChats(page: any): Promise<[string, any][]> {
   const requests: [string, any][] = [];
-  await at.page.route('**/api/v1/**', async (route: any) => {
+  await page.route('**/api/v1/**', async (route: any) => {
     const request = route.request(), path = new URL(request.url()).pathname.replace('/api/v1/', '');
     requests.push([`${request.method()} ${path}`, request.postDataJSON()]);
     if (path === 'chats/import') return route.fulfill({ status: 201, json: { chat_id: 'chat-2' } });
     if (path === 'chats/character-chats/char-mira') return route.fulfill({ json: [{ id: 'chat-1', name: 'Mira' }] });
     // No preset is bound to this chat.
     if (path.startsWith('preset-profiles/')) return route.fulfill({ status: 404, json: {} });
-    const messages = await at.page.evaluate(() => window.lab.core().snapshot.messages);
+    const messages = await page.evaluate(() => window.lab.core().snapshot.messages);
     return route.fulfill({ json: { chat: { name: 'Mira', metadata: {} },
       messages: messages.map((message: any) => ({ id: message.lumiId, is_user: message.is_user, name: message.name, content: message.mes, send_date: 1, swipes: [message.mes], swipe_dates: [1], swipe_id: 0, extra: {} })) } });
   });
+  return requests;
+}
+
+await check('continue in a new chat: the dialog as in the original, and what it asks Lumiverse', async at => {
+  const original = await visit('original');
+  // Twelve replies, so that there is a choice of how many go along.
+  await original.page.evaluate(() => { const { st } = (window as any).original; const pair = st.chat.slice(-2); for (let i = 0; i < 10; i++) st.chat.push(...structuredClone(pair)); });
+  await at.page.evaluate(() => { const { lab } = window, pair = lab.messages.slice(-2);
+    lab.start(lab.snapshot({ messages: [...lab.messages, ...Array.from({ length: 10 }, (_, i) => pair.map(message => ({ ...message, lumiId: `${message.lumiId}-${i}` }))).flat()] })); });
+  const requests = await lumiverseChats(at.page);
   const dialog = async (side: Visit) => {
     await side.open('world');
     await side.frame.locator('[data-action="toolbar-more"]').first().click();
@@ -441,7 +447,7 @@ await check('continue in a new chat: the dialog as in the original, and what it 
   await at.frame.getByRole('button', { name: 'Start the new chat' }).click();
   await at.gone();
   assert.deepEqual(await at.page.evaluate(() => window.lab.opened), ['chat-2']);
-  assert.deepEqual(requests.map(([request]) => request).sort(), ['GET chats/character-chats/char-mira', 'GET chats/chat-1/export', 'GET preset-profiles/chat/chat-1', 'POST chats/import']);
+  assert.deepEqual(requests.map(([request]) => request).sort(), ['GET chats/character-chats/char-mira', 'GET chats/chat-1/export', 'GET preset-profiles/chat/chat-1', 'PATCH chats/chat-2/metadata', 'POST chats/import']);
   const made = requests.find(([request]) => request === 'POST chats/import')![1];
   assert.equal(made.chat.name, 'Mira - Part 2');
   assert.equal(made.character_id, 'char-mira');
@@ -465,6 +471,26 @@ await check('continue in a new chat: a refusal is said, and the window stays', a
   await frame.getByText('Lumiverse did not answer. Check that it is still running.').waitFor();
   await frame.getByRole('button', { name: 'Start the new chat' }).and(frame.locator(':enabled')).waitFor();
   // Chrome says the failed requests itself.
+  problems.length = 0;
+});
+
+await check('continue in a new chat: the frame waits as long as the job takes', async ({ page, frame, open, gone }) => {
+  await page.clock.install();
+  await lumiverseChats(page);
+  await page.evaluate(() => { window.lab.records.hold = true; });
+  await open('world');
+  await frame.locator('[data-action="toolbar-more"]').first().click();
+  await frame.locator('[data-action="next-chat"]').click();
+  await frame.getByRole('button', { name: 'Start the new chat' }).click();
+  await page.waitForFunction(() => window.lab.records.held.length === 1);
+  // Longer than the frame waits for any other call, by the clock its timers go by.
+  await page.clock.fastForward('02:00');
+  await page.waitForTimeout(500);
+  assert.equal(await frame.getByRole('button', { name: 'Starting…' }).count(), 1);
+  await page.evaluate(() => window.lab.records.held.shift()!());
+  await gone();
+  assert.deepEqual(await page.evaluate(() => window.lab.opened), ['chat-2']);
+  // Chrome says the 404 for the binding itself.
   problems.length = 0;
 });
 
