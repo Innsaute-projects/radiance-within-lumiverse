@@ -1,13 +1,12 @@
 # Handoff (2026-12-26)
-- **Where:** `main`, 0.3.0 = the original's 0.6.4, tasks 1 to 13 merged and reviewed. Browsers passed on `b0f0535`, the real Lumiverse on `300516c` (tag `baseline`; only `check.sh` differs). Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
+- **Where:** `main`, 0.4.0 = the original's 0.6.6 (its newest on 26 December), tasks 1 to 14 merged and reviewed. The full gate passed in one run on `b1f6de2` (tag `baseline`); after it only records and `tasks/automation-plan.md`. Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
 - **Pushed** on 26 December, as the user allowed once (D-26). Anything after that stays local until they say so. Tags are never pushed.
-- **Running:** an agent (general-purpose, Sonnet, own worktree) that takes the port to 0.6.6 with nothing but `docs/UPDATING.md`: the first test of the procedure (D-28). Then an Opus review, merge, documents.
-- **Next, 1:** mend `docs/UPDATING.md` where that agent stumbled.
-- **Next, 2:** show the user the automation plan (below), then a first try in the cloud, which needs a push. To look at some time: WebKit says "ResizeObserver loop" when the dock is turned on in a running page.
+- **Running:** nothing. **Asked, waiting for the user:** push `main` with 0.4.0? (Scan of the unpushed commits is clean.)
+- **Next, 1:** the automation, `tasks/automation-plan.md`: the user has the summary; its first step is the push, then a trial run in the cloud, then weekly task or only a weekly look. A newer original goes by `docs/UPDATING.md`.
+- **Next, 2:** to look at some time: WebKit says "ResizeObserver loop" when the dock is turned on in a running page (task 12's report).
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
 - **After all tasks, look at with the user (their wish, 26 December):**
   - T3-1: a second tab of the same browser makes Lumiverse switch the first one off, and the workspace closes with it (seen in the lab, `tasks/task-8.report.md`; setting: Account, "Enforce one active browser tab"). Is there anything the port should do about it?
-  - Updating the port by itself when the original has a new version: do 0.6.4 as a written, repeatable procedure first, then try it once by hand in a cloud session (needs a push first), then a weekly cloud task that stops at a finished branch and a summary; the user approves the merge. To solve there: agents and skills into the repo, Firefox and WebKit downloads, no session links, tests' time limits on 4 cores.
 - **Worktree** `agent-ab2208118c8ffb0c4` (task 12, merged) is the session's working folder: delete it when the session is out of it.
 - **The user's own list:** issue texts to post, `tasks/outside-bugs.md`; ten minutes on a real phone.
 - **Machine:** WSL gets 8 GB (the gate needs about 5.5). `/tmp` is lost at a restart. Never more than three labs. `check.sh --e2e` can fail on the drawer tab alone (D-9): run that part again.
