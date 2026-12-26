@@ -1621,7 +1621,23 @@ function createCompat({ chat, context, settings, saveSettings, onError }) {
     },
     getPresetManager: () => ({ getSelectedPresetName: () => context().presetName ?? undefined, getAllPresets: () => [] }),
     saveSettingsDebounced: () => saveSettings(),
-    substituteParams: (text) => String(text ?? "").replace(/\{\{\s*(user|char)\s*\}\}/gi, (_, who) => who.toLowerCase() === "user" ? names.user() : names.char()),
+    substituteParams: (text, upTo = chat.length) => {
+      const told = chat.slice(0, upTo);
+      const lastOf = (user) => told.findLast((message) => user === undefined || message.is_user === user && !message.is_system)?.mes ?? "";
+      const group = () => context().groupId === null ? names.char() : context().characters.map((item) => item.name).join(", ");
+      const values = {
+        user: names.user,
+        char: names.char,
+        bot: names.char,
+        group,
+        charifnotgroup: group,
+        lastmessage: () => lastOf(),
+        lastmessageid: () => told.length ? String(told.length - 1) : "",
+        lastusermessage: () => lastOf(true),
+        lastcharmessage: () => lastOf(false)
+      };
+      return String(text ?? "").replace(/\{\{\s*(user|char|group|charIfNotGroup|lastMessage|lastMessageId|lastUserMessage|lastCharMessage)\s*\}\}|<(user|char|bot)>/gi, (_, macro, tag) => values[(macro ?? tag).toLowerCase()]());
+    },
     setExtensionPrompt(name, value, position, depth, _scan = false, role = 0, filter) {
       if (value)
         slots.set(name, { value: String(value), position, depth, role, filter });
@@ -1631,7 +1647,7 @@ function createCompat({ chat, context, settings, saveSettings, onError }) {
   };
   return { host, eventSource, slots, emit: (event, ...args) => eventSource.emit(eventTypes[event], ...args) };
 }
-async function storyInstructions({ slots, host }) {
+async function storyInstructions({ slots, host }, upTo) {
   const values = [];
   for (const name of [...slots.keys()].sort()) {
     const slot = slots.get(name);
@@ -1642,8 +1658,7 @@ async function storyInstructions({ slots, host }) {
     if (slot.value.trim())
       values.push(slot.value.trim());
   }
-  return host.substituteParams(values.join(`
-`));
+  return values.map((value) => host.substituteParams(value, upTo));
 }
 
 // src/compat/store.ts
@@ -23643,860 +23658,6 @@ function createCore(options) {
     }
   };
 }
-
-// upstream/history-filter.js
-var CLOSER2 = new RegExp(`</(?:${ALL_HIDDEN_TAGS.join("|")})>`, "i");
-var escape3 = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var safeTag = (tag) => typeof tag === "string" && /^[A-Za-z][\w-]{0,60}$/.test(tag);
-function stripHiddenHistory(chat, type, extraTags = []) {
-  if (!Array.isArray(chat))
-    return 0;
-  const known = new Set(ALL_HIDDEN_TAGS.map((tag) => tag.toLowerCase()));
-  const extra = [...new Set((Array.isArray(extraTags) ? extraTags : []).filter(safeTag))].filter((tag) => !known.has(tag.toLowerCase()));
-  const closer = extra.length ? new RegExp(`</(?:${[...ALL_HIDDEN_TAGS, ...extra.map(escape3)].join("|")})>`, "i") : CLOSER2;
-  const keep = type === "continue" ? chat.length - 1 : -1;
-  let changed = 0;
-  for (let index = 0;index < chat.length; index++) {
-    const message = chat[index];
-    if (index === keep || !message || typeof message !== "object" || message.is_user || typeof message.mes !== "string" || !closer.test(message.mes))
-      continue;
-    let mes = withoutHiddenBlocks(message.mes, { tagComments: false });
-    if (extra.length) {
-      for (const place of extra.flatMap((tag) => ownTagPlaces(mes, tag)).sort((a, b) => b.start - a.start))
-        if (place.end <= mes.length)
-          mes = `${mes.slice(0, place.start)}
-${mes.slice(place.end)}`;
-      mes = mes.replace(/<!--\s*-->/g, `
-`).replace(/<Blocks>\s*<\/Blocks>/g, `
-`);
-    }
-    mes = mes.replace(/[ \t]+\n/g, `
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    if (mes === message.mes)
-      continue;
-    chat[index] = { ...message, mes };
-    changed++;
-  }
-  return changed;
-}
-var SECRET_NAMES = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
-var SECRET_TAG = new RegExp(`<\\s?(\\/?)\\s?(?:${SECRET_NAMES})\\b[^<>]{0,80}>|<!--|-->`, "gi");
-var HAS_SECRET = new RegExp(`<\\s?(?:${SECRET_NAMES})\\b`, "i");
-var SECRET_LINE = /^[\s>*\u2022_#\d.)-]*(?:clue|learn(?:ed|t)?\b\s*(?::|T?\d)|truth|hidden from|comes? out|what it changes|T\d|planted|aware|attended|dismissed|S\d|reply \d|(?:kind|what|when|known|changes it|what can change it)\s*:|(?:new|changed|off-?screen|ended|removed|not true|tie|tone|why|how|since|what connects them|what happened|person|(?:dis)?likes|wants|nature)\s*:|[^|\n]{1,90}(?:&|\u2194|\band\b)[^|\n]{1,90}\|)/i;
-function withoutSecretBlocks(text) {
-  if (typeof text !== "string" || !HAS_SECRET.test(text))
-    return text;
-  const marks = [...text.matchAll(SECRET_TAG)];
-  let result = "", last = 0;
-  for (let i = 0;i < marks.length; i++) {
-    const mark = marks[i], next = marks[i + 1];
-    if (mark.index < last || mark[0] === "<!--" || mark[0] === "-->" || mark[1])
-      continue;
-    let end = mark.index + mark[0].length;
-    if (next && next[1])
-      end = next.index + next[0].length;
-    else if (next?.[0] === "-->")
-      end = next.index;
-    else
-      for (const line of text.slice(end, next?.index).split(/(?<=\n)/)) {
-        if (/chatter/i.test(mark[0]) ? !line.trim() && end > mark.index + mark[0].length + 1 : line.trim() && !SECRET_LINE.test(line))
-          break;
-        end += line.length;
-      }
-    result += text.slice(last, mark.index) + `
-`;
-    last = end;
-  }
-  return last ? (result + text.slice(last)).replace(/<!--\s*-->/g, `
-`).replace(/\n{3,}/g, `
-
-`) : text;
-}
-var ourPrompt = (text) => typeof text === "string" && (text.includes(BLOCK_PLACEMENT) || /^<Current_Relations>\nLove interests and couples among /m.test(text));
-var textsOf = (message) => typeof message?.content === "string" ? [message.content] : Array.isArray(message?.content) ? message.content.map((part) => part?.text) : [];
-function attachSecretFilter({ getContext, isActive = async () => true }) {
-  const { eventSource, eventTypes, event_types } = getContext(), types = eventTypes ?? event_types, listeners = [];
-  const on = (key, fn) => {
-    if (types?.[key]) {
-      listeners.push([types[key], fn]);
-      eventSource.on(types[key], fn);
-    }
-  };
-  let story = false;
-  on("GENERATION_STARTED", (type, options, dryRun) => {
-    if (dryRun !== true && (!type || ["normal", "swipe", "regenerate", "continue"].includes(type)) && !options?.quiet_prompt)
-      story = true;
-  });
-  for (const key of ["GENERATION_ENDED", "GENERATION_STOPPED", "CHAT_CHANGED"])
-    on(key, () => {
-      story = false;
-    });
-  const leave = async (texts) => texts.some(ourPrompt) || story && await Promise.resolve(isActive()).catch(() => false) !== true;
-  on("CHAT_COMPLETION_PROMPT_READY", async (data) => {
-    if (!Array.isArray(data?.chat) || await leave(data.chat.flatMap(textsOf)))
-      return;
-    for (const message of data.chat) {
-      if (typeof message?.content === "string") {
-        const text = withoutSecretBlocks(message.content);
-        if (text !== message.content)
-          message.content = text;
-      } else if (Array.isArray(message?.content)) {
-        for (const part of message.content)
-          if (typeof part?.text === "string")
-            part.text = withoutSecretBlocks(part.text);
-      }
-    }
-  });
-  on("GENERATE_AFTER_COMBINE_PROMPTS", async (data) => {
-    if (typeof data?.prompt === "string" && !await leave([data.prompt]))
-      data.prompt = withoutSecretBlocks(data.prompt);
-  });
-  return () => {
-    for (const [type, fn] of listeners)
-      (eventSource.removeListener ?? eventSource.off).call(eventSource, type, fn);
-  };
-}
-
-// src/backend/prompt.ts
-var STORY_TYPES2 = ["normal", "swipe", "regenerate", "continue"];
-function strip(text, tags) {
-  const chat = [{ is_user: false, mes: text }];
-  return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
-}
-function stripHistory(messages, tags, keep) {
-  const out = [];
-  for (const message of messages) {
-    if (!message.__isChatHistory || message.role === "user" || keep !== undefined && message.sourceMessageId === keep) {
-      out.push(message);
-      continue;
-    }
-    if (typeof message.content === "string") {
-      const content = strip(message.content, tags);
-      if (content === message.content)
-        out.push(message);
-      else if (content)
-        out.push({ ...message, content });
-    } else {
-      let changed = false;
-      const content = message.content.flatMap((part) => {
-        if (part.type !== "text")
-          return [part];
-        const text = strip(part.text, tags);
-        if (text === part.text)
-          return [part];
-        changed = true;
-        return text ? [{ ...part, text }] : [];
-      });
-      if (!changed)
-        out.push(message);
-      else if (content.length)
-        out.push({ ...message, content });
-    }
-  }
-  return out;
-}
-async function hideSecrets(messages, type, active) {
-  const eventSource = new EventSource, host = { eventSource, eventTypes };
-  attachSecretFilter({ getContext: () => host, isActive: async () => active });
-  await eventSource.emit(eventTypes.GENERATION_STARTED, type, {}, false);
-  await eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun: false });
-}
-function storyPlace(messages, type, continued) {
-  const last = messages.findLastIndex((message) => message.__isChatHistory === true);
-  if (last >= 0)
-    return type === "continue" && messages[last].role === "assistant" && messages[last].sourceMessageId === continued ? last : last + 1;
-  const reply = type === "continue" ? messages.findLastIndex((message) => message.role === "assistant") : -1;
-  return reply >= 0 ? reply : messages.length;
-}
-
-// src/backend/chat-session.ts
-class Stopped extends Error {
-}
-
-class ChatSession {
-  user;
-  chatId;
-  mirror;
-  core;
-  context;
-  usedAt = Date.now();
-  request = null;
-  queue = Promise.resolve();
-  waiting = 0;
-  timer = null;
-  loaded = false;
-  justSent = null;
-  disposed = false;
-  constructor(user, chatId, context) {
-    this.user = user;
-    this.chatId = chatId;
-    this.context = context;
-    this.mirror = new ChatMirror({}, (from) => user.sendMessages(this, from));
-    this.core = this.makeCore(this.mirror.chat, () => this.context);
-  }
-  makeCore(chat, context, dry = false) {
-    const { user } = this;
-    const settings = dry ? structuredClone(user.settings) : null;
-    return createCore({
-      chat,
-      context,
-      store: dry ? createStore(user.store.entries()) : user.store,
-      settings: () => settings ?? user.settings,
-      saveSettings: () => {
-        if (!dry)
-          user.settingsChanged();
-      },
-      innerChatter: () => user.innerChatter(context().presetName),
-      onUpdate: () => {
-        if (!dry)
-          user.sendUpdated(this);
-      },
-      lightPage: () => user.settings.lightPage === true,
-      onError: (event, error) => user.warn(`A tracker failed on ${event}`, error)
-    });
-  }
-  get idle() {
-    return this.waiting === 0 && !this.timer;
-  }
-  dispose() {
-    this.disposed = true;
-    if (this.timer)
-      clearTimeout(this.timer);
-    this.core.dispose();
-  }
-  run(task) {
-    this.waiting++;
-    this.usedAt = Date.now();
-    const result = this.queue.then(task);
-    this.queue = result.catch(() => {}).finally(() => {
-      this.waiting--;
-      this.usedAt = Date.now();
-    });
-    return result;
-  }
-  refreshSoon() {
-    if (this.timer || this.disposed)
-      return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      this.run(() => this.refresh()).catch((error) => this.user.warn("Could not read the chat again", error));
-    }, 300);
-  }
-  async refresh(choice = {}) {
-    const context = await this.user.contextOf(this.chatId, { speaker: this.context.characterId, ...choice });
-    if (!context)
-      throw new Error("This chat cannot be read.");
-    await this.user.loadFor(context);
-    const swipes = !!context.branchedFrom && !this.user.hasWorkspace(context);
-    const messages = await this.user.spindle.chat.getMessages(this.chatId, { light: !swipes, ownMetadataOnly: true });
-    this.mirror.setOptions({ swipes });
-    this.mirror.replace(messages);
-    const first = !this.loaded;
-    this.loaded = true;
-    this.setContext(context);
-    if (first)
-      this.core.changedOwner();
-    const scope = this.core.currentScope();
-    if (swipes && scope)
-      this.core.storage.getItem(scope);
-  }
-  setContext(next) {
-    if (JSON.stringify(next) === JSON.stringify(this.context))
-      return;
-    const scope = this.core.currentScope();
-    if (next.presetName !== this.context.presetName)
-      this.request = null;
-    this.context = next;
-    const moved = scope !== this.core.currentScope();
-    if (moved)
-      this.core.changedOwner();
-    else
-      this.core.refresh();
-    if (moved)
-      this.core.compat.emit("PERSONA_CHANGED");
-    this.user.sendContext(this, moved);
-  }
-  tell(event, ...args) {
-    this.core.compat.emit(event, ...args);
-  }
-  put(message) {
-    if (!this.loaded)
-      return true;
-    if (message && typeof message.id === "string" && this.mirror.put(message))
-      return true;
-    this.refreshSoon();
-    return false;
-  }
-  onMessage(message, inserted) {
-    if (!inserted && message?.is_user)
-      this.justSent = message.id;
-    if (inserted)
-      this.refreshSoon();
-    else
-      this.put(message);
-  }
-  onEdited(message) {
-    const read = () => {
-      const now = this.mirror.chat[this.mirror.indexOf(message.id)];
-      return now && `${now.is_system} ${now.mes}`;
-    };
-    const before = read();
-    if (!this.put(message) || this.user.runningIn(this.chatId) || read() === before)
-      return;
-    this.tell("MESSAGE_EDITED", this.mirror.indexOf(message.id));
-  }
-  onSwiped(message, action) {
-    if (!this.put(message))
-      return;
-    const index = this.mirror.indexOf(message.id);
-    if (action === "deleted")
-      this.tell("MESSAGE_SWIPE_DELETED", index);
-    else if (action !== "updated")
-      this.tell("MESSAGE_SWIPED", index);
-    else if (!this.user.runningIn(this.chatId))
-      this.tell("MESSAGE_EDITED", index);
-  }
-  onDeleted(messageId) {
-    if (!this.loaded)
-      return;
-    const shown = this.mirror.indexOf(messageId) >= 0;
-    this.mirror.remove(messageId);
-    if (shown)
-      this.tell("MESSAGE_DELETED", this.mirror.chat.length);
-  }
-  async forHistory() {
-    if (!this.loaded)
-      await this.refresh();
-    return { tags: customBlockTags(this.core.values()), last: this.target("continue", undefined) };
-  }
-  target(type, running, named) {
-    const last = this.mirror.chat.at(-1), id = running?.targetMessageId ?? named;
-    if (id && this.mirror.find(id))
-      return id;
-    return type !== "normal" && last && !last.is_user ? last.lumiId : undefined;
-  }
-  async prompt(messages, given) {
-    const { signal, generationType: type } = given, dry = given.isDryRun === true || given.dryRun === true;
-    const check = () => {
-      if (signal?.aborted)
-        throw new Stopped;
-    };
-    check();
-    const running = dry ? undefined : this.user.runningIn(this.chatId);
-    const choice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? given.characterId ?? this.context.characterId };
-    await this.refresh(dry ? {} : choice);
-    check();
-    const target = this.target(type, running, given.excludeMessageId);
-    const at = this.mirror.indexOf(target);
-    const length = at < 0 || type === "continue" ? this.mirror.chat.length : type === "normal" ? at : at + 1;
-    if (dry) {
-      const context = await this.user.contextOf(this.chatId, choice);
-      if (!context?.presetActive)
-        return { messages };
-      await this.user.loadFor(context);
-      const core = this.makeCore(this.mirror.chat.slice(0, length), () => context, true);
-      try {
-        return await this.write(core, messages, type, target, signal, check);
-      } finally {
-        core.dispose();
-      }
-    }
-    this.mirror.hold(length);
-    try {
-      const result = await this.write(this.core, messages, type, target, signal, check), preset = await this.user.presetOf(this.chatId, choice);
-      const { name1, name2 } = this.core.getContext();
-      if (preset)
-        this.request = this.user.checkRequest(preset, result.messages, name1, name2);
-      return result;
-    } catch (error) {
-      await this.core.compat.emit("GENERATION_STOPPED");
-      throw error;
-    } finally {
-      this.mirror.release();
-    }
-  }
-  async write(core, messages, type, target, signal, check) {
-    const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
-    const unseen = type === "normal" && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
-    if (unseen)
-      chat.length--;
-    try {
-      await compat.emit("GENERATION_STARTED", type, { signal }, false);
-    } finally {
-      if (unseen)
-        chat.push(unseen);
-    }
-    check();
-    const text = await storyInstructions(compat);
-    check();
-    if (text)
-      out.splice(storyPlace(out, type, target), 0, { role: "system", content: text });
-    await hideSecrets(out, type, true);
-    await compat.emit("CHAT_COMPLETION_PROMPT_READY", { chat: out, dryRun: false });
-    await compat.emit("CHAT_COMPLETION_SETTINGS_READY", { type, messages: out });
-    check();
-    const before = new Set(messages), history = new Set(messages.map((message) => message.sourceMessageId).filter(Boolean));
-    const breakdown = out.flatMap((message, messageIndex) => before.has(message) || message.sourceMessageId && history.has(message.sourceMessageId) ? [] : [{ messageIndex, name: "Radiance Within" }]);
-    return { messages: out, breakdown };
-  }
-  async settle(info, outcome, messageId) {
-    const story = STORY_TYPES2.includes(info.type);
-    if (story && this.justSent === info.answers)
-      this.justSent = null;
-    const id = messageId ?? info.targetMessageId ?? (info.type === "continue" ? this.target("continue", undefined) : undefined);
-    if (story && id && !this.mirror.find(id))
-      await this.refresh().catch(() => {});
-    const index = this.mirror.indexOf(id), reply = this.mirror.chat[index];
-    if (outcome === "stopped") {
-      this.request = null;
-      await this.core.compat.emit("GENERATION_STOPPED");
-    }
-    if (story && reply?.mes) {
-      this.core.keepPlayed();
-      await this.core.compat.emit("MESSAGE_RECEIVED", index, info.type);
-    }
-    if (outcome !== "stopped")
-      await this.core.compat.emit("GENERATION_ENDED", this.mirror.chat.length);
-  }
-}
-var isStopped = (error) => error instanceof Stopped;
-
-// src/shared/contract.ts
-var PROTOCOL = 1;
-var IDENTIFIER = "radiance_within";
-var MAX_VALUE = 5000000;
-var TOO_LARGE = "Workspace too large to save. Export a copy.";
-
-// src/shared/parts.ts
-var PART2 = 128 * 1024;
-var AHEAD = 3;
-function cut2(text) {
-  const parts = [];
-  for (let at = 0;at < text.length; ) {
-    let end = Math.min(text.length, at + PART2);
-    if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
-      end--;
-    parts.push(text.slice(at, end));
-    at = end;
-  }
-  return parts;
-}
-
-class PartSender {
-  post;
-  name;
-  patience;
-  queue = [];
-  current = null;
-  timer = null;
-  count = 0;
-  constructor(post, name, patience) {
-    this.post = post;
-    this.name = name;
-    this.patience = patience;
-  }
-  send(message, { replaces, evenNow = false } = {}) {
-    if (replaces) {
-      this.queue = this.queue.filter((older) => !replaces(older));
-      if (evenNow && this.current && replaces(this.current.message))
-        this.stop();
-    }
-    this.queue.push(message);
-    this.next();
-  }
-  holds(match) {
-    return !!this.current && match(this.current.message) || this.queue.some(match);
-  }
-  answer({ id, index }) {
-    const { current } = this;
-    if (!current || current.id !== id)
-      return;
-    if (index < 0) {
-      this.restart();
-      return;
-    }
-    current.heard = Math.min(current.parts.length, Math.max(current.heard, index + 1));
-    if (current.heard < current.parts.length)
-      this.push();
-    else {
-      this.stop();
-      this.next();
-    }
-  }
-  restart() {
-    if (this.current)
-      this.begin(this.current.message, this.current.parts);
-  }
-  clear() {
-    this.queue = [];
-    this.stop();
-  }
-  stop() {
-    this.current = null;
-    if (this.timer)
-      clearTimeout(this.timer);
-    this.timer = null;
-  }
-  next() {
-    while (!this.current && this.queue.length) {
-      const message = this.queue.shift(), text = JSON.stringify(message);
-      if (text.length <= PART2)
-        this.post(message);
-      else
-        this.begin(message, cut2(text));
-    }
-  }
-  begin(message, parts) {
-    this.current = { message, parts, id: `${this.name}:${++this.count}`, sent: 0, heard: 0 };
-    this.push();
-  }
-  push() {
-    const current = this.current;
-    if (this.patience) {
-      if (this.timer)
-        clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.restart(), this.patience);
-    }
-    while (current === this.current && current.sent < current.parts.length && current.sent - current.heard < AHEAD) {
-      const index = current.sent++;
-      this.post({ type: "rw:part", id: current.id, index, count: current.parts.length, text: current.parts[index] });
-    }
-  }
-}
-
-class PartReceiver {
-  answer;
-  longest;
-  id = null;
-  parts = [];
-  length = 0;
-  constructor(answer, longest = Infinity) {
-    this.answer = answer;
-    this.longest = longest;
-  }
-  take({ id, index, count, text }) {
-    if (typeof id !== "string" || typeof text !== "string" || !Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 0 || index >= count)
-      return null;
-    if (index === 0) {
-      this.id = id;
-      this.parts = [];
-      this.length = 0;
-    }
-    if (id !== this.id || index !== this.parts.length) {
-      this.answer({ type: "rw:part-ok", id, index: -1 });
-      return null;
-    }
-    this.length += text.length;
-    if (this.length > this.longest) {
-      this.id = null;
-      this.parts = [];
-      return null;
-    }
-    this.parts.push(text);
-    this.answer({ type: "rw:part-ok", id, index });
-    if (this.parts.length < count)
-      return null;
-    const whole = this.parts.join("");
-    this.id = null;
-    this.parts = [];
-    try {
-      return JSON.parse(whole);
-    } catch {
-      return null;
-    }
-  }
-}
-
-// src/backend/files.ts
-var RECEIPT_PREFIX = "radiance-within:hud-receipt:v1:";
-var SETTINGS_KEY = "radiance-within:port-settings";
-function hashText(text) {
-  const pass = (seed) => {
-    let h = seed >>> 0;
-    for (let i = 0;i < text.length; i++) {
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
-  };
-  return pass(2166136261) + pass(2538058380);
-}
-var safe = (id) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ? id : `x${hashText(id)}${id.length}`;
-var receiptScope = (key) => {
-  if (!key.startsWith(RECEIPT_PREFIX))
-    return null;
-  try {
-    return scopeParts(JSON.parse(key.slice(RECEIPT_PREFIX.length))[0]);
-  } catch {
-    return null;
-  }
-};
-var chatFolder = ([, kind, owner, chat]) => `${kind}-${safe(owner)}/${safe(chat)}`;
-var receiptFolder = (scope) => {
-  const parts = scopeParts(scope);
-  return parts && `receipts/${chatFolder(parts)}/${safe(parts[4])}`;
-};
-function pathOf(key) {
-  const parts = scopeParts(key);
-  if (parts)
-    return `workspaces/${chatFolder(parts)}/${safe(parts[4])}.json`;
-  const receipt = receiptScope(key);
-  if (receipt)
-    return `receipts/${chatFolder(receipt)}/${safe(receipt[4])}/${hashText(key)}.json`;
-  if (key === SETTINGS_KEY)
-    return "settings.json";
-  return `other/${hashText(key)}.json`;
-}
-var SLOWEST = 3000;
-var messageOf = (error) => error instanceof Error ? error.message : String(error);
-
-class UserFiles {
-  spindle;
-  userId;
-  told;
-  unreadable = new Set;
-  jobs = new Map;
-  constructor(spindle2, userId, told = () => {}) {
-    this.spindle = spindle2;
-    this.userId = userId;
-    this.told = told;
-  }
-  get disk() {
-    return this.spindle.userStorage;
-  }
-  parse(text, key) {
-    try {
-      const data = JSON.parse(text);
-      return data?.v === 1 && typeof data.key === "string" && typeof data.value === "string" && Number.isSafeInteger(data.rev) && (key === null || data.key === key) ? { key: data.key, value: data.value, rev: data.rev } : null;
-    } catch {
-      return null;
-    }
-  }
-  async read(key) {
-    const path = pathOf(key), job = this.jobs.get(path);
-    if (job)
-      return job.text === null ? null : this.parse(job.text, key);
-    let text;
-    try {
-      if (await this.disk.exists(path, this.userId))
-        text = await this.disk.read(path, this.userId);
-      else if (await this.disk.exists(`${path}.new`, this.userId)) {
-        const found = this.parse(await this.disk.read(`${path}.new`, this.userId), key);
-        return found;
-      } else
-        return null;
-    } catch (error) {
-      this.spindle.log.error(`Could not read ${path}: ${messageOf(error)}`);
-      this.unreadable.add(path);
-      return { key, value: `Radiance Within could not read the file ${path}: ${messageOf(error)}`, rev: 1 };
-    }
-    const saved = this.parse(text, key);
-    if (saved) {
-      this.unreadable.delete(path);
-      return saved;
-    }
-    this.spindle.log.error(`${path} does not hold what was saved there. It is kept as it is.`);
-    this.unreadable.add(path);
-    return { key, value: text, rev: 1 };
-  }
-  async readFolder(folder) {
-    const found = [];
-    for (const name of await this.list(folder)) {
-      if (!name.endsWith(".json"))
-        continue;
-      try {
-        const saved = this.parse(await this.disk.read(`${folder}/${name}`, this.userId), null);
-        if (saved)
-          found.push(saved);
-      } catch (error) {
-        this.spindle.log.warn(`Could not read ${folder}/${name}: ${messageOf(error)}`);
-      }
-    }
-    return found;
-  }
-  async list(folder) {
-    try {
-      return (await this.disk.list(folder, this.userId)).map((name) => name.replace(/\\/g, "/"));
-    } catch (error) {
-      this.spindle.log.warn(`Could not list ${folder}: ${messageOf(error)}`);
-      return [];
-    }
-  }
-  write(key, value, rev) {
-    const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
-    if (job) {
-      job.text = text;
-      job.wake();
-      return;
-    }
-    const next = { text, done: Promise.resolve(), wake() {} };
-    this.jobs.set(path, next);
-    next.done = this.run(key, path, next);
-  }
-  async run(key, path, job) {
-    await null;
-    for (let failures = 0;; ) {
-      const text = job.text;
-      try {
-        if (this.unreadable.has(path)) {
-          if (await this.disk.exists(path, this.userId))
-            await this.disk.move(path, `${path}.damaged-${Date.now()}`, this.userId);
-          this.unreadable.delete(path);
-        }
-        if (text === null) {
-          await this.disk.delete(path, this.userId);
-          await this.disk.delete(`${path}.new`, this.userId);
-        } else {
-          await this.disk.write(`${path}.new`, text, this.userId);
-          await this.disk.move(`${path}.new`, path, this.userId);
-        }
-      } catch (error) {
-        if (++failures <= 5 || failures % 100 === 0)
-          this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
-        if (job.text !== null)
-          this.told(key, messageOf(error));
-        if (job.text !== text)
-          continue;
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, Math.min(200 * failures * failures, SLOWEST));
-          job.wake = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
-        job.wake = () => {};
-        continue;
-      }
-      if (job.text !== text)
-        continue;
-      if (failures) {
-        this.spindle.log.info(`${path} is saved after all.`);
-        this.told(key, null);
-      }
-      break;
-    }
-    this.jobs.delete(path);
-  }
-  async flush() {
-    while (this.jobs.size)
-      await Promise.all([...this.jobs.values()].map((job) => job.done));
-  }
-  async forget({ chat, character }) {
-    const folderOf = (kind, [owner, folder]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}` : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
-    const waiting = [...this.jobs].filter(([path]) => {
-      const [kind, ...rest] = path.split("/");
-      return folderOf(kind, rest) !== null;
-    }).map(([, job]) => job);
-    for (const job of waiting) {
-      job.text = null;
-      job.wake();
-    }
-    let timer;
-    if (waiting.length)
-      await Promise.race([Promise.all(waiting.map((job) => job.done)), new Promise((resolve) => {
-        timer = setTimeout(resolve, 5000);
-      })]);
-    clearTimeout(timer);
-    for (const kind of ["workspaces", "receipts"]) {
-      const folders = new Set;
-      for (const name of await this.list(kind)) {
-        const folder = folderOf(kind, name.split("/"));
-        if (folder)
-          folders.add(folder);
-      }
-      for (const folder of folders)
-        try {
-          await this.disk.delete(folder, this.userId);
-        } catch (error) {
-          this.spindle.log.warn(`Could not remove ${folder}: ${messageOf(error)}`);
-        }
-    }
-  }
-}
-
-// upstream/native-active-lore.js
-var LIMITS4 = Object.freeze({ entries: 200, content: 6000, recent: 12, title: 240 });
-var isRecord17 = (value) => value && typeof value === "object" && !Array.isArray(value);
-var fold17 = (value) => String(value ?? "").toLowerCase();
-function pickEntries(book, entries, recentText, { scope = "global", limit = LIMITS4.entries } = {}) {
-  const text = fold17(recentText);
-  const picked = [];
-  for (const entry of entries) {
-    if (picked.length >= limit)
-      break;
-    if (!isRecord17(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
-      continue;
-    const keys = [...Array.isArray(entry.key) ? entry.key : [], ...Array.isArray(entry.keysecondary) ? entry.keysecondary : []].filter((key) => typeof key === "string" && key.trim());
-    const applies = scope === "persona" || entry.constant === true || keys.some((key) => !/^\/.*\/[a-z]*$/i.test(key) && text.includes(fold17(key.trim())));
-    if (!applies)
-      continue;
-    picked.push({ id: `uid-${entry.uid}`, title: String(entry.comment || keys[0] || `Entry ${entry.uid}`).slice(0, LIMITS4.title), keys: keys.slice(0, 16), content: entry.content.slice(0, LIMITS4.content), enabled: true });
-  }
-  return picked;
-}
-
-// src/backend/lore.ts
-var LIMITS5 = { entries: 200, recent: 12, page: 200, scanned: 5000 };
-async function readActiveLore(spindle2, userId, context, chat) {
-  const books = new Map;
-  const add = (id, scope) => {
-    if (typeof id === "string" && id && !books.has(id))
-      books.set(id, scope);
-  };
-  const from = async (read) => {
-    try {
-      await read();
-    } catch {}
-  };
-  await from(async () => {
-    if (context.personaId)
-      add((await spindle2.personas.get(context.personaId, userId))?.attached_world_book_id, "persona");
-  });
-  await from(async () => {
-    const ids = context.chatId ? (await spindle2.chats.get(context.chatId, userId))?.metadata.chat_world_book_ids : null;
-    if (Array.isArray(ids))
-      for (const id of ids)
-        add(id, "chat");
-  });
-  const own = context.groupId === null ? context.characterId : null;
-  if (own)
-    await from(async () => {
-      for (const book of (await spindle2.characters.get(own, userId))?.world_book_ids ?? [])
-        add(book, "character");
-    });
-  await from(async () => {
-    for (const id of await spindle2.world_books.getGlobal(userId))
-      add(id, "global");
-  });
-  const keys = (entry, list) => entry.use_regex ? list.map((key) => /^\/.*\/[a-z]*$/i.test(key) ? key : `/${key}/`) : list;
-  const recent = chat.slice(-LIMITS5.recent).map((message) => message.mes).join(`
-`);
-  const result = [];
-  let left = LIMITS5.entries;
-  for (const [id, scope] of books) {
-    if (left <= 0)
-      break;
-    await from(async () => {
-      const book = await spindle2.world_books.get(id, userId);
-      if (!book)
-        return;
-      const entries = [];
-      while (entries.length < LIMITS5.scanned) {
-        const { data, total } = await spindle2.world_books.entries.list(id, { limit: LIMITS5.page, offset: entries.length, userId });
-        entries.push(...data);
-        if (!data.length || entries.length >= total)
-          break;
-      }
-      const picked = pickEntries(book.name, entries.map((entry) => ({ ...entry, disable: entry.disabled, key: keys(entry, entry.key), keysecondary: keys(entry, entry.keysecondary) })), recent, { scope, limit: left });
-      left -= picked.length;
-      if (picked.length)
-        result.push({ id: `lv-${scope}-${id}`.slice(0, 100), name: `${book.name} (Lumiverse, ${scope})`, scope, mode: "included", active: true, entries: picked });
-    });
-  }
-  return { books: result };
-}
 // upstream/release/Radiance Within Holo Alpha 1.json
 var Radiance_Within_Holo_Alpha_1_default = {
   prompts: [
@@ -29040,6 +28201,12 @@ var spindle_default = {
   minimum_lumiverse_version: "1.3.0"
 };
 
+// src/shared/contract.ts
+var PROTOCOL = 1;
+var IDENTIFIER = "radiance_within";
+var MAX_VALUE = 5000000;
+var TOO_LARGE = "Workspace too large to save. Export a copy.";
+
 // src/backend/preset.ts
 var shippedPresets = Object.freeze({
   "Radiance Within Holo Alpha 1": Radiance_Within_Holo_Alpha_1_default,
@@ -29060,7 +28227,7 @@ var MARKERS = {
   dialogueExamples: ["dialogue_examples", "Example Messages"],
   main: ["main_prompt", "Main Prompt"],
   enhanceDefinitions: ["enhance_definitions", "Enhance Definitions"],
-  jailbreak: ["jailbreak", "Post-History Instructions"],
+  jailbreak: ["post_history_instructions", "Post-History Instructions"],
   nsfw: ["nsfw_prompt", "NSFW Prompt"]
 };
 var STRUCTURAL = new Set([
@@ -29071,7 +28238,8 @@ var STRUCTURAL = new Set([
   "char_personality",
   "persona_description",
   "scenario",
-  "dialogue_examples"
+  "dialogue_examples",
+  "post_history_instructions"
 ]);
 var SAMPLERS = {
   enabled: true,
@@ -29190,15 +28358,19 @@ var releaseOf = ({ name }) => names2.includes(name) ? name : null;
 function fingerprint(preset) {
   const text = (value) => String(value ?? "").replace(/\r\n?/g, `
 `);
-  const blocks = (preset.prompt_order ?? []).map((block) => [
-    block.marker ?? null,
-    block.marker && STRUCTURAL.has(block.marker) ? "" : text(block.content),
-    block.marker ? "" : block.role ?? "system",
-    optional.has(block.id) ? "optional" : block.enabled !== false,
-    block.marker ? "" : block.position ?? "pre_history",
-    block.position === "in_history" ? block.depth ?? 0 : 0,
-    block.injectionTrigger ?? []
-  ]);
+  const blocks = (preset.prompt_order ?? []).map((block) => {
+    const marker = block.marker === "jailbreak" && !block.content ? "post_history_instructions" : block.marker ?? null;
+    return [
+      marker,
+      marker && STRUCTURAL.has(marker) ? "" : text(block.content),
+      marker ? "" : block.role ?? "system",
+      optional.has(block.id) ? "optional" : block.enabled !== false,
+      marker ? "" : block.position ?? "pre_history",
+      block.position === "in_history" ? block.depth ?? 0 : 0,
+      block.injectionTrigger ?? [],
+      block.characterTagTrigger ?? []
+    ];
+  });
   const behavior = { ...BEHAVIOR, ...preset.prompts?.promptBehavior };
   const completion = { ...COMPLETION, ...preset.prompts?.completionSettings };
   return JSON.stringify([
@@ -29223,12 +28395,22 @@ async function presetEdited(spindle2, userId, presetId) {
   const preset = await spindle2.presets.get(presetId, userId);
   return !!preset && isRadiancePreset(preset) && differs(preset);
 }
-function checkRequest(preset, messages, user, char) {
+function sentAs(preset, states = {}) {
+  return {
+    system: preset?.prompts?.completionSettings?.useSystemPrompt === false ? "user" : "system",
+    order: (preset?.prompt_order ?? []).map((block) => ({ identifier: block.id, enabled: states[block.id] ?? block.enabled !== false }))
+  };
+}
+function checkRequest(preset, messages, user, char, states = {}) {
   const release = releaseOf(preset);
   if (!release)
     return null;
-  const order = (preset.prompt_order ?? []).map((block) => ({ identifier: block.id, enabled: block.enabled !== false }));
-  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section) => ({ ...section, content: section.content.trim() }));
+  const { system, order } = sentAs(preset, states);
+  const sections = releaseSections(shippedPresets[release], { prompt_order: [{ order }] }).map((section) => ({
+    ...section,
+    content: section.content.trim(),
+    role: section.role === "user" || section.role === "assistant" ? section.role : system
+  }));
   const checked = inspectMessages(messages, sections, user, true, char);
   return { state: checked.ok ? "complete" : "incomplete", ...checked, mode: "release" };
 }
@@ -29239,6 +28421,18 @@ async function listAll(spindle2, userId) {
     all.push(...data);
     if (!data.length || all.length >= total)
       return all;
+  }
+}
+async function bringUpToDate(spindle2, userId, preset) {
+  if (!preset.prompt_order.some((block) => block.marker === "jailbreak"))
+    return;
+  try {
+    await spindle2.presets.update(preset.id, {
+      expected_cache_revision: preset.cache_revision,
+      prompt_order: preset.prompt_order.map((block) => block.marker === "jailbreak" ? { ...block, marker: "post_history_instructions", isLocked: true } : block)
+    }, userId);
+  } catch (error) {
+    spindle2.log.warn(`Could not bring the preset up to date: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 async function install(spindle2, userId, { restore, name, presetId }) {
@@ -29253,7 +28447,10 @@ async function install(spindle2, userId, { restore, name, presetId }) {
   }
   if (!restore) {
     const found = preferred ?? copies.find((preset) => !differs(preset)) ?? copies[0];
-    return { state: differs(found) ? "changed" : "selected", presetId: found.id };
+    if (differs(found))
+      return { state: "changed", presetId: found.id };
+    await bringUpToDate(spindle2, userId, found);
+    return { state: "selected", presetId: found.id };
   }
   const target = preferred ?? copies[0];
   const markerIds = new Map((target.prompt_order ?? []).filter((block) => block.marker).map((block) => [block.marker, block.id]));
@@ -29263,7 +28460,10 @@ async function install(spindle2, userId, { restore, name, presetId }) {
     Object.assign(completion, { [key]: COMPLETION[key] });
   await spindle2.presets.update(target.id, {
     expected_cache_revision: target.cache_revision,
-    prompt_order: fresh.prompt_order.map((block) => ({ ...block, id: block.marker && markerIds.get(block.marker) || block.id })),
+    prompt_order: fresh.prompt_order.map((block) => ({
+      ...block,
+      id: block.marker && (markerIds.get(block.marker) ?? (block.marker === "post_history_instructions" ? markerIds.get("jailbreak") : undefined)) || block.id
+    })),
     prompts: {
       advancedSettings: ADVANCED,
       ...prompts,
@@ -29284,12 +28484,890 @@ function installPreset(spindle2, userId, options = {}) {
   return result;
 }
 
+// upstream/history-filter.js
+var CLOSER2 = new RegExp(`</(?:${ALL_HIDDEN_TAGS.join("|")})>`, "i");
+var escape3 = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var safeTag = (tag) => typeof tag === "string" && /^[A-Za-z][\w-]{0,60}$/.test(tag);
+function stripHiddenHistory(chat, type, extraTags = []) {
+  if (!Array.isArray(chat))
+    return 0;
+  const known = new Set(ALL_HIDDEN_TAGS.map((tag) => tag.toLowerCase()));
+  const extra = [...new Set((Array.isArray(extraTags) ? extraTags : []).filter(safeTag))].filter((tag) => !known.has(tag.toLowerCase()));
+  const closer = extra.length ? new RegExp(`</(?:${[...ALL_HIDDEN_TAGS, ...extra.map(escape3)].join("|")})>`, "i") : CLOSER2;
+  const keep = type === "continue" ? chat.length - 1 : -1;
+  let changed = 0;
+  for (let index = 0;index < chat.length; index++) {
+    const message = chat[index];
+    if (index === keep || !message || typeof message !== "object" || message.is_user || typeof message.mes !== "string" || !closer.test(message.mes))
+      continue;
+    let mes = withoutHiddenBlocks(message.mes, { tagComments: false });
+    if (extra.length) {
+      for (const place of extra.flatMap((tag) => ownTagPlaces(mes, tag)).sort((a, b) => b.start - a.start))
+        if (place.end <= mes.length)
+          mes = `${mes.slice(0, place.start)}
+${mes.slice(place.end)}`;
+      mes = mes.replace(/<!--\s*-->/g, `
+`).replace(/<Blocks>\s*<\/Blocks>/g, `
+`);
+    }
+    mes = mes.replace(/[ \t]+\n/g, `
+`).replace(/\n{3,}/g, `
+
+`).trim();
+    if (mes === message.mes)
+      continue;
+    chat[index] = { ...message, mes };
+    changed++;
+  }
+  return changed;
+}
+var SECRET_NAMES = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
+var SECRET_TAG = new RegExp(`<\\s?(\\/?)\\s?(?:${SECRET_NAMES})\\b[^<>]{0,80}>|<!--|-->`, "gi");
+var HAS_SECRET = new RegExp(`<\\s?(?:${SECRET_NAMES})\\b`, "i");
+var SECRET_LINE = /^[\s>*\u2022_#\d.)-]*(?:clue|learn(?:ed|t)?\b\s*(?::|T?\d)|truth|hidden from|comes? out|what it changes|T\d|planted|aware|attended|dismissed|S\d|reply \d|(?:kind|what|when|known|changes it|what can change it)\s*:|(?:new|changed|off-?screen|ended|removed|not true|tie|tone|why|how|since|what connects them|what happened|person|(?:dis)?likes|wants|nature)\s*:|[^|\n]{1,90}(?:&|\u2194|\band\b)[^|\n]{1,90}\|)/i;
+function withoutSecretBlocks(text) {
+  if (typeof text !== "string" || !HAS_SECRET.test(text))
+    return text;
+  const marks = [...text.matchAll(SECRET_TAG)];
+  let result = "", last = 0;
+  for (let i = 0;i < marks.length; i++) {
+    const mark = marks[i], next = marks[i + 1];
+    if (mark.index < last || mark[0] === "<!--" || mark[0] === "-->" || mark[1])
+      continue;
+    let end = mark.index + mark[0].length;
+    if (next && next[1])
+      end = next.index + next[0].length;
+    else if (next?.[0] === "-->")
+      end = next.index;
+    else
+      for (const line of text.slice(end, next?.index).split(/(?<=\n)/)) {
+        if (/chatter/i.test(mark[0]) ? !line.trim() && end > mark.index + mark[0].length + 1 : line.trim() && !SECRET_LINE.test(line))
+          break;
+        end += line.length;
+      }
+    result += text.slice(last, mark.index) + `
+`;
+    last = end;
+  }
+  return last ? (result + text.slice(last)).replace(/<!--\s*-->/g, `
+`).replace(/\n{3,}/g, `
+
+`) : text;
+}
+var ourPrompt = (text) => typeof text === "string" && (text.includes(BLOCK_PLACEMENT) || /^<Current_Relations>\nLove interests and couples among /m.test(text));
+var textsOf = (message) => typeof message?.content === "string" ? [message.content] : Array.isArray(message?.content) ? message.content.map((part) => part?.text) : [];
+function attachSecretFilter({ getContext, isActive = async () => true }) {
+  const { eventSource, eventTypes, event_types } = getContext(), types = eventTypes ?? event_types, listeners = [];
+  const on = (key, fn) => {
+    if (types?.[key]) {
+      listeners.push([types[key], fn]);
+      eventSource.on(types[key], fn);
+    }
+  };
+  let story = false;
+  on("GENERATION_STARTED", (type, options, dryRun) => {
+    if (dryRun !== true && (!type || ["normal", "swipe", "regenerate", "continue"].includes(type)) && !options?.quiet_prompt)
+      story = true;
+  });
+  for (const key of ["GENERATION_ENDED", "GENERATION_STOPPED", "CHAT_CHANGED"])
+    on(key, () => {
+      story = false;
+    });
+  const leave = async (texts) => texts.some(ourPrompt) || story && await Promise.resolve(isActive()).catch(() => false) !== true;
+  on("CHAT_COMPLETION_PROMPT_READY", async (data) => {
+    if (!Array.isArray(data?.chat) || await leave(data.chat.flatMap(textsOf)))
+      return;
+    for (const message of data.chat) {
+      if (typeof message?.content === "string") {
+        const text = withoutSecretBlocks(message.content);
+        if (text !== message.content)
+          message.content = text;
+      } else if (Array.isArray(message?.content)) {
+        for (const part of message.content)
+          if (typeof part?.text === "string")
+            part.text = withoutSecretBlocks(part.text);
+      }
+    }
+  });
+  on("GENERATE_AFTER_COMBINE_PROMPTS", async (data) => {
+    if (typeof data?.prompt === "string" && !await leave([data.prompt]))
+      data.prompt = withoutSecretBlocks(data.prompt);
+  });
+  return () => {
+    for (const [type, fn] of listeners)
+      (eventSource.removeListener ?? eventSource.off).call(eventSource, type, fn);
+  };
+}
+
+// src/backend/prompt.ts
+var STORY_TYPES2 = ["normal", "swipe", "regenerate", "continue"];
+function strip(text, tags) {
+  const chat = [{ is_user: false, mes: text }];
+  return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
+}
+function stripHistory(messages, tags, keep) {
+  const out = [];
+  for (const message of messages) {
+    if (!message.__isChatHistory || message.role === "user" || keep !== undefined && message.sourceMessageId === keep) {
+      out.push(message);
+      continue;
+    }
+    if (typeof message.content === "string") {
+      const content = strip(message.content, tags);
+      if (content === message.content)
+        out.push(message);
+      else if (content)
+        out.push({ ...message, content });
+    } else {
+      let changed = false;
+      const content = message.content.flatMap((part) => {
+        if (part.type !== "text")
+          return [part];
+        const text = strip(part.text, tags);
+        if (text === part.text)
+          return [part];
+        changed = true;
+        return text ? [{ ...part, text }] : [];
+      });
+      if (!changed)
+        out.push(message);
+      else if (content.length)
+        out.push({ ...message, content });
+    }
+  }
+  return out;
+}
+async function hideSecrets(messages, type, active) {
+  const eventSource = new EventSource, host = { eventSource, eventTypes };
+  attachSecretFilter({ getContext: () => host, isActive: async () => active });
+  await eventSource.emit(eventTypes.GENERATION_STARTED, type, {}, false);
+  await eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun: false });
+}
+function storyPlace(messages, type, continued) {
+  const last = messages.findLastIndex((message) => message.__isChatHistory === true);
+  if (last >= 0)
+    return type === "continue" && messages[last].role === "assistant" && messages[last].sourceMessageId === continued ? last : last + 1;
+  const reply = type === "continue" ? messages.findLastIndex((message) => message.role === "assistant") : -1;
+  return reply >= 0 ? reply : messages.length;
+}
+
+// src/backend/chat-session.ts
+class Stopped extends Error {
+}
+
+class ChatSession {
+  user;
+  chatId;
+  mirror;
+  core;
+  context;
+  usedAt = Date.now();
+  request = null;
+  queue = Promise.resolve();
+  waiting = 0;
+  timer = null;
+  loaded = false;
+  justSent = null;
+  disposed = false;
+  constructor(user, chatId, context) {
+    this.user = user;
+    this.chatId = chatId;
+    this.context = context;
+    this.mirror = new ChatMirror({}, (from) => user.sendMessages(this, from));
+    this.core = this.makeCore(this.mirror.chat, () => this.context);
+  }
+  makeCore(chat, context, dry = false) {
+    const { user } = this;
+    const settings = dry ? structuredClone(user.settings) : null;
+    return createCore({
+      chat,
+      context,
+      store: dry ? createStore(user.store.entries()) : user.store,
+      settings: () => settings ?? user.settings,
+      saveSettings: () => {
+        if (!dry)
+          user.settingsChanged();
+      },
+      innerChatter: () => user.innerChatter(context().presetName),
+      onUpdate: () => {
+        if (!dry)
+          user.sendUpdated(this);
+      },
+      lightPage: () => user.settings.lightPage === true,
+      onError: (event, error) => user.warn(`A tracker failed on ${event}`, error)
+    });
+  }
+  get idle() {
+    return this.waiting === 0 && !this.timer;
+  }
+  dispose() {
+    this.disposed = true;
+    if (this.timer)
+      clearTimeout(this.timer);
+    this.core.dispose();
+  }
+  run(task) {
+    this.waiting++;
+    this.usedAt = Date.now();
+    const result = this.queue.then(task);
+    this.queue = result.catch(() => {}).finally(() => {
+      this.waiting--;
+      this.usedAt = Date.now();
+    });
+    return result;
+  }
+  refreshSoon() {
+    if (this.timer || this.disposed)
+      return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.run(() => this.refresh()).catch((error) => this.user.warn("Could not read the chat again", error));
+    }, 300);
+  }
+  async refresh(choice = {}) {
+    const context = await this.user.contextOf(this.chatId, { speaker: this.context.characterId, ...choice });
+    if (!context)
+      throw new Error("This chat cannot be read.");
+    await this.user.loadFor(context);
+    const swipes = !!context.branchedFrom && !this.user.hasWorkspace(context);
+    const messages = await this.user.spindle.chat.getMessages(this.chatId, { light: !swipes, ownMetadataOnly: true });
+    this.mirror.setOptions({ swipes });
+    this.mirror.replace(messages);
+    const first = !this.loaded;
+    this.loaded = true;
+    this.setContext(context);
+    if (first)
+      this.core.changedOwner();
+    const scope = this.core.currentScope();
+    if (swipes && scope)
+      this.core.storage.getItem(scope);
+  }
+  setContext(next) {
+    if (JSON.stringify(next) === JSON.stringify(this.context))
+      return;
+    const scope = this.core.currentScope();
+    if (next.presetName !== this.context.presetName)
+      this.request = null;
+    this.context = next;
+    const moved = scope !== this.core.currentScope();
+    if (moved)
+      this.core.changedOwner();
+    else
+      this.core.refresh();
+    if (moved)
+      this.core.compat.emit("PERSONA_CHANGED");
+    this.user.sendContext(this, moved);
+  }
+  tell(event, ...args) {
+    this.core.compat.emit(event, ...args);
+  }
+  put(message) {
+    if (!this.loaded)
+      return true;
+    if (message && typeof message.id === "string" && this.mirror.put(message))
+      return true;
+    this.refreshSoon();
+    return false;
+  }
+  onMessage(message, inserted) {
+    if (!inserted && message?.is_user)
+      this.justSent = message.id;
+    if (inserted)
+      this.refreshSoon();
+    else
+      this.put(message);
+  }
+  onEdited(message) {
+    const read = () => {
+      const now = this.mirror.chat[this.mirror.indexOf(message.id)];
+      return now && `${now.is_system} ${now.mes}`;
+    };
+    const before = read();
+    if (!this.put(message) || this.user.runningIn(this.chatId) || read() === before)
+      return;
+    this.tell("MESSAGE_EDITED", this.mirror.indexOf(message.id));
+  }
+  onSwiped(message, action) {
+    if (!this.put(message))
+      return;
+    const index = this.mirror.indexOf(message.id);
+    if (action === "deleted")
+      this.tell("MESSAGE_SWIPE_DELETED", index);
+    else if (action !== "updated")
+      this.tell("MESSAGE_SWIPED", index);
+    else if (!this.user.runningIn(this.chatId))
+      this.tell("MESSAGE_EDITED", index);
+  }
+  onDeleted(messageId) {
+    if (!this.loaded)
+      return;
+    const shown = this.mirror.indexOf(messageId) >= 0;
+    this.mirror.remove(messageId);
+    if (shown)
+      this.tell("MESSAGE_DELETED", this.mirror.chat.length);
+  }
+  async forHistory() {
+    if (!this.loaded)
+      await this.refresh();
+    return { tags: customBlockTags(this.core.values()), last: this.target("continue", undefined) };
+  }
+  target(type, running, named) {
+    const last = this.mirror.chat.at(-1), id = running?.targetMessageId ?? named;
+    if (id && this.mirror.find(id))
+      return id;
+    return type !== "normal" && last && !last.is_user ? last.lumiId : undefined;
+  }
+  async prompt(messages, given) {
+    const { signal, generationType: type } = given, dry = given.isDryRun === true || given.dryRun === true;
+    const check = () => {
+      if (signal?.aborted)
+        throw new Stopped;
+    };
+    check();
+    const running = dry ? undefined : this.user.runningIn(this.chatId);
+    const choice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? given.characterId ?? this.context.characterId };
+    await this.refresh(dry ? {} : choice);
+    check();
+    const target = this.target(type, running, given.excludeMessageId);
+    const at = this.mirror.indexOf(target);
+    const length = at < 0 || type === "continue" ? this.mirror.chat.length : type === "normal" ? at : at + 1;
+    if (dry) {
+      const context = await this.user.contextOf(this.chatId, choice);
+      if (!context?.presetActive)
+        return { messages };
+      await this.user.loadFor(context);
+      const { system } = sentAs((await this.user.presetOf(this.chatId, choice))?.preset);
+      const core = this.makeCore(this.mirror.chat.slice(0, length), () => context, true);
+      try {
+        return await this.write(core, messages, type, target, signal, check, { dry, system, characterId: context.characterId });
+      } finally {
+        core.dispose();
+      }
+    }
+    this.mirror.hold(length);
+    try {
+      const preset = await this.user.presetOf(this.chatId, choice);
+      const states = preset?.preset ? this.user.blockStates(this.chatId, preset.id) : Promise.resolve({});
+      const result = await this.write(this.core, messages, type, target, signal, check, { dry, system: sentAs(preset?.preset).system, characterId: this.context.characterId });
+      const { name1, name2 } = this.core.getContext();
+      if (preset)
+        this.checkWhenKnown(preset, result.messages, name1, name2, states, signal);
+      return result;
+    } catch (error) {
+      await this.core.compat.emit("GENERATION_STOPPED");
+      throw error;
+    } finally {
+      this.mirror.release();
+    }
+  }
+  checkWhenKnown(preset, messages, user, char, states, signal) {
+    const built = structuredClone(messages), waiting = { state: "unverified" };
+    this.request = waiting;
+    states.then((found) => {
+      if (this.disposed || signal?.aborted || this.request !== waiting)
+        return;
+      this.request = this.user.checkRequest(preset, built, user, char, found);
+      this.user.sendUpdated(this);
+    }).catch((error) => this.user.warn("Could not check the request", error));
+  }
+  async write(core, messages, type, target, signal, check, { dry, system, characterId }) {
+    const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
+    const unseen = type === "normal" && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
+    if (unseen)
+      chat.length--;
+    try {
+      await compat.emit("GENERATION_STARTED", type, { signal }, false);
+    } finally {
+      if (unseen)
+        chat.push(unseen);
+    }
+    check();
+    const replaced = (type === "swipe" || type === "regenerate") && chat.at(-1)?.lumiId === target;
+    const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry, signal);
+    check();
+    if (text)
+      out.splice(storyPlace(out, type, target), 0, { role: "system", content: text });
+    await hideSecrets(out, type, true);
+    await compat.emit("CHAT_COMPLETION_PROMPT_READY", { chat: out, dryRun: false });
+    await compat.emit("CHAT_COMPLETION_SETTINGS_READY", { type, messages: out });
+    check();
+    const before = new Set(messages);
+    if (system !== "system")
+      out.forEach((message, at) => {
+        if (message.role === "system" && !before.has(message))
+          out[at] = { ...message, role: system };
+      });
+    const history = new Set(messages.map((message) => message.sourceMessageId).filter(Boolean));
+    const breakdown = out.flatMap((message, messageIndex) => before.has(message) || message.sourceMessageId && history.has(message.sourceMessageId) ? [] : [{ messageIndex, name: "Radiance Within" }]);
+    return { messages: out, breakdown };
+  }
+  async settle(info, outcome, messageId) {
+    const story = STORY_TYPES2.includes(info.type);
+    if (story && this.justSent === info.answers)
+      this.justSent = null;
+    const id = messageId ?? info.targetMessageId ?? (info.type === "continue" ? this.target("continue", undefined) : undefined);
+    if (story && id && !this.mirror.find(id))
+      await this.refresh().catch(() => {});
+    const index = this.mirror.indexOf(id), reply = this.mirror.chat[index];
+    if (outcome === "stopped") {
+      this.request = null;
+      await this.core.compat.emit("GENERATION_STOPPED");
+    }
+    if (story && reply?.mes) {
+      this.core.keepPlayed();
+      await this.core.compat.emit("MESSAGE_RECEIVED", index, info.type);
+    }
+    if (outcome !== "stopped")
+      await this.core.compat.emit("GENERATION_ENDED", this.mirror.chat.length);
+  }
+}
+var isStopped = (error) => error instanceof Stopped;
+
+// src/shared/parts.ts
+var PART2 = 128 * 1024;
+var AHEAD = 3;
+function cut2(text) {
+  const parts = [];
+  for (let at = 0;at < text.length; ) {
+    let end = Math.min(text.length, at + PART2);
+    if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
+      end--;
+    parts.push(text.slice(at, end));
+    at = end;
+  }
+  return parts;
+}
+
+class PartSender {
+  post;
+  name;
+  patience;
+  queue = [];
+  current = null;
+  timer = null;
+  count = 0;
+  constructor(post, name, patience) {
+    this.post = post;
+    this.name = name;
+    this.patience = patience;
+  }
+  send(message, { replaces, evenNow = false } = {}) {
+    if (replaces) {
+      this.queue = this.queue.filter((older) => !replaces(older));
+      if (evenNow && this.current && replaces(this.current.message))
+        this.stop();
+    }
+    this.queue.push(message);
+    this.next();
+  }
+  holds(match) {
+    return !!this.current && match(this.current.message) || this.queue.some(match);
+  }
+  answer({ id, index }) {
+    const { current } = this;
+    if (!current || current.id !== id)
+      return;
+    if (index < 0) {
+      this.restart();
+      return;
+    }
+    current.heard = Math.min(current.parts.length, Math.max(current.heard, index + 1));
+    if (current.heard < current.parts.length)
+      this.push();
+    else {
+      this.stop();
+      this.next();
+    }
+  }
+  restart() {
+    if (this.current)
+      this.begin(this.current.message, this.current.parts);
+  }
+  clear() {
+    this.queue = [];
+    this.stop();
+  }
+  stop() {
+    this.current = null;
+    if (this.timer)
+      clearTimeout(this.timer);
+    this.timer = null;
+  }
+  next() {
+    while (!this.current && this.queue.length) {
+      const message = this.queue.shift(), text = JSON.stringify(message);
+      if (text.length <= PART2)
+        this.post(message);
+      else
+        this.begin(message, cut2(text));
+    }
+  }
+  begin(message, parts) {
+    this.current = { message, parts, id: `${this.name}:${++this.count}`, sent: 0, heard: 0 };
+    this.push();
+  }
+  push() {
+    const current = this.current;
+    if (this.patience) {
+      if (this.timer)
+        clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.restart(), this.patience);
+    }
+    while (current === this.current && current.sent < current.parts.length && current.sent - current.heard < AHEAD) {
+      const index = current.sent++;
+      this.post({ type: "rw:part", id: current.id, index, count: current.parts.length, text: current.parts[index] });
+    }
+  }
+}
+
+class PartReceiver {
+  answer;
+  longest;
+  id = null;
+  parts = [];
+  length = 0;
+  constructor(answer, longest = Infinity) {
+    this.answer = answer;
+    this.longest = longest;
+  }
+  take({ id, index, count, text }) {
+    if (typeof id !== "string" || typeof text !== "string" || !Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 0 || index >= count)
+      return null;
+    if (index === 0) {
+      this.id = id;
+      this.parts = [];
+      this.length = 0;
+    }
+    if (id !== this.id || index !== this.parts.length) {
+      this.answer({ type: "rw:part-ok", id, index: -1 });
+      return null;
+    }
+    this.length += text.length;
+    if (this.length > this.longest) {
+      this.id = null;
+      this.parts = [];
+      return null;
+    }
+    this.parts.push(text);
+    this.answer({ type: "rw:part-ok", id, index });
+    if (this.parts.length < count)
+      return null;
+    const whole = this.parts.join("");
+    this.id = null;
+    this.parts = [];
+    try {
+      return JSON.parse(whole);
+    } catch {
+      return null;
+    }
+  }
+}
+
+// src/backend/files.ts
+var RECEIPT_PREFIX = "radiance-within:hud-receipt:v1:";
+var SETTINGS_KEY = "radiance-within:port-settings";
+function hashText(text) {
+  const pass = (seed) => {
+    let h = seed >>> 0;
+    for (let i = 0;i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  return pass(2166136261) + pass(2538058380);
+}
+var safe = (id) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ? id : `x${hashText(id)}${id.length}`;
+var receiptScope = (key) => {
+  if (!key.startsWith(RECEIPT_PREFIX))
+    return null;
+  try {
+    return scopeParts(JSON.parse(key.slice(RECEIPT_PREFIX.length))[0]);
+  } catch {
+    return null;
+  }
+};
+var chatFolder = ([, kind, owner, chat]) => `${kind}-${safe(owner)}/${safe(chat)}`;
+var receiptFolder = (scope) => {
+  const parts = scopeParts(scope);
+  return parts && `receipts/${chatFolder(parts)}/${safe(parts[4])}`;
+};
+function pathOf(key) {
+  const parts = scopeParts(key);
+  if (parts)
+    return `workspaces/${chatFolder(parts)}/${safe(parts[4])}.json`;
+  const receipt = receiptScope(key);
+  if (receipt)
+    return `receipts/${chatFolder(receipt)}/${safe(receipt[4])}/${hashText(key)}.json`;
+  if (key === SETTINGS_KEY)
+    return "settings.json";
+  return `other/${hashText(key)}.json`;
+}
+var SLOWEST = 3000;
+var messageOf = (error) => error instanceof Error ? error.message : String(error);
+
+class UserFiles {
+  spindle;
+  userId;
+  told;
+  unreadable = new Set;
+  jobs = new Map;
+  constructor(spindle2, userId, told = () => {}) {
+    this.spindle = spindle2;
+    this.userId = userId;
+    this.told = told;
+  }
+  get disk() {
+    return this.spindle.userStorage;
+  }
+  parse(text, key) {
+    try {
+      const data = JSON.parse(text);
+      return data?.v === 1 && typeof data.key === "string" && typeof data.value === "string" && Number.isSafeInteger(data.rev) && (key === null || data.key === key) ? { key: data.key, value: data.value, rev: data.rev } : null;
+    } catch {
+      return null;
+    }
+  }
+  async read(key) {
+    const path = pathOf(key), job = this.jobs.get(path);
+    if (job)
+      return job.text === null ? null : this.parse(job.text, key);
+    let text;
+    try {
+      if (await this.disk.exists(path, this.userId))
+        text = await this.disk.read(path, this.userId);
+      else if (await this.disk.exists(`${path}.new`, this.userId)) {
+        const found = this.parse(await this.disk.read(`${path}.new`, this.userId), key);
+        return found;
+      } else
+        return null;
+    } catch (error) {
+      this.spindle.log.error(`Could not read ${path}: ${messageOf(error)}`);
+      this.unreadable.add(path);
+      return { key, value: `Radiance Within could not read the file ${path}: ${messageOf(error)}`, rev: 1 };
+    }
+    const saved = this.parse(text, key);
+    if (saved) {
+      this.unreadable.delete(path);
+      return saved;
+    }
+    this.spindle.log.error(`${path} does not hold what was saved there. It is kept as it is.`);
+    this.unreadable.add(path);
+    return { key, value: text, rev: 1 };
+  }
+  async readFolder(folder) {
+    const found = [];
+    for (const name of await this.list(folder)) {
+      if (!name.endsWith(".json"))
+        continue;
+      try {
+        const saved = this.parse(await this.disk.read(`${folder}/${name}`, this.userId), null);
+        if (saved)
+          found.push(saved);
+      } catch (error) {
+        this.spindle.log.warn(`Could not read ${folder}/${name}: ${messageOf(error)}`);
+      }
+    }
+    return found;
+  }
+  async list(folder) {
+    try {
+      return (await this.disk.list(folder, this.userId)).map((name) => name.replace(/\\/g, "/"));
+    } catch (error) {
+      this.spindle.log.warn(`Could not list ${folder}: ${messageOf(error)}`);
+      return [];
+    }
+  }
+  write(key, value, rev) {
+    const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
+    if (job) {
+      job.text = text;
+      job.wake();
+      return;
+    }
+    const next = { text, done: Promise.resolve(), wake() {} };
+    this.jobs.set(path, next);
+    next.done = this.run(key, path, next);
+  }
+  async run(key, path, job) {
+    await null;
+    for (let failures = 0;; ) {
+      const text = job.text;
+      try {
+        if (this.unreadable.has(path)) {
+          if (await this.disk.exists(path, this.userId))
+            await this.disk.move(path, `${path}.damaged-${Date.now()}`, this.userId);
+          this.unreadable.delete(path);
+        }
+        if (text === null) {
+          await this.disk.delete(path, this.userId);
+          await this.disk.delete(`${path}.new`, this.userId);
+        } else {
+          await this.disk.write(`${path}.new`, text, this.userId);
+          await this.disk.move(`${path}.new`, path, this.userId);
+        }
+      } catch (error) {
+        if (++failures <= 5 || failures % 100 === 0)
+          this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
+        if (job.text !== null)
+          this.told(key, messageOf(error));
+        if (job.text !== text)
+          continue;
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, Math.min(200 * failures * failures, SLOWEST));
+          job.wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        job.wake = () => {};
+        continue;
+      }
+      if (job.text !== text)
+        continue;
+      if (failures) {
+        this.spindle.log.info(`${path} is saved after all.`);
+        this.told(key, null);
+      }
+      break;
+    }
+    this.jobs.delete(path);
+  }
+  async flush() {
+    while (this.jobs.size)
+      await Promise.all([...this.jobs.values()].map((job) => job.done));
+  }
+  async forget({ chat, character }) {
+    const folderOf = (kind, [owner, folder]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}` : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
+    const waiting = [...this.jobs].filter(([path]) => {
+      const [kind, ...rest] = path.split("/");
+      return folderOf(kind, rest) !== null;
+    }).map(([, job]) => job);
+    for (const job of waiting) {
+      job.text = null;
+      job.wake();
+    }
+    let timer;
+    if (waiting.length)
+      await Promise.race([Promise.all(waiting.map((job) => job.done)), new Promise((resolve) => {
+        timer = setTimeout(resolve, 5000);
+      })]);
+    clearTimeout(timer);
+    for (const kind of ["workspaces", "receipts"]) {
+      const folders = new Set;
+      for (const name of await this.list(kind)) {
+        const folder = folderOf(kind, name.split("/"));
+        if (folder)
+          folders.add(folder);
+      }
+      for (const folder of folders)
+        try {
+          await this.disk.delete(folder, this.userId);
+        } catch (error) {
+          this.spindle.log.warn(`Could not remove ${folder}: ${messageOf(error)}`);
+        }
+    }
+  }
+}
+
+// upstream/native-active-lore.js
+var LIMITS4 = Object.freeze({ entries: 200, content: 6000, recent: 12, title: 240 });
+var isRecord17 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var fold17 = (value) => String(value ?? "").toLowerCase();
+function pickEntries(book, entries, recentText, { scope = "global", limit = LIMITS4.entries } = {}) {
+  const text = fold17(recentText);
+  const picked = [];
+  for (const entry of entries) {
+    if (picked.length >= limit)
+      break;
+    if (!isRecord17(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
+      continue;
+    const keys = [...Array.isArray(entry.key) ? entry.key : [], ...Array.isArray(entry.keysecondary) ? entry.keysecondary : []].filter((key) => typeof key === "string" && key.trim());
+    const applies = scope === "persona" || entry.constant === true || keys.some((key) => !/^\/.*\/[a-z]*$/i.test(key) && text.includes(fold17(key.trim())));
+    if (!applies)
+      continue;
+    picked.push({ id: `uid-${entry.uid}`, title: String(entry.comment || keys[0] || `Entry ${entry.uid}`).slice(0, LIMITS4.title), keys: keys.slice(0, 16), content: entry.content.slice(0, LIMITS4.content), enabled: true });
+  }
+  return picked;
+}
+
+// src/backend/lore.ts
+var LIMITS5 = { entries: 200, recent: 12, page: 200, scanned: 5000 };
+async function readActiveLore(spindle2, userId, context, chat) {
+  const books = new Map;
+  const add = (id, scope) => {
+    if (typeof id === "string" && id && !books.has(id))
+      books.set(id, scope);
+  };
+  const from = async (read) => {
+    try {
+      await read();
+    } catch {}
+  };
+  await from(async () => {
+    if (context.personaId)
+      add((await spindle2.personas.get(context.personaId, userId))?.attached_world_book_id, "persona");
+  });
+  await from(async () => {
+    const ids = context.chatId ? (await spindle2.chats.get(context.chatId, userId))?.metadata.chat_world_book_ids : null;
+    if (Array.isArray(ids))
+      for (const id of ids)
+        add(id, "chat");
+  });
+  const own = context.groupId === null ? context.characterId : null;
+  if (own)
+    await from(async () => {
+      for (const book of (await spindle2.characters.get(own, userId))?.world_book_ids ?? [])
+        add(book, "character");
+    });
+  await from(async () => {
+    for (const id of await spindle2.world_books.getGlobal(userId))
+      add(id, "global");
+  });
+  const keys = (entry, list) => entry.use_regex ? list.map((key) => /^\/.*\/[a-z]*$/i.test(key) ? key : `/${key}/`) : list;
+  const recent = chat.slice(-LIMITS5.recent).map((message) => message.mes).join(`
+`);
+  const result = [];
+  let left = LIMITS5.entries;
+  for (const [id, scope] of books) {
+    if (left <= 0)
+      break;
+    await from(async () => {
+      const book = await spindle2.world_books.get(id, userId);
+      if (!book)
+        return;
+      const entries = [];
+      while (entries.length < LIMITS5.scanned) {
+        const { data, total } = await spindle2.world_books.entries.list(id, { limit: LIMITS5.page, offset: entries.length, userId });
+        entries.push(...data);
+        if (!data.length || entries.length >= total)
+          break;
+      }
+      const picked = pickEntries(book.name, entries.map((entry) => ({ ...entry, disable: entry.disabled, key: keys(entry, entry.key), keysecondary: keys(entry, entry.keysecondary) })), recent, { scope, limit: left });
+      left -= picked.length;
+      if (picked.length)
+        result.push({ id: `lv-${scope}-${id}`.slice(0, 100), name: `${book.name} (Lumiverse, ${scope})`, scope, mode: "included", active: true, entries: picked });
+    });
+  }
+  return { books: result };
+}
+
 // src/backend/user-session.ts
 var GROUP2 = "group";
 var MAX_MESSAGE = 6 * MAX_VALUE + 1e5;
 var IDLE = 10 * 60000;
 var MAX_IDLE_CHATS = 6;
 var SETTINGS_TIMES_KEY = "radiance-within:port-settings-times";
+var MACRO_WAIT = 1e4;
+function closed(text) {
+  const open = [];
+  for (const { 0: braces, index } of text.matchAll(/\{\{|\}\}/g))
+    if (braces === "{{")
+      open.push(index);
+    else
+      open.pop();
+  return open.reduceRight((out, at) => `${out.slice(0, at)}\\{\\{${out.slice(at + 2)}`, text);
+}
 var inSnapshot = ({ type }) => type === "rw:snapshot" || type === "rw:messages" || type === "rw:context" || type === "rw:store" || type === "rw:settings" || type === "rw:generating";
 
 class UserSession {
@@ -29317,6 +29395,7 @@ class UserSession {
   inbox = Promise.resolve();
   ready = null;
   settingsRev = 0;
+  macroWait = MACRO_WAIT;
   changedAt = new Map;
   changedBy = new Map;
   timesRev = 0;
@@ -29457,6 +29536,42 @@ class UserSession {
       return null;
     }
   }
+  async blockStates(chatId, presetId) {
+    try {
+      const active = await this.spindle.presets.getActive(chatId, this.userId);
+      return active.preset_id === presetId ? active.block_states : {};
+    } catch {
+      return {};
+    }
+  }
+  async macros(texts, chatId, characterId, commit, signal) {
+    const text = texts.join(`
+`);
+    if (!text.includes("{{") || signal?.aborted)
+      return text;
+    const safe = texts.map(closed).join(`
+`);
+    if (!safe.includes("{{"))
+      return text;
+    let timer, stopped;
+    try {
+      const late = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("no answer")), this.macroWait);
+        stopped = () => reject(signal.reason);
+        signal?.addEventListener("abort", stopped);
+      });
+      const { text: filled } = await Promise.race([this.spindle.macros.resolve(safe, { chatId, userId: this.userId, commit, ...characterId ? { characterId } : {} }), late]);
+      return filled;
+    } catch (error) {
+      if (!signal?.aborted)
+        this.warn("Could not fill the macros", error);
+      return text;
+    } finally {
+      clearTimeout(timer);
+      if (stopped)
+        signal?.removeEventListener("abort", stopped);
+    }
+  }
   warned = new Set;
   warnIfEdited({ name, preset }) {
     if (!preset || this.warned.has(name) || !differs(preset))
@@ -29467,8 +29582,8 @@ class UserSession {
   toast(text, duration, kind = "warning") {
     this.spindle.toast[kind](text, { userId: this.userId, ...duration ? { duration } : {} });
   }
-  checkRequest({ preset }, messages, user, char) {
-    const result = preset ? checkRequest(preset, messages, user, char) : null;
+  checkRequest({ preset }, messages, user, char, states) {
+    const result = preset ? checkRequest(preset, messages, user, char, states) : null;
     if (result?.state === "incomplete")
       this.toast("Radiance Within found a missing, repeated, unexpected, or reordered release section. Check the context budget and imported preset.");
     return result ?? { state: "unverified" };
@@ -29568,6 +29683,8 @@ class UserSession {
       this.sendGenerating(info, false);
     }
     const chat = this.chats.get(chatId);
+    if (chat && info === current && outcome === "stopped")
+      chat.request = null;
     if (chat)
       chat.run(() => chat.settle(info, outcome, messageId)).catch((error) => this.warn("Could not take in a reply", error));
   }

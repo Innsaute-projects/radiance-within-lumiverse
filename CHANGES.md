@@ -24,7 +24,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| The three presets are Lumiverse (Loom) presets. They are converted the way Lumiverse itself imports a SillyTavern preset. | Lumiverse has no Chat Completion presets. |
+| The three presets are Lumiverse (Loom) presets. They are converted the way Lumiverse itself imports a SillyTavern preset, except for one block: a character card's post-history instructions stand right after the chat, as in SillyTavern. | Lumiverse has no Chat Completion presets. |
 | It asks for nine permissions, and says which are missing and what each is for. | Lumiverse extensions need permissions; SillyTavern has none. |
 | The Preset page always offers the three presets, each with "Use this preset", and marks the one in use. The token popover measures that one. | The original offers them there only for the preset that Dev mode fills. Otherwise you download the file and import it. |
 | There is a drawer tab: on or off in this chat, the workspace, World State, Quick access, missing permissions. | It stands in for SillyTavern's Extensions page. |
@@ -80,6 +80,9 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | A lorebook entry with a "not" key that stands only in a hidden block stays asleep. | The port only takes entries out of a scan. Putting one in would go past Lumiverse's own counting. |
 | If a "not" key is written differently in the story (other capitals, or part of a longer word), an entry that only a hidden block wakes can stay awake. | Lumiverse does not tell an extension whether it forces case or whole words. |
 | A lorebook entry left out of a scan does not count that turn for its delay or cooldown. | Lumiverse stops counting for entries that are left out. |
+| A variable set in a custom block (`{{setvar}}`, `{{setgvar}}`) holds only inside that instruction, and `{{getvar}}` finds nothing set elsewhere. `{{getgvar}}` and `{{getchatvar}}` read saved ones. | Lumiverse fills an extension's macros in an environment it throws away. |
+| `{{time}}` and `{{date}}` are the server's, in 24 hours; `{{isotime}}` is a full date and time, `{{datetimeformat …}}` does not take SillyTavern's patterns, `{{random::1::6}}` is any number from 1 to 6, `{{pick}}` can change with each reply, `{{roll:6}}` gives 0 (write `1d6`), and `{{idle_duration}}` counts from the reply being written. | These are Lumiverse's macros. |
+| `{{persona}}` and pronouns are the selected persona's, also when one generation names another. `{{groupNotMuted}}` is empty. | Lumiverse is not told either. |
 
 ## 2. Left out
 

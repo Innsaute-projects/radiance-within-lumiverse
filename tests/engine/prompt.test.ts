@@ -188,7 +188,10 @@ describe('the check of the preset in a request', () => {
     arrange().loadedChat(chat)!.core.compat.eventSource.on('chat_completion_settings_ready', (data: any) => { kept = data.messages; });
     await made.play(chat, 'One.', 'A.');
     for (const message of kept) message.content = '';
+    // A workspace that read "not checked yet" is told when there is more to read.
+    const told = () => view.page.seen.filter((message: any) => message.type === 'rw:updated').length, before = told();
     await answer();
+    expect(told()).toBe(before + 1);
     expect(warned(made)).toEqual([]);
     expect((await view.client.call('releaseStatus') as any).state).toBe('complete');
   });

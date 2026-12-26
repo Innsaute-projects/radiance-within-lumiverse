@@ -1,0 +1,3 @@
+message to the page rw:updated
+chatId: string
+type: string

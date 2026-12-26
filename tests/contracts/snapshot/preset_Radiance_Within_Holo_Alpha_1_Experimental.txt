@@ -16,7 +16,7 @@ block 14 Chat Examples: 5674b3eee2ae
 block 15 Chat History: 055f102b8851
 block 16 Enhance Definitions: 782b74e55ff0
 block 17 Auxiliary Prompt: b0f16e456624
-block 18 Post-History Instructions: 4d2e02abd707
+block 18 Post-History Instructions: 88b0bddca36c
 block 19 Roleplay Planning: 688992f4fa77
 block 20 Dialogue Colors: 39b3f8597760
 block 21 Formatting Rules: 7c4f44d8d2d7

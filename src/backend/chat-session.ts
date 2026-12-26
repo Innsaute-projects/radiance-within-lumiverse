@@ -224,6 +224,8 @@ export class ChatSession {
     void states.then(found => {
       if (this.disposed || signal?.aborted || this.request !== waiting) return;
       this.request = this.user.checkRequest(preset, built, user, char, found);
+      // A workspace that asked meanwhile was told that nothing was checked yet.
+      this.user.sendUpdated(this);
     }).catch(error => this.user.warn('Could not check the request', error));
   }
   /** system: the role Lumiverse sends system messages with (sentAs). */

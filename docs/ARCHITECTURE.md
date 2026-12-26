@@ -76,6 +76,11 @@ SillyTavern joins all slots of one depth and role into **one** message, in the o
 The port does the same: one system message right after the last chat-history message (`__isChatHistory`), before the preset's
 post-history blocks. On `continue`, where the last history message is the reply being continued, it goes before that message.
 
+Macros in the instruction are filled as SillyTavern fills them, over the whole text and before the secret filter: first the names
+and last messages, which the port knows better (compat `substituteParams`), then the rest by Lumiverse's `macros.resolve`, with open
+`{{` escaped. With "Use system prompt" off Lumiverse has turned its system messages into user ones already; the instruction is
+turned after upstream's listeners have seen it (`sentAs`).
+
 The chat a prompt is written from is not always the stored one. While Lumiverse generates, it has already staged an empty
 assistant message (`normal`) or an empty swipe (`swipe`, `regenerate`). `GENERATION_STARTED` names it (`targetMessageId`); the interceptor's
 context does not, although its type has `excludeMessageId`. Upstream expects: for `normal`, the
@@ -88,8 +93,10 @@ SillyTavern has added it by then.
 Every other request the host shows an interceptor (Impersonate; quiet and raw generations never get there) receives no events and no
 instruction. Its history is cleaned, and upstream's `attachSecretFilter` runs over it (`hideSecrets`).
 
-After each story request upstream's `inspectMessages` checks that the preset's sections are all in it. Lumiverse trims every block, so the
-sections are compared trimmed. `releaseStatus` tells the result.
+After each story request upstream's `inspectMessages` checks that the preset's sections are all in it, as Lumiverse sends them:
+trimmed, with the switches of a profile (`blockStates`) over the preset's and in the role system messages go with. `releaseStatus`
+tells the result. The switches are asked for before the request is built, and the reply does not wait for them: the check is made
+when the answer comes.
 
 ## Hidden blocks
 
