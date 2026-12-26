@@ -158,3 +158,4 @@
 2026-12-26 13:03:13	11	parked	second run check.sh --e2e (first: e2e-inchat-2 failed on D-9 drawer bug only), log /tmp/claude-1000/s/175805990614/scratchpad/gate-2.log
 2026-12-26 13:11:54	11	built	W6 without A-13, D-17; check --browsers passed, --e2e PASS on the second run (first: D-9 drawer); scope: D-17 only; report tasks/task-11.report.md
 2026-12-26 13:13:16	11	verify	CONCERNS 1
+2026-12-26 13:22:20	11	verify	NO CONCERNS

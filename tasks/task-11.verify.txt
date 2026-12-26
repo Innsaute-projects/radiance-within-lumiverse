@@ -21,3 +21,12 @@ Design choices:
 - The unused src/core/vault.ts stays, with a truer comment (W6, docs/NEXT.md).
 - Left out: A-13 (plan), N-2 and `before` in StoreWrite, both in use now (the owner, by W6's instruction to look again).
 Note: docs/ARCHITECTURE.md is not in the diff; the owner's report has three texts for it.
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 89ba174..7a56d72 (main checkout; the fix is 0dd8b2a..7a56d72, without dist/ and tasks/)
+Earlier concerns:
+1. Resolved. Both dry checks, backend.ts (intercept) and chat-session.ts (prompt), go through one isPreview, which takes `dryRun` or `isDryRun`. No other place in src/ reads either name from the host. The fake can now say either name, and the new test covers the path in chat-session.ts; the one in backend.ts, which decides on warnings and the memory script, is by reading only.
+New concerns: none. The merge itself brought no other source change. Looked at: a context with both names or with neither, and the three texts in docs/ARCHITECTURE.md, which agree with the code.
+Design choices:
+- A request counts as a preview as soon as either name says true, also if the other says false (the orchestrator). This replaces the doubtful choice of round 1 (W6 N-7).
+Note: the first note of round 1 is settled, docs/ARCHITECTURE.md has the three texts.
