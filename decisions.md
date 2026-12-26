@@ -28,3 +28,6 @@
 2026-12-26  D-26: `main` is pushed once after task 10 is merged and the full run has passed, so that others can update (user); only `main`, no tags; everything after that needs a new word
 2026-12-26  D-27: after a server's clock was put back, the first choice of a setting to arrive stands, once per setting: times from before cannot be compared (orchestrator; exception to D-24)
 2026-12-26  D-28: after 0.6.4, whose steps are written down as a procedure, the port moves on to 0.6.6 (`b2a4a23`, with 0.6.5 in it) as the first test of that procedure (user; adds to D-19)
+2026-12-26  D-29: "Continue in a new chat" copies the preset binding of the old chat, when it has one, so that the new chat runs on the same preset as in the original (orchestrator; told to the user)
+2026-12-26  D-30: "Continue in a new chat" does not copy the preset binding of the old chat; it is a line in CHANGES.md (user; replaces D-29)
+2026-12-26  D-31: the preset binding is copied after all, as in D-29; the user may reverse it later, so it stays one function with one call (user; replaces D-30)

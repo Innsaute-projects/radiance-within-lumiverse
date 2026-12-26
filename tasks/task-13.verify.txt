@@ -1,0 +1,31 @@
+CONCERNS 7
+Reviewed 12a1556..bad7948cdcfb24063f055f41d5f3abb39d436328
+What the changes are for: next-chat.ts makes the chat; workspace-window.ts, bridge.ts and messages.ts carry the page's question to it; saveRecords with UserFiles.written/stop (and the line in backend.ts) save the records and tell whether they are on disk; `gone` keeps a deleted chat from getting records; toast `duration` is the original's 9 seconds; client.ts gives saveRecords the long wait. All tie to the task. Uncommitted in the worktree: only dist/. No frozen item and no old test changed; there is no task-13.tsv, and none seems needed.
+The user's wish (binding in one function with one call): MET. `takeBinding` in next-chat.ts, called once. What hangs on it: the variable `unbind`, its line in `undo`, and the binding tests (next-chat.test.ts, full.ts, one route in browser.ts).
+Concerns:
+1. Undo in next-chat.ts, old chat with audio attachments. Messages are copied with their `extra`, so both chats name the same files. When Lumiverse deletes a chat it removes images only if nothing else uses them, but audio files always (LV chats.service.ts, cleanupMessageAttachments). Sequence: the import works, the binding, anchor or records fail, undo deletes the new chat: the old chat's audio in those replies may be gone, while the player reads "This chat is as it was". A player who later deletes either chat could lose the other's audio too.
+2. The time after the import in next-chat.ts. `busy()` is last asked before the import; then come up to six more waits (binding, anchor, records, disk). If the player closes the workspace, goes to another chat or sends a message meanwhile, the new chat still opens and pulls them there, without what was written since the export. The original has only one wait there.
+3. Time limits against each other: the frame gives up after 60 s for the whole job (boot.ts), the REST requests have no limit, and saveRecords alone may take 60 s. On a slow server the player can read "did not answer. Try again in a moment", and the new chat opens later all the same.
+4. `continuing` in workspace-window.ts is one for the whole page, not per chat. If a request hangs, a try from another chat's workspace joins the old promise: its own state and count are ignored, and the button does nothing useful until the page is reloaded.
+5. A new chat left without its records: the tab is closed or reloaded between import and save, the import's answer is lost (the owner names this one), or undo's DELETE fails (only a console line; the message says all is as it was). The chat is in the list with `branched_from`, so on opening it freshState takes the parent's values as for a branch, but the messages are numbered differently there and movedPlaces was not applied. Trackers could be missing or "N messages ago" wrong. The design says never to open a chat without its records.
+6. The last step, `ctx.host.surfaces!.invoke`, is outside the try. If it fails, chat, records and binding exist, the player sees a raw technical error and no word that the chat was made; pressing again makes a "Part 3".
+7. Every `false` of saveRecords is told as "Lumiverse's storage is full ... Delete chats you no longer need". It is also false for any failed disk write, for records over the size limit, for a chat that cannot be read, and when the extension stops. The advice to delete chats could cost a player stories for nothing.
+Looked at beyond their own case without a concern:
+- UserFiles.write/run/forget: the new waiters are answered on every way out; who does not call `written` sees no change.
+- A chat deleted while its records are being saved (`gone`): nothing is written back. Chat ids do not come again, so the set only grows a little.
+- The records' key uses the active persona, the same way the new chat is opened. saveRecords sits beside storeSet and does not touch the settings of other chats.
+- A binding to a deleted preset: Lumiverse answers 404 for it, so it does not block continuing.
+Design choices:
+- The binding of the old chat is copied, block switches and prompt variables included (user, D-31). Only a chat's own binding; persona, character and connection bindings apply by themselves.
+- If the binding cannot be read or copied, no new chat is made at all (owner; doubtful: a side matter stops the whole feature, and the message does not say why).
+- The new chat counts as a branch of the old one in Lumiverse, `branch_at_message` being the old chat's last message (plan and owner). It shows in the branch tree though it holds only the last replies.
+- What goes along: Lumiverse's summary (`loom_summary`), variables, world books, author's note, "hidden from recent" (owner). A hidden story's next part is hidden too.
+- What stays behind: timed lorebook effects, the memory index, multiplayer room, and the mark of when Lumiverse last summarized, so its next summary may come sooner or later than expected (owner). The old chat's long-term memory does not come along (plan).
+- The history anchor goes along when its message does, else it is dropped, and the model then gets the whole new chat (plan).
+- The chat is made first and the records after, with undo on failure; the original does it the other way round (per plan, forced by Lumiverse; see 1 and 5).
+- One failed disk write is enough to give up and take the chat away, though other saves are tried again for as long as it takes (owner; doubtful: a brief hiccup undoes everything).
+- Name: "<chat name> - Part N"; a chat without a name takes the character's name (original's rule, fallback by the owner).
+- Not offered in groups or before the first reply; refused while a reply is written (original).
+- Pressing twice gives one chat (owner; see 4).
+- Texts: "Lumiverse did not answer...", "Lumiverse's storage is full..." (plan; see 7). The notice shows for 9 seconds (original).
+- The lines for CHANGES.md, README.md, CHANGELOG.md and ARCHITECTURE.md are in the report only, not in the diff.

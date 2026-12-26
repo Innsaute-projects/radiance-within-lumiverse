@@ -173,3 +173,23 @@
 2026-12-26 14:16:57	12	done	verified in three rounds; the last point (Lumiverse's own getMessageId) fixed by orch, check PASS
 2026-12-26 14:17:40	orch	note	wave 6 merged: check, seams PASS, scope UNCHANGED; baseline 403a858 (now baseline-v8) -> 7832527; next 0.6.4 (D-19), then 0.6.6 (D-28)
 2026-12-26 14:22:03	orch	note	0.6.4: upstream/ replaced, texts and prompt pinned; task 13 (Continue in a new chat) launched
+2026-12-26 14:22:45	13	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ae06ff21b405ccf4a, branch worktree-agent-ae06ff21b405ccf4a
+2026-12-26 14:24:58	13	question	needs files.ts (written(key)) and workspace/messages.ts (CallMethod continueChat), outside Owns; asked main, building on as if allowed
+2026-12-26 14:25:02	13	note	allowed (orch): files.ts written(key), messages.ts CallMethod 'continueChat'; written must end when the key is dropped or the backend stops, and a later retry must not bring back a deleted new chat's records
+2026-12-26 14:25:43	13	assumption	main requires written() to end false when the backend stops: that needs one line in backend.ts dispose() (not in Owns), added
+2026-12-26 14:25:47	13	note	allowed (orch): one line in backend.ts dispose() that ends the waits of written(); queued writes go on as before
+2026-12-26 14:26:49	13	parked	6b2f814f43375b07: waiting for the helper's Lumiverse answer
+2026-12-26 14:29:35	13	question	copy the old chat's preset binding to the new chat? recommend yes; going without it unless answered
+2026-12-26 14:29:43	13	note	answered: copy the old chat's own preset binding, if there is one (D-29)
+2026-12-26 14:32:43	13	note	the user decided: do not copy the preset binding, list it as a difference (D-30, replaces D-29)
+2026-12-26 14:33:39	13	assumption	user decided: the old chat's preset binding is not copied; built code and tests taken out
+2026-12-26 14:34:17	13	note	the user decided again: copy the preset binding (D-31, replaces D-30), easy to take out
+2026-12-26 14:35:04	13	assumption	user's final word: the old chat's preset binding is copied (takeBinding, one call)
+2026-12-26 14:37:41	13	parked	6b2f83d841f73578: e2e full.ts in lab task13 (ports 7890/7891), log .check/e2e-full.log
+2026-12-26 14:38:02	13	parked	6b2f83d841f73578: waiting for e2e full.ts
+2026-12-26 14:40:10	13	parked	6b2f847070c161e0: e2e full.ts again
+2026-12-26 14:42:26	13	parked	e2e full.ts, third run, log .check/e2e-full.log
+2026-12-26 14:45:30	13	parked	6b2f85b025847d58: full check.sh --e2e, log /tmp/rw13-full-check.log
+2026-12-26 14:53:26	13	built	Continue in a new chat; full check --e2e PASS; report tasks/task-13.report.md
+2026-12-26 14:54:58	13	verify	CONCERNS 7
+2026-12-26 14:55:40	13	note	verify round 1: all 7 are defects, fixes sent to the owner (audio kept on undo, busy asked again, time limits, per chat, branch marks after the records, a failed opening is no failure, no 'storage is full')
