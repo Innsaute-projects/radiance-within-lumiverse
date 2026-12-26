@@ -437,24 +437,26 @@ await check('Character State in the window', async ({ go, page, shot, pause, wor
   } finally { await choose('reply', false); }
   assert.ok(await bars.count() >= 1);
 });
-await check('stream: the reply before keeps its bar', async ({ go, page, shot, pause, bars }) => {
+await check('stream: the bar of the reply before closes with the first word of the next', async ({ go, page, shot, pause, bars }) => {
   const id = await lab.newChat('The bar stays');
   await play(id);
   await go(id);
   await pause();
   const last = async () => { await page.locator('[data-chat-scroll]').evaluate((list: HTMLElement) => { list.scrollTop = list.scrollHeight; }); await pause(300); return bars.last().innerText(); };
   assert.match(await last(), /you came back to her first/);
-  // Nothing was sent, so the finished reply is the last message the extension knows.
+  // Nothing was sent, so the finished reply is the last message the extension knows. Upstream's chat has the new one with
+  // its first words: the reply before is then not the newest, and its bar stands closed.
   await lab.script([{ text: `${'She sews, and says nothing. '.repeat(30)}\n\n${hidden({ Bonds_Update: ['Mira.Trust: +1 (you held still)'] })}`, delayMs: 60, chunkSize: 6 }]);
   void lab.generate({ chatId: id }).catch(() => {});
   await page.waitForFunction(() => document.querySelector('[data-message-streaming]'));
-  assert.match(await last(), /you came back to her first/);
+  await pause(1000);
+  assert.equal(await last(), 'Character State');
   await shot('stream-bar-before');
   // The same on a page that is loaded meanwhile.
   await page.reload();
   await page.locator('[data-component$="Message"]').first().waitFor();
   await pause(1500);
-  assert.match(await last(), /you came back to her first/);
+  assert.equal(await last(), 'Character State');
   assert.ok(await page.evaluate(() => !!document.querySelector('[data-message-streaming]')), 'still being written');
   await page.waitForFunction(() => !document.querySelector('[data-message-streaming]'));
   await pause(1500);

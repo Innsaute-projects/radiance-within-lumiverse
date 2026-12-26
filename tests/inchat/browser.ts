@@ -571,6 +571,19 @@ await check('the preset is not in use', async ({ page, start, shot, hud, world, 
   assert.doesNotMatch(await hud.innerText(), /is off\./);
 });
 
+await check('a chat opened while the preset is switched does not count as switched', async ({ page, start, hud, world, pause }) => {
+  await start({ context: { chatId: 'chat-1', account: 'user-1', personaId: 'persona-ari', userName: 'Ari', characterId: 'char-mira', characters: [{ id: 'char-mira', name: 'Mira' }], groupId: null, branchedFrom: null, presetName: 'Default', presetActive: false } });
+  await world();
+  await hud.locator('[data-act="use-release"]').click();
+  await page.evaluate(() => window.rwLab.back.leave());
+  await pause(600);
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).kind));
+  assert.deepEqual(await said(), [], 'nothing is known while the chat is on its way');
+  // Longer than the choice waits (PRESET_WAIT).
+  await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'), undefined, { timeout: 8000 });
+  assert.deepEqual(await said(), ['warning']);
+});
+
 await check('the window closes as upstream’s does', async ({ page, start, hud, world, pause, press, focused }) => {
   await start();
   await world();
@@ -653,6 +666,19 @@ await check('a save that failed is said once', async ({ page, start, pause }) =>
   assert.equal((await said()).length, 2);
 });
 
+await check('a save refused after the workspace closed is said once', async ({ page, start, pause }) => {
+  await start();
+  const said = () => page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast').map(call => (call.args[0] as any).text));
+  // The text and the settings of one save.
+  const refuse = () => page.evaluate(() => { const { back } = window.rwLab, scope = back.core.workspaceScope()!; back.refuse(scope); back.refuse('radiance-within:preferences:user-1'); });
+  await page.evaluate(() => { window.rwLab.workspaceOpen = true; });
+  await refuse(); await pause(60);
+  assert.deepEqual(await said(), [], 'the open workspace says it itself');
+  await page.evaluate(() => { window.rwLab.workspaceOpen = false; });
+  await refuse(); await pause(60);
+  assert.deepEqual(await said(), ['Your latest changes in the workspace were not saved, because the same workspace was changed somewhere else first.']);
+});
+
 // ----------------------------------------------------------------- the dock --
 await check('Open in the Background', async ({ page, start, shot, hud, dock, edge, pause, drawer }) => {
   await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
@@ -722,6 +748,29 @@ await check('Open in the Background', async ({ page, start, shot, hud, dock, edg
   await page.evaluate(() => { window.rwLab.back.core.setDock({ on: false }); });
   await pause();
   assert.equal(await dock.count(), 0);
+});
+
+await check('another chat closes the window and the menu at once, and the dock waits empty for its story', async ({ page, start, hud, dock, shot, pause, press }) => {
+  await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
+  await dock.locator('.rp-tab').first().waitFor();
+  await page.locator('#radiance-within-hud-button').click();
+  await hud.locator('.rp-tab').first().waitFor();
+  await press('#radiance-within-quick-button');
+  const menu = page.locator('#radiance-quick-menu');
+  await menu.waitFor();
+  // The page hears of the move before the backend has the new chat.
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.leave(); chatView.show([]); });
+  await pause();
+  assert.deepEqual([await hud.count(), await menu.count(), await page.locator('.radiance-cstate').count()], [0, 0, 0]);
+  assert.match(await dock.innerText(), /Open a chat to see its World State\./);
+  await shot('dock-between-chats');
+  // Opened during the wait, the window is the new chat's and stays.
+  await page.locator('#radiance-within-hud-button').click();
+  await pause();
+  await page.evaluate(() => { const { back, chatView, story } = window.rwLab; back.open({ chatId: 'chat-2' }, story.story()); chatView.show(back.chat()); });
+  await pause(300);
+  assert.equal(await hud.count(), 1);
+  assert.match(await hud.innerText(), /23:05/);
 });
 
 // ----------------------------------------------------------------- the veil --

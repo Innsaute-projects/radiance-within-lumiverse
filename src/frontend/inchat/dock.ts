@@ -14,6 +14,8 @@ export interface Dock {
   /** Follows the choices, the chat and the room there is. */
   place(): void;
   refresh(): void;
+  /** Whether there is one: also between two chats, when the choices are those of the last one. */
+  readonly on: boolean;
   /** Another chat, or another persona: nothing stays open or scrolled from the last one. */
   chatChanged(): void;
   dispose(): void;
@@ -22,6 +24,8 @@ export interface Dock {
 export function createDock(ctx: SpindleFrontendContext, client: RadianceClient, layer: Layer, services: FrameServices, large: { open(): void; readonly isOpen: boolean }): Dock {
   let now: { root: HTMLElement; frame: WorldFrame } | null = null, edge: HTMLButtonElement | null = null;
   let on = false, disposed = false;
+  // Kept while the next chat is on its way, or the dock would go and come at every change of chat.
+  let choices = dockSettings(null);
   // Where it was scrolled to, and on which tab, for when it comes back from the large window.
   let left = { tab: '', top: 0 };
 
@@ -57,7 +61,7 @@ export function createDock(ctx: SpindleFrontendContext, client: RadianceClient, 
   function place() {
     if (disposed) return;
     watch();
-    const choices = dockSettings(client.core?.dock() ?? null);
+    if (client.core) choices = dockSettings(client.core.dock());
     if (on && !choices.on && !large.isOpen) services.view.open.clear();
     on = choices.on;
     // The large window stands in for it while it is open.
@@ -75,7 +79,7 @@ export function createDock(ctx: SpindleFrontendContext, client: RadianceClient, 
   }
   // Lumiverse's drawer, open on this side, takes its place.
   function cover() {
-    const covered = drawer && drawerSide() === dockSettings(client.core?.dock() ?? null).side;
+    const covered = drawer && drawerSide() === choices.side;
     for (const node of [now?.root, edge]) if (node) node.style.visibility = covered ? 'hidden' : '';
   }
   let drawer = false;
@@ -101,6 +105,7 @@ export function createDock(ctx: SpindleFrontendContext, client: RadianceClient, 
   return {
     place,
     refresh() { now?.frame.refresh(); },
+    get on() { return on; },
     chatChanged() {
       if (!on) return;
       services.view.open.clear();

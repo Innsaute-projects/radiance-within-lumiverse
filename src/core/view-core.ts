@@ -2,6 +2,7 @@
 // no storage, no network, so it also runs in a sandboxed frame.
 import { MAX_VALUE, TOO_LARGE, type BackendMessage, type RadianceSettings, type Snapshot, type StMessage, type ViewCore, type ViewCoreOptions } from '../shared/contract';
 import { createStore } from '../compat/store';
+import { scopeParts } from '#up/host-state.js';
 import { sameMessage, updateMessage } from '../compat/messages';
 import { createCore } from './core';
 
@@ -26,6 +27,12 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   // A write counts here at once and is confirmed later. Until then the backend's news about its key is older
   // than what stands here; if somebody else was first, a conflict says so.
   const pending = new Set<string>();
+  // Settings have no revisions. What was changed here and is not answered stays on top of what the backend says: the value
+  // (null: removed), when it was changed, by a clock that goes on while a phone sleeps, and the patch that carried it last.
+  const changed = new Map<string, { value: unknown; at: number; id: string | undefined }>();
+  // No other core names a patch the same: the frame's share the page's client id, and each new window counts from one.
+  const mark = `${clientId}:s${Math.random().toString(36).slice(2, 8)}`;
+  let patches = 0;
   const sendWrite = (key: string) => send({ type: 'rw:store-set', clientId, id: `${clientId}:${++writes}`, key, value: store.getItem(key), baseRev: store.revOf(key) });
   const store = createStore(first.store, ({ key, value }) => {
     // Refused at once, as a full localStorage refuses it: the caller shows it, and nothing of it is sent.
@@ -41,12 +48,16 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   }
 
   let known: RadianceSettings = structuredClone(first.settings);
+  /** What the backend last said of the settings, without what stands on top of it. */
+  let told: RadianceSettings = structuredClone(first.settings);
   function saveSettings() {
     const now = snapshot.settings, patch: Record<string, unknown> = {};
     for (const key of new Set([...Object.keys(now), ...Object.keys(known)])) if (!same(now[key], known[key])) patch[key] = now[key] ?? null;
     if (!Object.keys(patch).length) return;
     known = structuredClone(now);
-    send({ type: 'rw:settings-patch', clientId, patch: patch as Partial<RadianceSettings> });
+    const id = `${mark}:${++patches}`;
+    for (const [key, value] of Object.entries(patch)) changed.set(key, { value, at: Date.now(), id });
+    send({ type: 'rw:settings-patch', clientId, id, patch: patch as Partial<RadianceSettings> });
     queueMicrotask(() => { if (!disposed) tell('settings'); });
   }
   const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, document: options.document, onUpdate: () => { if (!disposed) options.onUpdate?.(); } });
@@ -65,10 +76,13 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     for (const message of next) chat.push(message);
     return changed;
   }
-  function setSettings(settings: RadianceSettings): boolean {
-    if (same(snapshot.settings, settings)) return false;
-    snapshot.settings = structuredClone(settings);
-    known = structuredClone(settings);
+  /** The backend's settings, with what is not answered on top of them. */
+  function laySettings(): boolean {
+    const next = structuredClone(told);
+    for (const [key, { value }] of changed) if (value === null || value === undefined) delete next[key]; else next[key] = structuredClone(value);
+    if (same(snapshot.settings, next)) return false;
+    snapshot.settings = next;
+    known = structuredClone(next);
     return true;
   }
   function adopt(entries: { key: string; value: string | null; rev: number }[]): boolean {
@@ -83,7 +97,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   function applySnapshot(next: Snapshot): void {
     const scope = core.workspaceScope(), before = snapshot.context, { generating, running } = snapshot;
     snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
-    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? []; snapshot.fresh = next.fresh;
+    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? [];
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
       // What was lost on the way is sent again; what had arrived is confirmed by standing here.
@@ -93,11 +107,22 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     const gone = store.entries().filter(entry => !here.has(entry.key)).map(({ key }) => ({ key, value: null, rev: 0 }));
     const stored = adopt([...gone, ...next.store]);
     for (const key of pending) sendWrite(key);
-    const settings = setSettings(next.settings);
+    for (const [key, { value }] of changed) if (same(next.settings[key] ?? null, value)) changed.delete(key);
+    told = structuredClone(next.settings);
+    const settings = laySettings();
+    // What is left is said again, with its age. After the texts: sharing goes on only once everyone's settings are there
+    // (core.ts, setSharing).
+    if (changed.size) {
+      const id = `${mark}:${++patches}`, now = Date.now(), patch: Record<string, unknown> = {}, ages: Record<string, number> = {};
+      for (const [key, entry] of changed) { patch[key] = entry.value; ages[key] = Math.max(0, now - entry.at); entry.id = id; }
+      send({ type: 'rw:settings-patch', clientId, id, patch: patch as Partial<RadianceSettings>, ages });
+    }
+    // With sharing switched here and not known there yet, the backend's text of an unsaved chat is not the one it will run on.
+    snapshot.fresh = changed.has('sharedSettings') ? undefined : next.fresh;
     const moved = before.chatId !== next.context.chatId || scope !== core.workspaceScope();
     const messages = setMessages(0, next.messages);
     snapshot.store = store.entries();
-    core.changedOwner(next.fresh);
+    core.changedOwner(snapshot.fresh);
     if (moved) { tell('chat'); return; }
     if (!same(before, next.context)) tell('context');
     if (settings) tell('settings');
@@ -116,6 +141,29 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     ...core,
     get snapshot() { snapshot.store = store.entries(); return snapshot; },
     onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    take(message) {
+      if (disposed) return;
+      if (message.type === 'rw:store-set') {
+        const { key, value, baseRev } = message;
+        pending.add(key);
+        // The revision the frame built on: this page may have heard of a newer one, and sending it again must not overwrite that.
+        store.adopt(key, value, baseRev);
+        // As the backend does: only the chat that was saved forgets what it ran on.
+        if (scopeParts(key)?.[3] === snapshot.context.chatId) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+        tell('store');
+      } else {
+        const shared = core.sharing(), now = Date.now();
+        for (const [key, value] of Object.entries(message.patch)) {
+          const at = now - (message.ages?.[key] ?? 0), held = changed.get(key);
+          // What the frame says again can be older than what was chosen here since.
+          if (!held || held.at <= at) changed.set(key, { value: value ?? null, at, id: message.id });
+        }
+        laySettings();
+        if (shared !== core.sharing()) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+        tell('settings');
+      }
+    },
+    waiting: () => pending.size > 0 || changed.size > 0,
     dispose() { disposed = true; listeners.clear(); core.dispose(); },
     apply(message: BackendMessage): boolean {
       if (disposed) return true;
@@ -144,19 +192,24 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
         if (value === mine) pending.delete(key);
       }
       const place = order(message.seq);
-      if (place === 'gap') return false;
-      if (place === 'old') return true;
-      snapshot.seq = message.seq;
-      if (message.type === 'rw:store') { if (adopt(message.entries)) { core.refresh(); tell('store'); } return true; }
       if (message.type === 'rw:settings') {
+        // Dealt with, taken or not: what stood on top from that patch goes, and the backend's settings count.
+        if (message.answers !== undefined) for (const [key, { id }] of changed) if (id === message.answers) changed.delete(key);
+        // One from before the last snapshot holds nothing newer. After a gap it does, and a snapshot follows.
+        if (place !== 'old') told = structuredClone(message.settings);
+        if (place === 'next') snapshot.seq = message.seq;
         const shared = core.sharing();
-        if (setSettings(message.settings)) {
+        if (laySettings()) {
           // Only one set for every chat, switched on or off, changes what an unsaved chat runs on.
           if (shared !== core.sharing()) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
           tell('settings');
         }
-        return true;
+        return place !== 'gap';
       }
+      if (place === 'gap') return false;
+      if (place === 'old') return true;
+      snapshot.seq = message.seq;
+      if (message.type === 'rw:store') { if (adopt(message.entries)) { core.refresh(); tell('store'); } return true; }
       if (message.type === 'rw:context') {
         const scope = core.workspaceScope(), before = snapshot.context;
         // A context for another chat belongs to a snapshot that is still on its way.

@@ -37,7 +37,7 @@ export function createViewCore(first: Snapshot, { clientId, send }: ViewCoreOpti
     dock: () => dockSettings(snapshot.settings.dock),
     setDock: change => patch({ dock: dockSettings({ ...(snapshot.settings.dock as object), ...change }) }),
     services: { worldState: attachWorld({ ...services, known: () => bonds.names() }), bonds, abilities: attachAbilities(services), body: attachBody(services), quests: attachQuests(services), palette: attachDialoguePrompt(services), scene: attachScene(services) } as any,
-    refresh() {}, dispose() {},
+    refresh() {}, dispose() {}, take() {}, waiting: () => false,
     apply(message: BackendMessage) {
       if (message.type === 'rw:snapshot') { snapshot = message.snapshot; tell('chat'); }
       if (message.type === 'rw:messages') { snapshot.messages = [...snapshot.messages.slice(0, message.from), ...message.messages]; tell('messages'); }

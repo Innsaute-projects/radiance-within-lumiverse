@@ -184,13 +184,13 @@ describe('what stops', () => {
   test('with another preset the reply and its prompt are left alone, and the page hears of it', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
     await table.play(chat, 'One.', `A.${scene('North Gate')}`);
-    host.set('u1', 'activeLoomPresetId', 'p-other'); await host.settle(60);
+    host.set('u1', 'activeLoomPresetId', 'p-other'); await host.settle(400);
     expect(view.core.snapshot.context).toMatchObject({ presetName: 'Something else', presetActive: false });
     const text = `B.${scene('Salt Harbor')}`, other = await table.play(chat, 'Two.', text);
     expect(other.told).toBe(''); expect(other.breakdown).toEqual([]);
     expect(host.last(chat).content).toBe(text);
     // Back again: what was written meanwhile counts, and its blocks stay out of the history.
-    host.set('u1', 'activeLoomPresetId', 'p-ours'); await host.settle(60);
+    host.set('u1', 'activeLoomPresetId', 'p-ours'); await host.settle(400);
     const back = await table.play(chat, 'Three.', 'C.');
     expect(back.told).toContain('Salt Harbor');
     const history = back.prompt.filter((item: any) => item.__isChatHistory);

@@ -36,8 +36,9 @@ async function twoUnsaved() {
   return { table, host, one, a, b, before };
 }
 /** What the workspace window says when it opens on a chat that was never saved. */
-const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: `${view.client.clientId}:workspace-1`, chatId: chat, ask, opening: true });
-const askAgain = (view: { client: any }, chat: string) => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
+const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask, opening: true });
+/** A question of the page's own, past the client, which makes its own of one handed to it. */
+const askAgain = (view: { page: any; client: any }, chat: string) => view.page.ctx.sendToBackend({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
 /** The snapshots that reach a page from now on, whole also when they came in parts. */
 function snapshots(view: { client: any }) {
   const got: any[] = [];
@@ -324,7 +325,8 @@ describe('users and pages', () => {
       const got = snapshots(a);
       for (const send of say) send(a, one);
       await host.settle(120);
-      expect(got).toHaveLength(2);
+      // The page asks once more by itself, as the extension says that it runs again.
+      expect(got.filter(message => message.ask === 'open' || message.ask?.startsWith('own-'))).toHaveLength(2);
       expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before]);
     });
   }
@@ -431,11 +433,11 @@ describe('users and pages', () => {
     host.personas.set('other', { id: 'other', user: 'u1', name: 'Rin', is_default: false });
     await change(view.client, host, values => { values['world.currencies'] = ['royal coin']; });
     view.client.onChange(what => seen.push(what));
-    host.set('u1', 'activePersonaId', 'other'); await host.settle(60);
+    host.set('u1', 'activePersonaId', 'other'); await host.settle(400);
     expect(view.core.snapshot.context).toMatchObject({ personaId: 'other', userName: 'Rin' });
     expect(view.core.values()!['world.currencies']).toEqual([]);
     expect(seen).toContain('chat');
-    host.set('u1', 'activePersonaId', 'persona-u1'); await host.settle(60);
+    host.set('u1', 'activePersonaId', 'persona-u1'); await host.settle(400);
     expect(view.core.values()!['world.currencies']).toEqual(['royal coin']);
   });
 
@@ -563,7 +565,7 @@ describe('what only the backend can do', () => {
     expect(await view.client.call('presetEdited')).toBe(false);
     const added = await view.client.call('useRelease', {});
     expect(added.state).toBe('added'); expect(host.presets.get(added.presetId!).name).toBe(PRESET);
-    host.set('u1', 'activeLoomPresetId', added.presetId); await host.settle(60);
+    host.set('u1', 'activeLoomPresetId', added.presetId); await host.settle(400);
     expect(view.core.snapshot.context).toMatchObject({ presetName: PRESET, presetActive: true });
     expect(await view.client.call('releaseStatus')).toEqual({ state: 'selected-awaiting-request' });
     await table.play(chat, 'One.', `A.${scene('North Gate')}`);

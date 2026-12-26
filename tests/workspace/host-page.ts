@@ -1,7 +1,8 @@
 // The page around the workspace in the browser test: a make-believe Lumiverse with a backend that keeps the
 // store and its revisions. The test drives it through window.lab.
 import { createViewCore } from '../../src/core/view-core';
-import { openWorkspace } from '../../src/frontend/workspace-window';
+// As a whole: scripts/check-scope.sh builds this page over the baseline too, which has not all of these names.
+import * as frameWindow from '../../src/frontend/workspace-window';
 import type { BackendMessage, FrontendMessage, RadianceClient, Snapshot, ViewCore } from '../../src/shared/contract';
 import { createSandboxFrame, showModal } from './lumiverse';
 import { chat, messages, noChat, scope, snapshot } from './story';
@@ -12,15 +13,22 @@ const calls: { method: string; args: unknown[] }[] = [];
 const store = new Map<string, { value: string | null; rev: number; by?: string }>();
 const relays = new Set<(message: BackendMessage) => void>();
 let seq = 1, core: ViewCore, mute = false;
+/** A line that is slower than any test: the backend's answers wait here until they are let go. */
+let held: (() => void)[] | null = null;
+// away: another chat is open and its snapshot is not in (client.ts).
+let away = false;
+const viewers = new Set<Parameters<ViewCore['onChange']>[0]>();
 
 function tell(message: BackendMessage): void {
   core.apply(message);
   for (const relay of relays) relay(message);
 }
 function send(message: FrontendMessage): void {
+  // As client.ts takes the frame's writes: into the page's copy, under the page's id.
+  if (message.type === 'rw:store-set' || message.type === 'rw:settings-patch') { message = { ...message, clientId }; core.take?.(message); }
   sent.push(message);
   if (mute) return;
-  setTimeout(() => {
+  const answer = () => {
     // Asked as the workspace of an unsaved chat opens: what stands here, once more.
     if (message.type === 'rw:hello') tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(core.snapshot), seq }, ask: message.ask });
     else if (message.type === 'rw:store-set') {
@@ -33,9 +41,10 @@ function send(message: FrontendMessage): void {
       write(message.key, message.value, message.clientId);
     } else if (message.type === 'rw:settings-patch') {
       Object.assign(settings, message.patch);
-      tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings } });
+      tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings }, answers: message.id });
     }
-  }, 5);
+  };
+  if (held) held.push(answer); else setTimeout(answer, 5);
 }
 function write(key: string, value: string | null, origin?: string): void {
   const rev = (store.get(key)?.rev ?? 0) + 1;
@@ -49,22 +58,28 @@ const answers: Record<string, unknown> = {
 };
 const client: RadianceClient = {
   clientId,
-  get core() { return core; },
-  onChange: listener => core.onChange(listener),
+  get core() { return away ? null : core; },
+  onChange(listener) {
+    viewers.add(listener);
+    const stop = core.onChange(what => { if (!away) listener(what); });
+    return () => { viewers.delete(listener); stop(); };
+  },
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
     if (method !== 'useRelease') return structuredClone(answers[method]) as any;
     // In this Lumiverse a preset's id is its name.
     const presetId = (args[0] as { name?: string }).name ?? chat.presetName!;
-    await new Promise(done => setTimeout(done, presets.slow[presetId] ?? 0));
+    if (presets.hold.includes(presetId)) await new Promise<void>(done => { presets.held.push(done); });
     return { ...answers.useRelease as object, presetId };
   },
   onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
   send,
+  waiting: () => core.waiting(),
+  onRefused: () => () => {},
   dispose() {},
 };
-/** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `slow`: how long the backend takes to add one. */
-const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, slow: {} as Record<string, number>, timer: 0 };
+/** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `hold`: the ones the backend is still adding until `held` lets them go. */
+const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, hold: [] as string[], held: [] as (() => void)[], timer: 0 };
 function usePreset(presetName: string): void {
   tell({ type: 'rw:context', chatId: core.snapshot.context.chatId, seq: ++seq, context: { ...core.snapshot.context, presetName, presetActive: presetName !== 'Default', presetBound: presets.bound } });
 }
@@ -88,10 +103,20 @@ function start(first: Snapshot): void {
 }
 start(snapshot());
 
+/** Another chat is opened, and later its snapshot is in. */
+function move(on: boolean): void {
+  away = on;
+  for (const listener of [...viewers]) listener('chat');
+}
+
 const lab = {
-  sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  move, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
-  open: (page?: string) => openWorkspace(ctx, client, page),
+  hold: () => { held = []; },
+  release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },
+  open: (page?: string) => frameWindow.openWorkspace(ctx, client, page),
+  /** What index.ts asks before it says by toast what became of a save. */
+  shows: (key: string = scope) => frameWindow.workspaceShows(key),
   nextSeq: () => ++seq,
 };
 export type Lab = typeof lab;

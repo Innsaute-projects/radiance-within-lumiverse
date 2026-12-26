@@ -3,7 +3,7 @@
 import { openWorkspace } from '#up/host-state.js';
 import { lookupFamilyCards } from '#up/family-identity.js';
 import type { BackendCalls, BackendMessage, ViewCore } from '../shared/contract';
-import type { CallMethod, ChatPage } from './messages';
+import { savesMatter, type CallMethod, type ChatPage } from './messages';
 
 export interface BridgeHost {
   call<M extends CallMethod>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
@@ -63,9 +63,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   const adopt = () => { mine = core.storage.getItem(scope); };
   /** What the backend could not write to disk. Until it can, every save fails, as when a browser's storage is full. */
   const failing = new Set<string>();
-  // A chat is saved without the settings it hands on to new chats, unless they are everyone's or there is no chat
-  // (index.js, settled.setItem).
-  const matters = (key: string) => key === scope || home || core.sharing();
+  const matters = (key: string) => savesMatter(core, key, scope);
   for (const key of core.snapshot.unsaved ?? []) if (matters(key)) failing.add(key);
 
   /** What the page was last drawn with. The context itself is no measure: it has the new preset before the page is told. */

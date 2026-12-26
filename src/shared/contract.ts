@@ -111,7 +111,8 @@ export type BackendMessage =
    * trying, and a rw:store with `saved` follows once it is done. Sent to every page that shows the chat, once per write.
    */
   | { type: 'rw:store-failed'; origin: string; key: string; error: string }
-  | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
+  /** `answers`: on the copy to the page that sent the patch of that id: it is dealt with, and `settings` is what counts, taken or not. */
+  | { type: 'rw:settings'; seq: number; settings: RadianceSettings; answers?: string }
   /** Upstream's onUpdate. Only the workspace answers to it, by reading its status again. */
   | { type: 'rw:updated'; chatId: string }
   /** `writing`: as in Snapshot.running. It comes again, still generating, when another reply begins or the message is known only then. */
@@ -154,7 +155,11 @@ export type FrontendMessage =
   /** The persona, preset, connection or a binding may be another one. Answered only by what differs. */
   | { type: 'rw:context-changed'; clientId: string }
   | { type: 'rw:store-set'; clientId: string; id: string; key: string; value: string | null; baseRev: number }
-  | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings> }
+  /**
+   * The newest choice wins, by when it was made. `ages`: for each key the milliseconds since it was changed, as the clocks
+   * of two devices differ; absent: now. `id` names the patch for its answer.
+   */
+  | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings>; id?: string; ages?: Record<string, number> }
   | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] }
   | PartMessage | PartAnswer;
 
@@ -205,6 +210,10 @@ export interface ViewCore extends Core {
   apply(message: BackendMessage): boolean;
   /** Called after the chat, the store, the settings or the context changed, whoever changed it. */
   onChange(listener: (what: 'chat' | 'messages' | 'store' | 'settings' | 'context' | 'generating') => void): () => void;
+  /** A write made in the workspace frame. It counts here at once and is kept like this page's own; the caller sends it. */
+  take(message: Extract<FrontendMessage, { type: 'rw:store-set' | 'rw:settings-patch' }>): void;
+  /** Whether anything written here is not confirmed by the backend yet. */
+  waiting(): boolean;
 }
 export interface ViewCoreOptions {
   clientId: string;
@@ -215,13 +224,23 @@ export interface ViewCoreOptions {
 /** What the frontend modules work with (src/frontend/client.ts). */
 export interface RadianceClient {
   readonly clientId: string;
-  /** Null until the first snapshot came. */
+  /** Null until the snapshot of the open chat came: at the start, and again from a change of chat until then. */
   readonly core: ViewCore | null;
   onChange: ViewCore['onChange'];
   call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
-  /** Every backend message in one piece, for relaying to the workspace frame. */
+  /**
+   * Every backend message in one piece, for relaying to the workspace frame. Snapshots and settings have the writes of
+   * this page in them that the backend has not confirmed yet.
+   */
   onBackendMessage(listener: (message: BackendMessage) => void): () => void;
-  /** Sends a message as is; the frame's own messages go through here. */
+  /**
+   * The workspace's messages go through here: its writes are taken into this page's copy and sent under this page's id,
+   * and its question after a gap is this page's own. The one of its opening goes as it is.
+   */
   send(message: FrontendMessage): void;
+  /** ViewCore.waiting of this page, also while `core` is null. */
+  waiting(): boolean;
+  /** A save made in the workspace was refused: somebody else saved first. */
+  onRefused(listener: (key: string) => void): () => void;
   dispose(): void;
 }
