@@ -1125,6 +1125,18 @@ await check('the World State window says that Megumin Suite is switched on too',
   await says(true);
   await page.evaluate(() => document.querySelector('.row[data-message-id="m5"] .meg-blocks-inject')!.remove());
   await says(false);
+  // Lumiverse takes replies far from the view out of the page: the answer stays for as long as the chat does.
+  await button(BUTTON);
+  await off(true);
+  await says(false);
+  await hang(page, 'm5', megCard(false));
+  await says(true);
+  await page.evaluate(() => document.querySelector('.row[data-message-id="m5"] .meg-blocks-inject')!.remove());
+  await says(true);
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.leave(); back.open({}, back.chat()); chatView.show(back.chat()); });
+  await pause();
+  await world();
+  await says(false);
 });
 
 await check('the dock standing open follows Megumin Suite too', async ({ page, start, dock, pause }) => {

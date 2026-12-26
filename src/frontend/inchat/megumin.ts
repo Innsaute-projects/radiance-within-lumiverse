@@ -16,10 +16,16 @@ const HUD_CARD = `${UNDER_REPLIES} .meg-blocks:not(.meg-blocks-empty)`, MEGUMIN_
 export const CARD_RULES: string = (host.match(/^body\.radiance-hud-popup #chat \.mes .*$/gm) ?? []).join('\n')
   .replaceAll('body.radiance-hud-popup #chat .mes', UNDER_REPLIES);
 
+// Whether a card was seen in this chat. SillyTavern keeps the loaded replies in the page; Lumiverse keeps only those near
+// the view, and the answer must not come and go as the reader scrolls.
+let carded = false;
 // Megumin's power switch marks its launcher ps-suite-off while the suite is off.
 const look = (): boolean => {
   const launcher = document.getElementById(MEGUMIN_LAUNCHER);
-  return !!launcher && !launcher.classList.contains('ps-suite-off') || !!document.querySelector(HUD_CARD);
+  if (document.querySelector(HUD_CARD)) carded = true;
+  // Without the launcher the extension is gone, and its cards with it.
+  else if (!launcher) carded = false;
+  return carded || !!launcher && !launcher.classList.contains('ps-suite-off');
 };
 // What the panel was last told, so that a change of it is known.
 let told = false;
@@ -36,9 +42,9 @@ export function attachMegumin(ctx: SpindleFrontendContext, client: RadianceClien
     if (inUse && !show) show = ctx.dom.addStyle(CARD_RULES);
     else if (!inUse && show) { show(); show = null; }
   }
-  const stop = client.onChange(follow);
+  const stop = client.onChange(what => { if (what === 'chat') carded = false; follow(); });
   follow();
   // Megumin Suite says nothing when it is switched on or off, or draws a card: the page is looked at.
-  const watch = setInterval(() => { if (look() !== told) changed(); }, 1000);
-  return () => { stop(); clearInterval(watch); show?.(); show = null; };
+  const watch = setInterval(() => { if (client.core && look() !== told) changed(); }, 1000);
+  return () => { stop(); clearInterval(watch); carded = false; show?.(); show = null; };
 }
