@@ -202,3 +202,4 @@
 2026-12-26 15:14:11	orch	note	0.3.0 merged (82df1bb); full gate --browsers --e2e started
 2026-12-26 15:15:53	13	verify	CONCERNS 2
 2026-12-26 15:16:47	13	done	verified in four rounds; last wording and tables by orch
+2026-12-26 15:17:03	orch	note	0.6.6: an agent takes the port there by docs/UPDATING.md alone (D-28)
