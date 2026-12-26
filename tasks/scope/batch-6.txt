@@ -1,0 +1,7 @@
+# batch-6: 7832527 against baseline (403a858)
+# source  scripts/patches.ts                 |  1 +
+# source  src/backend/user-session.ts        |  7 ++++---
+# source  src/frontend/inchat/megumin.ts     | 55 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  src/frontend/inchat/world-panel.ts |  7 ++++---
+# source  src/frontend/index.ts              |  2 ++
+UNCHANGED

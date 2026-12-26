@@ -171,3 +171,4 @@
 2026-12-26 14:14:22	12	note	round 2: concern 2 fixed (a card counts by its message's id); concern 3 accepted: only after the server's clock was put back, once per setting, the next choice to arrive stands even if an older one; the time before the step cannot be compared, and refusing instead held up every later choice
 2026-12-26 14:14:42	12	verify	CONCERNS 1
 2026-12-26 14:16:57	12	done	verified in three rounds; the last point (Lumiverse's own getMessageId) fixed by orch, check PASS
+2026-12-26 14:17:40	orch	note	wave 6 merged: check, seams PASS, scope UNCHANGED; baseline 403a858 (now baseline-v8) -> 7832527; next 0.6.4 (D-19), then 0.6.6 (D-28)
