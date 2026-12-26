@@ -345,6 +345,24 @@ describe('of two choices of a setting the newer one counts', () => {
     expect({ answers, seen: [...new Set(seen)], left }).toEqual({ answers: 3, seen: [true], left: false });
   });
 
+  test('a page\'s own newer choice is not lost to the long way its older one took', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat), send = view.page.ctx.sendToBackend, kept: any[] = [];
+    view.page.ctx.sendToBackend = (message: any) => { kept.push(message); };
+    view.core.setDock({ size: 120 });
+    await pause(10);
+    view.core.setDock({ size: 80 }); // lost with the line
+    await pause(100);
+    view.page.ctx.sendToBackend = send;
+    send(kept[0]); // the first one arrives at last
+    await table.host.settle();
+    view.page.lose();
+    await table.host.settle();
+    await reconnect(table, view);
+    const other = await table.view(chat), result = [size(view), size(other), view.client.waiting()];
+    view.dispose(); other.dispose();
+    expect(result).toEqual([80, 80, false]);
+  });
+
   test('a choice of the frame that came too late ends in the frame too, when the page has said it again', async () => {
     const { a, b, back } = await apart(), frame = frameOf(a);
     a.client.onBackendMessage(message => { frame.apply(structuredClone(message)); });

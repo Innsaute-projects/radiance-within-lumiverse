@@ -77,6 +77,8 @@ export class UserSession {
   private settingsRev = 0;
   /** By key, on this clock. One that is not here takes any change. */
   private changedAt = new Map<string, number>();
+  /** The client that made that change. In memory only: after a restart the times decide for everybody. */
+  private changedBy = new Map<string, string>();
   private timesRev = 0;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
@@ -503,9 +505,11 @@ export class UserSession {
   }
   /**
    * Of two choices of a setting the newer one stands, by when it was made and not by when it arrives: a page that was
-   * offline says its own late. The page that sent a patch is always answered, also when nothing of it was taken.
+   * offline says its own late. A page's own changes count in the order it says them, which is the order it made them in,
+   * as it only ever says its latest value again: a time holds the way the message took, and must not put a newer choice
+   * behind the same page's older one. The page that sent a patch is always answered, also when nothing of it was taken.
    */
-  private async settingsPatch({ patch, id, ages }: Extract<FrontendMessage, { type: 'rw:settings-patch' }>, session: string | undefined): Promise<void> {
+  private async settingsPatch({ clientId, patch, id, ages }: Extract<FrontendMessage, { type: 'rw:settings-patch' }>, session: string | undefined): Promise<void> {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
     await this.start();
     const shared = this.settings.sharedSettings === true, now = Date.now();
@@ -514,8 +518,11 @@ export class UserSession {
       if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
       // The page's clock only says how long ago that was. Never later than now, also for an age that makes no sense.
       const age = ages?.[key], at = now - (typeof age === 'number' && age > 0 && Number.isFinite(age) ? age : 0);
-      if (at < (this.changedAt.get(key) ?? at)) continue;
-      this.changedAt.set(key, at);
+      const last = this.changedAt.get(key) ?? at;
+      if (at < last && this.changedBy.get(key) !== clientId) continue;
+      // Never backwards: another device's choice is compared with the latest time there was.
+      this.changedAt.set(key, Math.max(at, last));
+      this.changedBy.set(key, clientId);
       taken = true;
       if (value === null || value === undefined) delete this.settings[key]; else this.settings[key] = value;
     }
