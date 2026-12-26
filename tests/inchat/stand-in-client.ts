@@ -14,7 +14,7 @@ export function backend(change: Partial<Snapshot> = {}) {
   const send = (message: FrontendMessage) => {
     sent.push(message);
     // The backend confirms settings; the store is not written here.
-    if (message.type === 'rw:settings-patch') setTimeout(() => tell({ type: 'rw:settings', seq: ++seq, settings: { ...core!.snapshot.settings, ...message.patch } }), 5);
+    if (message.type === 'rw:settings-patch') setTimeout(() => tell({ type: 'rw:settings', seq: ++seq, settings: { ...core!.snapshot.settings, ...message.patch }, answers: message.id }), 5);
   };
   function connect() {
     core = createViewCore(snapshot, { clientId: 'page', send });

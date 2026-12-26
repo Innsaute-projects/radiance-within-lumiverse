@@ -306,3 +306,81 @@ describe('the workspace\'s questions', () => {
     expect(asked).toEqual(['opening', 'own']);
   });
 });
+
+describe('of two choices of a setting the newer one counts', () => {
+  const size = (view: View) => view.core.dock().size;
+  /** Two pages of one chat, the first one with its line lost. */
+  async function apart() {
+    const table = new Table(), chat = table.host.newChat(), a = await table.view(chat), b = await table.view(chat);
+    a.page.lose();
+    return { table, chat, a, b, async back() { await table.host.settle(); await reconnect(table, a); await table.host.settle(200); } };
+  }
+
+  for (const later of ['A', 'B'] as const) for (const restarted of [false, true]) test(`by when it was made: ${later}'s is the later one${restarted ? ', with a restart in between' : ''}`, async () => {
+    const { table, chat, a, b, back } = await apart();
+    const choose = {
+      // The second setting is one that only A changes.
+      A: () => { a.core.setDock({ size: 120 }); a.client.send({ type: 'rw:settings-patch', clientId: a.client.clientId, id: 'own', patch: { lightPage: true } }); },
+      B: () => { b.core.setDock({ size: 80 }); },
+    };
+    choose[later === 'A' ? 'B' : 'A']();
+    await pause(20);
+    choose[later]();
+    if (restarted) await table.restart();
+    await back();
+    const c = await table.view(chat), wanted = later === 'A' ? 120 : 80;
+    const result = { sizes: [a, b, c].map(size), light: [a, c].map(view => view.core.snapshot.settings.lightPage), left: [a.client.waiting(), b.client.waiting()] };
+    a.dispose(); b.dispose(); c.dispose();
+    expect(result).toEqual({ sizes: [wanted, wanted, wanted], light: [true, true], left: [false, false] });
+  });
+
+  test('on, off and on again with slow answers never shows off in between', async () => {
+    const table = new Table(), chat = table.host.newChat(), view = await table.view(chat), held: any[] = [], release = view.page.hold(payload => held.push(payload));
+    for (const on of [true, false, true]) { view.core.setDock({ on }); await table.host.settle(); }
+    release();
+    const seen = [view.core.dock().on];
+    for (const message of held) { view.page.deliver(message); seen.push(view.core.dock().on); }
+    const answers = held.filter(message => message.type === 'rw:settings').length, left = view.client.waiting();
+    view.dispose();
+    expect({ answers, seen: [...new Set(seen)], left }).toEqual({ answers: 3, seen: [true], left: false });
+  });
+
+  test('a choice of the frame that came too late ends in the frame too, when the page has said it again', async () => {
+    const { a, b, back } = await apart(), frame = frameOf(a);
+    a.client.onBackendMessage(message => { frame.apply(structuredClone(message)); });
+    frame.setDock({ size: 120 });
+    await pause(20);
+    b.core.setDock({ size: 80 });
+    await back();
+    const result = [size(a), frame.dock().size, a.client.waiting(), frame.waiting()];
+    frame.dispose(); a.dispose(); b.dispose();
+    expect(result).toEqual([80, 80, false, false]);
+  });
+
+  test('one that waited behind a long save keeps its age', async () => {
+    const { a, b, back } = await apart(), scope = a.core.workspaceScope()!, state = JSON.parse(a.core.storage.getItem(scope)!);
+    state.values['world.notes'] = 'x'.repeat(PART * 6);
+    a.core.storage.setItem(scope, JSON.stringify(state));
+    a.core.setDock({ size: 120 });
+    await pause(20);
+    b.core.setDock({ size: 80 });
+    await back();
+    const result = [size(a), size(b)];
+    a.dispose(); b.dispose();
+    expect(result).toEqual([80, 80]);
+  });
+
+  test('sharing switched on while offline does not undo a later switch off, and the pages agree with the backend', async () => {
+    const { table, chat, a, b, back } = await apart();
+    a.core.setSharing(true, a.core.workspaceScope()!);
+    await pause(20);
+    b.core.setSharing(true, b.core.workspaceScope()!);
+    await table.host.settle();
+    b.core.setSharing(false, b.core.workspaceScope()!);
+    await back();
+    const c = await table.view(chat);
+    const result = { sharing: [a, b, c].map(view => view.core.sharing()), truths: maxTruths(a) === maxTruths(c), left: a.client.waiting() };
+    a.dispose(); b.dispose(); c.dispose();
+    expect(result).toEqual({ sharing: [false, false, false], truths: true, left: false });
+  });
+});

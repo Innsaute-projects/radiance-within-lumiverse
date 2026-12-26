@@ -49,11 +49,21 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   let toldLight: boolean | null = null, themed: ReturnType<typeof setTimeout> | null = null;
 
   const each = <T>(listeners: Set<(value: T) => void>, value: T) => { for (const listener of [...listeners]) try { listener(value); } catch (error) { console.error('[Radiance Within]', error); } };
-  const put = (message: FrontendMessage) => { if (!disposed) try { ctx.sendToBackend(message); } catch (error) { console.warn('[Radiance Within] Could not reach the backend.', error); } };
+  /** When a settings patch was handed to the sender, where it may wait behind a long save. */
+  const queued = new WeakMap<FrontendMessage, number>();
+  const put = (message: FrontendMessage) => {
+    if (disposed) return;
+    // Its ages are those of the moment it leaves.
+    const since = queued.get(message), waited = since === undefined ? 0 : Date.now() - since;
+    let leaving = message;
+    if (waited && message.type === 'rw:settings-patch') { const { patch, ages } = message; leaving = { ...message, ages: Object.fromEntries(Object.keys(patch).map(key => [key, (ages?.[key] ?? 0) + waited])) }; }
+    try { ctx.sendToBackend(leaving); } catch (error) { console.warn('[Radiance Within] Could not reach the backend.', error); }
+  };
   const sender = new PartSender<FrontendMessage>(put, clientId, PART_PATIENCE), receiver = new PartReceiver<BackendMessage>(put);
   /** Everything to the backend goes through here. */
   function post(message: FrontendMessage): void {
     if (disposed) return;
+    if (message.type === 'rw:settings-patch') queued.set(message, Date.now());
     if (message.type === 'rw:store-set') {
       expect(message);
       // Of several saves that wait for a slow line only the last one counts.
@@ -155,7 +165,13 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     else if (message.type === 'rw:reply') {
       const call = calls.get(message.id);
       if (call) { calls.delete(message.id); clearTimeout(call.timer); if (message.ok) call.resolve(message.value); else call.reject(new Error(message.error)); }
-    } else if (core && !core.apply(message) && !waiting) helloSoon();
+    } else if (core) {
+      const shared = core.sharing(), took = core.apply(message);
+      // A switch of "one set of settings" that came too late is taken back. What an unsaved chat then runs on is the
+      // backend's to say.
+      const back = message.type === 'rw:settings' && message.answers !== undefined && shared !== core.sharing();
+      if ((!took || back) && !waiting) helloSoon();
+    }
     // The frame's copy is a copy of the page's, with what the backend does not show yet.
     each(relays, core && message.type === 'rw:snapshot' ? { ...message, snapshot: core.snapshot } : core && message.type === 'rw:settings' ? { ...message, settings: core.snapshot.settings } : message);
   }
@@ -184,7 +200,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     if (light === null || light === toldLight) return;
     toldLight = light;
     // Kept like any other setting, so that it is sent again when it gets lost.
-    if ((core.snapshot.settings.lightPage === true) !== light) fromWindow({ type: 'rw:settings-patch', clientId, patch: { lightPage: light } });
+    if ((core.snapshot.settings.lightPage === true) !== light) fromWindow({ type: 'rw:settings-patch', clientId, id: `${clientId}:light:${++sent}`, patch: { lightPage: light } });
   }
 
   cleanup.push(ctx.onBackendMessage(payload => {

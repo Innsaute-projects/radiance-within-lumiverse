@@ -1,5 +1,3 @@
 # Task 8 progress
-Done: W1, W2, all checks, report, built.
-Now: review defects (tasks/task-8.verify.txt): 1 workspaceShows only while the page runs; 2 frame inert while closing;
-5 usePreset waits for presetActive === true; flaky test holds the answer. Concerns 3, 4 accepted.
-Then check.sh, --browsers (park.sh), commit, report, log built. No --e2e.
+Done: W1, W2; review defects (commit 9987e8b). D-24 (newest setting wins) built in the worktree with tests in transport.test.ts.
+Next: check.sh, --browsers (park.sh), commit D-24, check-scope, report, log built. No --e2e.

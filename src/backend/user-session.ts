@@ -18,6 +18,8 @@ const GROUP = 'group';
 /** Characters in the longest message a page may send: the longest text, at its worst as JSON. */
 const MAX_MESSAGE = 6 * MAX_VALUE + 100_000;
 const IDLE = 10 * 60_000, MAX_IDLE_CHATS = 6;
+/** When each setting was last changed, in a record of its own: no page gets it, as it would the settings and the other texts. */
+const SETTINGS_TIMES_KEY = 'radiance-within:port-settings-times';
 
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
@@ -73,6 +75,9 @@ export class UserSession {
   private inbox: Promise<unknown> = Promise.resolve();
   private ready: Promise<void> | null = null;
   private settingsRev = 0;
+  /** By key, on this clock. One that is not here takes any change. */
+  private changedAt = new Map<string, number>();
+  private timesRev = 0;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
@@ -93,8 +98,18 @@ export class UserSession {
   /** What every chat needs: the settings and the texts that belong to no chat. */
   start(): Promise<void> {
     return this.ready ??= (async () => {
-      for (const { key, value, rev } of await this.files.readFolder('other')) { this.known.set(key, Promise.resolve()); if (this.store.revOf(key) < rev) this.store.adopt(key, value, rev); }
+      for (const { key, value, rev } of await this.files.readFolder('other')) {
+        if (key === SETTINGS_TIMES_KEY) continue;
+        this.known.set(key, Promise.resolve());
+        if (this.store.revOf(key) < rev) this.store.adopt(key, value, rev);
+      }
       await this.load([preferencesKey(this.userId)]);
+      const times = await this.files.read(SETTINGS_TIMES_KEY);
+      if (times) {
+        this.timesRev = times.rev;
+        try { for (const [key, at] of Object.entries(JSON.parse(times.value))) if (typeof at === 'number') this.changedAt.set(key, at); }
+        catch { this.warn('The times of the settings could not be read; the next change of each one counts', null); }
+      }
       const saved = await this.files.read(SETTINGS_KEY);
       if (!saved) return;
       this.settingsRev = saved.rev;
@@ -137,7 +152,7 @@ export class UserSession {
   }
   /** A text could not be written to disk, or with null was after all. The pages that work with it say so. */
   private saving(key: string, error: string | null): void {
-    if (key === SETTINGS_KEY) return;
+    if (key === SETTINGS_KEY || key === SETTINGS_TIMES_KEY) return;
     const origin = this.writers.get(key)?.client ?? '', rev = this.store.revOf(key);
     const pages = [...this.pages.values()].filter(page => this.concerns(key, page.chatId));
     if (error === null) {
@@ -147,9 +162,10 @@ export class UserSession {
       for (const page of pages) this.send(page, { type: 'rw:store-failed', origin, key, error });
     }
   }
-  settingsChanged(): void {
+  /** sender: the page whose patch this answers, under that id. */
+  settingsChanged(sender?: Page, answers?: string): void {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
-    for (const page of this.pages.values()) this.send(page, { type: 'rw:settings', settings: this.settings });
+    for (const page of this.pages.values()) this.send(page, { type: 'rw:settings', settings: this.settings, ...(page === sender && answers !== undefined ? { answers } : {}) });
   }
 
   // -------------------------------------------------------------- context --
@@ -467,7 +483,7 @@ export class UserSession {
 
   private async storeSet(message: Extract<FrontendMessage, { type: 'rw:store-set' }>, session: string | undefined): Promise<void> {
     const { key, value, clientId, id, baseRev } = message;
-    if (typeof key !== 'string' || !key.startsWith('radiance-within:') || key.length > 8000 || key === SETTINGS_KEY || !(value === null || typeof value === 'string')) return;
+    if (typeof key !== 'string' || !key.startsWith('radiance-within:') || key.length > 8000 || key === SETTINGS_KEY || key === SETTINGS_TIMES_KEY || !(value === null || typeof value === 'string')) return;
     if (value !== null && value.length > MAX_VALUE) { this.post({ type: 'rw:store-failed', origin: clientId, key, error: TOO_LARGE }, session); return; }
     await this.start();
     await this.load([key]);
@@ -485,16 +501,35 @@ export class UserSession {
     }
     this.sendStore([key], clientId, page);
   }
-  private async settingsPatch(patch: Partial<RadianceSettings>, session: string | undefined): Promise<void> {
+  /**
+   * Of two choices of a setting the newer one stands, by when it was made and not by when it arrives: a page that was
+   * offline says its own late. The page that sent a patch is always answered, also when nothing of it was taken.
+   */
+  private async settingsPatch({ patch, id, ages }: Extract<FrontendMessage, { type: 'rw:settings-patch' }>, session: string | undefined): Promise<void> {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
     await this.start();
-    const shared = this.settings.sharedSettings === true;
-    for (const [key, value] of Object.entries(patch)) if (value === null || value === undefined) delete this.settings[key]; else if (!['__proto__', 'constructor', 'prototype'].includes(key)) this.settings[key] = value;
-    const switched = shared !== (this.settings.sharedSettings === true);
-    for (const chat of this.chats.values()) if (switched) chat.core.changedOwner(); else chat.core.refresh();
-    this.settingsChanged();
+    const shared = this.settings.sharedSettings === true, now = Date.now();
+    let taken = false;
+    for (const [key, value] of Object.entries(patch)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+      // The page's clock only says how long ago that was. Never later than now, also for an age that makes no sense.
+      const age = ages?.[key], at = now - (typeof age === 'number' && age > 0 && Number.isFinite(age) ? age : 0);
+      if (at < (this.changedAt.get(key) ?? at)) continue;
+      this.changedAt.set(key, at);
+      taken = true;
+      if (value === null || value === undefined) delete this.settings[key]; else this.settings[key] = value;
+    }
+    const page = this.pages.get(session ?? ''), answers = typeof id === 'string' ? id : undefined;
+    const answer: Extract<Outgoing, { type: 'rw:settings' }> = { type: 'rw:settings', settings: this.settings, ...(answers === undefined ? {} : { answers }) };
+    if (taken) {
+      const switched = shared !== (this.settings.sharedSettings === true);
+      for (const chat of this.chats.values()) if (switched) chat.core.changedOwner(); else chat.core.refresh();
+      this.settingsChanged(page, answers);
+      // After the settings: stopped between the two, the same change is said again and taken again.
+      this.files.write(SETTINGS_TIMES_KEY, JSON.stringify(Object.fromEntries(this.changedAt)), ++this.timesRev);
+    } else if (page) this.send(page, answer);
     // A page this backend does not know, from before a restart. The number makes it ask for everything.
-    if (!this.pages.has(session ?? '')) this.post({ type: 'rw:settings', seq: 0, settings: this.settings }, session);
+    if (!page) this.post({ ...answer, seq: 0 }, session);
   }
 
   receive(message: FrontendMessage, session: string | undefined): void {
@@ -509,7 +544,7 @@ export class UserSession {
     else if (message.type === 'rw:context-changed') this.contextChanged();
     // Writes keep their order.
     else if (message.type === 'rw:store-set') this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
-    else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message.patch, session)).catch(fail);
+    else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message, session)).catch(fail);
     else if (message.type === 'rw:call') void this.answer(message, session);
   }
   private async answer({ id, method, args }: Extract<FrontendMessage, { type: 'rw:call' }>, session: string | undefined): Promise<void> {

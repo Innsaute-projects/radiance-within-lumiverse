@@ -40,7 +40,7 @@ function send(message: FrontendMessage): void {
       write(message.key, message.value, message.clientId);
     } else if (message.type === 'rw:settings-patch') {
       Object.assign(settings, message.patch);
-      tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings } });
+      tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings }, answers: message.id });
     }
   };
   if (held) held.push(answer); else setTimeout(answer, 5);

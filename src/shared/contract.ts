@@ -111,7 +111,8 @@ export type BackendMessage =
    * trying, and a rw:store with `saved` follows once it is done. Sent to every page that shows the chat, once per write.
    */
   | { type: 'rw:store-failed'; origin: string; key: string; error: string }
-  | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
+  /** `answers`: on the copy to the page that sent the patch of that id: it is dealt with, and `settings` is what counts, taken or not. */
+  | { type: 'rw:settings'; seq: number; settings: RadianceSettings; answers?: string }
   /** Upstream's onUpdate. Only the workspace answers to it, by reading its status again. */
   | { type: 'rw:updated'; chatId: string }
   /** `writing`: as in Snapshot.running. It comes again, still generating, when another reply begins or the message is known only then. */
@@ -154,7 +155,11 @@ export type FrontendMessage =
   /** The persona, preset, connection or a binding may be another one. Answered only by what differs. */
   | { type: 'rw:context-changed'; clientId: string }
   | { type: 'rw:store-set'; clientId: string; id: string; key: string; value: string | null; baseRev: number }
-  | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings> }
+  /**
+   * The newest choice wins, by when it was made. `ages`: for each key the milliseconds since it was changed, as the clocks
+   * of two devices differ; absent: now. `id` names the patch for its answer.
+   */
+  | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings>; id?: string; ages?: Record<string, number> }
   | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] }
   | PartMessage | PartAnswer;
 
