@@ -1,14 +1,14 @@
 # Handoff (2026-12-26)
-- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 11 merged, tag `baseline` on the merge of 11. Last full gate (`--browsers --e2e`) in `main`: `552558a`; run it again before a push. Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
+- **Where:** `main`, `upstream/` is 0.6.4, `dist/` still 0.6.3's until task 13 is merged. Tasks 1 to 12 merged, tag `baseline` on the merge of 12 (before 0.6.4). Last full gate (`--browsers --e2e`) in `main`: `552558a`; run it again before a push. Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
 - **Pushed** on 26 December, as the user allowed once (D-26). Anything after that stays local until they say so. Tags are never pushed.
-- **Running:** task 12 (Megumin Suite, D-25), launched 26 December about 13:25, owner Sonnet. Then its Opus review and merge.
-- **Next, 1:** task 12's review and merge; its rows for CHANGES.md and README. Before deleting a merged worktree look for processes still in it. Pin contracts (`tests/contracts/contracts.ts --update`) and move `baseline` after each merge.
-- **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
+- **Running:** task 13 ("Continue in a new chat", design `tasks/next-chat.md`), owner Sonnet, launched 26 December. Then its Opus review, merge, `dist/`, version 0.3.0, documents (`docs/UPDATING.md`, steps 7 and 8).
+- **Next, 1:** after 0.6.4 the port goes to 0.6.6 (`b2a4a23`) as the first test of `docs/UPDATING.md` (D-28). Pin contracts and move `baseline` after each merge.
+- **Next, 2:** show the user the automation plan (below), then a first try in the cloud, which needs a push. To look at some time: WebKit says "ResizeObserver loop" when the dock is turned on in a running page.
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
 - **After all tasks, look at with the user (their wish, 26 December):**
   - T3-1: a second tab of the same browser makes Lumiverse switch the first one off, and the workspace closes with it (seen in the lab, `tasks/task-8.report.md`; setting: Account, "Enforce one active browser tab"). Is there anything the port should do about it?
   - Updating the port by itself when the original has a new version: do 0.6.4 as a written, repeatable procedure first, then try it once by hand in a cloud session (needs a push first), then a weekly cloud task that stops at a finished branch and a summary; the user approves the merge. To solve there: agents and skills into the repo, Firefox and WebKit downloads, no session links, tests' time limits on 4 cores.
-- **Megumin Suite for Lumiverse** exists (studied 26 December: `tasks/megumin-lumiverse.md`). Decided (D-25): task 12, after task 11. README and CHANGES.md are corrected; the rows for the warning, the cards and the button come with the task.
+- **Worktree** `agent-ab2208118c8ffb0c4` (task 12, merged) is the session's working folder: delete it when the session is out of it.
 - **The user's own list:** issue texts to post, `tasks/outside-bugs.md`; ten minutes on a real phone.
 - **Machine:** WSL gets 8 GB (the gate needs about 5.5). `/tmp` is lost at a restart. Never more than three labs. `check.sh --e2e` can fail on the drawer tab alone (D-9): run that part again.
 - **Tools:** new worktrees start on local `main` now (`.claude/settings.local.json`; check it at the first launch). Keepalive was fixed today (backup: `~/.claude/backups/keepalive-before-2026-12-26`): ask agents for a `Keepalive:` section again, the hook has not run inside Claude Code since.

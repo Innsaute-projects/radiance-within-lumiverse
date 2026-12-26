@@ -172,3 +172,4 @@
 2026-12-26 14:14:42	12	verify	CONCERNS 1
 2026-12-26 14:16:57	12	done	verified in three rounds; the last point (Lumiverse's own getMessageId) fixed by orch, check PASS
 2026-12-26 14:17:40	orch	note	wave 6 merged: check, seams PASS, scope UNCHANGED; baseline 403a858 (now baseline-v8) -> 7832527; next 0.6.4 (D-19), then 0.6.6 (D-28)
+2026-12-26 14:22:03	orch	note	0.6.4: upstream/ replaced, texts and prompt pinned; task 13 (Continue in a new chat) launched
