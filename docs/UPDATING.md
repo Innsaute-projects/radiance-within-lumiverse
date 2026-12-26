@@ -18,13 +18,16 @@ writes `tasks/upstream-<version>.md`. Commit this by itself, so that the rest of
 | `unit-contracts` | the prompt, the saved fields or the presets changed | compare each line with the original's diff. Only what comes from there may be pinned: `scripts/bun.sh tests/contracts/contracts.ts --update` |
 | anything else | the port relied on something that changed | find the cause; never weaken the test |
 
-**4. Account for the report, part by part.** No test notices what is missing here. For every changed line write down in the report
-what became of it: *taken as it is*, *ported to <file>*, or *left out, because*.
+**4. Account for the report, part by part.** No test notices what is missing here. For every changed line write down in
+`tasks/upstream-<version>.md` what became of it: *taken as it is*, *ported to <file>*, or *left out, because*.
 
-- Part 1, the files written again by hand. Their counterparts: `index.js` in `src/core/`, `src/backend/` and `src/frontend/index.ts`;
+- Part 1, the files written again by hand. Their counterparts: `index.js` in `src/core/`, `src/backend/` and `src/frontend/index.ts`,
+  and what it hands to the workspace in `src/workspace/bridge.ts` and `src/frontend/workspace-window.ts`;
   `host-buttons.js` in `src/frontend/inchat/`; `host-character-state.js` in `character-bar.ts`; `host-dock.js` in `dock.ts`;
   `release-runtime.js` in `src/backend/preset.ts` and `user-session.ts`; `host.css` in the style sheets of `inchat/` and `megumin.ts`.
-- Part 2, new files. One that a page or a tracker imports comes along by itself. One that only `index.js` imports needs a counterpart.
+- Part 2, new files. One that a page or a tracker imports comes along by itself. One that only `index.js` imports needs a counterpart,
+  and no test reads its sentences: look for SillyTavern and the browser's storage in them yourself. The original's own tests of it
+  (`upstream/dev/host-tests`) show what the port's test has to show.
 - Part 4, sentences. Also ones that speak of files, settings or places that Lumiverse does not have.
 - Part 5, what the workspace asks of its host: every new member needs an answer in `src/workspace/bridge.ts`, or a reason why
   the page does well without it (a missing one must hide its button, not break it).
@@ -33,7 +36,7 @@ what became of it: *taken as it is*, *ported to <file>*, or *left out, because*.
 **5. Stop and ask the owner** when a new feature needs something Lumiverse does not offer, a new permission, a change to the
 Contracts in `plan.md`, or a choice that players would notice. Small differences that Lumiverse forces go into `CHANGES.md`.
 
-**6. Build what is missing**, each part with a test, and let somebody who did not write it review it.
+**6. Build what is missing**, each part with a test (a real feature gets a short written design first, as `tasks/next-chat.md`), and let somebody who did not write it review it.
 
 **7. Check.** `scripts/check.sh --browsers --e2e` (about twelve minutes; a failing drawer tab alone is Lumiverse's, `docs/NEXT.md`,
 item 1), `scripts/check-seams.sh`, and `scripts/check-scope.sh --label upstream-<version>`: every changed area has to be one the
