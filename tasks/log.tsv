@@ -108,3 +108,4 @@
 2026-12-26 09:16:08	6	built	concern 4 fixed: lost opening question is said again; check PASS
 2026-12-26 09:16:34	6	verify	NO CONCERNS
 2026-12-26 09:16:45	6	done	23858e0 verified (round 3: NO CONCERNS)
+2026-12-26 09:19:15	orch	note	wave 1 merged: check, seams PASS; scope: 1 area, Snapshot.fresh (D-20); baseline fac4b42 (now baseline-v3) -> bac95b3
