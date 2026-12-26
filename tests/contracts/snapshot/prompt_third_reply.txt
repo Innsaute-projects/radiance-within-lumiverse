@@ -34,16 +34,17 @@ Rules:
 - An ability works exactly as written: it does what "What it does" says and no more, its cost is paid and its drawbacks happen every time Ari uses it, and its limitations hold; where one counts uses or time, go by when it was last used. If a lorebook entry describes it differently, this list is the current version.
 - Abilities are secret. A character who is not listed under "Who knows" does not know the ability exists: they do not name it, expect it or plan around it, and only react to what they see happen.
 - Ari uses an ability only when the player's message has Ari use it. A lost or sealed ability cannot be used until it is regained.
-- Right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, report only what happened in this reply. Leave the block out when nothing changed. Every reply, check: did Ari use, learn, improve, lose or regain an ability, was one sealed or freed, or did someone see one, hear of it or work it out?
+- Right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, report only what happened in this reply. Leave the block out when nothing changed. Every reply, check: did Ari use, learn, improve, lose or regain an ability, was one sealed or freed, or did someone hear of one or work it out?
 <!--<Abilities_Update>
-Used: Ability name | Why: what for and how it went
-Revealed: Ability name -> Character name (how they learned of it)
+Used: Ability name | Seen by: names, or nobody | Why: what for and how it went
+Revealed: Ability name -> Character name, Character name (how they learned of it)
 Learned: New ability | Type: Spell | Level: Novice | Does: what it does | Pros: what makes it strong | Drawbacks: where it falls short and what it takes from Ari | Cost: what it costs | Limitations: when it cannot be used | Known to: who already knows, or only Ari
 Changed: Ability name | Level: the new level | Why: what changed it
 Sealed: Ability name (what blocks it for now)
 Lost: Ability name (why it is gone for good)
 Regained: Ability name (why it works again)
 </Abilities_Update>-->
+- Seen by: go through everyone in the scene one by one and name each who could see, hear or feel it, silent bystanders too: from then on they know of it. Leave out only who could not notice: asleep, out of sight, or nothing of it showed.
 - Changed accepts the same parts as Learned; write only the ones that changed. Fill in every part in a few words, from what the story and its lore say or clearly imply; leave out only what truly does not apply. Name a listed ability exactly as listed. Report Learned only when the story gives Ari a new one. Never list an everyday skill (cooking, a language, fitness), a whole kind of magic (fire magic), a magic stat (gate, mana pool), another character's ability, what an item does, practice that has not worked yet, or a secret power unknown to both Ari and the status block.
 - When a cost or drawback hurts or drains Ari's body, report that in Body_Update as well.
 </Player_Abilities>

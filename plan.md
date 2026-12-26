@@ -217,6 +217,16 @@ Does NOT:    hide Megumin's floating button; fill `[[tags]]`; call or change any
 Shared:      none
 Done-check:  browser checks for both, with the markup taken from Megumin Suite's source; `scripts/check.sh` PASS; in a lab of its own, Megumin Suite 11.5 (`~/.cache/radiance-within-lumiverse/contrib/megumin-suite-lumiverse`) installed beside the port: the seven checks of section 5, each with what was seen
 
+### Task 13: the original's 0.6.4, "Continue in a new chat"   [owner]
+Model:       sonnet (D-21)
+Depends on:  12 merged, `upstream/` at 0.6.4
+Owns:        `src/frontend/next-chat.ts` (new), `src/frontend/workspace-window.ts`, `src/frontend/client.ts`, `src/workspace/bridge.ts`, `src/backend/user-session.ts`, `scripts/patches.ts`, `src/shared/contract.ts` (optional additions only); `tests/engine/`, `tests/workspace/`, `tests/inchat/`, `tests/e2e/full.ts`; `tasks/upstream-0.6.4.md`
+Accepts:     `tasks/next-chat.md` (the design), `docs/UPDATING.md`, step 4
+Produces:    "Continue in a new chat" as in the original; every line of parts 1, 2, 4 and 5 of `tasks/upstream-0.6.4.md` accounted for in that file. New messages between frame, window, page and backend: optional additions; optional ones may be added to `src/shared/contract.ts`; name them in the report for the Contracts. Changing an existing one is a question
+Does NOT:    port the Summaryception rule; write to the old chat
+Shared:      none
+Done-check:  the tests of the design; `scripts/check.sh` PASS; `scripts/check.sh --e2e tests/e2e/full.ts` PASS
+
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
 

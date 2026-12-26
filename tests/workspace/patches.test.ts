@@ -57,6 +57,9 @@ test('no page speaks of SillyTavern or of what only stands there', async () => {
     'This browser’s storage is full', // no store says so
     "const SYSTEM_NAME = 'SillyTavern System'",
     'globalThis.SillyTavern?.libs',
+    // The card about Summaryception, an extension of SillyTavern's: `summaries` is never there.
+    'SillyTavern’s Regex extension is off, so this has no effect.',
+    'It works through a rule in SillyTavern’s Regex list',
   ];
   const left: string[] = [];
   // Dev mode is not part of the port; its file is only there because others import from it.
