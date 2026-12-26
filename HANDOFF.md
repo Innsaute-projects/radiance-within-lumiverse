@@ -1,9 +1,10 @@
 # Handoff (2026-12-26)
-- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tag `baseline` on the last checked state. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6), without the `Claude-Session:` line. It was taken out of the unpushed commits on 26 December, so hashes in older records are the old ones: `tasks/commit-map.tsv`.
-- **Running:** fix waves, tasks in `plan.md` (`tasks/wave-brief.md`, `tasks/bugs/INDEX.md`). 6 to 9 are merged; the full gate passed in one run on each merge from 8 on. 10 is merged too; its full gate is under way, then the push. State in `tasks/log.tsv`. Owners Sonnet, verifiers Opus (D-21).
-- **Next, 1:** task 10; then **the push of `main` the user allowed** (D-26: once, after the full run; first bring `CHANGELOG.md` 0.2.0 up to date with tasks 6 to 10, and scan for private things again); then 11 and 12. Merged worktrees are deleted without asking (D-23).
+- **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 10 merged. The full gate passed in one run on `552558a` (tag `baseline`). Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
+- **Pushed** on 26 December, as the user allowed once (D-26). Anything after that stays local until they say so. Tags are never pushed.
+- **Running:** nothing, no worktrees.
+- **Next, 1:** task 11 (simplifications, `tasks/bugs/W6.md`), then 12 (Megumin Suite, D-25), each launched as `Task N. Read tasks/wave-brief.md fully first.`; owners Sonnet, verifiers Opus (D-21). Before deleting a merged worktree look for processes still in it. Pin contracts and move `baseline` after each merge.
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
-- **With the fixes:** tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
+- **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
 - **After all tasks, look at with the user (their wish, 26 December):**
   - T3-1: a second tab of the same browser makes Lumiverse switch the first one off, and the workspace closes with it (seen in the lab, `tasks/task-8.report.md`; setting: Account, "Enforce one active browser tab"). Is there anything the port should do about it?
   - Updating the port by itself when the original has a new version: do 0.6.4 as a written, repeatable procedure first, then try it once by hand in a cloud session (needs a push first), then a weekly cloud task that stops at a finished branch and a summary; the user approves the merge. To solve there: agents and skills into the repo, Firefox and WebKit downloads, no session links, tests' time limits on 4 cores.
