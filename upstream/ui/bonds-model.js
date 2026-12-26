@@ -981,19 +981,29 @@ export function setAside(people, fields, { at, here = [], askers = null } = {}) 
 }
 
 // A person as one reply left them: their numbers, and the changes of the last reply that moved any.
-const asLeft = (person, passing) => { const at = person.log.at(-1)?.at; let from = person.log.length; while (from > 0 && person.log[from - 1].at === at) from--; return { ...person, values: { ...person.values }, log: person.log.slice(from), passing }; };
+// newest: the number of the chat's last reply. What was set by hand at a reply that is gone since comes
+// after it, and does not hide what that last reply changed itself. The gone reply took its own changes
+// along, so such an entry says anew what the number was set from.
+const asLeft = (person, passing, newest = Infinity, fields = []) => {
+  const { log } = person, at = log.at(-1)?.at, later = at > newest;
+  let from = log.length;
+  while (from > 0 && (later ? log[from - 1].at >= newest : log[from - 1].at === at)) from--;
+  const own = log.slice(from).map((entry, i) => { const field = later && entry.kind === 'edit' && findField(fields, entry.field), told = field && numeric(field) ? toldBy(log.slice(0, from + i), field) : undefined; return told === undefined ? entry : { ...entry, from: told }; });
+  return { ...person, values: { ...person.values }, log: own, passing };
+};
 // What a history makes of one number: null once it was taken away, undefined when it does not say.
 function toldBy(log, field) {
-  let value;
+  let value, moved = false;
   for (const entry of log) {
     if (entry.kind === 'known') {
       const first = startsIn(entry.text).find(([label]) => fold(label) === fold(field.label));
-      // Two people who became one: which number counted is not said.
-      if (first && finite(value)) return undefined;
+      // Two people who became one: which number counted is not said. Nor is what a first number went on top of.
+      if (first && (finite(value) || moved)) return undefined;
       if (first) value = first[1];
     } else if (fold(entry.field) !== fold(field.label)) continue;
     else if (entry.kind === 'edit') value = finite(entry.to) ? entry.to : null;
     else if (entry.kind === 'change' && value !== undefined && finite(entry.applied)) value = round1((value ?? 0) + entry.applied);
+    else if (entry.kind === 'change') moved = true;
   }
   return value;
 }
@@ -1039,7 +1049,7 @@ export function bondsHistory(stored, replies, { last = Infinity, ...options } = 
   for (const person of base) for (const entry of person.log) if (entry.kind === 'edit' && entry.at - 1 > saved) saved = Math.min(last, entry.at - 1);
   // passing: from which message on they count as met in passing, since most of their history stays behind.
   // A Standing that is switched off counts for that too.
-  const left = people => { const since = people.map(person => passingFrom(person, tracked)); return shownPeople({ people, kept: hidden }).map((person, i) => asLeft(person, since[i])); };
+  const left = people => { const since = people.map(person => passingFrom(person, tracked)); return shownPeople({ people, kept: hidden }).map((person, i) => asLeft(person, since[i], last + 1, tracked)); };
   const { fields } = projectBonds(stored, list, { ...options, onReply(index, view) {
     if (states.at(-1)?.index === index) states.pop();
     states.push({ index, people: left(view.people) });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.7 (2026-12-25)
+
+- **A notice when your Standing with somebody gets a new title.** Under the reply that changed it, above Character State, a small panel says "Your standing with Emilia has changed to Familiar". It is a faint green with pluses at both sides when you rose, and a faint red with minuses when you fell. Points alone never bring one up, only a new title does. Point at it to see the title before and why it changed.
+- Each reply keeps its own notice, and a swipe or an edit changes it along with the reply. People who come to the same title in the same reply share one.
+- The notices cost no tokens, because they are read from what Bonds keeps anyway. Switch Standing off on the Bonds page and they are off too.
+- **Bonds:** after you set a number by hand and then deleted the last reply, or when somebody had been moved before they had a first number, the bars under older replies could show wrong numbers. They are right now.
+
+All tests passed on this version. It was also tried in SillyTavern with two real story replies. In the first your character took a knife for Emilia: a green notice named her new title, and two people who only gained points brought none. In the second your character admitted to betraying her: a red notice named the title she fell back to, and two people who lost 25 and 28 points without a new title brought none. Swipes, edits, deleted replies, switching Standing off, several people in one notice and the World State window's own Character State tab were tested on a model of SillyTavern's page only.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
 ## 0.6.6 (2026-12-25)
 
 - **Join two entries that are one person or one group.** The AI sometimes keeps "The scarred merchant" and "Kadomon" as two people, or "Mansion household" and "Mansion staff" as two groups. Now you can make them one with "Join with…": on a person in Bonds, on a member of the Family Tree, and in the editor of an audience in Fame & Infamy. You pick the other entry and the name to keep, and you see what comes out before anything changes. Both histories come together, and later replies that use either name find the joined entry. The AI reads one entry where it read two. A join cannot be undone.

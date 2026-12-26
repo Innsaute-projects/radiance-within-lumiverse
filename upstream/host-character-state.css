@@ -111,3 +111,21 @@ body.documentstyle #chat .radiance-cstate { margin-left: 20px; margin-right: 0; 
   .radiance-cstate .rp-bond-side { padding: 10px 12px 0; }
   .radiance-cstate .rp-bond-main { padding: 10px 12px; }
 }
+/* The notices of a reply (ui/standing-notice.js), between its text and the bar: a panel the chat shows
+   through, faint green or red, with a clear border and a fine line inside it. */
+.radiance-notices { display: grid; justify-items: center; gap: 7px; margin: 12px var(--mes-right-spacing, 30px) 10px 0; }
+body.documentstyle #chat .radiance-notices { margin-left: 20px; margin-right: 0; }
+.radiance-notices .radiance-notice { --tone: #8fd6b0; --tone-text: #b4ecce; position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; gap: 12px; width: min(580px, 100%); min-height: 46px; margin: 0; padding: 9px 13px; border: 1px solid color-mix(in srgb, var(--tone) 56%, transparent); border-radius: 11px; background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 14%, transparent), color-mix(in srgb, var(--tone) 4%, transparent) 34% 66%, color-mix(in srgb, var(--tone) 14%, transparent)), #0b1a29c2; color: #eef1ea; font-size: .9375rem; line-height: 1.45; text-align: center; text-shadow: 0 1px 2px #00000080; box-shadow: 0 0 16px color-mix(in srgb, var(--tone) 7%, transparent); }
+.radiance-notices .radiance-notice.is-down { --tone: #e08f86; --tone-text: #f5b9b1; }
+.radiance-notices .radiance-notice::before { content: ''; position: absolute; inset: 3px; border: 1px solid color-mix(in srgb, var(--tone) 17%, transparent); border-radius: 7px; pointer-events: none; }
+.radiance-notices .radiance-notice-text { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.radiance-notices .radiance-notice :is(b, strong) { font-weight: 650; }
+.radiance-notices .radiance-notice b { color: #f5e6c9; }
+.radiance-notices .radiance-notice strong { color: var(--tone-text); }
+.radiance-notices .radiance-notice-signs { display: block; width: 42px; height: 26px; fill: none; stroke: var(--tone); stroke-width: 2; stroke-linecap: round; }
+.radiance-notices .radiance-notice-signs.is-right { transform: scaleX(-1); }
+.radiance-notices .radiance-notice-signs :nth-child(2) { stroke-width: 1.7; opacity: .7; }
+.radiance-notices .radiance-notice-signs :nth-child(3) { stroke-width: 1.5; opacity: .45; }
+.radiance-notices.is-new .radiance-notice { animation: radiance-notice-in .7s ease-out both; }
+@keyframes radiance-notice-in { from { opacity: 0; transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .radiance-notices.is-new .radiance-notice { animation: none; } }

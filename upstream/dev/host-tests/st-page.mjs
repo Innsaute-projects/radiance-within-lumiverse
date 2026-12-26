@@ -22,6 +22,7 @@ export class El {
   removeAttribute(name) { delete this.attributes[name]; }
   setAttribute(name, value) { this.attributes[name] = String(value); if (name.startsWith('data-')) this.dataset[camel(name.slice(5))] = String(value); this.page.changed(this, 'attributes', name); }
   append(...nodes) { for (const node of nodes) { node.remove?.(); node.parentNode = this; this.children.push(node); } this.page.changed(this, 'childList'); }
+  insertBefore(node, next) { node.remove?.(); node.parentNode = this; this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node); this.page.changed(this, 'childList'); return node; }
   replaceChildren(...nodes) { for (const node of this.children) node.parentNode = null; this.children = []; this.append(...nodes); }
   remove() { const parent = this.parentNode; if (!parent) return; parent.children.splice(parent.children.indexOf(this), 1); this.parentNode = null; this.page.changed(parent, 'childList'); }
   contains(node) { for (let at = node; at; at = at.parentNode) if (at === this) return true; return false; }
@@ -88,6 +89,8 @@ export function chatPage() {
     bar: index => { const bars = page.row(index)?.querySelectorAll('.radiance-cstate') ?? []; if (bars.length > 1) throw new Error(`Message ${index} has ${bars.length} bars.`); return bars[0] ?? null; },
     // The chat at a glance: O an open bar, c a closed one, - none.
     bars: () => page.chat.children.map(row => { const bar = page.bar(row.getAttribute('mesid')); return !bar ? '-' : bar.classes.includes('is-open') ? 'O' : 'c'; }).join(''),
+    // The notices of a reply, one text each: "+ Your standing with …" or "- Your standing with …".
+    notices: index => { const all = page.row(index).querySelectorAll('.radiance-notices'); if (all.length > 1) throw new Error(`Message ${index} has its notices ${all.length} times.`); return [...(all[0]?.innerHTML ?? '').matchAll(/<p class="radiance-notice is-(up|down)"[^]*?<\/p>/g)].map(([html, way]) => `${way === 'up' ? '+' : '-'} ${unescape(html.replace(/<[^>]*>/g, '')).trim()}`); },
     head: index => page.bar(index).querySelector('.radiance-cstate-head'),
     text: index => page.bar(index)?.querySelector('.radiance-cstate-body').textContent.replace(/\s+/g, ' ').trim() ?? '',
   };

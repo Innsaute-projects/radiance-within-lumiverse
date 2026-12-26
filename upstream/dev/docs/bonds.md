@@ -86,6 +86,18 @@ Reading rules:
 
 A new chat starts with the default fields and nobody. Older chats keep their fields; a chat whose Bonds has no fields tracks nothing until fields are added. A custom block that used the tag `Bonds_Update` or `Current_Bonds` is renamed `<tag>_Custom` once.
 
+## Standing and its notices
+
+Standing (`ui/standing.js`) is one more tracker, from -100 to 100, with a title for every 25 points. `bonds.standing` holds `{ on, titles }`, where an empty title is the usual word.
+
+A reply that changed somebody's title has a notice under it, above the Character State bar: "Your standing with Mira has changed to Familiar", green with pluses for a rise, red with minuses for a fall (`ui/standing-notice.js`, placed by `host-character-state.js`).
+
+- It is worked out from the history Bonds keeps anyway. The AI is asked for nothing more, so it costs no tokens.
+- Points within a title, a first impression and a number set by hand give no notice.
+- Several people who come to the same title from the same side share one notice.
+- A notice belongs to its reply. A swipe, an edit or a deleted reply changes or removes it.
+- It also stands under the reply while Character State is a tab of the World State window. With Standing or Bonds switched off, or the Bonds block hidden, there are none.
+
 ## The pages
 
 - **Bonds** (Extension Configuration, after Inventory): story tracking switch and status, **Pace** per field, and a card per person (people in the scene first) with meters, the last four changes with reasons and what was held back, Edit and Remove (asks first).

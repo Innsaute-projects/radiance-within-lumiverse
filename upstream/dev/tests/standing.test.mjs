@@ -10,6 +10,7 @@ import {
 import { STANDING_RULES, STANDING_TITLES, fallTo, normalizeStanding, renderStanding, standingOf, titleOf, titleRange } from '../extension/ui/standing.js';
 import { bondsView, changeText, handleBondsAction } from '../extension/ui/bonds-panels.js';
 import { renderCharacterState } from '../extension/ui/live-panels.js';
+import { renderStandingNotices, titleChanges } from '../extension/ui/standing-notice.js';
 import { nameProblem } from '../extension/ui/bond-trackers.js';
 import { renderStory, storyDefaults } from '../extension/ui/story-panels.js';
 import { freshChatState, validateValues } from '../extension/ui/workspace-state.js';
@@ -321,4 +322,79 @@ test('The bar under a reply shows one slider for each person, never a meter for 
   assert.match(html, /<strong>Standing −60 · unforgivable<\/strong><span>you killed her brother<\/span>/);
   const off = project([''], { people: at(20), setting: { on: false } });
   assert.doesNotMatch(renderCharacterState({ bonds: { fields: off.fields, people: off.people, here: off.people, at: 1 } }), /rw-standing/);
+});
+
+// ------------------------------------------------------------- notices --
+// What the reply at a place of the list changed, by the history the bars are drawn from.
+const changed = (list, n = list.length - 1, { people = [], setting, fields = FIELDS, ...options } = {}) => { const history = bondsHistory(chat(people, setting), told(list), { fields, ...options }); return titleChanges({ people: history.at(n * 2 + 1), fields: history.fields }, n * 2 + 2); };
+const short = changes => changes.map(({ name, from, to, up }) => `${name}: ${from} ${up ? '>' : '<'} ${to}`);
+const moved = (value, ...lines) => short(changed([lines.join('\n')], 0, { people: at(value) }));
+
+test('Only a change of title is told, whichever way it went', () => {
+  assert.deepEqual(changed(['Mira.Standing: +3 (you kept your word)'], 0, { people: at(23) }), [{ name: 'Mira', from: 'Stranger', to: 'Familiar', up: true, reason: 'you kept your word' }]);
+  for (const [value, line, said] of [[27, -3, 'Familiar < Stranger'], [-23, -3, 'Stranger < Disliked'], [-26, 3, 'Disliked > Stranger'], [48, 3, 'Familiar > Acquaintance'], [98.5, 3, 'Trusted > Devoted'], [-98, -3, 'Hateful < Nemesis']]) assert.deepEqual(moved(value, `Mira.Standing: ${line > 0 ? '+' : ''}${line} (you talked)`), [`Mira: ${said}`], `${value} ${line}`);
+  // Points alone, over nothing too.
+  for (const [value, line] of [[10, 3], [25, 3], [46, 3], [30, -3], [1, -3], [-1, 3], [-22, -2]]) assert.deepEqual(moved(value, `Mira.Standing: ${line > 0 ? '+' : ''}${line} (you talked)`), [], `${value} ${line}`);
+  // 24.6 has not reached 25.
+  assert.deepEqual(moved(24.3, 'Mira.Standing: +0.3 (you talked)'), []);
+  assert.deepEqual(moved(80, 'Mira.Standing: -60 unforgivable (you killed her brother)'), ['Mira: Trusted < Familiar']);
+  // Other trackers have no titles.
+  assert.deepEqual(moved(23, 'Mira.Trust: +5 (you listened)'), []);
+});
+
+test('The lines of one reply are one change, and the reason goes the way it went', () => {
+  assert.deepEqual(moved(23, 'Mira.Standing: +3 (you helped)', 'Mira.Standing: -3 (you swore)'), []);
+  assert.deepEqual(moved(24, 'Mira.Standing: -3 (you swore)', 'Mira.Standing: +3 (you helped)'), []);
+  assert.deepEqual(moved(23, 'Mira.Standing: +1 (you helped)', 'Mira.Standing: +1 (you stayed late)'), ['Mira: Stranger > Familiar']);
+  const [both] = changed(['Mira.Standing: +3 (you helped)\nMira.Standing: -1 (you swore)'], 0, { people: at(23) });
+  assert.deepEqual([both.to, both.up, both.reason], ['Familiar', true, 'you helped']);
+  const [down] = changed(['Mira.Standing: -3 (you swore)\nMira.Standing: +1 (you helped)'], 0, { people: at(26) });
+  assert.deepEqual([down.to, down.up, down.reason], ['Stranger', false, 'you swore']);
+});
+
+test('First numbers are no change of title; what the same reply moved after them is', () => {
+  assert.deepEqual(changed(['Mira.Known: Standing 28 (old friends)']), []);
+  assert.deepEqual(changed(['Mira.Standing: 28 (old friends)']), []);
+  assert.deepEqual(changed(['Mira.Known: Standing -60 (you killed her brother)']), []);
+  assert.deepEqual(changed(['Mira.Known: Affection 20 (you met)\nMira.Known: Standing 28 (old friends)']), []);
+  assert.deepEqual(short(changed(['Mira.Known: Standing 5 (you met)\nMira.Standing: +25 major (you saved her life)'])), ['Mira: Stranger > Familiar']);
+  // A first number for a tracker that was moved before, and nobody at all.
+  assert.deepEqual(changed(['Mira.Standing: +3 (you helped)', 'Mira.Known: Standing 24 (old friends)']), []);
+  assert.deepEqual([changed(['']), changed(['Mira.Trust: +1 (you listened)']), titleChanges(), titleChanges({ people: at(30), fields: [] }, 2)], [[], [], [], []]);
+});
+
+test('Each reply is told its own change only, and with Standing switched off or a tracker of the player’s own none', () => {
+  const list = ['Mira.Known: Standing 23 (old friends)', 'Mira.Standing: +3 (you kept your word)', '', 'Mira.Affection: +1 (you smiled)', 'Mira.Standing: -3 (you lied)'];
+  assert.deepEqual(list.map((_, n) => short(changed(list, n))), [[], ['Mira: Stranger > Familiar'], [], [], ['Mira: Familiar < Stranger']]);
+  assert.deepEqual(changed(list, 1, { setting: { on: false } }), []);
+  assert.deepEqual(changed(list, 1, { fields: [{ label: 'Standing', type: 'meter', max: 100 }] }), []);
+});
+
+test('After a number set by hand the replies before it are told as before, also when somebody was moved before their first number', () => {
+  const list = ['Mira.Standing: +25 major (you saved her life)', 'Mira.Known: Standing 10 (old friends)', 'Mira.Standing: -3 (you lied)', 'Mira.Standing: -20 major (you hit her)'];
+  const live = bondsHistory(chat(), told(list), { fields: FIELDS, last: 7 }), number = history => [1, 3, 5].map(index => history.at(index)[0].values.Standing), said = history => [1, 3, 5, 7].map(index => short(titleChanges({ people: history.at(index), fields: history.fields }, index + 1)));
+  assert.deepEqual([number(live), said(live)], [[25, 35, 32], [['Mira: Stranger > Familiar'], [], [], ['Mira: Familiar < Stranger']]]);
+  const [person] = project(list).people, stored = chat([{ ...person, values: { ...person.values, Standing: 80 }, log: [...person.log, { at: 8, kind: 'edit', field: 'Standing', from: 12, to: 80, reason: 'Set by you' }] }]);
+  const kept = bondsHistory(stored, told(list), { fields: FIELDS, last: 7, absorbed: told(list).map(reply => reply.key) });
+  assert.deepEqual([number(kept), said(kept)], [number(live), said(live)]);
+});
+
+test('A notice names the people, the new title and the way it went, as text', () => {
+  const change = (name, to = 'Familiar', up = true, more = {}) => ({ name, from: 'Stranger', to, up, reason: '', ...more });
+  const plain = html => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  assert.equal(renderStandingNotices([]), '');
+  const one = renderStandingNotices([change('Mira')]);
+  assert.equal(plain(one), 'Your standing with Mira has changed to Familiar');
+  assert.match(one, /^<p class="radiance-notice is-up" title="Was Stranger\."><svg [^]*<\/svg><span [^]*<\/span><svg [^]*<\/svg><\/p>$/);
+  assert.equal(plain(renderStandingNotices(['Mira', 'Tomas', 'Rem'].map(name => change(name)))), 'Your standing with Mira, Tomas and Rem has changed to Familiar');
+  // The same title from the other side, or another title, is a notice of its own.
+  const many = renderStandingNotices([change('Mira'), change('Rem', 'Familiar', false, { from: 'Trusted', reason: 'you lied' }), change('Tomas', 'Trusted'), change('Odo')]);
+  assert.deepEqual([...many.matchAll(/radiance-notice is-(\w+)"[^]*?<\/p>/g)].map(([html, way]) => `${way} ${plain(html.slice(html.indexOf('<span')))}`), ['up Your standing with Mira and Odo has changed to Familiar', 'down Your standing with Rem has changed to Familiar', 'up Your standing with Tomas has changed to Trusted']);
+  assert.match(many, /title="Was Trusted\. you lied"/);
+  // Pluses for a rise, minuses for a fall: only a plus has an upright line.
+  assert.match(one, /<path d="M4 13h12M10 7v12"\/>/);
+  assert.doesNotMatch(renderStandingNotices([change('Rem', 'Disliked', false)]), /<path d="[^"]*v/);
+  const odd = renderStandingNotices([change('<b>x</b> "y"', '<i>Pal</i>', true, { from: '"', reason: '<img src=x>' })]);
+  assert.doesNotMatch(odd, /<b>x|<i>|<img|title="[^"]*"[^ >]/);
+  assert.match(odd, /&lt;b&gt;x&lt;\/b&gt; &quot;y&quot;/);
 });

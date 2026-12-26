@@ -170,7 +170,7 @@ function standingPart(state) {
   const { on, titles } = standingOf(state.values), { reply, rise, fall, deed, harm } = STANDING_RULES;
   return `<div class="b-standing-part">${switchRow({ label: STANDING, desc: `Where you stand with each person all in all, from −100 to 100, with a title for every 25 points. The story weighs the trackers, what happened between you, how you treat them and theirs, and how you met.${on ? '' : ' It is off: replies neither receive nor change it. Numbers it already has are kept.'}`, on, action: 'bonds:standing', data: ` ${focusAttr('standing')}` })}
     ${on ? `<ol class="b-titles">${titles.map((title, i) => `<li><strong>${esc(title)}</strong><small>${minus(titleRange(i))}</small></li>`).join('')}</ol>
-    <p class="w-hint">One reply moves Standing by ${reply} at most, and about ten replies together raise it by ${rise} or lower it by ${fall} at most. A great deed, such as saving their life, adds up to ${deed}. Serious harm costs ${harm[0]} to ${harm[1]} at once, and something that cannot be forgiven costs two titles. From 50 up, a rise counts for less.</p>` : ''}</div>`;
+    <p class="w-hint">One reply moves Standing by ${reply} at most, and about ten replies together raise it by ${rise} or lower it by ${fall} at most. A great deed, such as saving their life, adds up to ${deed}. Serious harm costs ${harm[0]} to ${harm[1]} at once, and something that cannot be forgiven costs two titles. From 50 up, a rise counts for less. When somebody’s title changes, a notice under that reply says so.</p>` : ''}</div>`;
 }
 function trackerCard(state, fields) {
   const titles = !usesOwnStanding(state) && standingOf(state.values).on;
