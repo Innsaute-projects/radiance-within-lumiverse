@@ -710,6 +710,42 @@ await check('Standing and the trackers of Bonds, step by step as in the original
   assert.deepEqual(ours, theirs.map(said));
 });
 
+await check('two entries joined, a phrase of one’s own and a couple made secret again, step by step as in the original', async at => {
+  const original = await visit('original');
+  const steps = async (at: Visit): Promise<string[]> => {
+    const { frame } = at, seen: string[] = [], modal = frame.locator('#modal[open]');
+    const note = async (where = frame.locator('.content-wrap')) => { seen.push(await where.innerText()); };
+    const told = (text: string | RegExp) => frame.getByText(text).first().waitFor();
+    await at.open();
+    await at.go('bonds');
+    await frame.locator('[data-action="bonds:join"][data-name="Tomas"]').click();
+    await note(modal);
+    await modal.locator('[data-action="bonds:join-with"][data-other="Mira"]').click();
+    await note(modal);
+    if (at.side === 'port') await at.shot('join');
+    await modal.locator('[name="join-name"][value="Mira"]').check();
+    await modal.locator('[data-action="bonds:join-save"]').click();
+    await told('Tomas and Mira are one entry now: Mira.');
+    await note();
+    await at.go('writing');
+    await frame.locator('[name="ownPhrase"]').fill('lifts his cup');
+    await frame.locator('[data-action="writing:own-add"]').click();
+    await frame.locator('.wc-chip', { hasText: 'lifts his cup' }).waitFor();
+    await note();
+    await at.go('relationships');
+    await note();
+    const secret = frame.locator('button', { hasText: 'Your character does not know after all' }).first();
+    await secret.click();
+    if (await modal.count()) { await note(modal); await modal.locator('.btn-primary, .btn.primary').last().click(); }
+    await told(/Your character (?:knows nothing of them now|does not know this now)\./);
+    await note();
+    return seen;
+  };
+  const [theirs, ours] = [await steps(original), await steps(at)];
+  await original.context.close();
+  assert.deepEqual(ours, theirs.map(said));
+});
+
 await check('a page that does not load', async ({ page, frame, press, status, closeButton, gone, shot }) => {
   let broken = true;
   await page.route('**/workspace.html', (route: any) => broken ? route.fulfill({ status: 502, body: '' }) : route.continue());
