@@ -34,3 +34,9 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
 5. **Deleting a branch takes the audio from the chat it came from**, and the other way round. `chats.service.ts`, `cleanupMessageAttachments` and its
    `Async` twin delete audio files without asking who else names them; for images they ask. To see it: a message with an audio attachment, branch the
    chat there, delete the branch. `GET /api/v1/audio/<id>` is 404 while the first chat still names it. Run.
+6. **A preset an extension adds is missing from the Loom list until the page is reloaded**, and the list shows "-- Select Preset --" though the preset is in use:
+   every player sees it after their first "Use this preset". `createPreset` in `src/db/preset-operations.ts` announces nothing, unlike an update or a
+   deletion. Also for a preset made on another device. Fix ready on 26 December, not posted yet: `~/lumiverse-pr/preset-created` (branch
+   `fix/announce-created-presets`), text in `~/lumiverse-pr/preset-created-body.md`. Run.
+
+Pull requests of 26 December, against `staging`: 2 is #596, 3 is #597, 4 is #598. Item 1 is #590. Item 5 has none yet.
