@@ -1,0 +1,11 @@
+--- baseline
++++ now
+@@ -332,6 +332,6 @@
+    "position": "pre_history",
+    "depth": 0,
+-   "marker": "jailbreak",
+-   "isLocked": false,
++   "marker": "post_history_instructions",
++   "isLocked": true,
+    "color": null,
+    "injectionTrigger": [],

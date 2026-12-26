@@ -7,6 +7,7 @@ import { storyInstructions, type EventName } from '../compat/context';
 import { createStore } from '../compat/store';
 import { createCore, type HostCore } from '../core/core';
 import { customBlockTags } from '#up/ui/reply-panels.js';
+import { sentAs } from './preset';
 import type { ContextChoice, UserSession } from './user-session';
 import { STORY_TYPES, hideSecrets, storyPlace, type PromptMessage } from './prompt';
 
@@ -194,20 +195,25 @@ export class ChatSession {
       const context = await this.user.contextOf(this.chatId, choice);
       if (!context?.presetActive) return { messages };
       await this.user.loadFor(context);
+      const { system } = sentAs((await this.user.presetOf(this.chatId, choice))?.preset);
       const core = this.makeCore(this.mirror.chat.slice(0, length), () => context, true);
-      try { return await this.write(core, messages, type, target, signal, check); } finally { core.dispose(); }
+      try { return await this.write(core, messages, type, target, signal, check, { dry, system, characterId: context.characterId }); } finally { core.dispose(); }
     }
     this.mirror.hold(length);
     try {
-      const result = await this.write(this.core, messages, type, target, signal, check), preset = await this.user.presetOf(this.chatId, choice);
+      const preset = await this.user.presetOf(this.chatId, choice);
+      const result = await this.write(this.core, messages, type, target, signal, check, { dry, system: sentAs(preset?.preset).system, characterId: this.context.characterId });
       const { name1, name2 } = this.core.getContext();
-      if (preset) this.request = this.user.checkRequest(preset, result.messages, name1, name2);
+      // Asked for each reply: a binding changes without a word to the backend.
+      if (preset) this.request = this.user.checkRequest(preset, result.messages, name1, name2, preset.preset ? await this.user.blockStates(this.chatId, preset.id) : {});
       return result;
     }
     catch (error) { await this.core.compat.emit('GENERATION_STOPPED'); throw error; }
     finally { this.mirror.release(); }
   }
-  private async write(core: HostCore, messages: PromptMessage[], type: string, target: string | undefined, signal: AbortSignal | undefined, check: () => void): Promise<InterceptorResultDTO> {
+  /** system: the role Lumiverse sends system messages with (sentAs). */
+  private async write(core: HostCore, messages: PromptMessage[], type: string, target: string | undefined, signal: AbortSignal | undefined, check: () => void,
+    { dry, system, characterId }: { dry: boolean; system: 'system' | 'user'; characterId: string | null }): Promise<InterceptorResultDTO> {
     const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
     // SillyTavern announces a reply before it adds the message that was just sent, so upstream writes its
     // instruction without having seen that one. In a group the message is there first.
@@ -215,7 +221,10 @@ export class ChatSession {
     if (unseen) chat.length--;
     try { await compat.emit('GENERATION_STARTED', type, { signal }, false); } finally { if (unseen) chat.push(unseen); }
     check();
-    const text = await storyInstructions(compat);
+    // As in SillyTavern, a reply that is replaced is not the last message of a macro.
+    const replaced = (type === 'swipe' || type === 'regenerate') && chat.at(-1)?.lumiId === target;
+    // A preview tells the macros of other extensions to change nothing.
+    const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry);
     check();
     if (text) out.splice(storyPlace(out, type, target), 0, { role: 'system', content: text });
     await hideSecrets(out, type, true);
@@ -223,7 +232,11 @@ export class ChatSession {
     await compat.emit('CHAT_COMPLETION_PROMPT_READY', { chat: out, dryRun: false });
     await compat.emit('CHAT_COMPLETION_SETTINGS_READY', { type, messages: out });
     check();
-    const before = new Set(messages), history = new Set(messages.map(message => message.sourceMessageId).filter(Boolean));
+    const before = new Set(messages);
+    // Only now, as SillyTavern's server does: upstream's listeners see system messages. Those of the host are
+    // converted already, and they are left as they are.
+    if (system !== 'system') out.forEach((message, at) => { if (message.role === 'system' && !before.has(message)) out[at] = { ...message, role: system }; });
+    const history = new Set(messages.map(message => message.sourceMessageId).filter(Boolean));
     const breakdown = out.flatMap((message, messageIndex) => before.has(message) || (message.sourceMessageId && history.has(message.sourceMessageId)) ? [] : [{ messageIndex, name: 'Radiance Within' }]);
     return { messages: out, breakdown };
   }

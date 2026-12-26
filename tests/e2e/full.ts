@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { connectLab } from '../../lab/api.ts';
 import { CHROME, PLAYWRIGHT, SHOTS, URL_BASE } from '../../lab/config.ts';
+import { openPage } from '../../lab/page.ts';
+import holo from '../../upstream/release/Radiance Within Holo Alpha 1.json';
 
 const { chromium } = await import(PLAYWRIGHT);
 const shots = process.argv[2] ?? join(SHOTS, 'e2e');
@@ -219,6 +221,74 @@ await check('a branch goes its own way', async () => {
   await lab.script(['Still snowing.']);
   await lab.send('I listen.', { chatId: story });
   assert.match((await told()).ours, /Snow, thick and silent/, 'the first chat is as it was');
+});
+
+/** The extension's own client on a chat, to do what would take many clicks. */
+async function client(chatId: string) {
+  const page = await openPage(lab, chatId);
+  while (!page.client.core) await Bun.sleep(100);
+  return page;
+}
+const shipped = (key: string): string => holo.prompts.find(prompt => prompt.identifier === `radiance-within-holo-${key}`)!.content!.replaceAll('{{user}}', 'Kai').replaceAll('{{char}}', 'Mira').trim();
+
+await check('a custom block has its macros filled, and the card\'s post-history instructions come right after the chat', async () => {
+  const chat = await lab.newChat('Macros'), page = await client(chat), { core } = page.client, scope = core!.workspaceScope()!;
+  // Custom blocks and their order carry over to new chats, so the usual ones are put back at the end.
+  const blocks = async (custom: object[], order: string[]) => {
+    const state = JSON.parse(core!.storage.getItem(scope)!);
+    Object.assign(state.values, { 'blockStack.custom': custom, 'blockStack.order': order });
+    core!.storage.setItem(scope, JSON.stringify(state));
+    while (page.client.waiting()) await Bun.sleep(100);
+  };
+  const usual = ['world', 'inventory', 'quests', 'body', 'bonds'];
+  await blocks([{ id: 'c1', label: 'Mood', tag: 'Mood', kind: 'text', content: 'Pick {{random::alpha::beta}} at {{time}} after {{lastMessage}} {{ open', enabled: true }], [...usual, 'c1']);
+  const card = `/characters/${lab.seed.characterId}`, before = (await lab.request('GET', card)).post_history_instructions ?? '';
+  await lab.request('PUT', card, { post_history_instructions: 'CARD-RULE: stay in the scene.' });
+  try {
+    await lab.script(['She nods.']);
+    assert.equal((await lab.send('I wave.', { chatId: chat })).error, undefined);
+    // A new chat has no world state yet, so told() cannot pick the instruction out.
+    const { texts } = await told(), ours = texts.find(text => text.includes('<Mood>')) ?? '';
+    // Lumiverse's own random and time, the port's last message, and the open brace as it was written.
+    assert.match(ours, /Pick (alpha|beta) at \d{1,2}:\d\d[^\n]*? after I wave\. \{\{ open/);
+    const at = (part: string) => texts.findIndex(text => text.includes(part));
+    assert.ok(at('I wave.') < at('CARD-RULE') && at('CARD-RULE') < at(shipped('planning')), `history ${at('I wave.')}, card ${at('CARD-RULE')}, planning ${at(shipped('planning'))}`);
+  } finally { await lab.request('PUT', card, { post_history_instructions: before }); await blocks([], usual); page.close(); }
+  await lab.deleteChat(chat);
+});
+
+await check('no system prompts, a profile\'s own switches, and an older copy of the preset', async () => {
+  const { data } = await lab.request('GET', '/presets?limit=200'), name = 'Radiance Within Holo Alpha 1';
+  const id = data.find((preset: any) => preset.name === name).id, path = `/presets/${id}`, colors = 'radiance-within-holo-dialogueColor';
+  const original = await lab.request('GET', path), chat = await lab.newChat('No system prompts');
+  const save = async (patch: object) => lab.request('PUT', path, { ...patch, expected_cache_revision: (await lab.request('GET', path)).cache_revision });
+  let page: Awaited<ReturnType<typeof client>> | undefined;
+  try {
+    // No system messages, and Dialogue Colors on in the preset but off in the profile of this chat.
+    await save({
+      prompts: { ...original.prompts, completionSettings: { ...original.prompts.completionSettings, useSystemPrompt: false } },
+      prompt_order: original.prompt_order.map((block: any) => block.id === colors ? { ...block, enabled: true } : block),
+    });
+    await lab.request('PUT', `/preset-profiles/chat/${chat}`, { preset_id: id, block_states: { [colors]: false } });
+    page = await client(chat);
+    await lab.script(['She nods.']);
+    await lab.send('I wave.', { chatId: chat });
+    const { roles, all } = await told();
+    assert.ok(all.includes('<Abilities_Update>'), 'the instruction is there');
+    assert.deepEqual([...new Set(roles)].sort(), ['assistant', 'user']);
+    assert.ok(!all.includes(shipped('dialogueColor')), 'the profile counts');
+    assert.equal((await page.client.call('releaseStatus') as any).state, 'complete');
+
+    // The post-history block as earlier versions left it: using the preset rewrites that block and nothing else.
+    await lab.request('DELETE', `/preset-profiles/chat/${chat}`);
+    await save({ prompts: original.prompts, prompt_order: original.prompt_order.map((block: any) => block.marker === 'post_history_instructions' ? { ...block, marker: 'jailbreak', isLocked: false } : block) });
+    assert.equal((await page.client.call('useRelease', { name }) as any).state, 'selected');
+    assert.deepEqual((await lab.request('GET', path)).prompt_order, original.prompt_order);
+  } finally {
+    await save({ prompts: original.prompts, prompt_order: original.prompt_order });
+    page?.close();
+  }
+  await lab.deleteChat(chat);
 });
 
 await check('another preset, and nothing is added', async () => {
