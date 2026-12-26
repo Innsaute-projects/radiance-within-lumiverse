@@ -25,7 +25,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Difference | Why |
 |---|---|
 | The three presets are Lumiverse (Loom) presets. They are converted the way Lumiverse itself imports a SillyTavern preset, except for one block: a character card's post-history instructions stand right after the chat, as in SillyTavern. | Lumiverse has no Chat Completion presets. |
-| It asks for nine permissions, and says which are missing and what each is for. | Lumiverse extensions need permissions; SillyTavern has none. |
+| It asks for ten permissions, and says which are missing and what each is for. | Lumiverse extensions need permissions; SillyTavern has none. |
 | The Preset page always offers the three presets, each with "Use this preset", and marks the one in use. The token popover measures that one. | The original offers them there only for the preset that Dev mode fills. Otherwise you download the file and import it. |
 | There is a drawer tab: on or off in this chat, the workspace, World State, Quick access, missing permissions. | It stands in for SillyTavern's Extensions page. |
 | It tells you when a preset bound to the chat, character, persona or connection goes before the one you chose. | SillyTavern's selected preset cannot be overruled that way. |
@@ -73,7 +73,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Difference | Why |
 |---|---|
 | Lumiverse's own summaries and Council, and requests other extensions send by themselves, read the stored replies with their hidden blocks, Notebook secrets too. | They do not pass through anything an extension can change. The original cleans such requests in SillyTavern. |
-| With "vectorize chat messages" on, Lumiverse's long-term memory and vector search keep the text of hidden blocks without their tags, and memory can bring it back in a later prompt. | Lumiverse reads the stored replies for it. A regex script of the extension could keep the blocks out of the memory; the port has none. |
+| With "vectorize chat messages" on, a regex script of the extension keeps hidden blocks out of Lumiverse's long-term memory. What was stored before stays until you choose "Recompile Memories". Hidden lines of the latest replies still influence which memories are found. | Lumiverse reads the stored replies for it, and lets no extension change the text it searches with. |
 | Old hidden blocks still count when Lumiverse decides how much history fits, so a long chat can lose its oldest messages a little earlier. | It cuts the history before it calls the extension's prompt interceptor. |
 | Lumiverse's prompt preview shows the trackers' instructions. | It shows a dry run as the real prompt. |
 | An entry found by vector search can be found because of a hidden block. | An extension cannot change what that search looks for. |

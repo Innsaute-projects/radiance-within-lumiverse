@@ -24,6 +24,8 @@ const SETTINGS_TIMES_KEY = 'radiance-within:port-settings-times';
 
 /** How long Lumiverse has to fill macros. The interceptor has 30 s, and after that the whole instruction would be lost. */
 const MACRO_WAIT = 10_000;
+/** How long a failed try to see to the memory's script rests. */
+const MEMORY_AGAIN = 10 * 60_000;
 
 /** With every "{{" that has no end escaped: Lumiverse would take the whole rest of the text for one macro. */
 export function closed(text: string): string {
@@ -95,6 +97,7 @@ export class UserSession {
   private timesRev = 0;
   /** The one try to see to the memory's script: whether it went through. */
   private memoryGuard: Promise<boolean> | null = null;
+  private memoryFailed = 0;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
@@ -186,16 +189,17 @@ export class UserSession {
   }
 
   /**
-   * Keeps the hidden blocks out of Lumiverse's memory (memory-script.ts). Once for each start of the extension, also when it
-   * fails: what was refused is not asked again with every reply. Only called while a Radiance Within preset is in use, and
-   * nothing waits for it.
+   * Keeps the hidden blocks out of Lumiverse's memory (memory-script.ts). Once for each start of the extension. What
+   * failed is tried again after a while, and not with every reply: the reason may pass, or never. Only called while a
+   * Radiance Within preset is in use, and nothing waits for it.
    */
   guardMemory(): void {
     if (!this.spindle.permissions.has('regex_scripts')) return;
+    if (this.memoryFailed && Date.now() - this.memoryFailed > MEMORY_AGAIN) { this.memoryGuard = null; this.memoryFailed = 0; }
     this.memoryGuard ??= this.start().then(() => keepMemoryScript(this.spindle, this.userId, this.settings.memoryScript)).then(now => {
       if (JSON.stringify(now) !== JSON.stringify(this.settings.memoryScript)) { this.settings.memoryScript = now; this.settingsChanged(); }
       return true;
-    }).catch(error => { this.warn('Lumiverse\'s memory may keep hidden blocks', error); return false; });
+    }).catch(error => { this.memoryFailed = Date.now(); this.warn('Lumiverse\'s memory may keep hidden blocks', error); return false; });
   }
 
   // -------------------------------------------------------------- context --
@@ -464,7 +468,7 @@ export class UserSession {
     // A try that failed may go through now. One under way is waited for, so that two never run at once.
     const tried = this.memoryGuard;
     void Promise.resolve(tried).then(done => {
-      if (done === false && this.memoryGuard === tried) this.memoryGuard = null;
+      if (done === false && this.memoryGuard === tried) { this.memoryGuard = null; this.memoryFailed = 0; }
       // Granted just now: an open chat need not wait for a reply.
       if ([...this.chats.values()].some(chat => chat.context.presetActive)) this.guardMemory();
     });

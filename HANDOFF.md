@@ -1,6 +1,6 @@
 # Handoff (2026-12-26)
 - **Where:** `main`, 0.2.0 = the original's 0.6.3. Tag `baseline` on the last checked state. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6), without the `Claude-Session:` line. It was taken out of the unpushed commits on 26 December, so hashes in older records are the old ones: `tasks/commit-map.tsv`.
-- **Running:** fix waves, tasks in `plan.md` (`tasks/wave-brief.md`, `tasks/bugs/INDEX.md`). 6 to 9 are merged; the full gate passed in one run on each merge from 8 on. Task 10 launched 26 December from the tag `baseline`. State in `tasks/log.tsv`. Owners Sonnet, verifiers Opus (D-21).
+- **Running:** fix waves, tasks in `plan.md` (`tasks/wave-brief.md`, `tasks/bugs/INDEX.md`). 6 to 9 are merged; the full gate passed in one run on each merge from 8 on. 10 is merged too; its full gate is under way, then the push. State in `tasks/log.tsv`. Owners Sonnet, verifiers Opus (D-21).
 - **Next, 1:** task 10; then **the push of `main` the user allowed** (D-26: once, after the full run; first bring `CHANGELOG.md` 0.2.0 up to date with tasks 6 to 10, and scan for private things again); then 11 and 12. Merged worktrees are deleted without asking (D-23).
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
 - **With the fixes:** tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.

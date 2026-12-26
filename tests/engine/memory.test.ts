@@ -116,7 +116,7 @@ describe('the script', () => {
     t.backend.dispose();
   });
 
-  test('a refusal is tried once, and again only after a permission change or a new start', async () => {
+  test('a refusal is tried once, and again only after a while, a permission change or a new start', async () => {
     const t = table(), chat = t.host.newChat(), refused = () => t.host.logs.filter(line => line.includes('script_id already exists')).length;
     // The player's imported copy of it: not ours, and in the way.
     t.host.scripts.push({ id: 'copy', user: 'u1', script_id: 'radiance_within_memory', find_regex: 'x', placement: ['memory'] });
@@ -124,13 +124,16 @@ describe('the script', () => {
     const view = await t.view(chat);
     await play(t, t.host.newChat());
     expect(refused()).toBe(1);
+    const clock = Date.now;
+    try { Date.now = () => clock() + 11 * 60_000; await play(t, chat); await play(t, chat); } finally { Date.now = clock; }
+    expect(refused()).toBe(2);
     t.host.permit('ui_panels', false); await t.host.settle(100);
     await play(t, chat);
-    expect(refused()).toBe(2);
+    expect(refused()).toBe(3);
     view.dispose();
     await t.restart();
     await play(t, chat); await play(t, chat);
-    expect(refused()).toBe(3);
+    expect(refused()).toBe(4);
     expect(t.errors()).toEqual([]);
     t.backend.dispose();
   });

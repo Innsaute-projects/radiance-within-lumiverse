@@ -53,6 +53,7 @@ applied locally at once and sent to the backend with the revision it was based o
 | `src/core/view-core.ts` | `createViewCore(snapshot, options)`: a core fed by backend messages |
 | `src/backend/*` | Sessions, chat mirror, persistence, interceptor, calls |
 | `src/backend/world-info.ts` | Which lorebook entries only hidden blocks would wake |
+| `src/backend/memory-script.ts` | The regex script that keeps hidden blocks out of Lumiverse's memory |
 | `src/backend/preset.ts` | Installing, finding and checking the preset |
 | `src/frontend/client.ts` | `createClient(ctx)`: the frontend's side of the protocol |
 | `src/frontend/index.ts` | `setup(ctx)` |
@@ -101,7 +102,7 @@ when the answer comes.
 ## Hidden blocks
 
 The story model reports changes in hidden blocks at the end of each reply (`<!-- <World_Update>…</World_Update> -->`). They stay in the
-stored reply, and `mes` is simply the stored text of the active swipe. Three places leave them out:
+stored reply, and `mes` is simply the stored text of the active swipe. Four places leave them out:
 
 - **The page**: `src/frontend/inchat/veil.ts`.
 - **The history of a prompt**: `stripHistory` in `src/backend/prompt.ts`, upstream's own filter message by message, for every generation
@@ -112,6 +113,8 @@ stored reply, and `mes` is simply the stored text of the active swipe. Three pla
   itself; whatever is unknown makes an entry count as awake in the second reading, so nothing that visible text wakes is ever voted off.
   Constant, sticky and vectorized entries, and those that cannot be looked up, are left alone. `lab/lore-fuzz.ts` compares this with the
   host's own code on made-up lorebooks; run it after any change there and for every new Lumiverse version.
+- **Lumiverse's memory**: a regex script in its `memory` placement (`src/backend/memory-script.ts`), made once for each account;
+  `settings.memoryScript` says which row is ours and what was written into it. No other placement is touched.
 
 ## Page and backend: slow lines and failed saves
 

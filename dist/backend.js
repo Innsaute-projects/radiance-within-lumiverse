@@ -28193,7 +28193,7 @@ var spindle_default = {
   github: "https://github.com/Innsaute-glitch/radiance-within-lumiverse",
   homepage: "https://github.com/Innsaute-glitch/radiance-within-lumiverse",
   description: "Keeps track of a roleplay story in the background: World State, Inventory, Bonds, Quests, Body State, Rivals, Family Tree and more.",
-  permissions: ["chats", "chat_mutation", "generation", "interceptor", "presets", "characters", "personas", "world_books", "ui_panels"],
+  permissions: ["chats", "chat_mutation", "generation", "interceptor", "presets", "characters", "personas", "world_books", "ui_panels", "regex_scripts"],
   entry_backend: "dist/backend.js",
   entry_frontend: "dist/frontend.js",
   frontend_assets_dir: "dist/assets",
@@ -29352,6 +29352,50 @@ async function readActiveLore(spindle2, userId, context, chat) {
   return { books: result };
 }
 
+// src/backend/memory-script.ts
+var SCRIPT_ID = "radiance_within_memory";
+var SECRET = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
+var COMMENTED = `${[...new Set([...ALL_HIDDEN_TAGS, ...RESERVED_BLOCK_TAGS.filter((tag) => tag.includes("_"))])].join("|")}|${SECRET}`;
+var BARE = `${HIDDEN_BLOCK_TAGS.filter((tag) => tag.endsWith("_Update")).join("|")}|${SECRET}`;
+var NEXT = "\\n\\[(?:USER|CHARACTER) \\| ";
+var IN_COMMENT = `(?:(?!-->|${NEXT})[\\s\\S])`;
+var BEYOND = `${NEXT}|<!--|<\\s?\\1\\b[^<>]{0,80}>`;
+var FIND = `<!--(?=${IN_COMMENT}*?<\\s?(?:${COMMENTED})\\b[^<>]{0,80}>)${IN_COMMENT}*(?:-->)?` + `|<\\s?(?!World_Update\\b[^<>]{0,80}>\\s*\\[)(${BARE})\\b[^<>]{0,80}>` + `(?:(?:(?!${BEYOND})[\\s\\S])*?<\\s?/\\s?\\1\\s?>|(?:(?!\\n[ \\t\\r]*\\n|${BEYOND})[\\s\\S])*)`;
+async function keepMemoryScript(spindle2, userId, saved) {
+  const scripts = spindle2.regex_scripts;
+  if (saved) {
+    const row = await scripts.get(saved.id, userId);
+    if (!row || row.find_regex !== saved.find && row.find_regex !== FIND)
+      return saved;
+    if (row.find_regex !== FIND)
+      await scripts.update(row.id, { find_regex: FIND }, userId);
+    return { id: saved.id, find: FIND };
+  }
+  for (let offset = 0;; ) {
+    const { data, total } = await scripts.list({ limit: 200, offset, userId });
+    const found = data.find((row) => row.script_id === SCRIPT_ID && row.can_mutate);
+    if (found)
+      return { id: found.id, find: FIND };
+    offset += data.length;
+    if (!data.length || offset >= total)
+      break;
+  }
+  const { id } = await scripts.create({
+    name: "Radiance Within: hidden blocks stay out of memory",
+    script_id: SCRIPT_ID,
+    description: "Keeps the hidden update blocks of replies, and the secrets in them, out of Lumiverse's long-term memory. Radiance Within adds this once. Switch it off if you do not want it.",
+    find_regex: FIND,
+    replace_string: `
+`,
+    flags: "gi",
+    placement: ["memory"],
+    scope: "global",
+    target: "response",
+    substitute_macros: "none"
+  }, userId);
+  return { id, find: FIND };
+}
+
 // src/backend/user-session.ts
 var GROUP2 = "group";
 var MAX_MESSAGE = 6 * MAX_VALUE + 1e5;
@@ -29359,6 +29403,7 @@ var IDLE = 10 * 60000;
 var MAX_IDLE_CHATS = 6;
 var SETTINGS_TIMES_KEY = "radiance-within:port-settings-times";
 var MACRO_WAIT = 1e4;
+var MEMORY_AGAIN = 10 * 60000;
 function closed(text) {
   const open = [];
   for (const { 0: braces, index } of text.matchAll(/\{\{|\}\}/g))
@@ -29399,6 +29444,8 @@ class UserSession {
   changedAt = new Map;
   changedBy = new Map;
   timesRev = 0;
+  memoryGuard = null;
+  memoryFailed = 0;
   constructor(spindle2, userId, innerChatter) {
     this.spindle = spindle2;
     this.userId = userId;
@@ -29513,6 +29560,25 @@ class UserSession {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
     for (const page of this.pages.values())
       this.send(page, { type: "rw:settings", settings: this.settings, ...page === sender && answers !== undefined ? { answers } : {} });
+  }
+  guardMemory() {
+    if (!this.spindle.permissions.has("regex_scripts"))
+      return;
+    if (this.memoryFailed && Date.now() - this.memoryFailed > MEMORY_AGAIN) {
+      this.memoryGuard = null;
+      this.memoryFailed = 0;
+    }
+    this.memoryGuard ??= this.start().then(() => keepMemoryScript(this.spindle, this.userId, this.settings.memoryScript)).then((now) => {
+      if (JSON.stringify(now) !== JSON.stringify(this.settings.memoryScript)) {
+        this.settings.memoryScript = now;
+        this.settingsChanged();
+      }
+      return true;
+    }).catch((error) => {
+      this.memoryFailed = Date.now();
+      this.warn("Lumiverse's memory may keep hidden blocks", error);
+      return false;
+    });
   }
   async preset(id) {
     let found = this.presets.get(id);
@@ -29831,6 +29897,15 @@ class UserSession {
   startAgain() {
     this.presets.clear();
     this.contextChanged();
+    const tried = this.memoryGuard;
+    Promise.resolve(tried).then((done) => {
+      if (done === false && this.memoryGuard === tried) {
+        this.memoryGuard = null;
+        this.memoryFailed = 0;
+      }
+      if ([...this.chats.values()].some((chat) => chat.context.presetActive))
+        this.guardMemory();
+    });
   }
   hello(message, session) {
     const id = session ?? "", chatId = typeof message.chatId === "string" && message.chatId ? message.chatId : null, open = this.asks.get(id);
@@ -29902,6 +29977,8 @@ class UserSession {
           await opened.run(() => opened.refresh());
           chat = opened;
         }
+        if (chat?.context.presetActive)
+          this.guardMemory();
       } catch (error) {
         this.warn("Could not open the chat", error);
       }
@@ -29958,7 +30035,7 @@ class UserSession {
     const shared = this.settings.sharedSettings === true, now = Date.now();
     let taken = false;
     for (const [key, value] of Object.entries(patch)) {
-      if (["__proto__", "constructor", "prototype"].includes(key))
+      if (["__proto__", "constructor", "prototype", "memoryScript"].includes(key))
         continue;
       const age = ages?.[key], at = now - (typeof age === "number" && age > 0 && Number.isFinite(age) ? age : 0);
       const last = Math.min(this.changedAt.get(key) ?? at, now);
@@ -30395,8 +30472,10 @@ function startBackend(spindle2) {
       const preset = await user.presetOf(context.chatId, { presetId: context.presetId, presetMetadata: context.presetMetadata });
       active = preset?.ours === true;
       if (preset && active) {
-        if (!dry)
+        if (!dry) {
           user.warnIfEdited(preset);
+          user.guardMemory();
+        }
         const chat = await user.openChat(context.chatId).catch((error) => {
           user.warn("Could not open the chat", error);
           return null;

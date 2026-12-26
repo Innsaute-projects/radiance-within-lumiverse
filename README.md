@@ -62,6 +62,7 @@ server's `git` needs to still have access.
 | `personas` | Your persona's name and id, for the same |
 | `world_books` | Read lorebook entries, for Abilities and story currencies and for the lorebook scan |
 | `ui_panels` | The World State window. Without it that window opens as a pop-up |
+| `regex_scripts` | Add one regex script that keeps hidden blocks out of Lumiverse's long-term memory |
 
 ## First run
 
@@ -85,6 +86,13 @@ prompts carry (Impersonate too), and do not wake lorebook entries.
 **Multiplayer guests** do not run this extension's page. The full text of each reply reaches them, secrets included:
 Lumiverse does not draw most of it, but it does show a block the model wrote without its hidden comment.
 
+**Lumiverse's long-term memory.** With "Vectorize chat messages" on, Lumiverse copies replies into a memory of its own.
+Radiance Within adds a regex script, "Radiance Within: hidden blocks stay out of memory", that takes the hidden blocks
+out of that copy. If you do not want it, switch it off in the Regex Scripts panel; it is not added again, also not when
+you delete it. For chats that were in the memory before, open **Extras** at the message box and choose **Recompile
+Memories**, once in each chat. This uses your embedding model again. The script stays when you remove the extension;
+delete it in the same panel.
+
 ## Differences from the SillyTavern version
 
 It is meant to behave exactly like the original. `CHANGES.md` lists every difference, with the reason. The ones most worth
@@ -92,7 +100,7 @@ knowing:
 
 - "Open in the Background" shows nothing until you set Lumiverse's chat width to "compact" or "comfortable". It only takes
   room that is free beside the chat, as in the original.
-- Lumiverse's own memory, summaries, Council and vector search read replies with their hidden blocks, Notebook secrets too.
+- Lumiverse's own summaries and Council read replies with their hidden blocks, Notebook secrets too.
 - Dev mode, Megumin Suite's `[[tags]]` presets and stories saved in SillyTavern are not included.
 
 ## Privacy
