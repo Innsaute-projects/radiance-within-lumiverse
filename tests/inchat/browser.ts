@@ -847,6 +847,26 @@ await check('taken off the page, it leaves what was covered off', async ({ page,
   await page.evaluate((id: string) => window.rwLab.chatView.unmount(id), ids[1]);
   await pause();
 });
+await check('stopped and started again on the same page, it hides nothing more', async ({ page, start, pause }) => {
+  await start();
+  // Twelve letters or more before the block: by those, a place is looked for when the block itself is not on the page.
+  const text = 'She smiles across the table.\n\n<Notebook_Update>\ntruth: Tomas is the traitor\n\nThe rain goes on.';
+  const id = await page.evaluate((mes: string) => { const { back, put, story } = window.rwLab, message = story.message(false, mes); put(back.chat().length, [message]); return message.lumiId; }, text);
+  const shown = async () => (await page.locator(`.row[data-message-id="${id}"] .content`).innerText()).trim();
+  const covered = /^She smiles across the table\.\s+The rain goes on\.$/;
+  await pause(60);
+  assert.match(await shown(), covered);
+  // An update, or off and on: the page still has what the first one left, and Lumiverse does not draw it again.
+  for (const again of [1, 2]) {
+    await page.evaluate(() => { const { back } = window.rwLab, messages = back.chat(); window.rwLab.stop(); window.rwLab.start({ messages }); });
+    await pause(300);
+    assert.match(await shown(), covered, `start ${again}`);
+  }
+  // Drawn again from its full text.
+  await page.evaluate((id: string) => { const { chatView, back } = window.rwLab, message = back.chat().find(message => message.lumiId === id)!; chatView.mount(message, `${message.mes} `); }, id);
+  await pause(60);
+  assert.match(await shown(), covered, 'drawn again');
+});
 await check('Dialogue Colors', async ({ page, start, pause }) => {
   const colors = { 'addons.color': true, 'dialogueColors.assignments': [{ id: 'mira', name: 'Mira', sourceAvatar: 'char-mira', color: '#12ab9f', traits: '', avoid: '' }] };
   await page.evaluate((values: any) => { const lab = window.rwLab; lab.start({ store: lab.story.saved('chat-1', values) }); }, colors);

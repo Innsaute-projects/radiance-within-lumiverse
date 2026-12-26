@@ -23,3 +23,6 @@ CHANGES.md: none. README.md: none. docs/ARCHITECTURE.md: none.
 - B-6: a row of the new reply that is scrolled out of the virtual list before its first words leaves the bar before it open until it is mounted.
 - As the design says, Lumiverse itself draws whole blocks outside comments again once the extension is off.
 - `dist/` is not committed.
+## Review defect 2 (fixed): extension stopped and started again on the same page
+- Cause: the new veil looked for a block already gone from the page and could hide the story behind it. `veil.ts`: `leave` keeps the shown text on the element, `cover` returns while it is unchanged. New check "stopped and started again on the same page, ..." (failed before; needs 12+ letters before the block).
+- check.sh PASS. Earlier runs failed outside my change: time limits under load (vault.test.ts, upstream "slow filter"); and `tests/engine/sessions.test.ts:127` is flaky: `not.toContain('u1')` also matches a random page id (not in my Owns).
