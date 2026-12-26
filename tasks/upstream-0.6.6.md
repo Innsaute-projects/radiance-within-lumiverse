@@ -107,3 +107,48 @@ index 1de208b..b33393d 100644
  ui/writing-check.js          |  51 +++++++++--
  50 files changed, 2394 insertions(+), 588 deletions(-)
 ```
+
+## Accounting
+
+0.6.5 and 0.6.6 in one step: 0.6.5 changes no file of part 1.
+
+### Part 1, `index.js`
+| Changed | What became of it |
+|---|---|
+| `readWriting: window => writing?.read(window)` hands `own` on too | ported to `src/workspace/bridge.ts`, test in `tests/workspace/bridge.test.ts` |
+
+No other file of part 1 changed.
+
+### Part 2, new files
+All four are imported by pages or trackers and come along; `index.js` imports none of them.
+
+| File | What became of it |
+|---|---|
+| `ui/join-entries.js` | taken as it is (Bonds, Family Tree and Fame pages) |
+| `ui/join-entries.css` | taken as it is (`ui/index.html` links it, the build puts it into the frame) |
+| `ui/loose-lines.js` | taken as it is (the trackers' readers) |
+| `ui/own-phrases.js` | taken as it is (Writing Check, `workspace-state.js`, `host-state.js`) |
+
+Part 3 is empty.
+
+### Part 4, sentences
+The script found none. The new sentences in the pages (joining entries, the player's own tired phrases, "Your character does not know
+after all", "Since when", clues in the Notebook) name no file, setting or place that Lumiverse lacks. No new patch; the 51 old ones
+match, and `tests/workspace/patches.test.ts` passes.
+
+### Part 5, what the workspace asks of its host
+No new member. `readWriting` takes a second argument, `own` (see part 1); `host-state.js` normalizes it itself and is taken as it is.
+
+Part 6 is empty: no preset changed.
+
+### The other changed files
+| Changed | What became of it |
+|---|---|
+| `host-state.js`, `preferences.js` (`writing.own` goes to new chats), `host-world-card.js` (`isCalled`: joined names count in the bar and the World State window) | taken as they are |
+| `native-body.js`, `native-dialogue.js`, `native-notebook.js` (`present`), `native-reputation.js` (`places`), `native-writing.js` (`own`, the player's name) | taken as they are; the bridge hands on what `read()` returns |
+| every changed file of `ui/` | taken as it is |
+| `manifest.json`, `CHANGELOG.md` | the version and its notes; the port's number and `CHANGELOG.md` are its own |
+
+### Contracts
+Pinned again: the lines of the Notebook, Family Tree, NPC Relationships, Fame & Infamy and update-block instructions, each found in
+the original's diff, and the new saved field `writing.own`.
