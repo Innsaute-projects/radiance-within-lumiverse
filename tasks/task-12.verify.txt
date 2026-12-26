@@ -1,0 +1,56 @@
+CONCERNS 1
+Reviewed 09e392d..f6597a0
+Every source change ties to plan task 12 / D-25: megumin.ts (looks for Megumin, card rules), world-panel.ts (passes the answer), index.ts (wiring), patches.ts (one word in the warning). Uncommitted in the worktree: only dist/. No frozen item and no old test changed; the scope file says UNCHANGED. By reading only.
+Concerns:
+1. The warning in the World State window and the dock (megumin.ts, `look`, and the once-a-second watch), with Megumin's own switch off: a card counts only while it is in the page. The original's chat keeps its loaded messages in the page; Lumiverse's message list is virtual (MessageList.tsx, only the rows near the view). So scrolling a chat where only some replies have a card could make the warning come and go, each time redrawing the panel and moving its contents down or up. The same around a message being edited, whose card Megumin takes away. The cards themselves are hidden under our preset, so the player sees no reason for it. The report's "with cards it stays" and its upstream bug cover a steady warning, not this one.
+Looked at beyond their own case without a concern:
+- The watch with no window and no dock open: `told` goes stale and `changed` is called every second, but both refreshes do nothing then. While a reply is written the window waits, and catches up afterwards.
+- `told` is shared by window and dock; only one of them stands at a time.
+- The style goes on the whole page, but its rules begin at Megumin's own box, so our shadow roots and Megumin's preview are not reached. It is removed at teardown.
+- The patched sentence: only the World State window and the dock draw it (renderWorldCard has no other reader in src/).
+Design choices:
+- Cards are hidden only while a Radiance Within preset is in use, choices left visible (D-25). The original hides them always.
+- "In use" is the backend's presetActive (owner). It is only known with the chat's snapshot: until the first one the cards show, and on a chat switch the last chat's state holds. Going from a chat on another preset to one on ours can show the cards, spoiler buttons included, for a moment.
+- A card counts as "switched on too", also with Megumin's switch off (the original's rule, per plan, but doubtful): the warning then cannot be cleared by that switch, only by disabling the extension, and see concern 1.
+- The warning is shown with any preset, also Megumin's own, where the cards are left alone (as the original; plan section 4 A).
+- Megumin's floating button stays (D-25).
+- The page is looked at once a second, always, also without Megumin installed (owner). The warning can be a second late.
+- The warning says "Lumiverse's extension list" (plan). Megumin's own off switch is not named in the window; the owner's README text does so.
+- The three document texts (CHANGES.md, README.md, ARCHITECTURE.md) are in the report only, not in the diff.
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed f6597a0..a3611cd (1edb9c3 and a3611cd; uncommitted: only dist/). By reading only.
+Earlier concerns:
+1. Resolved for scrolling and for editing a message: a card once seen counts until the chat changes, as long as Megumin's button is on the page. What the remembering brings instead is concern 2.
+New concerns:
+2. The remembered card (megumin.ts, `carded`), with Megumin's switch off: one look at a wrong moment now lasts for the whole chat, where before it corrected itself within a second. `carded` is cleared when the new chat's snapshot is in, and the window or dock is drawn about 40 ms later. If Lumiverse still has the old chat's rows in the page then, their card is counted for the new chat, which may have none. Whether rows linger that long was not established. The test empties the page's chat by hand and does not show it.
+3. Two devices, same setting (user-session.ts, settingsPatch): while a saved time lies ahead of the clock, the next patch for that key is taken whatever its age. Sequence: B chooses, the server's clock goes back (an hour, or only a small correction that lands before B's time), then A comes back online and says again a choice it made before B's. A's older choice now wins and B's is lost, against D-24. Before this commit A's was refused, but so was every later choice with an age above 0, which is the bug fixed here. It can happen once per key: the patch taken replaces the saved time with one that is not ahead. Any key changed within the span the clock went back is open to it until then.
+Looked at beyond their own case without a concern:
+- settingsPatch with a saved time not ahead, or none: same result as before. The same device's own later choices: still always taken.
+- The saved time can now move backwards, only in the clock case. The comment "Never backwards" below it no longer holds there.
+- The watch now rests while a chat is on its way; the panel's own draw does not, but what it sees then is cleared when the snapshot arrives.
+- teardown clears `carded`; no launcher and no card clears it too.
+Design choices:
+- The warning stays for the chat after the last card in it is gone (reply deleted, regenerated or swiped to one without blocks), with Megumin's switch off (orchestrator). The original drops it then.
+- A persona change also counts as a chat change and clears the memory: the warning can go until a card is near the view again (orchestrator).
+- In a chat with cards far up, the warning first appears when the reader scrolls to one (follows from Lumiverse's list).
+- After a clock was put back, the first choice to arrive wins, not the newest made (orchestrator; an exception to D-24 that decisions.md does not record). doubtful: see concern 3.
+- a3611cd is outside task 12, on its branch.
+--- Round 3 (re-check) ---
+CONCERNS 1
+Reviewed a3611cd..51f0dcf (d21d8c1 docs, 51f0dcf; uncommitted: only dist/). By reading only.
+Earlier concerns:
+1. Still resolved: the message's id is remembered while its row is out of the page.
+2. Resolved. A row left over from the last chat is not in the open chat's messages, so its card does not count, whenever the page is looked at.
+3. Accepted by the orchestrator (tasks/log.tsv, 14:14:22). The code is unchanged; the two comments now say what it does. The exception to D-24 stands in the log only, not in decisions.md.
+New concerns:
+4. Minor. megumin.ts, `look`, reads the attribute `data-message-id` itself. Lumiverse's dom-helper.ts says extensions must not, since its name may change, and gives `ctx.dom.getMessageId` for it, which veil.ts, chat-list.ts and character-bar.ts use. After such a rename no card would count any more, with no error: with Megumin's switch off the warning would stay away beside its cards. client.ts names the attribute too (older code), but has a fallback.
+Looked at beyond their own case without a concern:
+- While a chat is on its way there is no core: no card counts, and the remembered one is dropped. It comes back when a card is seen.
+- A persona change in the same chat no longer clears the remembered card (round 2's design choice on that is out of date).
+- Teardown puts back both module-wide values.
+- CHANGES.md: 51 patches, 19 files and 32 texts agree with scripts/patches.ts. Its new rows agree with the code.
+Design choices:
+- The warning ends when the remembered message is deleted or the chat is left, also if another card stands far from the view; it returns when that one is scrolled to (orchestrator).
+- A message that was swiped or regenerated to one without a card still counts, with Megumin's switch off (orchestrator). The original drops it.
+- README step 5 no longer says that the cards can hold Notebook secrets; it says that they show with any other preset, and names the four seconds (the owner's text). doubtful: the secrets were the stronger reason to disable the extension, and they still show there.

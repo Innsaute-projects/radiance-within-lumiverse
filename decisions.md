@@ -26,3 +26,5 @@
 2026-12-26  D-24: of two devices that change the same setting, the newest choice wins, by when it was made and not by when it arrives (user; replaces "the one that comes back wins" of W2.md; optional additions to the contract, v5)
 2026-12-26  D-25: beside Megumin Suite for Lumiverse: the original's warning is built; its cards under replies are hidden while a Radiance Within preset is in use (the original hides them always); its floating button stays; `[[tags]]` presets and Dev mode stay out (user; adds to D-7)
 2026-12-26  D-26: `main` is pushed once after task 10 is merged and the full run has passed, so that others can update (user); only `main`, no tags; everything after that needs a new word
+2026-12-26  D-27: after a server's clock was put back, the first choice of a setting to arrive stands, once per setting: times from before cannot be compared (orchestrator; exception to D-24)
+2026-12-26  D-28: after 0.6.4, whose steps are written down as a procedure, the port moves on to 0.6.6 (`b2a4a23`, with 0.6.5 in it) as the first test of that procedure (user; adds to D-19)

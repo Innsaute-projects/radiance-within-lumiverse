@@ -162,3 +162,12 @@
 2026-12-26 13:23:47	orch	note	wave 5 merged: check, seams PASS, scope D-17 only; baseline 552558a (now baseline-v7) -> 403a858
 2026-12-26 13:24:04	11	done	37b96fc + 7a56d72 verified (round 2, no concerns)
 2026-12-26 13:24:04	orch	note	wave 6: task 12 launched alone, from the records commit that follows
+2026-12-26 13:24:17	12	launched	worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-ab2208118c8ffb0c4, branch worktree-agent-ab2208118c8ffb0c4
+2026-12-26 13:32:23	12	parked	waiting 6b2f748e6c9e47b9: helper answer lab/instances/task12/work/answer.md
+2026-12-26 14:04:22	12	assumption	a Radiance preset is 'in use' by the backend's presetActive; Megumin's presence is looked at once a second
+2026-12-26 14:04:22	12	built	f6597a0: check.sh PASS, lab checks done, report tasks/task-12.report.md
+2026-12-26 14:05:22	12	verify	CONCERNS 1
+2026-12-26 14:11:44	12	verify	CONCERNS 2
+2026-12-26 14:14:22	12	note	round 2: concern 2 fixed (a card counts by its message's id); concern 3 accepted: only after the server's clock was put back, once per setting, the next choice to arrive stands even if an older one; the time before the step cannot be compared, and refusing instead held up every later choice
+2026-12-26 14:14:42	12	verify	CONCERNS 1
+2026-12-26 14:16:57	12	done	verified in three rounds; the last point (Lumiverse's own getMessageId) fixed by orch, check PASS
