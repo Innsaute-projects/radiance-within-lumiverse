@@ -23,10 +23,8 @@ export async function useRadiancePreset(ctx: SpindleFrontendContext, client: Rad
   if (!result?.presetId) return { state: result?.state ?? 'unavailable' };
   if (!wanted()) return { state: 'not-selected' };
   try {
-    const surfaces = ctx.host.surfaces;
-    // Older hosts have no such action.
-    if (!surfaces?.list([ACTION.kind]).some(surface => surface.id === ACTION.id)) return { state: 'not-selected' };
-    await surfaces.invoke(ACTION, { presetId: result.presetId });
+    // A host without the action, or without any, throws.
+    await ctx.host.surfaces!.invoke(ACTION, { presetId: result.presetId });
   } catch (error) {
     console.warn('[Radiance Within] Lumiverse did not switch to the preset.', error);
     return { state: 'not-selected' };
@@ -34,9 +32,27 @@ export async function useRadiancePreset(ctx: SpindleFrontendContext, client: Rad
   return { state: result.state };
 }
 
-/** Upstream's words for the outcome (RELEASE_MESSAGES), with this app's name in them. */
-export const presetOutcome = (state: string): string => ((RELEASE_MESSAGES as Record<string, string>)[state] ?? RELEASE_MESSAGES.unavailable)
-  .replaceAll('SillyTavern', 'Lumiverse').replace('in the Chat Completion presets', 'in Lumiverse’s presets');
+/** How long Lumiverse may take to use the preset it was told to select: `settle` of upstream's useRelease. */
+const PRESET_WAIT = 4000;
+
+/**
+ * Waits until the open chat uses the preset just selected: a Radiance Within one, and where one was picked by name, that
+ * one. False when Lumiverse does not in time, or once `wanted` says no.
+ */
+export async function presetInUse(client: RadianceClient, { name, wanted = () => true }: { name?: string; wanted?: () => boolean } = {}): Promise<boolean> {
+  const until = Date.now() + PRESET_WAIT;
+  while (wanted()) {
+    // Not readers.active(), which is true while another chat is on its way.
+    const now = client.core?.snapshot.context;
+    if (now?.presetActive && (!name || now.presetName === name)) return true;
+    if (Date.now() >= until) break;
+    await new Promise(done => setTimeout(done, 100));
+  }
+  return false;
+}
+
+/** Upstream's words for the outcome (RELEASE_MESSAGES); the build puts this app's name in them (scripts/patches.ts). */
+export const presetOutcome = (state: string): string => (RELEASE_MESSAGES as Record<string, string>)[state] ?? RELEASE_MESSAGES.unavailable;
 /** Selected, and still another one in use, because it is bound (ChatContext.presetBound): Lumiverse goes back to that one by itself. `chosen`: the name, where one was picked by name. */
 export const boundPresetGoesFirst = (inUse: string | null | undefined, chosen?: string): string => {
   const it = chosen ? `“${chosen}”` : 'Radiance Within';

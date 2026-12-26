@@ -18,7 +18,7 @@ const EVENTS: Record<string, string | null> = {
   CHAT_CHANGED: null, FRONTEND_SESSION_CLOSED: null,
   CHAT_DELETED: 'chats', CHAT_FORKED: 'chats', MESSAGE_SENT: 'chats', MESSAGE_EDITED: 'chats', MESSAGE_DELETED: 'chats', MESSAGE_SWIPED: 'chats',
   GENERATION_STARTED: 'generation', GENERATION_ENDED: 'generation', GENERATION_STOPPED: 'generation',
-  CHARACTER_EDITED: 'characters', CHARACTER_DELETED: 'characters', PERSONA_CHANGED: 'personas',
+  CHARACTER_EDITED: 'characters', PERSONA_CHANGED: 'personas',
   PRESET_CHANGED: 'presets', PRESET_DELETED: 'presets',
 };
 
@@ -70,7 +70,6 @@ export function startBackend(spindle: SpindleAPI): Backend {
         break;
       case 'GENERATION_ENDED': user.finished(payload.chatId, payload.generationId, payload.error ? 'failed' : 'ended', payload.messageId, payload.generationType); break;
       case 'GENERATION_STOPPED': user.finished(payload.chatId, payload.generationId, 'stopped', payload.messageId); break;
-      case 'CHARACTER_DELETED': void user.forgetCharacter(payload.id).catch(error => user.warn('Could not remove a deleted character', error)); break;
       case 'CHARACTER_EDITED': case 'PERSONA_CHANGED': user.contextChanged(); break;
       case 'PRESET_CHANGED': case 'PRESET_DELETED': user.presetChanged(payload.id ?? payload.presetId); break;
     }
@@ -92,7 +91,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
    * story replies get the trackers' instruction. What fails takes nothing else with it.
    */
   async function intercept(given: PromptMessage[], context: PromptContext) {
-    const user = userOf(context.userId), type = context.generationType || 'normal', story = STORY_TYPES.includes(type), dry = context.isDryRun === true || context.dryRun === true;
+    const user = userOf(context.userId), type = context.generationType || 'normal', story = STORY_TYPES.includes(type), dry = context.dryRun === true;
     if (!user || typeof context.chatId !== 'string') return given;
     let messages = given, active = false;
     try {
@@ -102,9 +101,9 @@ export function startBackend(spindle: SpindleAPI): Backend {
         // The memory's script comes before the first reply with hidden blocks is stored.
         if (!dry) { user.warnIfEdited(preset); user.guardMemory(); }
         const chat = await user.openChat(context.chatId).catch(error => { user.warn('Could not open the chat', error); return null; });
-        const { tags, last } = await chat?.run(() => chat.forHistory()).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? { tags: [], last: undefined };
-        // The reply being continued keeps its text, so that the next words fit on. Lumiverse does not name it.
-        messages = stripHistory(given, tags, type === 'continue' ? last : undefined);
+        const tags = await chat?.run(() => chat.forHistory()).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? [];
+        // A reply being continued keeps its text, so that the next words fit on: Lumiverse no longer counts it as history.
+        messages = stripHistory(given, tags);
         if (story && chat) return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
       } else if (story && !dry) {
         // The views may still believe otherwise: a preset is selected without a word to extensions.
@@ -125,7 +124,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
       // A query is another extension reading the lore by itself, which upstream's filter never touches either.
       if (!user || context.purpose === 'query' || !entries.length || !context.messages.some(message => !message.is_user && message.content.includes('</'))) return;
       if (!(await user.presetOf(context.chatId))?.ours) return;
-      const chat = await user.openChat(context.chatId), { tags } = await chat?.run(() => chat.forHistory()) ?? { tags: [] };
+      const chat = await user.openChat(context.chatId), tags = await chat?.run(() => chat.forHistory()) ?? [];
       const kept = user.runningIn(context.chatId)?.type === 'continue' ? context.messages.at(-1)?.id : undefined;
       const states = (context.chatMetadata.wi_state ?? {}) as Record<string, { stickyLeft?: unknown; cooldownLeft?: unknown; delayCount?: unknown } | undefined>;
       const count = (value: unknown) => typeof value === 'number' ? value : 0;

@@ -14,14 +14,11 @@ import { createDrawer } from './inchat/drawer.ts';
 import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
 import { createReaders, type Readers } from './inchat/readers.ts';
-import { boundPresetGoesFirst, presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
+import { boundPresetGoesFirst, presetInUse, presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
 import { attachVeil } from './inchat/veil.ts';
 import type { FrameServices } from './inchat/world-frame.ts';
 import { panelView } from './inchat/world-panel.ts';
 import { createWorldWindow } from './inchat/world-window.ts';
-
-/** How long Lumiverse may take to use the preset it was just told to select: `settle` of upstream's useRelease. */
-const PRESET_WAIT = 4000;
 
 export function setup(ctx: SpindleFrontendContext): () => void {
   // In the order they were made; taken away in reverse.
@@ -52,11 +49,8 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     async function usePreset(): Promise<{ text: string; good: boolean }> {
       const { state } = await useRadiancePreset(ctx, client), text = presetOutcome(state), good = state === 'added' || state === 'selected';
       if (!presetWorked(state)) return { text, good };
-      // Not readers.active(), which is true while another chat is on its way.
-      const until = Date.now() + PRESET_WAIT, used = () => client.core?.snapshot.context.presetActive === true;
-      while (!used() && Date.now() < until) await new Promise(done => setTimeout(done, 150));
       // Still another one in use: a bound preset goes first, or Lumiverse did not switch in time. With no chat open there is none to ask.
-      if (!used() && (!client.core || readers.hasChat())) return { good: false, text: client.core?.snapshot.context.presetBound ? boundPresetGoesFirst(readers.presetName()) : presetOutcome('not-selected') };
+      if (!await presetInUse(client) && (!client.core || readers.hasChat())) return { good: false, text: client.core?.snapshot.context.presetBound ? boundPresetGoesFirst(readers.presetName()) : presetOutcome('not-selected') };
       return { text, good };
     }
     async function turnOn(): Promise<void> {
@@ -74,7 +68,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     const dock = later(createDock(ctx, client, layer, services, world));
     const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
     const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
-    const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
+    later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
 
     // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
     // everything is saved again. The words are upstream's.
@@ -110,7 +104,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
         left = true;
         leave();
         bars.chatChanged();
-      } else if (what === 'chat' || what === 'context') {
+      } else if (what === 'chat') {
         const now = readers.chatId(), owner = client.core?.currentScope() ?? null;
         list.find();
         if (now !== chat) { chat = now; bars.chatChanged(); }
@@ -119,7 +113,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
         scope = owner; left = false;
       }
       // The first snapshot, and every settings change, may bring the dock.
-      if (what !== 'messages' && what !== 'generating') { dock.place(); drawer.refresh(); }
+      if (what !== 'messages' && what !== 'generating') dock.place();
       // A window opened during the wait draws the chat as it comes, also one that is writing a reply.
       dialogue.refresh(); world.refresh(what === 'settings' || what === 'chat'); dock.refresh(); bars.refresh();
     }));

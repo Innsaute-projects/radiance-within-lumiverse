@@ -5,7 +5,6 @@ import { EventSource, eventTypes } from '../compat/context';
 
 /** Fields the host adds for interceptors; the published type does not name them all. */
 export type PromptMessage = LlmMessageDTO & { __isChatHistory?: boolean; sourceMessageId?: string };
-export type StoryType = 'normal' | 'swipe' | 'regenerate' | 'continue';
 export const STORY_TYPES: readonly string[] = ['normal', 'swipe', 'regenerate', 'continue'];
 
 /** One reply as upstream's history filter leaves it. */
@@ -14,11 +13,11 @@ export function strip(text: string, tags: string[]): string {
   return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text;
 }
 
-/** Takes hidden blocks out of the replies in the history, as upstream's history filter does. keep: the reply being continued. */
-export function stripHistory(messages: PromptMessage[], tags: string[], keep?: string): PromptMessage[] {
+/** Takes hidden blocks out of the replies in the history, as upstream's history filter does. */
+export function stripHistory(messages: PromptMessage[], tags: string[]): PromptMessage[] {
   const out: PromptMessage[] = [];
   for (const message of messages) {
-    if (!message.__isChatHistory || message.role === 'user' || (keep !== undefined && message.sourceMessageId === keep)) { out.push(message); continue; }
+    if (!message.__isChatHistory || message.role === 'user') { out.push(message); continue; }
     if (typeof message.content === 'string') {
       const content = strip(message.content, tags);
       if (content === message.content) out.push(message);
@@ -55,9 +54,9 @@ export async function hideSecrets(messages: PromptMessage[], type: string, activ
  * Where the instruction goes: right after the last message of the history, before the preset's blocks that
  * follow it. Lumiverse moves the reply being continued behind those blocks and no longer counts it as history.
  */
-export function storyPlace(messages: PromptMessage[], type: string, continued?: string): number {
+export function storyPlace(messages: PromptMessage[], type: string): number {
   const last = messages.findLastIndex(message => message.__isChatHistory === true);
-  if (last >= 0) return type === 'continue' && messages[last]!.role === 'assistant' && messages[last]!.sourceMessageId === continued ? last : last + 1;
+  if (last >= 0) return last + 1;
   // No history at all: before the reply being continued, or else at the end.
   const reply = type === 'continue' ? messages.findLastIndex(message => message.role === 'assistant') : -1;
   return reply >= 0 ? reply : messages.length;

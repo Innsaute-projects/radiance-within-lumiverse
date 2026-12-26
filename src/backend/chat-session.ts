@@ -31,10 +31,7 @@ export interface PromptContext {
   personaId?: string | null;
   presetId?: string | null;
   presetMetadata?: unknown;
-  isDryRun?: boolean;
   dryRun?: boolean;
-  excludeMessageId?: string;
-  characterId?: string | null;
   signal?: AbortSignal;
 }
 
@@ -57,7 +54,7 @@ export class ChatSession {
 
   constructor(private user: UserSession, readonly chatId: string, context: ChatContext) {
     this.context = context;
-    this.mirror = new ChatMirror({}, from => user.sendMessages(this, from));
+    this.mirror = new ChatMirror(from => user.sendMessages(this, from));
     this.core = this.makeCore(this.mirror.chat, () => this.context);
   }
 
@@ -163,30 +160,30 @@ export class ChatSession {
     if (shown) this.tell('MESSAGE_DELETED', this.mirror.chat.length);
   }
 
-  /** What cleaning its history needs: the tags of its own hidden blocks, and the reply a Continue would go on with. Only inside run(). */
-  async forHistory(): Promise<{ tags: string[]; last: string | undefined }> {
+  /** What cleaning its history needs: the tags of its own hidden blocks. Only inside run(). */
+  async forHistory(): Promise<string[]> {
     if (!this.loaded) await this.refresh();
-    return { tags: customBlockTags(this.core.values()), last: this.target('continue', undefined) };
+    return customBlockTags(this.core.values());
   }
 
   // ---------------------------------------------------------------- prompt --
   /** The reply this kind of generation is about, by what the host said or by what stands last. */
-  private target(type: string, running: Running | undefined, named?: string): string | undefined {
-    const last = this.mirror.chat.at(-1), id = running?.targetMessageId ?? named;
+  private target(type: string, running: Running | undefined): string | undefined {
+    const last = this.mirror.chat.at(-1), id = running?.targetMessageId;
     if (id && this.mirror.find(id)) return id;
     return type !== 'normal' && last && !last.is_user ? last.lumiId : undefined;
   }
 
   /** Writes the trackers' instruction into the prompt of a story reply, whose history is clean already. Only inside run(). */
   async prompt(messages: PromptMessage[], given: PromptContext): Promise<InterceptorResultDTO> {
-    const { signal, generationType: type } = given, dry = given.isDryRun === true || given.dryRun === true;
+    const { signal, generationType: type } = given, dry = given.dryRun === true;
     const check = () => { if (signal?.aborted) throw new Stopped(); };
     check();
     const running = dry ? undefined : this.user.runningIn(this.chatId);
-    const choice: ContextChoice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? given.characterId ?? this.context.characterId };
+    const choice: ContextChoice = { personaId: given.personaId, presetId: given.presetId, presetMetadata: given.presetMetadata, speaker: running?.characterId ?? this.context.characterId };
     await this.refresh(dry ? {} : choice);
     check();
-    const target = this.target(type, running, given.excludeMessageId);
+    const target = this.target(type, running);
     // The story is told up to the reply being written: a new one is not there yet, and one that is replaced
     // stands last, where upstream leaves it out.
     const at = this.mirror.indexOf(target);
@@ -243,7 +240,7 @@ export class ChatSession {
     // A preview tells the macros of other extensions to change nothing.
     const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry, signal);
     check();
-    if (text) out.splice(storyPlace(out, type, target), 0, { role: 'system', content: text });
+    if (text) out.splice(storyPlace(out, type), 0, { role: 'system', content: text });
     await hideSecrets(out, type, true);
     // A queued public fact goes in beside the player's message, and a requested update sees that it was sent.
     await compat.emit('CHAT_COMPLETION_PROMPT_READY', { chat: out, dryRun: false });

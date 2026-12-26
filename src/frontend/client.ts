@@ -136,7 +136,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   /** The answer is on its way: asking again would only put a second copy behind the first. */
   const patient = () => { if (waiting && !soon) wait(SNAPSHOT_PATIENCE, () => { tries = 0; hello(); }); };
   /** Several reasons at once make one hello. */
-  function helloSoon(delay = 40): void { if (!disposed && !soon) { waiting = true; soon = setTimeout(() => { soon = null; tries = 0; hello(); }, delay); } }
+  function helloSoon(): void { if (!disposed && !soon) { waiting = true; soon = setTimeout(() => { soon = null; tries = 0; hello(); }, 40); } }
 
   function received(message: BackendMessage): void {
     if (message.type === 'rw:hello-ok') { if (message.ask === ask.id) patient(); return; }

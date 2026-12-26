@@ -109,15 +109,14 @@ export class ChatMirror {
   readonly chat: StMessage[] = [];
   private raw: LumiMessage[] = [];
   private made = new WeakMap<LumiMessage, StMessage>();
+  private options: ConvertOptions = {};
   private objects = new Map<string, StMessage>();
   /** The whole chat, while a prompt sees less of it. */
   private held: StMessage[] | null = null;
   private waiting = false;
 
-  constructor(private options: ConvertOptions = {}, private changed: (from: number) => void = () => {}) {}
+  constructor(private changed: (from: number) => void = () => {}) {}
 
-  /** Also the messages the chat leaves out. */
-  get messages(): readonly LumiMessage[] { return this.raw; }
   find(id: string | undefined): LumiMessage | undefined { return id === undefined ? undefined : this.raw.find(message => message.id === id); }
   indexOf(id: string | undefined): number { return id === undefined ? -1 : this.chat.findIndex(message => message.lumiId === id); }
 
@@ -155,7 +154,7 @@ export class ChatMirror {
    * While a prompt is written the chat can end earlier than the stored one: on a swipe, with the reply being
    * replaced. Changes meanwhile are held back until release().
    */
-  hold(length: number = this.chat.length): void {
+  hold(length: number): void {
     this.held ??= [...this.chat];
     if (length < this.chat.length) this.chat.length = length;
   }

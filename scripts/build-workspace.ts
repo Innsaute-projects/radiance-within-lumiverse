@@ -20,8 +20,6 @@ const assets = join(root, 'src', 'workspace', 'assets');
 const BACKGROUND = 'assets/radiance-background-clean.png';
 
 export interface WorkspaceBuildOptions {
-  external?: string[];
-  minify?: boolean;
   /** More plugins. */
   plugins?: Bun.BunPlugin[];
 }
@@ -67,13 +65,12 @@ async function styleSheet(name: string): Promise<string> {
   return css.replace(/<\/style/gi, '<\\/style');
 }
 
-async function script({ external = ['/scripts/world-info.js'], minify = true, plugins = [] }: WorkspaceBuildOptions): Promise<string> {
+async function script({ plugins = [] }: WorkspaceBuildOptions): Promise<string> {
   const applied = new Set<string>();
-  const patcher = patchPlugin(applied);
   const result = await Bun.build({
-    entrypoints: [join(root, 'src/workspace/boot.ts')], root, target: 'browser', format: 'esm', minify, external,
-    // scripts/build.ts passes the patches too; this copy of them reports what it changed.
-    plugins: [...plugins.filter(plugin => plugin.name !== patcher.name), patcher],
+    entrypoints: [join(root, 'src/workspace/boot.ts')], root, target: 'browser', format: 'esm', minify: true,
+    // This copy of the patches reports what it changed.
+    plugins: [...plugins, patchPlugin(applied)],
     define: { RADIANCE_CAT: JSON.stringify(await dataUri(join(assets, 'cat.webp'), 'image/webp')), RADIANCE_FILES: JSON.stringify(await presetFiles()),
       RADIANCE_PRESETS: JSON.stringify(await presetSummaries()) },
     throw: false,

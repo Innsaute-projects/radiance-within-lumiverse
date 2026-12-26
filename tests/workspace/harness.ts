@@ -1,25 +1,20 @@
 // Builds the workspace and the test page around it, and serves both.
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildWorkspace } from '../../scripts/build-workspace';
 import { upstreamPatches } from '../../scripts/patches';
 
 const root = join(import.meta.dir, '..', '..');
 
-/** The real core once it is written, unless RADIANCE_STAND_IN is set. */
-export const realCore = !process.env.RADIANCE_STAND_IN && existsSync(join(root, 'src/core/view-core.ts'));
-
 export const standIns: Bun.BunPlugin = {
   name: 'stand-ins',
   setup(build) {
-    if (!realCore) build.onResolve({ filter: /core\/view-core$/ }, () => ({ path: join(import.meta.dir, 'stand-in-core.ts') }));
     build.onResolve({ filter: /inchat\/(?:dock-room|dialogue)$/ }, () => ({ path: join(import.meta.dir, 'chat-page-stand-in.ts') }));
   },
 };
 
 async function bundle(file: string): Promise<string> {
   const built = await Bun.build({ entrypoints: [join(import.meta.dir, file)], root, target: 'browser', format: 'esm',
-    external: ['/scripts/world-info.js', '/upstream/*'], plugins: [standIns, upstreamPatches], throw: false });
+    external: ['/upstream/*'], plugins: [standIns, upstreamPatches], throw: false });
   if (!built.success) throw new Error(built.logs.map(String).join('\n'));
   return built.outputs[0]!.text();
 }
@@ -27,8 +22,8 @@ async function bundle(file: string): Promise<string> {
 const page = (title: string, style: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
   <style>${style}body{margin:0;background:#0d0b12;color:#eee;font:15px sans-serif}</style>${body}</html>`;
 
-export async function serve(minify = true) {
-  const workspace = await buildWorkspace({ plugins: [standIns], minify });
+export async function serve() {
+  const workspace = await buildWorkspace({ plugins: [standIns] });
   const files: Record<string, [string, string]> = {
     '/': [page('Lumiverse stand-in', ':root{--lumiverse-bg:#16131d;--lumiverse-text:#eee;--lumiverse-text-dim:#aaa;--lumiverse-border:#ffffff22;--lumiverse-fill-subtle:#ffffff10}',
       '<button id="opener">Open Radiance Within</button><textarea>Chat box</textarea><script type="module" src="/host-page.js"></script>'), 'text/html'],

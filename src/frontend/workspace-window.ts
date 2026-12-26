@@ -11,7 +11,7 @@ import type { BackendMessage, RadianceClient } from '../shared/contract';
 import { savesMatter, type ChatPage, type FromFrame, type ToFrame } from '../workspace/messages';
 import { inspectDialogue } from './inchat/dialogue';
 import { dockRoom } from './inchat/dock-room';
-import { boundPresetGoesFirst, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
+import { boundPresetGoesFirst, presetInUse, presetWorked, useRadiancePreset, type UsePresetOptions } from './inchat/use-preset';
 
 const TITLE = 'Radiance Within';
 const UNABLE = 'Unable to open the workspace. Check the host version and the active chat.';
@@ -23,8 +23,6 @@ const START_LIMIT = 20_000;
 const CLOSE_LIMIT = 3_000;
 /** How long a chat change waits for saves that are on their way out of the frame. */
 const LEAVE_LIMIT = 1_000;
-/** How long Lumiverse may take to use the preset it was told to select: `settle` of upstream's useRelease. */
-const PRESET_LIMIT = 4_000;
 /** How long a save may go unconfirmed before the window says so. */
 const SAVE_LIMIT = 10_000;
 const UNCONFIRMED = 'Lumiverse has not confirmed your latest changes yet';
@@ -231,15 +229,11 @@ export function openWorkspace(ctx: SpindleFrontendContext, client: RadianceClien
     const { state } = await useRadiancePreset(ctx, client, options, newest);
     if (!newest()) return { state: 'superseded' };
     if (!presetWorked(state)) return { state };
-    const until = Date.now() + PRESET_LIMIT;
-    while (!closed) {
-      if (!newest()) return { state: 'superseded' };
-      const now = client.core?.snapshot.context;
-      if (now?.presetActive && (!options.name || now.presetName === options.name)) break;
-      if (Date.now() > until) return now?.presetBound ? { state: 'bound', message: boundPresetGoesFirst(now.presetName, options.name) } : { state: 'not-selected' };
-      await new Promise(done => setTimeout(done, 100));
-    }
-    return { state };
+    const used = await presetInUse(client, { name: options.name, wanted: () => !closed && newest() });
+    if (used || closed) return { state };
+    if (!newest()) return { state: 'superseded' };
+    const now = client.core?.snapshot.context;
+    return now?.presetBound ? { state: 'bound', message: boundPresetGoesFirst(now.presetName, options.name) } : { state: 'not-selected' };
   }
 
   // Upstream knows at once whether a save worked. Here the page has shown it as saved by the time the backend

@@ -127,6 +127,10 @@ await check('no saved reply is ever changed: send, swipe, continue, regenerate, 
   await lab.script([text(1)]); await lab.send('One.', { chatId: chat }); await same('send', [text(1)]);
   await lab.script([text(2)]); await lab.swipe({ chatId: chat }); await same('swipe', [text(1), text(2)]);
   await lab.script([text(3)]); await lab.continue({ chatId: chat });
+  // The port leaves to Lumiverse that the reply being continued keeps its blocks and follows the instruction: it takes it out of the history.
+  const { ours, texts } = await told(), going = texts.findIndex(item => item.startsWith('Reply 2.'));
+  assert.match(texts[going] ?? '', /<World_Update>/, 'the continued reply keeps its block');
+  assert.ok(ours && texts.indexOf(ours) < going, 'the instruction stands before the continued reply');
   const [, continued] = (await lab.lastReply(chat)).swipes; assert.ok(continued!.startsWith(text(2)) && continued!.endsWith(text(3)), 'continue'); await same('continue', [text(1), continued!]);
   await lab.script([text(4)]); await lab.regenerate({ chatId: chat }); await same('regenerate', [text(1), continued!, text(4)]);
   await lab.swipeTo((await lab.lastReply(chat)).id, 'left', chat); await same('swipe back', [text(1), continued!, text(4)]);

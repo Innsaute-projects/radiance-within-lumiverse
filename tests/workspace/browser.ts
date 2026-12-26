@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { BROWSER, launch, SHOTS } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
-import { realCore, serve } from './harness';
+import { serve } from './harness';
 
 const shots = process.argv[2] ?? join(SHOTS, 'workspace');
 await mkdir(shots, { recursive: true });
@@ -88,7 +88,7 @@ async function both(name: string, run: (at: Visit) => Promise<unknown>) {
 }
 const saves = (page: any) => page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:store-set' && message.key === window.lab.scope));
 
-console.log(`${realCore ? 'The real core' : 'The stand-in core'}, ${(site.size / 1e6).toFixed(2)} MB`);
+console.log(`${(site.size / 1e6).toFixed(2)} MB`);
 
 // Everything the port says differently on its pages, and nothing else (scripts/patches.ts has the reasons).
 const said = (text: string) => text
@@ -472,7 +472,7 @@ await check('of two choices in quick succession the last one counts', async ({ p
   await frame.locator('.dm-version').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).getByRole('button').click();
   await frame.getByText('Radiance Within Holo Alpha 1 is now in use.').waitFor();
   await frame.locator('.dm-version.active').filter({ hasNotText: 'Experimental' }).filter({ hasNotText: 'Radiant Rays' }).waitFor();
-  // Longer than a choice waits (PRESET_LIMIT). The first one has nothing to say, good or bad.
+  // Longer than a choice waits (PRESET_WAIT). The first one has nothing to say, good or bad.
   await frame.locator('body').evaluate((body: HTMLElement) => { (window as any).said = []; new MutationObserver(() => { (window as any).said.push(body.innerText); }).observe(body, { childList: true, subtree: true }); });
   await page.waitForTimeout(4500);
   const said = await frame.locator('body').evaluate((body: HTMLElement) => [...(window as any).said, body.innerText].join('\n'));

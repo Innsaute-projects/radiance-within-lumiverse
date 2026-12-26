@@ -1,5 +1,5 @@
 // What SillyTavern.getContext() gives, as far as the upstream modules in this port read it.
-import type { ChatContext, RadianceSettings, StMessage } from '../shared/contract';
+import type { ChatContext, StMessage } from '../shared/contract';
 import { olderReleaseNames, releaseName, releaseNames } from '#up/release/contract.js';
 
 export type Listener = (...args: any[]) => unknown;
@@ -7,7 +7,6 @@ export type Listener = (...args: any[]) => unknown;
 /** SillyTavern's event emitter: listeners take turns, each one awaited, and an error stops none of the others. */
 export class EventSource {
   private lists = new Map<string, Listener[]>();
-  private onces = new WeakMap<Listener, Listener>();
   constructor(private onError: (event: string, error: unknown) => void = () => {}) {}
   private list(event: string): Listener[] {
     let list = this.lists.get(event);
@@ -15,24 +14,16 @@ export class EventSource {
     return list;
   }
   on(event: string, listener: Listener): void { this.list(event).push(listener); }
-  makeLast(event: string, listener: Listener): void { this.removeListener(event, listener); this.on(event, listener); }
   makeFirst(event: string, listener: Listener): void { this.removeListener(event, listener); this.list(event).unshift(listener); }
-  once(event: string, listener: Listener): void {
-    const own: Listener = (...args) => { this.removeListener(event, own); return listener(...args); };
-    this.onces.set(listener, own);
-    this.on(event, own);
-  }
   removeListener(event: string, listener: Listener): void {
-    const list = this.lists.get(event), own = this.onces.get(listener), at = list ? list.findIndex(item => item === listener || item === own) : -1;
+    const list = this.lists.get(event), at = list ? list.indexOf(listener) : -1;
     if (at >= 0) list!.splice(at, 1);
   }
-  off(event: string, listener: Listener): void { this.removeListener(event, listener); }
   async emit(event: string, ...args: any[]): Promise<void> {
     for (const listener of [...(this.lists.get(event) ?? [])]) {
       try { await listener(...args); } catch (error) { this.onError(event, error); }
     }
   }
-  count(): number { return [...this.lists.values()].reduce((sum, list) => sum + list.length, 0); }
 }
 
 export const EVENT_NAMES = ['CHAT_CHANGED', 'CHAT_LOADED', 'CHAT_DELETED', 'CHAT_RENAMED', 'GROUP_CHAT_DELETED', 'PERSONA_CHANGED',
@@ -48,29 +39,24 @@ export interface PromptSlot { value: string; position: number; depth: number; ro
 export interface CompatOptions {
   chat: StMessage[];
   context(): ChatContext;
-  settings(): RadianceSettings;
-  /** The settings object was changed in place. */
-  saveSettings(): void;
   onError?(event: string, error: unknown): void;
 }
 
-/** The names of the preset upstream goes by. A renamed copy of ours is still ours, and a stranger's never is. */
+/** The name of the preset upstream goes by: ours when it is one of ours, and never one of our names for a preset that is not in use as such. */
 function presetFor({ presetActive, presetName }: ChatContext): string | null {
   const known = [...releaseNames, ...olderReleaseNames].includes(presetName);
   if (presetActive) return known ? presetName : releaseName;
   return known ? null : presetName;
 }
 
-export function createCompat({ chat, context, settings, saveSettings, onError }: CompatOptions) {
+export function createCompat({ chat, context, onError }: CompatOptions) {
   const eventSource = new EventSource(onError), slots = new Map<string, PromptSlot>();
   const characters = () => context().characters.map(({ id, name }) => ({ avatar: id, name, data: {} }));
   const speaker = () => { const { characterId, characters: all } = context(), at = all.findIndex(item => item.id === characterId); return at < 0 ? undefined : at; };
   const names = { user: () => context().userName, char: () => { const all = context().characters; return (all[speaker() ?? 0] ?? all[0])?.name ?? ''; } };
   const host = {
-    chat, eventSource, eventTypes, event_types: eventTypes,
+    chat, eventSource, eventTypes,
     mainApi: 'openai',
-    streamingProcessor: null,
-    powerUserSettings: {},
     get chatId() { return context().chatId ?? undefined; },
     get name1() { return names.user(); },
     get name2() { return names.char(); },
@@ -80,10 +66,7 @@ export function createCompat({ chat, context, settings, saveSettings, onError }:
     get groupId() { return context().groupId; },
     get groups() { const { groupId, characters: all } = context(); return groupId === null ? [] : [{ id: groupId, name: '', members: all.map(item => item.id) }]; },
     get chatMetadata() { const { branchedFrom } = context(); return branchedFrom ? { main_chat: branchedFrom } : {}; },
-    get extensionSettings() { return { radianceWithin: settings() }; },
     get chatCompletionSettings() { return { preset_settings_openai: presetFor(context()) ?? undefined, prompts: [], prompt_order: [] }; },
-    getPresetManager: () => ({ getSelectedPresetName: () => context().presetName ?? undefined, getAllPresets: () => [] }),
-    saveSettingsDebounced: () => saveSettings(),
     /**
      * The macros this side knows better than Lumiverse would; the others it fills itself (UserSession.macros).
      * upTo: the message the reply goes into, when it is one that is replaced, does not count (SillyTavern's

@@ -77,8 +77,7 @@ export class UserFiles {
       if (await this.disk.exists(path, this.userId)) text = await this.disk.read(path, this.userId);
       // Stopped between the two steps of its very first write.
       else if (await this.disk.exists(`${path}.new`, this.userId)) {
-        const found = this.parse(await this.disk.read(`${path}.new`, this.userId), key);
-        return found;
+        return this.parse(await this.disk.read(`${path}.new`, this.userId), key);
       } else return null;
     } catch (error) {
       this.spindle.log.error(`Could not read ${path}: ${messageOf(error)}`);
@@ -149,13 +148,10 @@ export class UserFiles {
     }
     this.jobs.delete(path);
   }
-  /** Waits until everything handed over is on disk. */
-  async flush(): Promise<void> { while (this.jobs.size) await Promise.all([...this.jobs.values()].map(job => job.done)); }
 
-  /** Removes the saved workspaces and receipts of a deleted chat, or of a deleted character. */
-  async forget({ chat, character }: { chat?: string; character?: string }): Promise<void> {
-    const folderOf = (kind: string, [owner, folder]: string[]) => character && owner === `character-${safe(character)}` ? `${kind}/${owner}`
-      : chat && folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
+  /** Removes the saved workspaces and receipts of a deleted chat. */
+  async forget(chat: string): Promise<void> {
+    const folderOf = (kind: string, [owner, folder]: string[]) => folder === safe(chat) ? `${kind}/${owner}/${folder}` : null;
     // Nothing that still waits to be written may bring a file back.
     const waiting = [...this.jobs].filter(([path]) => { const [kind, ...rest] = path.split('/'); return folderOf(kind!, rest) !== null; }).map(([, job]) => job);
     for (const job of waiting) { job.text = null; job.wake(); }

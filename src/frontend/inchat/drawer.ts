@@ -32,7 +32,7 @@ export interface DrawerOptions {
   /** Selects the preset and returns the outcome in plain words. */
   turnOn(): Promise<string>;
 }
-export interface Drawer { refresh(): void; dispose(): void }
+export interface Drawer { dispose(): void }
 
 export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: DrawerOptions): Drawer {
   const tab = ctx.ui.registerDrawerTab({
@@ -112,5 +112,5 @@ export function createDrawer({ ctx, client, toggleWorld, openPage, turnOn }: Dra
   ];
   draw();
   void check();
-  return { refresh, dispose() { disposed = true; clearTimeout(timer); for (const stop of undo) stop(); tab.destroy(); } };
+  return { dispose() { disposed = true; clearTimeout(timer); for (const stop of undo) stop(); tab.destroy(); } };
 }

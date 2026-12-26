@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { BROWSER, launch, SHOTS } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
-import { realCore, serve } from './serve.ts';
+import { serve } from './serve.ts';
 
 const shots = process.argv[2] ?? join(SHOTS, 'inchat'), only = process.argv[3] ?? '';
 await mkdir(shots, { recursive: true });
@@ -63,8 +63,6 @@ async function check(name: string, run: (at: Visit) => Promise<unknown>, options
   } finally { await at.context.close(); }
 }
 const memory = (page: any) => page.evaluate(() => JSON.parse(localStorage.getItem('radiance-within:hud-window') ?? '{}'));
-
-console.log(realCore ? 'The real core' : 'The stand-in core');
 
 // ------------------------------------------------------------ Character State --
 await check('a bar under each story reply', async ({ page, start, shot, bar, bars, pause }) => {
@@ -646,7 +644,7 @@ await check('World State and Quick access at the message box', async ({ page, st
   await page.evaluate(() => { window.rwLab.host.presetSwitch = 'refuses'; });
   await press('#radiance-quick-menu [data-action="use-release"]');
   await page.waitForFunction(() => window.rwLab.back.calls.some(call => call.method === 'toast'));
-  assert.deepEqual(await page.evaluate(() => window.rwLab.back.calls.at(-1)!.args), [{ kind: 'warning', text: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in Lumiverse’s presets.' }]);
+  assert.deepEqual(await page.evaluate(() => window.rwLab.back.calls.at(-1)!.args), [{ kind: 'warning', text: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.' }]);
 });
 
 await check('a save that failed is said once', async ({ page, start, pause }) => {
@@ -986,7 +984,7 @@ await check('the preset button', async ({ page, start, shot, drawer, pause }) =>
   await shot('drawer-off');
   await page.evaluate(() => { window.rwLab.host.presetSwitch = 'refuses'; });
   await tab.locator('[data-do="preset"]').click();
-  await tab.getByText('Pick “Radiance Within Holo Alpha 1” in Lumiverse’s presets.').waitFor();
+  await tab.getByText('Pick “Radiance Within Holo Alpha 1” in the presets.').waitFor();
   await page.evaluate(() => { window.rwLab.host.presetSwitch = true; });
   // Selected, but the chat is bound to another one.
   await page.evaluate(() => { window.rwLab.back.context({ presetBound: true }); });

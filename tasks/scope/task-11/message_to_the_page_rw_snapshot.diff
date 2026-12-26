@@ -1,0 +1,11 @@
+--- baseline
++++ now
+@@ -172,8 +172,6 @@
+ snapshot.messages[].send_date: string
+ snapshot.messages[].swipe_id: number
+-snapshot.protocol: number
+ snapshot.seq: number
+ snapshot.store[]: empty
+ snapshot.unsaved[]: empty
+-snapshot.version: string
+ type: string

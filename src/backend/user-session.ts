@@ -1,7 +1,7 @@
 // Everything the backend holds for one user: the saved texts, the settings, the open chats and the pages that
 // show them. Nothing here is shared between users.
 import type { SpindleAPI, UserPresetDTO } from 'lumiverse-spindle-types';
-import { MAX_VALUE, PROTOCOL, TOO_LARGE, type BackendCalls, type BackendMessage, type CharacterInfo, type ChatContext, type FrontendMessage, type RadianceSettings, type Snapshot } from '../shared/contract';
+import { MAX_VALUE, TOO_LARGE, type BackendCalls, type BackendMessage, type CharacterInfo, type ChatContext, type FrontendMessage, type RadianceSettings, type Snapshot } from '../shared/contract';
 import { PartReceiver, PartSender } from '../shared/parts';
 import { toWire } from '../compat/messages';
 import { createStore, type MemoryStore } from '../compat/store';
@@ -347,18 +347,11 @@ export class UserSession {
     const chat = this.chats.get(chatId);
     this.chats.delete(chatId);
     chat?.dispose();
-    this.dropKeys(parts => parts[3] === chatId);
-    await this.files.forget({ chat: chatId });
-  }
-  async forgetCharacter(character: string): Promise<void> {
-    this.dropKeys(parts => parts[1] === 'character' && parts[2] === character);
-    await this.files.forget({ character });
-  }
-  private dropKeys(match: (parts: string[]) => boolean): void {
     for (const { key } of this.store.entries()) {
       const parts = scopeParts(key) ?? receiptScope(key);
-      if (parts && match(parts)) { this.store.adopt(key, null, this.store.revOf(key) + 1); this.writers.delete(key); this.unsaved.delete(key); }
+      if (parts?.[3] === chatId) { this.store.adopt(key, null, this.store.revOf(key) + 1); this.writers.delete(key); this.unsaved.delete(key); }
     }
+    await this.files.forget(chatId);
   }
   /** A name, a persona or a preset changed somewhere: every open chat looks again. */
   contextChanged(): void {
@@ -442,7 +435,7 @@ export class UserSession {
     page.chatId = context.chatId;
     const info = chat ? this.running.get(chat.chatId) : undefined;
     const snapshot: Snapshot = {
-      protocol: PROTOCOL, version: String(this.spindle.manifest.version ?? ''), seq: ++page.seq, context,
+      seq: ++page.seq, context,
       messages: chat ? chat.mirror.chat.map(toWire) : [],
       store: this.store.entries().filter(entry => this.concerns(entry.key, context.chatId)),
       settings: this.settings, generating: !!info, ...(info ? { running: { type: info.type, writing: info.told = this.writing(info) } } : {}),
