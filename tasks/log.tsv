@@ -126,3 +126,4 @@
 2026-12-26 10:49:30	8	built	a page's own newest setting always counts (D-24 limit closed for one page); check PASS
 2026-12-26 10:50:31	8	verify	CONCERNS 2
 2026-12-26 10:50:50	8	done	cb5180f verified (round 2, CONCERNS 2): 7 (the backend's clock set back) fixed by orch at the merge; 8 (sharing overruled while its texts are taken) accepted, rare
+2026-12-26 11:03:02	orch	note	wave 2 merged: check --browsers --e2e PASS in one run, seams PASS; scope: 1 area, ask on rw:snapshot (D-20); baseline bac95b3 (now baseline-v4) -> 04c6f50
