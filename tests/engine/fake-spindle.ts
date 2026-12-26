@@ -247,7 +247,7 @@ export class FakeLumiverse {
       const chat = found && own(found[1]!);
       if (!chat) return missing();
       if (method === 'DELETE') { this.deleteChat(chat.id); return Response.json({ success: true }); }
-      if (method === 'PATCH') { Object.assign(chat.metadata, copy(body)); this.emit('CHAT_CHANGED', { chatId: chat.id }, user); return Response.json(chat); }
+      if (method === 'PATCH') { for (const [key, value] of Object.entries(copy(body))) if (value === null) delete chat.metadata[key]; else chat.metadata[key] = value; this.emit('CHAT_CHANGED', { chatId: chat.id }, user); return Response.json(chat); }
       return Response.json(copy({ chat, messages: this.messages(chat.id) }));
     };
   }

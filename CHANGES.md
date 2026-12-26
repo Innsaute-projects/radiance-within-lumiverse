@@ -107,13 +107,14 @@ Things that work differently inside so that they work the same outside.
 a server part and a page part. The port runs the original's trackers in three places (server, chat page, workspace), each with its own copy
 of the chat, and the server's copy decides. `docs/ARCHITECTURE.md` describes it.
 
-**Replaced files.** Four of the original's script files are not used:
+**Replaced files.** Five of the original's script files are not used:
 
 | Original file | In the port |
 |---|---|
 | `index.js` | `src/core/core.ts` for settings, branches and trackers; `src/frontend/index.ts` and `workspace-window.ts` for the page |
 | `host-character-state.js` | `src/frontend/inchat/character-bar.ts` |
 | `engine-versions.js`, `live-assembly.js` | None: they belong to Dev mode |
+| `summary-rule.js` | None: it is for Summaryception. Lumiverse's own memory has `src/backend/memory-script.ts` |
 
 Of some other files only the parts that do not touch SillyTavern's page are used:
 
@@ -123,6 +124,7 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 | `ui/reply-veil.js` | `veil.ts`, there too. It also covers how Lumiverse draws comments and tags. |
 | `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks |
 | `release-runtime.js` | `src/backend/preset.ts` |
+| `next-chat.js` | `src/frontend/next-chat.ts`, which asks Lumiverse for the new chat |
 
 **Instead of SillyTavern:**
 

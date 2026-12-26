@@ -42,7 +42,8 @@ Contracts in `plan.md`, or a choice that players would notice. Small differences
 item 1), `scripts/check-seams.sh`, and `scripts/check-scope.sh --label upstream-<version>`: every changed area has to be one the
 original's changelog explains.
 
-**8. Write it up.** `CHANGELOG.md` (what players notice), `CHANGES.md` (new differences, and count its numbers again), a new version
+**8. Write it up.** `CHANGELOG.md` (what players notice), `CHANGES.md` (new differences; `scripts/bun.sh scripts/used.ts` counts its numbers and names the
+files for its tables), a new version
 in `package.json` and `spindle.json`, `docs/UPSTREAM-BUGS.md` (what the original has mended), `dist/` built and committed.
 Move the tag `baseline`. Then report to the owner: what is new, what differs and why, what was not tested. The owner decides
 about merging and pushing.
