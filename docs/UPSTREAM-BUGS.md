@@ -27,7 +27,9 @@ fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.m
    The star at the top left (`ui/radiance.css`, `.rail-home`) has the same fault; on a phone it shows whenever the menu opens. Run.
 7. **The whole workspace goes blank for a frame at a switch, on a phone.** `ui/main.js`: `render()` gives `#app` new HTML, and `raiseToasts()` takes the
    messages down and up again, so every layer is a new one. To see it: Chrome with GPU raster, phone size, `--force-gpu-mem-available-mb=8`, then flip
-   World State (7 of 8 times). Run. The port replaces only what differs (`src/workspace/draw.ts`).
+   World State (7 of 8 times). Run. The port replaces only what differs (`src/workspace/draw.ts`). On the user's phone (Android, Brave) that took
+   it from about half of the flips to the first one after a pause or a scroll. Why that one is left is not known: too little GPU memory only gives
+   the same picture here. The real limit there is 256 MB, and the real Lumiverse page is still fine at 32 MB. To find out, trace on the phone itself.
 
 ## In Lumiverse 1.3.0
 

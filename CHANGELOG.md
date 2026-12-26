@@ -4,7 +4,8 @@
 
 - New: with a preset made of `[[tags]]`, such as the SillyTavern file "Radiance Within V1.0 Alpha", Radiance Within says why it is off
   and which button gets you a preset that works.
-- Fixed: on a phone, the whole workspace could go blank for a moment when you flipped a switch.
+- Better: on a phone, the whole workspace could go blank for a moment when you flipped a switch. It is now rare: it can still
+  happen at the first flip after a pause.
 - Fixed: the star at the top left flashed dark under the pointer, and on a phone whenever the menu opened. Golden buttons no longer
   dim at all there.
 

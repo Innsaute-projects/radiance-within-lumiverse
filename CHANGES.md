@@ -155,7 +155,7 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` | The sandboxed frame has no address and cannot reach the page around it or load a picture |
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
-| Three in `ui/main.js` | The page is not built anew at every switch: only what differs is replaced (`src/workspace/draw.ts`), and messages stay up. On a phone the page could go blank for a frame, a fault of the original's looks, mended at the owner's wish |
+| Three in `ui/main.js` | The page is not built anew at every switch: only what differs is replaced (`src/workspace/draw.ts`), and messages stay up. On a phone the page often went blank for a frame, a fault of the original's looks; now it is rare. At the owner's wish |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
 
