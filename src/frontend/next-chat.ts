@@ -19,7 +19,11 @@ const NOT_SAVED = 'The new chat could not be saved. This chat is as it was.';
 const GOES_ON = 'Your story goes on here. The old chat is still in your chat list.';
 // The port's own, for what the original cannot get into.
 const leftStanding = (name: string) => `The new chat could not be finished, but “${name}” is in your chat list. Do not go on there: what was tracked may be missing. This chat is as it was.`;
+const sharesAudio = (name: string) => `The new chat could not be finished, but “${name}” is in your chat list. What was tracked may be missing there. Do not delete it: this chat’s audio would go with it.`;
 const findIt = (name: string) => `Your story goes on in “${name}”. You find it in your chat list.`;
+
+/** In the new chat's metadata until it is finished: which attempt made it. */
+const ATTEMPT = 'radiance_within_new_chat';
 
 /** How long each request may take, so that the whole of it always ends by itself: the frame waits for it without a limit. */
 const REQUEST_LIMIT = 30_000, IMPORT_LIMIT = 60_000;
@@ -80,7 +84,12 @@ export interface NextChat {
   close?(): void;
   /** For tests. */
   request?: Request;
+  /** The chat as `state` knows it (asIs), when that was before now. */
+  since?: string;
 }
+
+/** The open chat's texts, to see whether anything was written, edited or deleted. */
+const asIs = (client: RadianceClient): string => JSON.stringify(client.core?.getContext().chat.map((message: any) => [message.lumiId, message.swipe_id, message.mes]) ?? null);
 
 /** The chats whose new one is being made, and whether the window that asked for it still stands. */
 const running = new Map<string, { job: Promise<string>; wanted(): boolean }>();
@@ -91,22 +100,21 @@ export function continueChat(asked: NextChat): Promise<string> {
   const before = running.get(id);
   if (before?.wanted()) return before.job;
   // One whose window was closed takes back what it made. The next one waits for that.
-  const job = (before ? before.job.then(() => {}, () => {}).then(() => continueInNewChat(asked)) : continueInNewChat(asked))
+  const since = asIs(asked.client);
+  const job = (before ? before.job.then(() => {}, () => {}).then(() => continueInNewChat({ ...asked, since })) : continueInNewChat(asked))
     .finally(() => { if (running.get(id)?.job === job) running.delete(id); });
   running.set(id, { job, wanted: asked.wanted });
   return job;
 }
 
 /** Resolves to the new chat's name; throws with a message for the person, which says it when a chat was made all the same. */
-export async function continueInNewChat({ ctx, client, state, count, wanted, close, request = (url, init) => fetch(url, init) }: NextChat): Promise<string> {
+export async function continueInNewChat({ ctx, client, state, count, wanted, close, request = (url, init) => fetch(url, init), since = asIs(client) }: NextChat): Promise<string> {
   const timed: Request = (url, init) => request(url, { ...init, signal: AbortSignal.timeout(url === '/api/v1/chats/import' ? IMPORT_LIMIT : REQUEST_LIMIT) });
   const core = client.core, context = core?.snapshot.context, plan = core ? nextChatPlan(core.getContext()) : null;
   if (!plan || !context?.chatId || context.groupId !== null || !context.characterId) throw new Error(NOT_ONE);
   const { chatId, characterId } = context;
-  const told = () => JSON.stringify(client.core?.getContext().chat.map((message: any) => [message.lumiId, message.swipe_id, message.mes]));
-  const before = told();
   // Also when something was written, edited or deleted since: the new chat would not have it.
-  const busy = () => !wanted() || client.core?.snapshot.context.chatId !== chatId || client.core.snapshot.generating || told() !== before;
+  const busy = () => !wanted() || client.core?.snapshot.context.chatId !== chatId || client.core.snapshot.generating || asIs(client) !== since;
   if (busy()) throw new Error(BUSY);
   // Our copy of the chat. Its numbers are the ones the records hold.
   const chat = core!.getContext().chat, from = startOf(chat, Math.max(1, count || 0)), length = chat.length;
@@ -142,7 +150,8 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
   // As a branch in Lumiverse takes it (createChatBranchRows): the chat's own settings go along. What makes it a branch
   // is written last, once its records are there: a branch without them would take the old chat's, whose numbers are
   // other ones. A chat left behind halfway is an ordinary one, which reads its own replies.
-  const metadata: Record<string, any> = { ...old.chat.metadata };
+  const attempt = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const metadata: Record<string, any> = { ...old.chat.metadata, [ATTEMPT]: attempt };
   for (const key of [...LEFT_BEHIND, 'branched_from', 'branch_at_message']) delete metadata[key];
   const goesAlong = (id: unknown) => taken.findIndex(message => message.id === id);
   // Where the history the model is sent begins. It gets the id its message has in the new chat, which only that
@@ -156,14 +165,18 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
   if (busy()) throw new Error(NOT_SAVED);
   let made: string | null = null, unbind: (() => Promise<unknown>) | null = null;
   /**
-   * Takes the new chat away again; false when it is left standing. Lumiverse deletes a chat's audio files with it, also
+   * Takes the new chat away again; when it is left standing, resolves to what to say of it. Lumiverse deletes a chat's audio files with it, also
    * those another chat's messages name (chats.service.ts, cleanupMessageAttachments), so its messages let go of them
    * first: by the edit of a message, which deletes no file.
    */
-  async function undo(): Promise<boolean> {
-    // The import may have been done and only its answer lost.
-    if (!made) try { made = (await chatsNow()).find(item => item.name === name && !known.includes(item.id))?.id ?? null; } catch { /* then nobody knows of one */ }
-    if (!made) return true;
+  async function undo(): Promise<string | null> {
+    // The import may have been done and only its answer lost. Another device can have made a chat of the same name.
+    if (!made) try {
+      for (const { id } of (await chatsNow()).filter(item => item.name === name && !known.includes(item.id))) {
+        if ((await ask(chatPath(id, '/export')) as Export).chat.metadata?.[ATTEMPT] === attempt) made = id;
+      }
+    } catch { /* then nobody knows of one */ }
+    if (!made) return null;
     if (taken.some(hasAudio)) try {
       const copy = await ask(chatPath(made, '/export')) as Export;
       for (const message of copy.messages.filter(hasAudio)) {
@@ -172,28 +185,28 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
       }
     } catch (error) {
       console.warn('[Radiance Within] The new chat stays, with its audio.', error);
-      return false;
+      return sharesAudio(name);
     }
     await unbind?.();
     try { await ask(chatPath(made), 'DELETE'); } catch (error) {
       console.warn('[Radiance Within] The new chat could not be taken away again.', error);
-      return false;
+      return leftStanding(name);
     }
-    return true;
+    return null;
   }
   try {
     const answer = await ask('import', 'POST', { character_id: characterId, chat: { name, metadata }, messages });
     made = String(answer.chat_id);
     unbind = await takeBinding(timed, chatId, made);
     if (!await client.call('saveRecords', { chatId: made, text })) throw new Error('The records could not be saved.');
-    const branch: Record<string, unknown> = { branched_from: chatId, branch_at_message: old.messages.at(-1)!.id };
+    const branch: Record<string, unknown> = { branched_from: chatId, branch_at_message: old.messages.at(-1)!.id, [ATTEMPT]: null };
     if (anchor >= 0) branch.context_history_anchor_message_id = (await ask(chatPath(made, '/export')) as Export).messages[anchor]!.id;
     await ask(chatPath(made, '/metadata'), 'PATCH', branch);
     // What was written since the export would be missing.
     if (busy()) throw new Error('The chat changed.');
   } catch (error) {
     console.warn('[Radiance Within] The new chat was not made.', error);
-    throw new Error(await undo() ? NOT_SAVED : leftStanding(name));
+    throw new Error(await undo() ?? NOT_SAVED);
   }
 
   const say = (words: string) => void client.call('toast', { kind: 'success', text: words, duration: 9000 }).catch(error => console.warn('[Radiance Within] Could not say that the story goes on.', error));

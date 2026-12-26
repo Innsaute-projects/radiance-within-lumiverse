@@ -190,7 +190,7 @@ describe('the audio of the old chat', () => {
 
   test('keeps the new chat standing when they cannot let go, and says its name', async () => {
     const { host, go } = await voiced(request => request.startsWith('PATCH') || /^PUT chats/.test(request));
-    await expect(go(1)).rejects.toThrow('The new chat could not be finished, but “Mira - Part 2” is in your chat list.');
+    await expect(go(1)).rejects.toThrow('The new chat could not be finished, but “Mira - Part 2” is in your chat list. What was tracked may be missing there. Do not delete it: this chat’s audio would go with it.');
     await host.settle(80);
     expect(host.chats.size).toBe(2);
     expect([...host.audio]).toEqual(['voice-1']);
@@ -248,6 +248,22 @@ describe('asked twice', () => {
     expect(host.chats.size).toBe(4);
   });
 
+  test('from a window opened anew, not without a reply that came while it waited', async () => {
+    const { table, host, chat, view } = await story({ replies: REPLIES.slice(0, 2) });
+    let release = () => {}, wanted = true;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    host.stall = request => request.startsWith('PATCH') ? held : undefined;
+    const ask = (wanted: () => boolean) => continueChat({ ctx: view.page.ctx, client: view.client, state: sent(view), count: 1, wanted, request: host.fetch('u1') }).catch(error => error.message);
+    const first = ask(() => wanted);
+    await host.settle(80);
+    wanted = false;
+    const second = ask(() => true);
+    await table.play(chat, 'Go on.', REPLIES[2]!);
+    release();
+    expect([await first, await second]).toEqual(['The new chat could not be saved. This chat is as it was.', 'Wait until the reply is finished.']);
+    expect([...host.chats.keys()]).toEqual([chat]);
+  });
+
   test('from a window opened anew, it is made for that one, after the first has taken its chat back', async () => {
     const { host, chat, view } = await story({ replies: REPLIES.slice(0, 2) });
     let release = () => {}, wanted = true;
@@ -281,6 +297,18 @@ describe('what cannot be seen from the answers', () => {
     const { host, chat, go } = await story({ replies: REPLIES.slice(0, 2) }), send = host.fetch('u1');
     await expect(go(1, { request: async (url, init) => { const answer = await send(url, init); if (url.endsWith('/import')) throw new Error('timeout'); return answer; } })).rejects.toThrow('The new chat could not be saved.');
     expect([...host.chats.keys()]).toEqual([chat]);
+  });
+
+  test('a chat of the same name that another device made meanwhile is left alone', async () => {
+    const { host, chat, go } = await story({ replies: REPLIES.slice(0, 2) }), other = host.fetch('u1');
+    await expect(go(1, { request: async (url, init) => {
+      if (!url.endsWith('/import')) return other(url, init);
+      const theirs = JSON.parse(String(init!.body));
+      theirs.chat.metadata = { radiance_within_new_chat: 'theirs' };
+      await other(url, { ...init, body: JSON.stringify(theirs) });
+      throw new Error('timeout');
+    } })).rejects.toThrow('The new chat could not be saved.');
+    expect([...host.chats.values()].map(item => item.name)).toEqual([host.chats.get(chat)!.name, 'Mira - Part 2']);
   });
 
   test('one that cannot be deleted is named', async () => {
