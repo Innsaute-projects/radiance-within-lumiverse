@@ -5,5 +5,5 @@ Done:
 - three checks added to tests/inchat/browser.ts, all failed before the fix
 - three fixes built; scripts/check.sh tests/inchat/browser.ts PASS
 Next:
-- full check.sh, check-scope, commit, report
+- nothing: built, checked (full PASS, scope UNCHANGED), committed, reported
 Open questions: none
