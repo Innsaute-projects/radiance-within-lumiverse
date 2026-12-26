@@ -1,6 +1,6 @@
 // The inside of the World State window and of the dock: upstream's tabbed card (host-world-card.js) with its clicks,
-// folds, open cards and story clock. A port of drawNative and buildWindow in upstream's host-buttons.js, without
-// Megumin Suite's cards. It only shows: every edit opens the workspace on the right page.
+// folds, open cards and story clock. A port of drawNative and buildWindow in upstream's host-buttons.js; what that does
+// with Megumin Suite's cards is in megumin.ts. It only shows: every edit opens the workspace on the right page.
 import { renderWorldCard, TAB_PAGES } from '#up/host-world-card.js';
 import { handleBodyAction, resetBodySelection } from '#up/ui/body-state.js';
 import { handleQuestAction } from '#up/ui/quest-state.js';
@@ -9,6 +9,7 @@ import { systemOn } from '#up/ui/systems.js';
 import { tickLiveClocks } from '#up/ui/live-panels.js';
 import { icon } from '#up/ui/ui.js';
 import type { BrowserMemory } from './local.ts';
+import { meguminPresent } from './megumin.ts';
 import type { Readers } from './readers.ts';
 
 /** The open tab and the opened cards, shared by the window and the dock: enlarging the dock shows the same thing. */
@@ -62,7 +63,7 @@ export function createWorldPanel({ content, scroller, readers, memory, view, ope
     for (const projected of [readers.body(), readers.quests()]) if (projected && values) values = { ...values, ...projected };
     const layout = view.tab === 'layout' && systemOn(values, 'layout') ? readers.layout() : null;
     const html = String(renderWorldCard(data ? { ...data, active: readers.active(), presetName: readers.presetName() } : null,
-      { tab: view.tab, scene, values, megumin: false, folds: memory.get().folds ?? {}, layout, abilities, colorOf: readers.colors(),
+      { tab: view.tab, scene, values, megumin: meguminPresent(), folds: memory.get().folds ?? {}, layout, abilities, colorOf: readers.colors(),
         people: people && { html: people[memory.get().bondsAll === true ? 'all' : 'here'] } })).replace(POWER, icon('power'));
     const same = clockless(html);
     if (same === drawn) return;

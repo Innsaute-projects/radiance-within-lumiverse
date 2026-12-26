@@ -7,6 +7,7 @@ import type { StMessage } from '../../src/shared/contract.ts';
 import { createMarks } from '../../src/frontend/inchat/character-bar.ts';
 import { PERMISSIONS } from '../../src/frontend/inchat/drawer.ts';
 import { browserMemory } from '../../src/frontend/inchat/local.ts';
+import { CARD_RULES } from '../../src/frontend/inchat/megumin.ts';
 import { besideDrawer, isSheet, windowRect } from '../../src/frontend/inchat/place.ts';
 import { createReaders } from '../../src/frontend/inchat/readers.ts';
 import { presetOutcome, presetWorked, useRadiancePreset } from '../../src/frontend/inchat/use-preset.ts';
@@ -180,4 +181,13 @@ describe('the preset', () => {
 
 test('the drawer tab says what each permission is for', () => {
   expect(Object.keys(PERMISSIONS).sort()).toEqual([...manifest.permissions].sort());
+});
+
+describe('beside Megumin Suite', () => {
+  test('takes every rule of upstream’s for the cards under replies, for where they are in Lumiverse', () => {
+    const rules = CARD_RULES.split('\n');
+    expect(rules).toHaveLength(6);
+    for (const rule of rules) expect(rule).toStartWith('.meg-blocks-inject .meg-blocks');
+    expect(CARD_RULES).not.toMatch(/#chat|radiance-hud/);
+  });
 });

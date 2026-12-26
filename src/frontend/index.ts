@@ -13,6 +13,7 @@ import { createDock } from './inchat/dock.ts';
 import { createDrawer } from './inchat/drawer.ts';
 import { createLayer } from './inchat/layer.ts';
 import { browserMemory } from './inchat/local.ts';
+import { attachMegumin } from './inchat/megumin.ts';
 import { createReaders, type Readers } from './inchat/readers.ts';
 import { boundPresetGoesFirst, presetInUse, presetOutcome, presetWorked, useRadiancePreset } from './inchat/use-preset.ts';
 import { attachVeil } from './inchat/veil.ts';
@@ -68,6 +69,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     const dock = later(createDock(ctx, client, layer, services, world));
     const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
     const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
+    cleanups.push(attachMegumin(ctx, client, () => { world.refresh(); dock.refresh(); }));
     later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
 
     // A save that Lumiverse could not write yet. The open workspace shows that itself; closed, it is said once, until
