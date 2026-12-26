@@ -1,0 +1,64 @@
+# upstream-0.6.4: 300516c against baseline (7832527)
+# source  package.json                                       |   2 +-
+# source  spindle.json                                       |   2 +-
+# source  src/backend/backend.ts                             |   2 +-
+# source  src/backend/files.ts                               |  29 ++++++--
+# source  src/backend/user-session.ts                        |  27 +++++++-
+# source  src/frontend/client.ts                             |   2 +-
+# source  src/frontend/next-chat.ts                          | 225 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  src/frontend/workspace-window.ts                   |  10 ++-
+# source  src/shared/contract.ts                             |   7 +-
+# source  src/workspace/boot.ts                              |   6 +-
+# source  src/workspace/bridge.ts                            |  10 ++-
+# source  src/workspace/messages.ts                          |   8 ++-
+# source  upstream/CHANGELOG.md                              |  13 ++++
+# source  upstream/README.md                                 |   4 ++
+# source  upstream/dev/host-tests/ability-witnesses.test.mjs |  36 ++++++++++
+# source  upstream/dev/host-tests/next-chat.test.mjs         | 205 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/host-tests/summary-rule.test.mjs      | 197 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/abilities.test.mjs              |  65 +++++++++++++++++-
+# source  upstream/host-state.js                             |  12 +++-
+# source  upstream/index.js                                  |  24 +++++--
+# source  upstream/manifest.json                             |   2 +-
+# source  upstream/native-abilities.js                       |  14 ++--
+# source  upstream/native-story-time.js                      |   6 +-
+# source  upstream/next-chat.js                              |  83 +++++++++++++++++++++++
+# source  upstream/summary-rule.js                           |  87 ++++++++++++++++++++++++
+# source  upstream/ui/abilities-live.js                      |   3 +-
+# source  upstream/ui/abilities-model.js                     |  90 ++++++++++++++++---------
+# source  upstream/ui/abilities.js                           |  26 +++++--
+# source  upstream/ui/bonds-model.js                         |   9 +--
+# source  upstream/ui/bonds-panels.js                        |   5 +-
+# source  upstream/ui/family-model.js                        |   3 +-
+# source  upstream/ui/inventory-log.js                       |   3 +-
+# source  upstream/ui/live-panels.js                         |   3 +-
+# source  upstream/ui/main.js                                |  30 ++++++++-
+# source  upstream/ui/message-place.js                       |  35 ++++++++++
+# source  upstream/ui/notebook-model.js                      |  11 +--
+# source  upstream/ui/npc-relationships.js                   |   2 +-
+# source  upstream/ui/quest-model.js                         |   3 +-
+# source  upstream/ui/quest-state.js                         |   2 +-
+# source  upstream/ui/reply-blocks.js                        |   3 +-
+# source  upstream/ui/reputation-model.js                    |   5 +-
+# source  upstream/ui/reputation.js                          |   5 +-
+# source  upstream/ui/rival-model.js                         |   5 +-
+# source  upstream/ui/rivals.js                              |   3 +-
+# source  upstream/ui/seeds-model.js                         |   3 +-
+# source  upstream/ui/seeds.js                               |   2 +-
+# source  upstream/ui/settings-panel.js                      |  18 ++++-
+# source  upstream/ui/story-panels.js                        |   7 +-
+# source  upstream/ui/system-switch.js                       |  16 +++++
+# source  upstream/ui/ui.js                                  |   1 +
+# source  upstream/ui/world-model.js                         |  11 +--
+# source  upstream/ui/world-panels.js                        |   5 +-
+prompt_after_a_change_on_the_page: 4 lines came, 3 went   tasks/scope/upstream-0.6.4/prompt_after_a_change_on_the_page.diff
+prompt_branch: 2 lines came, 1 went   tasks/scope/upstream-0.6.4/prompt_branch.diff
+prompt_continue: 4 lines came, 3 went   tasks/scope/upstream-0.6.4/prompt_continue.diff
+prompt_first_reply: 2 lines came, 1 went   tasks/scope/upstream-0.6.4/prompt_first_reply.diff
+prompt_regenerate: 4 lines came, 3 went   tasks/scope/upstream-0.6.4/prompt_regenerate.diff
+prompt_second_reply: 2 lines came, 1 went   tasks/scope/upstream-0.6.4/prompt_second_reply.diff
+prompt_swipe: 4 lines came, 3 went   tasks/scope/upstream-0.6.4/prompt_swipe.diff
+prompt_third_reply: 4 lines came, 3 went   tasks/scope/upstream-0.6.4/prompt_third_reply.diff
+workspace_desktop_abilities: 1 lines came, 1 went   tasks/scope/upstream-0.6.4/workspace_desktop_abilities.diff
+workspace_phone_abilities: 1 lines came, 1 went   tasks/scope/upstream-0.6.4/workspace_phone_abilities.diff
+CHANGED 10 areas

@@ -1,7 +1,7 @@
 # Handoff (2026-12-26)
-- **Where:** `main`, 0.3.0 = the original's 0.6.4, tasks 1 to 13 merged and reviewed. Full gate (`--browsers --e2e`) running on `b0f0535`; when it passes, move `baseline` there. Still on `403a858`'s successor from before 0.6.4. Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
+- **Where:** `main`, 0.3.0 = the original's 0.6.4, tasks 1 to 13 merged and reviewed. Browsers passed on `b0f0535`, the real Lumiverse on `300516c` (tag `baseline`; only `check.sh` differs). Commits go straight to `main` (D-6), without the `Claude-Session:` line; hashes in records before 26 December are old ones: `tasks/commit-map.tsv`.
 - **Pushed** on 26 December, as the user allowed once (D-26). Anything after that stays local until they say so. Tags are never pushed.
-- **Running:** the gate, and an agent (general-purpose, Sonnet, own worktree) that takes the port to 0.6.6 with nothing but `docs/UPDATING.md`: the first test of the procedure (D-28). Then an Opus review, merge, documents.
+- **Running:** an agent (general-purpose, Sonnet, own worktree) that takes the port to 0.6.6 with nothing but `docs/UPDATING.md`: the first test of the procedure (D-28). Then an Opus review, merge, documents.
 - **Next, 1:** mend `docs/UPDATING.md` where that agent stumbled.
 - **Next, 2:** show the user the automation plan (below), then a first try in the cloud, which needs a push. To look at some time: WebKit says "ResizeObserver loop" when the dock is turned on in a running page.
 - **Told to the user, for after the update:** grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.
