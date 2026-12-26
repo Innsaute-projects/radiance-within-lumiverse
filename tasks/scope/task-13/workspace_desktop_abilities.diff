@@ -1,0 +1,9 @@
+--- baseline
++++ now
+@@ -149,5 +149,5 @@
+        div.setting-copy [363,708,892,97] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         span.setting-label [363,708,892,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story add and reveal abilities
+-        p [363,736,892,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px When you use an ability, it is noted with the story time, so its limitations hold. When a character sees it or is told about it, that person is added to who knows. A new power the story gives you is added here for you to check. Everyday skills, whole kinds of magic and mana stats are left out.
++        p [363,736,892,69] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px When you use an ability, it is noted with the story time, so its limitations hold. Everyone who sees it used, or is told about it, is added to who knows. A new power the story gives you is added here for you to check. Everyday skills, whole kinds of magic and mana stats are left out.
+        button.switch.on [1279,744,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+         span [1300,748,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 

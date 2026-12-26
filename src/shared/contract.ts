@@ -137,7 +137,12 @@ export interface BackendCalls {
   /** Every card of the library, which upstream's lookupFamilyCards looks through. The context holds only this chat's. */
   cards: { args: []; result: CharacterInfo[] };
   /** A Lumiverse toast, titled "Radiance Within": upstream's toastr, which only a backend can raise here. */
-  toast: { args: [{ kind: 'success' | 'warning'; text: string }]; result: boolean };
+  toast: { args: [{ kind: 'success' | 'warning'; text: string; duration?: number }]; result: boolean };
+  /**
+   * Saves the records of a chat of this user that "Continue in a new chat" has just made. True once they are on disk;
+   * false, with nothing of them kept, when that fails.
+   */
+  saveRecords: { args: [{ chatId: string; text: string }]; result: boolean };
   /** Which declared permissions are missing, for the drawer tab to say so. */
   missingPermissions: { args: []; result: string[] };
 }

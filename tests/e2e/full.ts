@@ -227,6 +227,64 @@ await check('a branch goes its own way', async () => {
   assert.match((await told()).ours, /Snow, thick and silent/, 'the first chat is as it was');
 });
 
+await check('a story goes on in a new chat, with what was tracked, and the old chat stays as it was', async ({ go, workspace, open, frame, page, shot }) => {
+  const chat = await lab.newChat('Long story'), say = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
+  await lab.script(say.map((word, at) => `Mira says ${word.toLowerCase()}${hide({ World_Update: `Loc: The Copper Kettle, Harrow (cellar)\nClock: 1${at}:40\nWx: Fog`, ...(at === 0 ? { Inventory_Update: 'Item+: brass key (in the pocket)' } : {}) })}`));
+  for (const word of say) await lab.send(word, { chatId: chat });
+  // A preset bound to this chat, and a place where the history the model is sent begins.
+  const preset = (await lab.request<{ value: string }>('GET', '/settings/activeLoomPresetId')).value;
+  await lab.request('PUT', `/preset-profiles/chat/${chat}`, { preset_id: preset, block_states: {} });
+  const anchor = (await lab.messages(chat)).at(-5)!;
+  await lab.request('PATCH', `/chats/${chat}/metadata`, { context_history_anchor_message_id: anchor.id });
+  const before = await lab.messages(chat), record = () => lab.request<any>('GET', `/chats/${chat}`), old = await record();
+  const kept = (messages: any[]) => messages.map(({ is_user, name, content, send_date, swipes }) => ({ is_user, name, content, send_date, swipes }));
+
+  // The whole page, but for where it says a value came from: in the new chat it stands in the records.
+  const world = async () => {
+    await frame.locator('main', { hasText: 'Copper Kettle' }).waitFor();
+    await page.waitForTimeout(500);
+    return (await frame.locator('main').innerText()).replace(/Set (?:by the story in message \d+|on this page)\.|Tracking this chat[^\n]*\./g, '(from)');
+  };
+  await go(chat);
+  await workspace();
+  await open('world');
+  const was = await world();
+  assert.match(was, /Copper Kettle/); assert.match(was, /Fog/);
+  await frame.locator('[data-action="toolbar-more"]').first().click();
+  await frame.locator('[data-action="next-chat"]').click();
+  await frame.locator('#next-replies').selectOption('5');
+  await shot('next-chat-dialog');
+  await frame.getByRole('button', { name: 'Start the new chat' }).click();
+  await page.waitForURL((url: URL) => url.pathname.startsWith('/chat/') && url.pathname !== `/chat/${chat}`);
+  const next = new URL(page.url()).pathname.split('/').at(-1)!;
+  await page.getByText('Your story goes on here. The old chat is still in your chat list.').waitFor();
+  await page.locator('iframe[data-spindle-sandbox-frame]').waitFor({ state: 'detached' });
+  await page.getByText('Mira says six.').first().waitFor();
+  await shot('next-chat-open');
+
+  const copied = await lab.messages(next), made = await lab.request<any>('GET', `/chats/${next}`);
+  assert.deepEqual(kept(copied), kept(before.slice(-10)), 'the last five replies with what the player wrote before them, and no greeting');
+  assert.match(made.name, / - Part 2$/);
+  assert.equal(made.metadata.branched_from, chat);
+  assert.equal(made.metadata.context_history_anchor_message_id, copied.at(-5)!.id);
+  assert.deepEqual(made.metadata.chat_world_book_ids, old.metadata.chat_world_book_ids);
+  assert.equal((await lab.request<any>('GET', `/preset-profiles/chat/${next}`)).preset_id, preset);
+  assert.deepEqual(await lab.messages(chat), before);
+  assert.deepEqual(await record(), old);
+
+  await workspace();
+  await open('world');
+  assert.equal(await world(), was);
+  await lab.script([`Mira goes on.${hide({ World_Update: 'Clock: 16:05' })}`]);
+  const reply = await lab.send('Seven.', { chatId: next });
+  assert.equal(reply.error, undefined);
+  const { ours, all } = await told();
+  assert.match(ours, /Copper Kettle/); assert.match(ours, /15:40/); assert.match(all, /brass key/);
+  await frame.locator('main', { hasText: '16:05' }).waitFor();
+  await lab.request('DELETE', `/preset-profiles/chat/${chat}`);
+  await lab.request('DELETE', `/preset-profiles/chat/${next}`);
+});
+
 /** The extension's own client on a chat, to do what would take many clicks. */
 async function client(chatId: string) {
   const page = await openPage(lab, chatId);

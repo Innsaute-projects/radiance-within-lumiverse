@@ -10,7 +10,13 @@ import type { BackendCalls, BackendMessage, Core, FrontendMessage, Snapshot } fr
 export const savesMatter = (core: Pick<Core, 'sharing'>, key: string, scope: string): boolean =>
   key === scope || scopeParts(scope)?.[1] === 'home' || core.sharing();
 
-export type CallMethod = keyof BackendCalls;
+/**
+ * What the page in the frame can ask for. `continueChat` is answered by the window, which has the chat page
+ * (src/frontend/next-chat.ts): the workspace with everything the replies said taken into its records, and how many
+ * replies go along. Its result is the new chat's name.
+ */
+export type Calls = BackendCalls & { continueChat: { args: [unknown, number]; result: string } };
+export type CallMethod = keyof Calls;
 /** What only the chat page knows. Upstream's workspace reads both from it whenever it draws. */
 export interface ChatPage {
   /** What the World State window finds beside the chat (host-buttons.js, dockRoom). */

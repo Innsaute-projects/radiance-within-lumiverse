@@ -1,12 +1,13 @@
 // The bridge upstream's page (ui/main.js) works through: the one host-state.js builds, wired as index.js wires
 // it (addFrame), but over the core inside this frame. So every read and save stays synchronous.
 import { openWorkspace } from '#up/host-state.js';
+import { nextChatPlan } from '#up/next-chat.js';
 import { lookupFamilyCards } from '#up/family-identity.js';
-import type { BackendCalls, BackendMessage, ViewCore } from '../shared/contract';
-import { savesMatter, type CallMethod, type ChatPage } from './messages';
+import type { BackendMessage, ViewCore } from '../shared/contract';
+import { savesMatter, type CallMethod, type Calls, type ChatPage } from './messages';
 
 export interface BridgeHost {
-  call<M extends CallMethod>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;
+  call<M extends CallMethod>(method: M, ...args: Calls[M]['args']): Promise<Calls[M]['result']>;
   /** Save & Close. The page's own question about unsaved edits has not been asked yet. */
   close(): void;
   chatPage(): ChatPage;
@@ -138,6 +139,9 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     hasChat: !home,
     dock: () => ({ ...core.dock(), room: host.chatPage().room }),
     setDock: (patch: unknown) => core.setDock(patch),
+    nextChat: () => home ? null : nextChatPlan(core.getContext()),
+    // The window around this frame makes the new chat: only the chat page can ask Lumiverse for it.
+    continueChat: (state: unknown, count: number) => host.call('continueChat', state, count),
     sharing: () => core.sharing(),
     setSharing: (on: boolean) => {
       const done = core.setSharing(on === true, scope);
