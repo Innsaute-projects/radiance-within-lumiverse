@@ -8,7 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { connectLab } from '../../lab/api.ts';
-import { CHROME, PLAYWRIGHT, SHOTS, URL_BASE } from '../../lab/config.ts';
+import { CHROME, CHROME_ARGS, PLAYWRIGHT, SHOTS, URL_BASE } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
 import { hidden, story } from './story.ts';
 
@@ -17,7 +17,7 @@ const shots = process.argv[2] ?? join(SHOTS, 'inchat/real'), only = process.argv
 await mkdir(shots, { recursive: true });
 // The lab's persona is called Kai.
 const lab = await connectLab(), told = story().map(message => ({ ...message, mes: message.mes.replaceAll('Ari', 'Kai') }));
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: CHROME_ARGS });
 const cookies = lab.cookie.split('; ').map(part => { const at = part.indexOf('='); return { name: part.slice(0, at), value: part.slice(at + 1), url: URL_BASE }; });
 const problems: string[] = [], FIRST = 'the preset, from the drawer';
 let failed = 0;

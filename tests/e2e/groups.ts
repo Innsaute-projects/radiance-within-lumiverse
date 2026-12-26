@@ -9,13 +9,13 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { connectLab, type Message } from '../../lab/api.ts';
 import { openPage } from '../../lab/page.ts';
-import { CHROME, DATA, PLAYWRIGHT, SHOTS, URL_BASE } from '../../lab/config.ts';
+import { CHROME, CHROME_ARGS, DATA, PLAYWRIGHT, SHOTS, URL_BASE } from '../../lab/config.ts';
 
 const { chromium } = await import(PLAYWRIGHT);
 const shots = process.argv[2] ?? join(SHOTS, 'e2e-groups');
 await mkdir(shots, { recursive: true });
 const lab = await connectLab(), { seed } = lab;
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: CHROME_ARGS });
 const cookies = lab.cookie.split('; ').map(part => { const at = part.indexOf('='); return { name: part.slice(0, at), value: part.slice(at + 1), url: URL_BASE }; });
 let problems: string[] = [], failed = 0;
 

@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { connectLab, Lab, type Turn } from '../../lab/api.ts';
 import { openPage } from '../../lab/page.ts';
-import { BUN, CHROME, DATA, FAKE_URL, PLAYWRIGHT, REPO, SHOTS, URL_BASE } from '../../lab/config.ts';
+import { BUN, CHROME, CHROME_ARGS, DATA, FAKE_URL, PLAYWRIGHT, REPO, SHOTS, URL_BASE } from '../../lab/config.ts';
 
 const { chromium } = await import(PLAYWRIGHT);
 const shots = process.argv[2] ?? join(SHOTS, 'e2e-two-users');
 await mkdir(shots, { recursive: true });
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: CHROME_ARGS });
 
 interface Account {
   word: string; lab: Lab; persona: string;

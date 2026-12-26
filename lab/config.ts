@@ -11,6 +11,11 @@ export const LAB_HOME = resolve(process.env.LAB_HOME || join(TOOLS, 'lab'));
 export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || join(TOOLS, 'lumiverse-source'));
 export const PLAYWRIGHT = resolve(process.env.PLAYWRIGHT || join(TOOLS, 'playwright/node_modules/playwright/index.mjs'));
 export const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+/**
+ * Lumiverse plays a sound when a reply is done. Chrome plays it to nobody here: a hiccup of this machine's sound, which WSL has
+ * now and then, is no error of the page.
+ */
+export const CHROME_ARGS = ['--no-sandbox', '--disable-audio-output'];
 /** Which browser the two browser tests use: BROWSER=firefox or webkit, else the installed Chrome. */
 export const BROWSER = process.env.BROWSER || 'chrome';
 export async function launch() {
@@ -19,7 +24,7 @@ export async function launch() {
   // Playwright reads it when it is loaded. scripts/setup.sh puts its Firefox and WebKit there.
   process.env.PLAYWRIGHT_BROWSERS_PATH = join(TOOLS, 'browsers');
   const playwright = await import(PLAYWRIGHT);
-  return BROWSER === 'chrome' ? playwright.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] }) : playwright[BROWSER].launch();
+  return BROWSER === 'chrome' ? playwright.chromium.launch({ executablePath: CHROME, args: CHROME_ARGS }) : playwright[BROWSER].launch();
 }
 export const LUMIVERSE = join(LAB_HOME, 'lumiverse');
 /** The same bun runs this repo's scripts and Lumiverse. */

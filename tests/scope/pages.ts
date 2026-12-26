@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CHROME, PLAYWRIGHT } from '../../lab/config.ts';
+import { CHROME, CHROME_ARGS, PLAYWRIGHT } from '../../lab/config.ts';
 import { serve as serveInchat } from '../inchat/serve.ts';
 import { serve as serveWorkspace } from '../workspace/harness.ts';
 import type { Areas } from './engine.ts';
@@ -30,7 +30,7 @@ function look(root: Element): string {
 export async function pages(shots: string): Promise<Areas> {
   const { chromium } = await import(PLAYWRIGHT), areas: Areas = {};
   await mkdir(shots, { recursive: true });
-  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: CHROME_ARGS });
   const visit = async (url: string, size: { width: number; height: number }) => {
     const context = await browser.newContext({ viewport: size, reducedMotion: 'reduce', timezoneId: 'UTC', locale: 'en-GB' });
     await context.clock.setFixedTime(new Date('2026-12-03T20:00:00Z'));

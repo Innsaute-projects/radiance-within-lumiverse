@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectLab } from './api';
-import { account, CHROME, PLAYWRIGHT, SHOTS as SHOTS_HOME, URL_BASE } from './config';
+import { account, CHROME, CHROME_ARGS, PLAYWRIGHT, SHOTS as SHOTS_HOME, URL_BASE } from './config';
 
 const { chromium } = await import(PLAYWRIGHT);
 const SHOTS = join(SHOTS_HOME, 'lab');
@@ -21,7 +21,7 @@ await lab.script([{ text: `${opening} ${'The rain keeps time on the roof. '.repe
 await lab.clearRequests();
 
 mkdirSync(SHOTS, { recursive: true });
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: CHROME_ARGS });
 const errors: string[] = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
