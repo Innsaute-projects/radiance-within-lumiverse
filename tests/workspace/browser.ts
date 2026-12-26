@@ -69,12 +69,12 @@ type Visit = Awaited<ReturnType<typeof visit>>;
 
 async function check(name: string, run: (at: Visit) => Promise<unknown>, ...args: Parameters<typeof visit>) {
   if (!name.includes(only) || !mine()) return;
-  const at = await visit(...args);
+  const began = Date.now(), at = await visit(...args);
   problems.length = 0;
   try {
     await run(at);
     assert.deepEqual(problems, []);
-    console.log(`ok    ${name}`);
+    console.log(`ok    ${name}  ${((Date.now() - began) / 1000).toFixed(1)}s`);
   } catch (error) {
     failed++;
     console.log(`FAIL  ${name}\n${error instanceof Error ? error.stack : error}`);
@@ -126,7 +126,7 @@ for (const [name, query, context] of [['', '', {}], [' without the preset', '?pr
   await check(`every page reads as the original${name}`, async at => {
     await at.page.evaluate((change: object) => { const { lab } = window; lab.answers.releaseStatus = { state: 'selected-awaiting-request' }; lab.start(lab.snapshot({ context: { ...lab.chat, ...change }, ...('chatId' in change ? { messages: [] } : {}) })); }, context);
     const original = await visit('original', undefined, query);
-    const [theirs, ours] = [await everything(original), await everything(at)];
+    const [theirs, ours] = await Promise.all([everything(original), everything(at)]);
     await original.context.close();
     for (const id of Object.keys(theirs)) assert.equal(unspaced(withoutDevMode(ours[id]!)), unspaced(withoutDevMode(said(theirs[id]!))), id);
     assert.equal(await at.frame.locator('[data-nav="devmode"], [data-action^="dev:"]').count(), 0);

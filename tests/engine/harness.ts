@@ -24,6 +24,7 @@ export class Table {
     this.host.crash();
     this.backend.dispose();
     this.backend = startBackend(this.host.spindle);
+    this.host.started();
     await this.host.settle();
   }
   async play(chatId: string, says: string, text: string) {

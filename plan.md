@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 3)
+## Contracts (version 4)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -20,7 +20,15 @@ Agents never change this section. The orchestrator may add to it (a new optional
 
 - (v3) `ChatContext.presetBound?: boolean`: Lumiverse chose the preset by a binding (chat, persona, character or connection), from the `source` of `presets.getActive()`. Absent when that was not asked.
 
+- (v4, D-16, D-20) The connection. A page asks for a whole snapshot (`rw:hello`) only when it may have lost its view or needs another chat; `rw:snapshot.ask` names the question it answers. For a changed persona, preset, connection or binding it sends `rw:context-changed`, which the backend answers only by what differs. `RadianceClient.core` is null again from a chat switch until the new chat's snapshot is in; nobody keeps it across an `await`.
+- (v4, D-20) What an unsaved chat runs on is the backend's text, `Snapshot.fresh`; pages and the frame take it over. It is forgotten only when upstream's `freshState` cache would be: another chat or persona, the workspace opening (`rw:hello.opening`), a save of the chat's own, sharing switched on or off. Never for another chat's save, the dock or a preset.
+- (v4, D-20) `rw:updated`, backend to page: upstream's `onUpdate`. Only the workspace answers to it, by reading its status again.
+- (v4, D-20) `ViewCore.take(message)` takes a write made in the frame into the page's own copy; `ViewCore.waiting()` and `RadianceClient.waiting()` say whether a write is not confirmed yet; `RadianceClient.onRefused((key) => void)` tells of a save made in the workspace that somebody else's came before. Signatures: `tasks/bugs/W2.md`, Contract. `clientId` in `ws:init` is the page's own.
+- (v4, D-15, D-20) `RadianceSettings.memoryScript?: { id; find }`, written by the backend only; a tenth permission, `regex_scripts`.
+- (v4, D-17) `PROTOCOL`, `Snapshot.protocol`, `Snapshot.version` and `SyncStore`'s `removeItem`, `key`, `length` go, in task 11 and not before.
+
 ### State shape
+- A write that is not confirmed is held by the page, never by the frame alone.
 - `settings().dock.people`: `'reply'` (default; also for anything unreadable) or `'window'`. For the account, not the chat. Written only through `core.setDock`. A change reaches every page as `rw:settings`, and there `client.onChange('settings')`.
 - `values['bonds.base']` holds the starting numbers of Bonds; the tracker fields hold none any more. In shared settings and in branches it is carried by upstream's `keepStarts` and `withStarts`, at the places upstream's `index.js` calls them.
 - `memory` (`src/frontend/inchat/local.ts`) `bondsAll: boolean`: shared by the bar and the window's tab, as upstream shares `saved().bondsAll`.
@@ -39,6 +47,8 @@ As it is; `docs/ARCHITECTURE.md` lists the files. New names follow the original'
 | 5 | after 1 to 3 are merged: the launch part of `tests/workspace/browser.ts` and `tests/inchat/browser.ts`, `lab/config.ts`, `scripts/setup.sh`, `scripts/check.sh` |
 
 Nobody edits another task's files. A need for it is a `question`.
+
+For the fix waves (tasks 6 to 11) the `Owns` line of each task counts instead. The orchestrator keeps `docs/`, `CHANGES.md`, `CHANGELOG.md`, `README.md`, `dist/`, `scripts/*.sh`, `lab/`, `tests/seams/`, `tests/scope/`; what a task needs there goes into its report, word for word.
 
 ### Errors and logging
 A part that cannot be read shows nothing and warns `[Radiance Within] …`; it never takes the page down. An error in the interceptor never breaks a generation.
@@ -137,6 +147,64 @@ Does:        installs Playwright's Firefox and WebKit through `scripts/setup.sh`
 Does NOT:    change what a check expects in Chrome; loosen a check for all browsers because one differs
 Done-check:  `scripts/check.sh` PASS; `scripts/check.sh --browsers` ends in PASS with every exception named and explained
 
+### Fix waves (D-13 to D-20)
+Read `tasks/wave-brief.md` first. The designs are in `tasks/bugs/W1.md` to `W6.md`; `tasks/bugs/INDEX.md` lists every finding.
+
+### Task 6: wave 1/A sessions and the core   [owner]
+Model:       sonnet (D-21)
+Owns:        `src/backend/user-session.ts`, `src/backend/chat-session.ts`, `src/core/`, `src/shared/contract.ts` (only `rw:updated`, as in version 4), `src/workspace/boot.ts`, `src/frontend/workspace-window.ts`; `tests/engine/`, `tests/workspace/`
+Produces:    A-4 first, then A-1, A-2, A-6, A-7, A-8, as in W3.md, the parts marked "not tried" included
+Does NOT:    touch `client.ts` (task 8) or anything in `src/frontend/inchat/` (task 7)
+Shared:      none with task 7. Task 8 builds on `storeSet`, `read`, `sendSnapshot`, `applySnapshot` as this task leaves them: say in the report what changed against W3.md.
+Group:       W3.md
+Done-check:  every repro of the group passes in `tests/engine/`; `scripts/check.sh` PASS; `scripts/check-scope.sh --label task-6` changes only what the findings explain
+
+### Task 7: wave 1/B covered text and the bars   [owner]
+Model:       sonnet (D-21)
+Owns:        `src/frontend/inchat/veil.ts`, `character-bar.ts`, `drawer.ts`; `tests/inchat/browser.ts`, `tests/inchat/page.ts`
+Produces:    B-3 first, then B-6, OP-3 (the one line of W5.md, without the words for `regex_scripts`, which are task 10's)
+Does NOT:    build OS-1 (task 10) or B-9 (text, the orchestrator's)
+Shared:      none with task 6
+Group:       W5.md, sections B-3, B-6, OP-3
+Done-check:  a browser check for each finding that fails before and passes after; `scripts/check.sh` PASS
+
+### Task 8: wave 2 the connection, the chat switch and saves   [owner]
+Model:       sonnet (D-21)
+Depends on:  6, 7 merged
+Owns:        `src/frontend/client.ts`, `src/frontend/index.ts`, `src/frontend/inchat/dock.ts`, `src/frontend/workspace-window.ts`, `src/workspace/bridge.ts`, `src/workspace/messages.ts`, `src/workspace/boot.ts`, `src/core/view-core.ts`, `src/backend/user-session.ts`, `src/shared/contract.ts` (only the members of version 4 that are not there yet, and the comments W1.md and W2.md name); `tests/engine/`, `tests/workspace/`, `tests/inchat/`, `tests/e2e/two-users.ts`
+Produces:    W1.md whole (B-2, B-5, OP-4, T4-1, A-5, C-8, B-4), then W2.md whole (C-4, C-3, C-5). T3-1 needs no code
+Does NOT:    build OP-2
+Shared:      `rw:hello.opening` (task 6) passes through the client as it is
+Group:       W1.md, W2.md
+Done-check:  every repro of both passes in `tests/engine/`; `scripts/check.sh --browsers` PASS; `scripts/check.sh --e2e` PASS (D-9 aside)
+
+### Task 9: wave 3 the prompt and the presets   [owner]
+Model:       sonnet (D-21)
+Depends on:  8 merged
+Owns:        `src/backend/preset.ts`, `src/backend/chat-session.ts`, `src/backend/user-session.ts`, `src/compat/context.ts`; `tests/engine/`, `tests/preset/`, `tests/contracts/`, `tests/e2e/full.ts`
+Produces:    C-2, C-6, C-7, A-3, C-9; and D-18: "Use this preset" also brings an older copy that was not edited up to date
+Shared:      none
+Group:       W4.md
+Done-check:  every repro passes in `tests/engine/` or `tests/preset/`; `scripts/check.sh --e2e` PASS (D-9 aside); the changed preset snapshots each have a line in `tasks/approved-changes/task-9.tsv`
+
+### Task 10: wave 4 hidden blocks and Lumiverse's memory   [owner]
+Model:       sonnet (D-21)
+Depends on:  9 merged
+Owns:        `src/backend/memory-script.ts` (new), `src/backend/user-session.ts`, `src/backend/backend.ts`, `src/frontend/inchat/drawer.ts`, `spindle.json`; `tests/engine/`, `tests/inchat/browser.ts`
+Produces:    OS-1
+Shared:      none
+Group:       W5.md, section OS-1
+Done-check:  the repro and the cases of W5.md pass; `scripts/check.sh` PASS; in the lab, one row after a reply, and off stays off after a restart
+
+### Task 11: wave 5 simplifications   [owner]
+Model:       sonnet (D-21)
+Depends on:  10 merged
+Owns:        what W6.md names
+Produces:    W6.md except A-13, with D-17's removals; no visible change
+Shared:      none
+Group:       W6.md
+Done-check:  `scripts/check.sh --browsers` PASS; `scripts/check.sh --e2e` PASS (D-9 aside); `scripts/check-scope.sh --label task-11` UNCHANGED but for D-17
+
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
 
@@ -153,6 +221,7 @@ None: the base has working code at every path. Stories for tests: `tests/inchat/
 ## Batches
 1. Tasks 1, 2, 3 and 4, and reviews A, B and C beside them. Files are disjoint; heavy runs queue on the check's lock.
 2. Task 5.
+3. Fix waves: 6 and 7 together, then 8, 9, 10 and 11 one after the other, since each edits `user-session.ts`.
 
 ## Risks
 - A feature missing in the hand-written parts fails no test. Hence the line-by-line account in each report, checked by the verifier and at the merge.

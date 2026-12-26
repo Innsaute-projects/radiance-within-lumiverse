@@ -61,6 +61,8 @@ export interface StoreEntry { key: string; value: string; rev: number }
 export interface RadianceSettings {
   sharedSettings?: boolean;
   dock?: Record<string, unknown>;
+  /** The regex script that keeps hidden blocks out of Lumiverse's memory, and the pattern last written into it. Set by the backend only. */
+  memoryScript?: { id: string; find: string };
   [key: string]: unknown;
 }
 
@@ -81,6 +83,8 @@ export interface Snapshot {
   running?: { type: string; writing: string | null };
   /** Keys whose newest text could not be written to disk yet. The backend goes on trying. */
   unsaved?: string[];
+  /** What the chat runs on, or would start over from, while it has no readable save of its own. The backend's text; a page takes it over. */
+  fresh?: string;
 }
 
 /** One slice of a message that is too long to go as one (src/shared/parts.ts). Both directions. */
@@ -90,7 +94,8 @@ export interface PartAnswer { type: 'rw:part-ok'; id: string; index: number }
 
 /** Backend to frontend, and relayed unchanged from the frontend to the workspace frame. */
 export type BackendMessage =
-  | { type: 'rw:snapshot'; snapshot: Snapshot }
+  /** `ask`: the question it answers. Absent when the backend sends it by itself. */
+  | { type: 'rw:snapshot'; snapshot: Snapshot; ask?: string }
   /** Replaces the chat from index `from` on: chat = [...chat.slice(0, from), ...messages]. */
   | { type: 'rw:messages'; chatId: string; seq: number; from: number; messages: StMessage[] }
   | { type: 'rw:context'; chatId: string | null; seq: number; context: ChatContext }
@@ -140,9 +145,12 @@ export interface BackendCalls {
 export type FrontendMessage =
   /**
    * Sent on start, on every chat or persona change, and to resync after a gap in `seq`. `ask` names the question:
-   * one that is said again under the same name is not answered twice.
+   * one that is said again under the same name is not answered twice. `opening`: the workspace opens on a chat that
+   * was never saved, so that chat starts from the settings of now.
    */
-  | { type: 'rw:hello'; clientId: string; chatId: string | null; ask?: string }
+  | { type: 'rw:hello'; clientId: string; chatId: string | null; ask?: string; opening?: true }
+  /** The persona, preset, connection or a binding may be another one. Answered only by what differs. */
+  | { type: 'rw:context-changed'; clientId: string }
   | { type: 'rw:store-set'; clientId: string; id: string; key: string; value: string | null; baseRev: number }
   | { type: 'rw:settings-patch'; clientId: string; patch: Partial<RadianceSettings> }
   | { type: 'rw:call'; clientId: string; id: string; method: keyof BackendCalls; args: unknown[] }

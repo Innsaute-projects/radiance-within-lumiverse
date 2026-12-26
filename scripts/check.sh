@@ -19,21 +19,31 @@ out=.check; rm -rf "$out"; mkdir -p "$out"
 names=() pids=() limit=600
 # 9>&-: nothing a group leaves running may hold the lock.
 group() { local name=$1; shift; { local s=$SECONDS; timeout $limit "$@" >"$out/$name.log" 2>&1; echo "$? $((SECONDS - s))" >"$out/$name.exit"; } 9>&- & names+=("$name"); pids+=($!); }
-browser() { # File, browser. In thirds where the file can: its checks do not depend on each other.
-  local name; name="$([ "$2" = chrome ] && echo browser || echo "$2")-$(basename "$(dirname "$1")")"
-  if grep -q 'scope/shard' "$1"; then for i in 1 2 3; do group "$name-$i" env BROWSER="$2" SHARD=$i/3 bun "$1" "$out/shots/$name"; done
+# Each test file in a process of its own: they do not depend on each other. Three at a time, since some hold the code to a
+# time limit and six at once broke it. transport.test.ts goes first: it mostly waits, as long as all the others take together.
+units() {
+  local file ended; local -A busy=()
+  while read -r file; do
+    if [ ${#busy[@]} = 3 ]; then wait -n -p ended "${!busy[@]}"; unset "busy[$ended]"; fi
+    group "unit-$(basename "$file" .test.ts)" bun test "$file"; busy[${pids[-1]}]=1
+  done < <(for path in "$@"; do if [ -d "$path" ]; then find "$path" -name '*.test.ts'; else echo "$path"; fi; done | sort -u | awk '/transport/{print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
+}
+browser() { # File, browser. In parts where the file can: its checks do not depend on each other.
+  local name parts=3 i; [ "$2 $1" = "chrome tests/workspace/browser.ts" ] && parts=5
+  name="$([ "$2" = chrome ] && echo browser || echo "$2")-$(basename "$(dirname "$1")")"
+  if grep -q 'scope/shard' "$1"; then for ((i = 1; i <= parts; i++)); do group "$name-$i" env BROWSER="$2" SHARD=$i/$parts bun "$1" "$out/shots/$name"; done
   else group "$name" env BROWSER="$2" bun "$1" "$out/shots/$name"; fi
 }
 if [ $# -gt 0 ]; then
   tests=() files=()
   for path in "$@"; do case "$path" in */browser.ts) files+=("$path");; *) tests+=("./${path#./}");; esac; done
-  [ ${#tests[@]} -gt 0 ] && group unit bun test "${tests[@]}"
+  [ ${#tests[@]} -gt 0 ] && units "${tests[@]}"
 else
   files=(tests/*/browser.ts)
   group typecheck bun run typecheck
   group build bun run build
-  group unit bun test ./tests
   group upstream bash -c 'cd upstream/dev && npm test'
+  units ./tests
   # Some of these hold the code to a time limit, so the browsers wait until they are through.
   wait "${pids[@]}"
 fi
