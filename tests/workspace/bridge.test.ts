@@ -1,13 +1,11 @@
 // The bridge main.js works through, over a core in memory.
 import { beforeEach, expect, test } from 'bun:test';
 import { normalizeState } from '#up/ui/workspace-state.js';
+import { createViewCore } from '../../src/core/view-core';
 import type { FrontendMessage, Snapshot, ViewCore } from '../../src/shared/contract';
 import { createBridge, type WorkspaceBridge } from '../../src/workspace/bridge';
 import type { ChatPage } from '../../src/workspace/messages';
-import { realCore } from './harness';
 import { chat, messages, noChat, scope, snapshot } from './story';
-
-const { createViewCore } = await import(realCore ? '../../src/core/view-core' : './stand-in-core') as { createViewCore: typeof import('./stand-in-core').createViewCore };
 
 let sent: FrontendMessage[], calls: [string, ...unknown[]][], updates: number, news: number, presets: number, closes: number, answers: Record<string, unknown>;
 const chatPage: ChatPage = { room: 'tab', dialogue: [{ assignment: 'a', index: 1, color: '#C8B5F1', before: null }] };
@@ -40,7 +38,6 @@ test('has every function main.js calls', async () => {
 
 test('reads the story at once', () => {
   const { bridge } = workspace;
-  expect(workspace.scope).toBe(scope);
   expect(bridge.hasChat).toBe(true);
   expect(bridge.presetMode).toBe('release');
   expect(bridge.presetName).toBe(chat.presetName);
@@ -153,7 +150,6 @@ test('without a chat it holds the settings of new chats', () => {
   expect(bridge.readWorldState()).toBeNull();
   expect(bridge.requestStoryUpdate('body')).toBe(false);
   expect(calls).toEqual([]);
-  expect(workspace.scope).toContain('"home"');
 });
 
 test('another chat is left to the window around the frame', () => {

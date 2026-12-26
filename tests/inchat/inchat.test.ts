@@ -152,7 +152,7 @@ describe('what the window reads', () => {
 });
 
 describe('the preset', () => {
-  const page = (invoke: (...args: any[]) => unknown, surfaces: unknown[] = [{ kind: 'entity_action', id: 'switch_preset' }]) => ({ host: { surfaces: { list: () => surfaces, invoke } } }) as any;
+  const page = (invoke: (...args: any[]) => unknown) => ({ host: { surfaces: { invoke } } }) as any;
   test('the backend adds it and Lumiverse selects it', async () => {
     const back = backend(), asked: unknown[] = [];
     expect(await useRadiancePreset(page((...args) => { asked.push(args); }), back.client, { restore: true })).toEqual({ state: 'selected' });
@@ -162,18 +162,17 @@ describe('the preset', () => {
   test('it says so when a step fails, and never throws', async () => {
     const back = backend(), never = () => { throw new Error('not asked'); };
     expect(await useRadiancePreset(page(async () => { throw new Error('HOST_ACTION_UNAVAILABLE'); }), back.client)).toEqual({ state: 'not-selected' });
-    expect(await useRadiancePreset(page(never, []), back.client)).toEqual({ state: 'not-selected' });
     expect(await useRadiancePreset({ host: {} } as any, back.client)).toEqual({ state: 'not-selected' });
     back.answers.useRelease = { state: 'unavailable' };
     expect(await useRadiancePreset(page(never), back.client)).toEqual({ state: 'unavailable' });
     delete back.answers.useRelease;
     expect(await useRadiancePreset(page(never), back.client)).toEqual({ state: 'unavailable' });
   });
-  test('every outcome has upstream’s words, and none of them name SillyTavern', () => {
+  // That none of them name SillyTavern is the build's doing: tests/workspace/patches.test.ts.
+  test('every outcome has upstream’s words', () => {
     expect(presetOutcome('added')).toBe(RELEASE_MESSAGES.added);
     for (const state of [...Object.keys(RELEASE_MESSAGES), 'something new']) {
       expect(presetOutcome(state)).toMatch(/\.$/);
-      expect(presetOutcome(state)).not.toContain('SillyTavern');
     }
     expect(['added', 'selected', 'changed', 'not-selected', 'unavailable'].map(presetWorked)).toEqual([true, true, true, false, false]);
   });

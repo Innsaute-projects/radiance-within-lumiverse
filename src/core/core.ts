@@ -43,11 +43,6 @@ export interface CoreOptions {
   onUpdate?(): void;
   /** How the preset in use wants character thoughts written. Only prompts need it. */
   innerChatter?(): string;
-  /**
-   * The page whose dialogue upstream may color (attachDialogue paints `#chat .mes`). A view with such a
-   * page passes it. Without one nothing is painted, and currentSpeaker() works all the same.
-   */
-  document?: any;
   /** Whether story text stands on a light page: the backend has no page to look at. */
   lightPage?(): boolean;
   onError?(event: string, error: unknown): void;
@@ -68,8 +63,6 @@ export interface HostCore extends Core {
 }
 
 const strict = { strict: true, nativeMode: true };
-/** Nothing to paint on. */
-const noPage = { querySelectorAll: () => [], defaultView: null };
 /** Upstream's lightPage reads the colors of the page. This one has the colors it is told. */
 const plainPage = (light: () => boolean) => ({
   body: null, documentElement: null,
@@ -85,7 +78,7 @@ export function isReadable(text: string | null): boolean {
 
 export function createCore(options: CoreOptions): HostCore {
   const { store, chat, context, settings } = options;
-  const compat = createCompat({ chat, context, settings, saveSettings: options.saveSettings, onError: options.onError });
+  const compat = createCompat({ chat, context, onError: options.onError });
   const getContext = () => compat.host as any;
   const isActive = () => context().presetActive;
   const account = () => context().account;
@@ -227,8 +220,8 @@ export function createCore(options: CoreOptions): HostCore {
   }
 
   const story = createStoryJournal();
-  const dialogue = attachDialogue({ getContext, currentScope, document: options.document ?? noPage, storage: settled, enabledForContext: isActive });
-  dialogue.refresh();
+  // Only its currentSpeaker() is asked of it; a page paints with its own (frontend/inchat/dialogue.ts).
+  const dialogue = attachDialogue({ getContext, currentScope });
   const nativeServices = { getContext, currentScope, storage: settled, isReleaseSelected: isActive, onUpdate: () => options.onUpdate?.() };
   const requests = createStoryRequests(nativeServices);
   const sounds = attachSounds(nativeServices);
@@ -262,7 +255,7 @@ export function createCore(options: CoreOptions): HostCore {
     return read.values;
   }
   function refresh(): void {
-    for (const service of [dialogue, sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing]) service.refresh();
+    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing]) service.refresh();
   }
   return {
     getContext, currentScope, workspaceScope, values, freshState, sharing, setSharing, dock, setDock, services, refresh, keepPlayed, compat,

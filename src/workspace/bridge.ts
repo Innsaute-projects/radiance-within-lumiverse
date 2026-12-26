@@ -19,8 +19,6 @@ export interface BridgeHost {
 export interface WorkspaceBridge {
   /** Upstream's bridge object, for main.js. */
   bridge: any;
-  /** The key this workspace is saved under. */
-  scope: string;
   /** No chat is open: it holds the settings new chats start from. */
   home: boolean;
   /** Reads what only the backend knows, and tells the page when that changed. */
@@ -83,7 +81,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   }
 
   const readers: Record<string, unknown> = {
-    readStoryUpdates: (sourceIds: string[]) => story?.read(core.getContext().chat, requests?.receiptFor, sourceIds),
+    readStoryUpdates: (sourceIds: string[]) => story.read(core.getContext().chat, requests.receiptFor, sourceIds),
     requestStoryUpdate: (kind: string) => host.call('requestStoryUpdate', kind),
     queuePublicContext: async (selection: unknown) => {
       const accepted = await host.call('queuePublicContext', selection);
@@ -92,23 +90,23 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     },
     publicContextStatus: () => publicContext,
     lookupFamilyCards: (name: string) => cards && lookupFamilyCards({ characters: cards }, name),
-    currentSpeaker: () => dialogue?.currentSpeaker(),
+    currentSpeaker: () => dialogue.currentSpeaker(),
     inspectDialogue: () => host.chatPage().dialogue,
-    readNotebook: () => notebook?.read(),
-    readWorldState: () => worldState?.read(),
-    readWorldChanges: () => worldState?.view()?.changes ?? null,
-    readBonds: () => bonds?.read(),
-    readAbilities: () => abilities?.read(),
-    readReputation: () => fame?.read(),
-    readRivals: () => rivals?.read(),
-    readFamily: () => family?.read(),
-    readRelations: () => relations?.read(),
-    readSeeds: () => seeds?.read(),
-    readBody: () => body?.read(),
-    readQuests: () => quests?.read(),
-    readColors: () => palette?.read(),
-    readBlocks: () => scene?.read() ?? null,
-    readWriting: (window?: string) => writing?.read(window),
+    readNotebook: () => notebook.read(),
+    readWorldState: () => worldState.read(),
+    readWorldChanges: () => worldState.view()?.changes ?? null,
+    readBonds: () => bonds.read(),
+    readAbilities: () => abilities.read(),
+    readReputation: () => fame.read(),
+    readRivals: () => rivals.read(),
+    readFamily: () => family.read(),
+    readRelations: () => relations.read(),
+    readSeeds: () => seeds.read(),
+    readBody: () => body.read(),
+    readQuests: () => quests.read(),
+    readColors: () => palette.read(),
+    readBlocks: () => scene.read() ?? null,
+    readWriting: (window?: string) => writing.read(window),
     readActiveLore: () => host.call('readActiveLore'),
   };
 
@@ -155,7 +153,6 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
 
   return {
     bridge,
-    scope,
     home,
     refreshStatus,
     outdated: () => core.storage.getItem(scope) !== mine,
@@ -170,7 +167,6 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
       // keeps what it shows.
       if (message.type === 'rw:snapshot' && !sameChat(message.snapshot.context)) return 'ignored';
       if (message.type === 'rw:context' && !sameChat(message.context)) return 'ignored';
-      if (message.type === 'rw:reply') return 'ignored';
       return core.apply(message) ? 'applied' : 'gap';
     },
   };

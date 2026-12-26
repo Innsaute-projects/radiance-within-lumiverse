@@ -24,7 +24,7 @@ function open(first = 'chat-1') {
     client, said, hellos,
     /** The backend answers a question, the last one by default. */
     answer(question = hellos().at(-1), settings = {}, chatId = question.chatId) {
-      back({ type: 'rw:snapshot', ask: question.ask, snapshot: { protocol: 1, version: 't', seq: ++seq, context: { ...chat, chatId }, messages: story(), store: saved(), settings, generating: false } });
+      back({ type: 'rw:snapshot', ask: question.ask, snapshot: { seq: ++seq, context: { ...chat, chatId }, messages: story(), store: saved(), settings, generating: false } });
     },
     tell: (event: string, payload: any) => events.get(event)?.(payload),
     /** state-selectors.ts: 'chat.active' is told again whenever one of its three fields changes. */

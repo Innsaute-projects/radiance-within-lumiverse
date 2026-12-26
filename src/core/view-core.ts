@@ -8,8 +8,6 @@ import { createCore } from './core';
 
 export type ViewChange = 'chat' | 'messages' | 'store' | 'settings' | 'context' | 'generating';
 export interface ViewOptions extends ViewCoreOptions {
-  /** See CoreOptions.document: only for a page whose messages upstream can paint. */
-  document?: any;
   /** Upstream's onUpdate: a tracker has news of its own, such as a report that can be read now. */
   onUpdate?(): void;
 }
@@ -36,7 +34,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   const sendWrite = (key: string) => send({ type: 'rw:store-set', clientId, id: `${clientId}:${++writes}`, key, value: store.getItem(key), baseRev: store.revOf(key) });
   const store = createStore(first.store, ({ key, value }) => {
     // Refused at once, as a full localStorage refuses it: the caller shows it, and nothing of it is sent.
-    if (value !== null && value.length > MAX_VALUE) throw new Error(TOO_LARGE);
+    if (value.length > MAX_VALUE) throw new Error(TOO_LARGE);
     pending.add(key);
     sendWrite(key);
     queueMicrotask(() => { if (!disposed) tell('store'); });
@@ -60,7 +58,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     send({ type: 'rw:settings-patch', clientId, id, patch: patch as Partial<RadianceSettings> });
     queueMicrotask(() => { if (!disposed) tell('settings'); });
   }
-  const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, document: options.document, onUpdate: () => { if (!disposed) options.onUpdate?.(); } });
+  const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, onUpdate: () => { if (!disposed) options.onUpdate?.(); } });
 
   /** Replaces the chat from one place on, keeping the object of every message that is still there. */
   function setMessages(from: number, messages: StMessage[]): boolean {
@@ -96,7 +94,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   }
   function applySnapshot(next: Snapshot): void {
     const scope = core.workspaceScope(), before = snapshot.context, { generating, running } = snapshot;
-    snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
+    snapshot.seq = next.seq;
     snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? [];
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
@@ -121,7 +119,6 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     snapshot.fresh = changed.has('sharedSettings') ? undefined : next.fresh;
     const moved = before.chatId !== next.context.chatId || scope !== core.workspaceScope();
     const messages = setMessages(0, next.messages);
-    snapshot.store = store.entries();
     core.changedOwner(snapshot.fresh);
     if (moved) { tell('chat'); return; }
     if (!same(before, next.context)) tell('context');
@@ -223,7 +220,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
       }
       if (message.chatId !== snapshot.context.chatId) return true;
       if (message.from > chat.length) return false;
-      if (setMessages(message.from, message.messages)) { core.services.dialogue.refresh(); tell('messages'); }
+      if (setMessages(message.from, message.messages)) tell('messages');
       return true;
     },
   };

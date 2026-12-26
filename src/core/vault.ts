@@ -1,5 +1,5 @@
 // The vault: a reply's hidden update blocks, kept beside the stored reply instead of in it.
-// Why: docs/ARCHITECTURE.md, "The vault".
+// From an earlier build and not used by the extension; kept on purpose (docs/NEXT.md).
 //
 // A split only cuts pieces out and remembers where each stood, so joining an unchanged reply gives back
 // exactly the text the story model wrote. When the stored text was continued or edited since, the pieces

@@ -14,8 +14,7 @@ export interface FrameServices {
   readers: Readers;
   memory: BrowserMemory;
   view: PanelView;
-  /** `from`: what the focus goes back to when the workspace is closed. */
-  openPage(page: string | null, from?: HTMLElement): void;
+  openPage(page: string | null): void;
   /** Selects the Radiance Within preset and says how it went. */
   turnOn(): Promise<void>;
 }

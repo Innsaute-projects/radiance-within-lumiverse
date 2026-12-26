@@ -1,7 +1,6 @@
 // The one contract between the backend, the frontend and the workspace frame.
 // Everything that crosses a boundary is declared here. Change it only with a reason, and say so.
 
-export const PROTOCOL = 1;
 export const IDENTIFIER = 'radiance_within';
 /** The longest saved text, in characters: about what a browser's localStorage takes. Upstream saves no workspace above 4,000,000. */
 export const MAX_VALUE = 5_000_000;
@@ -67,8 +66,6 @@ export interface RadianceSettings {
 }
 
 export interface Snapshot {
-  protocol: number;
-  version: string;
   seq: number;
   context: ChatContext;
   messages: StMessage[];
@@ -167,9 +164,6 @@ export type FrontendMessage =
 export interface SyncStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-  key(index: number): string | null;
-  readonly length: number;
   revOf(key: string): number;
 }
 

@@ -1,0 +1,25 @@
+# task-11: 2a71d5e and uncommitted changes against baseline (552558a)
+# source  scripts/build-workspace.ts         | 11 ++++-------
+# source  scripts/build.ts                   | 23 ++++-------------------
+# source  src/backend/backend.ts             | 13 ++++++-------
+# source  src/backend/chat-session.ts        | 23 ++++++++++-------------
+# source  src/backend/files.ts               | 12 ++++--------
+# source  src/backend/prompt.ts              | 11 +++++------
+# source  src/backend/user-session.ts        | 15 ++++-----------
+# source  src/compat/context.ts              | 27 +++++----------------------
+# source  src/compat/messages.ts             |  7 +++----
+# source  src/compat/store.ts                |  7 ++-----
+# source  src/core/core.ts                   | 15 ++++-----------
+# source  src/core/vault.ts                  |  2 +-
+# source  src/core/view-core.ts              | 11 ++++-------
+# source  src/frontend/client.ts             |  2 +-
+# source  src/frontend/inchat/drawer.css     |  2 +-
+# source  src/frontend/inchat/drawer.ts      |  4 ++--
+# source  src/frontend/inchat/use-preset.ts  | 30 +++++++++++++++++++++++-------
+# source  src/frontend/inchat/world-frame.ts |  3 +--
+# source  src/frontend/index.ts              | 16 +++++-----------
+# source  src/frontend/workspace-window.ts   | 18 ++++++------------
+# source  src/shared/contract.ts             |  6 ------
+# source  src/workspace/bridge.ts            | 38 +++++++++++++++++---------------------
+message_to_the_page_rw_snapshot: 0 lines came, 2 went   tasks/scope/task-11/message_to_the_page_rw_snapshot.diff
+CHANGED 1 areas

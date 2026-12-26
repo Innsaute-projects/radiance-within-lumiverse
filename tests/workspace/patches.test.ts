@@ -35,6 +35,11 @@ test('a workspace that is too large is refused in the same words on both sides',
   expect(applyPatches('host-state.js', await read('host-state.js'))).toContain(`if (serialized.length > MAX_CODE_UNITS) throw new Error('${TOO_LARGE}');`);
 });
 
+test('what the preset buttons answer does not speak of SillyTavern', async () => {
+  const [words] = /export const RELEASE_MESSAGES[^]*?\n\}\);/.exec(applyPatches('host-buttons.js', await read('host-buttons.js')))!;
+  expect(words).not.toContain('SillyTavern');
+});
+
 test('no page speaks of SillyTavern or of what only stands there', async () => {
   // Never on a page of the port. Whatever upstream adds to this list has to be looked at.
   const unseen = [

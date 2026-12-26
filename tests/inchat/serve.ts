@@ -1,16 +1,13 @@
 // Builds the test page and serves it.
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { upstreamPatches } from '../../scripts/patches';
 
 const root = join(import.meta.dir, '..', '..'), here = (name: string) => join(import.meta.dir, name);
-/** The real core once it is written, unless RADIANCE_STAND_IN is set. */
-export const realCore = !process.env.RADIANCE_STAND_IN && existsSync(join(root, 'src/core/view-core.ts'));
 const standIns: Bun.BunPlugin = {
   name: 'stand-ins',
   setup(build) {
     build.onResolve({ filter: /\/client\.ts$/ }, () => ({ path: here('stand-in-client.ts') }));
     build.onResolve({ filter: /\/workspace-window\.ts$/ }, () => ({ path: here('stand-in-window.ts') }));
-    if (!realCore) build.onResolve({ filter: /core\/view-core\.ts$/ }, () => ({ path: here('stand-in-core.ts') }));
   },
 };
 
@@ -35,7 +32,7 @@ body { background: var(--page); color: var(--lumiverse-text); font: 14px/1.6 var
 button { text-transform: lowercase; letter-spacing: .3em; } #app header, #app strong { color: red; }`;
 
 export async function serve() {
-  const built = await Bun.build({ entrypoints: [here('page.ts')], root, target: 'browser', format: 'esm', external: ['/scripts/world-info.js'], plugins: [standIns], throw: false });
+  const built = await Bun.build({ entrypoints: [here('page.ts')], root, target: 'browser', format: 'esm', plugins: [standIns, upstreamPatches], throw: false });
   if (!built.success) throw new Error(built.logs.map(String).join('\n'));
   const script = await built.outputs[0]!.text();
   const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumiverse stand-in</title><style>${STYLE}</style>

@@ -48,5 +48,5 @@ export const noChat: ChatContext = { ...chat, chatId: null, characterId: null, c
 export const scope = `radiance-within:host-manual:v1:${JSON.stringify(['user-1', 'character', 'char-mira', 'chat-1', 'persona-ari'])}`;
 
 export function snapshot(change: Partial<Snapshot> = {}): Snapshot {
-  return structuredClone({ protocol: 1, version: 'test', seq: 1, context: chat, messages, store: [] as StoreEntry[], settings: {}, generating: false, ...change });
+  return structuredClone({ seq: 1, context: chat, messages, store: [] as StoreEntry[], settings: {}, generating: false, ...change });
 }

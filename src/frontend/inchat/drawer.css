@@ -13,7 +13,7 @@ ul { display: grid; gap: 6px; list-style: none; }
 .state strong::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--lumiverse-text-dim, #888); }
 .state.is-on strong::before { background: var(--lumiverse-success, #22c55e); }
 .state.is-off strong::before { background: var(--lumiverse-warning, #f59e0b); }
-.state p, .hint, li p { color: var(--lumiverse-text-muted, #bbb); overflow-wrap: anywhere; }
+.state p, li p { color: var(--lumiverse-text-muted, #bbb); overflow-wrap: anywhere; }
 .state button { justify-self: start; margin-top: 6px; }
 .said { padding-top: 6px; color: var(--lumiverse-text, #eee); }
 button { font: inherit; color: inherit; cursor: pointer; }
