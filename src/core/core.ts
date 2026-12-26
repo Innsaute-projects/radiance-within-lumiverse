@@ -56,8 +56,13 @@ export interface CoreOptions {
 /** A Core with what only its owner may use. */
 export interface HostCore extends Core {
   compat: Compat;
-  /** Another chat, persona or preset, or another chat's settings changed: nothing remembered counts any more. */
-  changedOwner(): void;
+  /**
+   * Another chat or persona, a save of this chat's own, or the workspace opening: nothing remembered counts any more.
+   * `fresh` is what an unsaved chat then runs on, when somebody else has already worked it out.
+   */
+  changedOwner(fresh?: string): void;
+  /** What this chat runs on, or would start over from, while it has no readable save of its own. */
+  freshText(): string | undefined;
   /** A story reply came: from now on this chat keeps the settings it is played with. */
   keepPlayed(): void;
 }
@@ -71,6 +76,12 @@ const plainPage = (light: () => boolean) => ({
   defaultView: { getComputedStyle: () => light() ? { color: 'rgb(0, 0, 0)', backgroundColor: 'rgb(255, 255, 255)' } : { color: 'rgb(255, 255, 255)', backgroundColor: 'rgb(0, 0, 0)' } },
   querySelectorAll: () => [{ parentElement: null }], querySelector: () => null,
 });
+
+/** Whether a saved text is a workspace that reads. A damaged one stays, but counts as none where a start is made from it. */
+export function isReadable(text: string | null): boolean {
+  if (text === null) return false;
+  try { normalizeState(JSON.parse(text), strict); return true; } catch { return false; }
+}
 
 export function createCore(options: CoreOptions): HostCore {
   const { store, chat, context, settings } = options;
@@ -256,7 +267,8 @@ export function createCore(options: CoreOptions): HostCore {
   return {
     getContext, currentScope, workspaceScope, values, freshState, sharing, setSharing, dock, setDock, services, refresh, keepPlayed, compat,
     storage: settled, rawStorage: storage,
-    changedOwner() { freshTexts = new Map(); refresh(); },
+    changedOwner(fresh) { freshTexts = new Map(fresh === undefined ? [] : [[currentScope(), fresh]]); refresh(); },
+    freshText() { const scope = currentScope(); return scope && !isReadable(storage.getItem(scope)) ? freshState(scope) : undefined; },
     dispose() { for (const service of Object.values(services)) (service as any).dispose?.(); },
   };
 }

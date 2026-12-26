@@ -1,0 +1,10 @@
+# task-6: 9ce2101 and uncommitted changes against baseline (fac4b42)
+# source  src/backend/chat-session.ts      | 16 ++++++++++++----
+# source  src/backend/user-session.ts      | 66 +++++++++++++++++++++++++++++++++++++++++++++++-------------------
+# source  src/core/core.ts                 | 18 +++++++++++++++---
+# source  src/core/view-core.ts            | 27 +++++++++++++++++++++------
+# source  src/frontend/workspace-window.ts | 18 ++++++++++++++++++
+# source  src/shared/contract.ts           | 16 +++++++++++++---
+# source  src/workspace/boot.ts            |  4 ++--
+message_to_the_page_rw_snapshot: 150 lines came, 0 went   tasks/scope/task-6/message_to_the_page_rw_snapshot.diff
+CHANGED 1 areas

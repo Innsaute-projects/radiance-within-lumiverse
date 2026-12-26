@@ -587,6 +587,18 @@ await check('a save that cannot be read', async ({ page, frame, open, shot }) =>
   void open;
 });
 
+await check('an unsaved chat is asked for again as it opens, and a tracker’s news for the status', async ({ page, frame, open }) => {
+  await open('world');
+  const openings = await page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:hello').map(message => message.type === 'rw:hello' && message.opening));
+  assert.deepEqual(openings, [true], 'so that it starts from the settings of now (upstream addFrame)');
+  const asked = () => page.evaluate(() => window.lab.calls.filter(call => call.method === 'publicContextStatus').length);
+  await frame.locator('.app-shell').waitFor();
+  await page.waitForTimeout(300);
+  const before = await asked();
+  await page.evaluate(() => { const { lab } = window; lab.tell({ type: 'rw:updated', chatId: lab.chat.chatId! }); });
+  await page.waitForFunction((count: number) => window.lab.calls.filter(call => call.method === 'publicContextStatus').length > count, before);
+});
+
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await open('family');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.getByText('Add picture', { exact: true }).click()]);

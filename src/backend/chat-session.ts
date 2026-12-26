@@ -18,6 +18,8 @@ export interface Running {
   targetMessageId?: string;
   characterId?: string;
   startedAt: number;
+  /** The player's message that was just sent when it began: the one this generation answers. */
+  answers?: string | null;
 }
 
 /** What Lumiverse 1.3 gives an interceptor. The published type names fields it does not have yet. */
@@ -49,7 +51,7 @@ export class ChatSession {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loaded = false;
   /** The player's message that no generation has followed yet. */
-  private justSent: string | null = null;
+  justSent: string | null = null;
   private disposed = false;
 
   constructor(private user: UserSession, readonly chatId: string, context: ChatContext) {
@@ -68,6 +70,7 @@ export class ChatSession {
       settings: () => settings ?? user.settings,
       saveSettings: () => { if (!dry) user.settingsChanged(); },
       innerChatter: () => user.innerChatter(context().presetName),
+      onUpdate: () => { if (!dry) user.sendUpdated(this); },
       lightPage: () => user.settings.lightPage === true,
       onError: (event, error) => user.warn(`A tracker failed on ${event}`, error),
     });
@@ -103,11 +106,14 @@ export class ChatSession {
     const messages = await this.user.spindle.chat.getMessages(this.chatId, { light: !swipes, ownMetadataOnly: true }) as unknown as LumiMessage[];
     this.mirror.setOptions({ swipes });
     this.mirror.replace(messages);
+    const first = !this.loaded;
     this.loaded = true;
     this.setContext(context);
+    // What was remembered before the first reading was worked out from an empty chat.
+    if (first) this.core.changedOwner();
     // A branch takes over its parent's records here, before the parent goes on.
     const scope = this.core.currentScope();
-    if (swipes && scope) { this.core.changedOwner(); this.core.storage.getItem(scope); }
+    if (swipes && scope) this.core.storage.getItem(scope);
   }
 
   setContext(next: ChatContext): void {
@@ -115,8 +121,9 @@ export class ChatSession {
     const scope = this.core.currentScope();
     if (next.presetName !== this.context.presetName) this.request = null;
     this.context = next;
-    this.core.changedOwner();
     const moved = scope !== this.core.currentScope();
+    // Only another persona is another workspace; a new name or preset leaves an unsaved chat what it runs on.
+    if (moved) this.core.changedOwner(); else this.core.refresh();
     if (moved) void this.core.compat.emit('PERSONA_CHANGED');
     this.user.sendContext(this, moved);
   }
@@ -224,7 +231,8 @@ export class ChatSession {
   /** A generation is over: the trackers hear of its reply. */
   async settle(info: Running, outcome: 'ended' | 'stopped' | 'failed', messageId?: string): Promise<void> {
     const story = STORY_TYPES.includes(info.type);
-    if (story) this.justSent = null;
+    // A message sent after this generation began belongs to the reply that follows it.
+    if (story && this.justSent === info.answers) this.justSent = null;
     const id = messageId ?? info.targetMessageId ?? (info.type === 'continue' ? this.target('continue', undefined) : undefined);
     if (story && id && !this.mirror.find(id)) await this.refresh().catch(() => {});
     const index = this.mirror.indexOf(id), reply = this.mirror.chat[index];

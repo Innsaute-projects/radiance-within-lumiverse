@@ -112,6 +112,8 @@ export type BackendMessage =
    */
   | { type: 'rw:store-failed'; origin: string; key: string; error: string }
   | { type: 'rw:settings'; seq: number; settings: RadianceSettings }
+  /** Upstream's onUpdate. Only the workspace answers to it, by reading its status again. */
+  | { type: 'rw:updated'; chatId: string }
   /** `writing`: as in Snapshot.running. It comes again, still generating, when another reply begins or the message is known only then. */
   | { type: 'rw:generating'; chatId: string; generating: boolean; generationType: string; writing?: string | null }
   | { type: 'rw:reply'; id: string; ok: true; value: unknown }

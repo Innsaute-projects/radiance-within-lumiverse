@@ -21,7 +21,9 @@ function send(message: FrontendMessage): void {
   sent.push(message);
   if (mute) return;
   setTimeout(() => {
-    if (message.type === 'rw:store-set') {
+    // Asked as the workspace of an unsaved chat opens: what stands here, once more.
+    if (message.type === 'rw:hello') tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(core.snapshot), seq } });
+    else if (message.type === 'rw:store-set') {
       const now = store.get(message.key) ?? { value: null, rev: 0 };
       // A window that saves twice before the first save is confirmed has overtaken nobody but itself.
       if (message.baseRev !== now.rev && now.by !== message.clientId) {
