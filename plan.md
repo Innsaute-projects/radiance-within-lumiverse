@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 4)
+## Contracts (version 5)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -24,6 +24,7 @@ Agents never change this section. The orchestrator may add to it (a new optional
 - (v4, D-20) What an unsaved chat runs on is the backend's text, `Snapshot.fresh`; pages and the frame take it over. It is forgotten only when upstream's `freshState` cache would be: another chat or persona, the workspace opening (`rw:hello.opening`), a save of the chat's own, sharing switched on or off. Never for another chat's save, the dock or a preset.
 - (v4, D-20) `rw:updated`, backend to page: upstream's `onUpdate`. Only the workspace answers to it, by reading its status again.
 - (v4, D-20) `ViewCore.take(message)` takes a write made in the frame into the page's own copy; `ViewCore.waiting()` and `RadianceClient.waiting()` say whether a write is not confirmed yet; `RadianceClient.onRefused((key) => void)` tells of a save made in the workspace that somebody else's came before. Signatures: `tasks/bugs/W2.md`, Contract. `clientId` in `ws:init` is the page's own.
+- (v5, D-24) Settings: the newest choice wins, by when it was made. `rw:settings-patch` gains `id?: string` and `ages?: Record<string, number>` (for each key, the milliseconds since it was changed; absent: now). The backend keeps for each key when it was last changed, by its own clock and across a restart, and leaves out a change that is older. `rw:settings` gains `answers?: string`, to the page that sent it: the patch of that id is dealt with, and `settings` is what counts, whether it was taken or not.
 - (v4, D-15, D-20) `RadianceSettings.memoryScript?: { id; find }`, written by the backend only; a tenth permission, `regex_scripts`.
 - (v4, D-17) `PROTOCOL`, `Snapshot.protocol`, `Snapshot.version` and `SyncStore`'s `removeItem`, `key`, `length` go, in task 11 and not before.
 
