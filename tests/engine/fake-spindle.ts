@@ -59,6 +59,19 @@ export class FakeLumiverse {
   capabilities: Record<string, number> = { 'chat-lean-messages-v1': 1, 'frontend-session-routing-v1': 1 };
   logs: string[] = [];
   toasts: string[] = [];
+  /** Preset bindings of single chats, by chat id (preset-profiles.service.ts). A deleted chat leaves its binding. */
+  bindings = new Map<string, { preset_id: string; block_states: Record<string, boolean>; [key: string]: unknown }>();
+  /** REST requests of pages that fail with a server error, and every one that was made. */
+  refuse: (request: string) => boolean = () => false;
+  /** A promise here keeps the request waiting, until it resolves or the page gives up. */
+  stall: (request: string) => Promise<unknown> | void = () => {};
+  requests: string[] = [];
+  /** What they carried. */
+  bodies = new Map<string, any>();
+  /** Audio files. Lumiverse deletes those a deleted chat's messages name, whoever else names them. */
+  audio = new Set<string>();
+  /** Lumiverse does not open a chat by its route. */
+  noRoute = false;
   /** Names of storage files whose reading fails. */
   broken = new Set<string>();
   updates = 0;
@@ -129,7 +142,8 @@ export class FakeLumiverse {
 
   // --------------------------------------------------------------- chats --
   newChat(user = 'u1', { character = 'mira' as string | null, metadata = {}, greeting = '*Mira waves.* "Hello."' } = {}): string {
-    const chat: Chat = { id: this.id('chat'), user, character_id: character, name: '', metadata, created_at: this.clock, updated_at: this.clock };
+    // Lumiverse names a chat without a name after its character.
+    const chat: Chat = { id: this.id('chat'), user, character_id: character, name: this.characters.get(character!)?.name ?? '', metadata, created_at: this.clock, updated_at: this.clock };
     this.chats.set(chat.id, chat);
     if (greeting) this.create(chat.id, { is_user: false, name: 'Mira', content: greeting, extra: { greeting: true } });
     return chat.id;
@@ -183,12 +197,60 @@ export class FakeLumiverse {
     this.emit('CHAT_FORKED', { sourceChatId: chatId, forkedChatId: id }, source.user);
     return id;
   }
-  deleteChat(id: string): void { const user = this.user(id); this.chats.delete(id); this.rows = this.rows.filter(row => row.chat_id !== id); this.emit('CHAT_DELETED', { id }, user); }
+  deleteChat(id: string): void { const user = this.user(id); for (const row of this.messages(id)) for (const item of row.extra.attachments ?? []) if (item.type === 'audio') this.audio.delete(item.image_id); this.chats.delete(id); this.rows = this.rows.filter(row => row.chat_id !== id); this.emit('CHAT_DELETED', { id }, user); }
   /** Its chats go first, each with an event of its own; a group's chats stay. */
   deleteCharacter(id: string, user = 'u1'): void { for (const chat of [...this.chats.values()]) if (chat.user === user && chat.character_id === id && !chat.metadata.group) this.deleteChat(chat.id); this.characters.delete(id); this.emit('CHARACTER_DELETED', { id, status: 'completed' }, user); }
   /** A setting an extension's backend is not told about; pages are. */
   set(user: string, key: string, value: any): void { this.settings.set(`${user} ${key}`, value); this.emit('SETTINGS_UPDATED', { key, value }, user); }
   persona(user: string): any { return this.personas.get(this.settings.get(`${user} activePersonaId`)) ?? [...this.personas.values()].find(item => item.user === user && item.is_default) ?? null; }
+
+  // ---------------------------------------------------------------- REST --
+  /** What a signed-in page of this user can ask (chats.routes.ts, preset-profiles.routes.ts), as far as the port does. */
+  fetch(user: string) {
+    return async (url: string, init: RequestInit = {}): Promise<Response> => {
+      await hop();
+      const method = init.method ?? 'GET', path = url.replace('/api/v1/', ''), body = init.body ? JSON.parse(String(init.body)) : undefined;
+      const request = `${method} ${path}`;
+      this.requests.push(request);
+      this.bodies.set(request, body);
+      const held = this.stall(request);
+      if (held) await new Promise((resolve, reject) => { void held.then(resolve); init.signal?.addEventListener('abort', () => reject(init.signal!.reason)); });
+      if (this.refuse(request)) return Response.json({ error: 'Internal Server Error' }, { status: 500 });
+      const missing = () => Response.json({ error: 'Not found' }, { status: 404 });
+      const own = (id: string) => this.chats.get(id)?.user === user ? this.chats.get(id)! : null;
+      let found: RegExpExecArray | null;
+      if ((found = /^preset-profiles\/chat\/([^/]+)$/.exec(path))) {
+        const id = found[1]!;
+        if (method === 'GET') return this.bindings.has(id) ? Response.json(this.bindings.get(id)) : missing();
+        if (method === 'DELETE') { if (!this.bindings.delete(id)) return missing(); this.emit('PRESET_PROFILE_CHANGED', { key: `presetProfile:chat:${id}`, binding: null }, user); return Response.json({ success: true }); }
+        if (!own(id) || !this.presets.has(body.preset_id)) return missing();
+        this.bindings.set(id, copy({ ...body, captured_at: this.clock }));
+        this.emit('PRESET_PROFILE_CHANGED', { key: `presetProfile:chat:${id}` }, user);
+        return Response.json(this.bindings.get(id));
+      }
+      if ((found = /^chats\/character-chats\/([^/]+)$/.exec(path))) return Response.json([...this.chats.values()].filter(chat => chat.user === user && chat.character_id === found![1] && !chat.metadata.group).map(({ id, name }) => ({ id, name })));
+      if (request === 'POST chats/import') {
+        const id = this.id('chat');
+        this.chats.set(id, { id, user, character_id: body.character_id, name: body.chat.name || 'Imported Chat', metadata: copy(body.chat.metadata ?? {}), created_at: this.clock, updated_at: this.clock });
+        // New ids, places counted from 0, and no event at all (bulkInsertMessages).
+        body.messages.forEach((message: any, index: number) => this.rows.push({ ...copy(message), id: this.id('m'), chat_id: id, index_in_chat: index, parent_message_id: null, branch_id: null, created_at: message.send_date }));
+        return Response.json({ chat_id: id, name: this.chats.get(id)!.name, message_count: body.messages.length }, { status: 201 });
+      }
+      // An edit of a message deletes no file (updateMessage).
+      if (method === 'PUT' && (found = /^chats\/([^/]+)\/messages\/([^/]+)$/.exec(path)) && own(found[1]!)) {
+        const row = this.row(found[2]!);
+        row.extra = copy(body.extra);
+        this.emit('MESSAGE_EDITED', { chatId: row.chat_id, message: row }, user);
+        return Response.json(row);
+      }
+      found = /^chats\/([^/]+)(\/export|\/metadata)?$/.exec(path);
+      const chat = found && own(found[1]!);
+      if (!chat) return missing();
+      if (method === 'DELETE') { this.deleteChat(chat.id); return Response.json({ success: true }); }
+      if (method === 'PATCH') { Object.assign(chat.metadata, copy(body)); this.emit('CHAT_CHANGED', { chatId: chat.id }, user); return Response.json(chat); }
+      return Response.json(copy({ chat, messages: this.messages(chat.id) }));
+    };
+  }
 
   // --------------------------------------------------------- generations --
   /** The history as prompt assembly hands it on, and a preset with a block before and one after it. */
@@ -238,7 +300,7 @@ export class FakeLumiverse {
     }
     let finish!: () => void;
     if (!dry) this.running.set(chatId, { id: generationId, controller, done: new Promise(resolve => { finish = resolve; }) });
-    const presetId = options.presetId !== undefined ? options.presetId : this.settings.get(`${user} activeLoomPresetId`) ?? null, preset = presetId ? this.presets.get(presetId) : null;
+    const presetId = options.presetId !== undefined ? options.presetId : this.bindings.get(chatId)?.preset_id ?? this.settings.get(`${user} activeLoomPresetId`) ?? null, preset = presetId ? this.presets.get(presetId) : null;
     const speaker = options.speaker ?? chat.character_id ?? undefined, name = this.characters.get(speaker!)?.name ?? 'Assistant';
     const target = options.messageId ? this.row(options.messageId) : ['swipe', 'regenerate', 'continue'].includes(type) ? this.messages(chatId).findLast(row => !row.is_user) : undefined;
     let targetMessageId: string | undefined, exclude: string | undefined, swipe = target?.swipe_id ?? 0;
@@ -353,7 +415,12 @@ export class FakeLumiverse {
       presets: {
         get: (id: string) => this.ask('presets', () => this.presets.get(id) ?? null),
         list: (options: any) => this.ask('presets', () => page([...this.presets.values()], options)),
-        getActive: (chatId: string | undefined, user: string) => this.ask('presets', () => { if (chatId && !own(chatId, user)) throw new Error('Chat not found'); return { preset_id: this.settings.get(`${user} activeLoomPresetId`) ?? null, source: 'none', source_id: null, block_states: this.blockStates.get(user) ?? {} }; }),
+        getActive: (chatId: string | undefined, user: string) => this.ask('presets', () => {
+          if (chatId && !own(chatId, user)) throw new Error('Chat not found');
+          const bound = chatId ? this.bindings.get(chatId) : undefined;
+          if (bound) return { preset_id: bound.preset_id, source: 'chat', source_id: chatId, block_states: bound.block_states };
+          return { preset_id: this.settings.get(`${user} activeLoomPresetId`) ?? null, source: 'none', source_id: null, block_states: this.blockStates.get(user) ?? {} };
+        }),
         create: (input: any, user: string) => this.ask('presets', () => { const preset = { ...input, id: this.id('preset'), cache_revision: 1, updated_at: this.clock }; this.presets.set(preset.id, preset); this.emit('PRESET_CHANGED', { id: preset.id, preset }, user); return preset; }),
         update: (id: string, input: any, user: string) => this.ask('presets', () => { const preset = Object.assign(this.presets.get(id), input, { cache_revision: this.presets.get(id).cache_revision + 1 }); this.emit('PRESET_CHANGED', { id, preset }, user); return preset; }),
       },
@@ -422,15 +489,21 @@ export class FakeLumiverse {
     this.pages.set(session, { user, events, receive: payload => { if (!state.online) return; if (state.held) { state.held(payload); return; } if (state.drop > 0) { state.drop--; return; } deliver(payload); } });
     const on = (event: string, listener: (payload: any) => void) => { const list = events.get(event) ?? events.set(event, new Set()).get(event)!; list.add(listener); return () => { list.delete(listener); }; };
     const tell = (event: string, payload: any = {}) => { for (const listener of [...(events.get(event) ?? [])]) listener(payload); };
+    const self = this;
     const ctx = {
-      host: { extensionInstallationId: 'x' },
+      // host-actions.ts: a route of Lumiverse's own, opened as its links open it.
+      host: { extensionInstallationId: 'x', surfaces: { invoke: (ref: { kind: string; id: string }, params: { chatId: string }) => {
+        if (self.noRoute || ref.kind !== 'route' || ref.id !== '/chat/:chatId') throw new Error(`HOST_ACTION_UNMAPPED:${ref.kind}:${ref.id}`);
+        if (!self.chats.has(params.chatId)) throw new Error('no such chat');
+        opened.open(params.chatId);
+      } } },
       getActiveChat: () => ({ ...shown }),
       state: { get: () => ({ ...shown }), subscribe: (id: string, listener: (value: any) => void) => { if (id !== 'chat.active') throw new Error(`no selector ${id}`); watching.add(listener); return () => { watching.delete(listener); }; } },
       sendToBackend: (payload: any) => { const given = copy(payload); said.push(given); if (state.online) this.post('toWorker', () => this.frontend?.(given, user, session)); },
       onBackendMessage: (listener: any) => { inbox.add(listener); return () => { inbox.delete(listener); }; },
       events: { on },
     };
-    return {
+    const opened = {
       ctx: ctx as any, seen, said, session, state, deliver,
       /** What comes for the page goes elsewhere until the returned function is called. */
       hold: (elsewhere: (payload: any) => void) => { state.held = elsewhere; return () => { state.held = null; }; },
@@ -449,5 +522,6 @@ export class FakeLumiverse {
       lose: () => { state.online = false; this.post('toWorker', () => { for (const handler of this.handlers.get('FRONTEND_SESSION_CLOSED') ?? []) handler({ frontendSessionId: session }, user); }); },
       close: () => { this.pages.delete(session); this.post('toWorker', () => { for (const handler of this.handlers.get('FRONTEND_SESSION_CLOSED') ?? []) handler({ frontendSessionId: session }, user); }); },
     };
+    return opened;
   }
 }

@@ -180,3 +180,53 @@ index 280b69a..1de208b 100644
  ui/world-panels.js      |  5 +++--
  36 files changed, 463 insertions(+), 91 deletions(-)
 ```
+
+## Accounting (task 13)
+"Left out (S)": there is no Summaryception in Lumiverse, so `summaries` is never there and its card never shows. Keeping
+hidden blocks out of summaries is Lumiverse's memory's case, which `src/backend/memory-script.ts` covers already.
+
+### Part 1, `index.js`, each changed line
+| Changed | What became of it |
+|---|---|
+| import `attachSummaryRule` | left out (S) |
+| import `continueInNewChat`, `nextChatPlan` | ported: `src/frontend/next-chat.ts` makes the chat, `src/workspace/bridge.ts` asks for the plan |
+| `summaryRule = null` in the variables | left out (S) |
+| `didSave`: `summaryRule?.refresh()` first | left out (S); the rest of the line is unchanged and was ported before |
+| `summaries`, `setSummaries` | left out (S): the bridge gives neither, `host-state.js` answers null and false |
+| `nextChat: () => home ? null : nextChatPlan(getContext())` | ported to `bridge.ts`, the same words over the frame's own copy of the chat |
+| `continueChat`, its comment | ported: `bridge.ts` -> frame message `continueChat` -> `workspace-window.ts` -> `next-chat.ts` |
+| `storage.setItem` (records) | ported: backend call `saveRecords` (`user-session.ts`), after the import, as only then the key is known |
+| `storage.removeItem` (on failure) | ported: the new chat is deleted again; Lumiverse's `CHAT_DELETED` takes its records, and `saveRecords` drops what it could not write |
+| `fetch` with `hostWindow` | ported: the page's own `fetch`, signed in by cookie |
+| `busy`: a generation or `!frameCurrent()` | ported: this chat is generating, the window was closed, or another chat is open |
+| toast "Your story goes on here...", `timeOut: 9000` | ported: the `toast` call, which now takes a `duration` |
+| `chatTags` taken out of the history filter; `extraTags: chatTags` | left out: a refactor for the summary rule; the port cleans history in `chat-session.ts` (`forHistory`) |
+| `attachSummaryRule(...)`, `summaryRule.refresh()`, their comment | left out (S) |
+| `CHAT_CHANGED`, `OAI_PRESET_CHANGED_AFTER`, `MAIN_API_CHANGED` refresh the rule | left out (S) |
+| returned `leave: () => summaryRule?.leave()`; `deactivate` calls it | left out (S): the port wrote no rule that would have to rest |
+
+### Part 2, new files
+| File | What became of it |
+|---|---|
+| `next-chat.js` | only `index.js` imports it: counterpart `src/frontend/next-chat.ts`. `nextChatPlan`, `startOf`, `nextName` are imported from it; `continueInNewChat` (SillyTavern's routes) is not bundled; `earlierHistory` is Summaryception's |
+| `summary-rule.js` | left out (S) |
+| `ui/message-place.js` | comes along by itself: pages import it; `movedPlaces` is used by `next-chat.ts` |
+
+### Part 4, sentences
+| Line | What became of it |
+|---|---|
+| `index.js` comment "SillyTavern's own message says that it did" | comment only; in `next-chat.ts` it says Lumiverse |
+| `next-chat.js` comment about SillyTavern's Summarize | Lumiverse keeps its summary in the chat (`loom_summary`), which goes along with the metadata |
+| "SillyTavern did not answer. Check that it is still running." | "Lumiverse did not answer. Check that it is still running." (`next-chat.ts`) |
+| "Your browser’s storage is full, ..." | "Lumiverse’s storage is full, so no new chat was made. ..." (`next-chat.ts`) |
+| `summary-rule.js`, two comments | left out (S) |
+| `settings-panel.js`, the `regex` reason and the note about the Regex list | never shown (S); already in the list of `tests/workspace/patches.test.ts`. No patch |
+
+### Part 5, what the workspace asks of its host
+| Member | Answer in `src/workspace/bridge.ts` |
+|---|---|
+| `summaries`, `setSummaries` | none: null, so the card is not drawn (S) |
+| `nextChat` | `nextChatPlan(core.getContext())`, null without a chat (the button is then not there) |
+| `continueChat` | asks the window around the frame; `host-state.js` refuses first when the workspace could not be read |
+
+Parts 3 and 6 are empty.

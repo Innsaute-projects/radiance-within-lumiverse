@@ -54,7 +54,7 @@ function write(key: string, value: string | null, origin?: string): void {
 const settings: Record<string, unknown> = {};
 const answers: Record<string, unknown> = {
   releaseStatus: { state: 'complete', ok: true, fieldsChecked: 9, failed: [], mode: 'release' }, presetEdited: false, publicContextStatus: null,
-  readActiveLore: { books: [] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }], useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
+  saveRecords: true, toast: true, readActiveLore: { books: [] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }], useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
 };
 const client: RadianceClient = {
   clientId,
@@ -66,6 +66,7 @@ const client: RadianceClient = {
   },
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
+    if (method === 'saveRecords' && records.hold) await new Promise<void>(done => { records.held.push(done); });
     if (method !== 'useRelease') return structuredClone(answers[method]) as any;
     // In this Lumiverse a preset's id is its name.
     const presetId = (args[0] as { name?: string }).name ?? chat.presetName!;
@@ -78,6 +79,10 @@ const client: RadianceClient = {
   onRefused: () => () => {},
   dispose() {},
 };
+/** `hold`: saveRecords waits in `held` until it is let go. */
+const records = { hold: false, held: [] as (() => void)[] };
+/** The chats opened by their route. */
+const opened: string[] = [];
 /** Lumiverse's part in choosing a preset. `bound`: the chat has one of its own. `hold`: the ones the backend is still adding until `held` lets them go. */
 const presets = { selected: [] as string[], bound: false, refuses: false, unheard: false, hold: [] as string[], held: [] as (() => void)[], timer: 0 };
 function usePreset(presetName: string): void {
@@ -87,7 +92,9 @@ const ctx: any = {
   ui: { showModal }, dom: { createSandboxFrame }, assets: { url: (path: string) => `/${path}` },
   host: { surfaces: {
     list: () => [{ kind: 'entity_action', id: 'switch_preset' }],
-    async invoke(_ref: unknown, { presetId }: { presetId: string }) {
+    async invoke(ref: { kind: string }, { presetId, chatId }: { presetId: string; chatId?: string }) {
+      // A route of Lumiverse's own: the other chat is open at once, its snapshot not yet.
+      if (ref.kind === 'route') { opened.push(chatId!); move(true); return; }
       if (presets.refuses) throw new Error('HOST_ACTION_UNAVAILABLE:entity_action:switch_preset');
       presets.selected.push(presetId);
       clearTimeout(presets.timer); // only the last choice is saved
@@ -110,7 +117,7 @@ function move(on: boolean): void {
 }
 
 const lab = {
-  move, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  move, opened, records, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
   hold: () => { held = []; },
   release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },

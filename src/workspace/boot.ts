@@ -29,13 +29,15 @@ const CALL_TIMEOUT = 60_000;
 const RECEIPTS = 'radiance-within:hud-receipt:';
 
 const post = (message: FromFrame) => window.spindleSandbox.postMessage(message);
-const waiting = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: number }>();
+const waiting = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: number | undefined }>();
 let calls = 0;
 
 function call(method: CallMethod, ...args: unknown[]): Promise<any> {
   const id = `ws-${++calls}`;
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => { waiting.delete(id); reject(new Error('Lumiverse did not answer. Try again in a moment.')); }, CALL_TIMEOUT);
+    // continueChat ends by itself, as each of its steps has a limit (src/frontend/next-chat.ts). Giving up here would
+    // tell of a failure while the new chat is still being made.
+    const timer = method === 'continueChat' ? undefined : window.setTimeout(() => { waiting.delete(id); reject(new Error('Lumiverse did not answer. Try again in a moment.')); }, CALL_TIMEOUT);
     waiting.set(id, { resolve, reject, timer });
     post({ type: 'ws:call', id, method, args });
   });

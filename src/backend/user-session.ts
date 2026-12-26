@@ -86,6 +86,8 @@ export class UserSession {
   /** Receipt folders that were read, or are being read. Whoever needs one waits for it, not only the first. */
   private folders = new Map<string, Promise<void>>();
   private presets = new Map<string, Promise<PresetInfo | null>>();
+  /** Chats that were deleted while this ran: nothing is saved for one any more. */
+  private gone = new Set<string>();
   private inbox: Promise<unknown> = Promise.resolve();
   private ready: Promise<void> | null = null;
   private settingsRev = 0;
@@ -343,6 +345,7 @@ export class UserSession {
     if (chat) chat.run(() => chat.settle(info, outcome, messageId)).catch(error => this.warn('Could not take in a reply', error));
   }
   async forgetChat(chatId: string): Promise<void> {
+    this.gone.add(chatId);
     this.running.delete(chatId);
     const chat = this.chats.get(chatId);
     this.chats.delete(chatId);
@@ -636,6 +639,27 @@ export class UserSession {
       this.post({ type: 'rw:reply', id, ok: true, value: value ?? null }, session);
     } catch (error) { this.post({ type: 'rw:reply', id, ok: false, error: error instanceof Error ? error.message : String(error) }, session); }
   }
+  /**
+   * The records of a chat that "Continue in a new chat" has just made, under the key it will be opened by. True once
+   * they are on disk. Otherwise nothing of them stays, as the page takes the chat away again.
+   */
+  private async saveRecords(chatId: unknown, text: unknown): Promise<boolean> {
+    if (typeof chatId !== 'string' || typeof text !== 'string' || text.length > MAX_VALUE) return false;
+    const context = await this.contextOf(chatId), scope = context && this.scopeOf(context);
+    if (!scope) return false;
+    await this.load([scope]);
+    if (this.gone.has(chatId)) return false;
+    this.writers.delete(scope);
+    this.commit(scope, text);
+    // Asked before anything is awaited, so that it is about this write.
+    if (!await this.files.written(scope)) {
+      if (!this.gone.has(chatId)) this.commit(scope, null);
+      return false;
+    }
+    this.loadedChat(chatId)?.core.changedOwner();
+    this.sendStore([scope]);
+    return true;
+  }
   private readonly calls: { [M in keyof BackendCalls]: (chat: ChatSession | null, ...args: BackendCalls[M]['args']) => Promise<BackendCalls[M]['result'] | null> } = {
     readActiveLore: async chat => chat ? readActiveLore(this.spindle, this.userId, chat.context, chat.mirror.chat) : { books: [] },
     useRelease: async (chat, options) => {
@@ -660,9 +684,10 @@ export class UserSession {
         if (!data.length || cards.length >= total) return cards;
       }
     },
+    saveRecords: async (_, records) => this.saveRecords(records?.chatId, records?.text),
     toast: async (_, notice) => {
       if (typeof notice?.text !== 'string' || !notice.text.trim()) return false;
-      this.toast(notice.text.slice(0, 1000), undefined, notice.kind === 'success' ? 'success' : 'warning');
+      this.toast(notice.text.slice(0, 1000), typeof notice.duration === 'number' ? notice.duration : undefined, notice.kind === 'success' ? 'success' : 'warning');
       return true;
     },
     missingPermissions: async () => (this.spindle.manifest.permissions ?? []).filter(permission => !this.spindle.permissions.has(permission)),

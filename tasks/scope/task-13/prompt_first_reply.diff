@@ -1,0 +1,12 @@
+--- baseline
++++ now
+@@ -7,7 +7,8 @@
+ [system]
+ <Player_Abilities>
+-No abilities of Ari are recorded yet. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down every ability Ari already has: each named spell, barrier, aura, blessing, curse, spirit contract, sword art or other combat technique, and each power unique to Ari, as the persona, the character card, the status block, the lore and the story so far give them. Where Ari cannot use one yet or has not noticed it, say so under Limitations. One Learned line each:
++No abilities of Ari are recorded yet. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down every ability Ari already has: each named spell, barrier, aura, blessing, curse, spirit contract, sword art or other combat technique, and each power unique to Ari, as the persona, the character card, the status block, the lore and the story so far give them. Where Ari cannot use one yet or has not noticed it, say so under Limitations. One Learned line each, and a Used line for one used in this reply:
+ <!--<Abilities_Update>
+ Learned: New ability | Type: Spell | Level: Novice | Does: what it does | Pros: what makes it strong | Drawbacks: where it falls short and what it takes from Ari | Cost: what it costs | Limitations: when it cannot be used | Known to: who already knows, or only Ari
++Used: Ability name | Seen by: names, or nobody | Why: what for and how it went
+ </Abilities_Update>-->
+ Fill in every part in a few words, from what the story and its lore say or clearly imply; leave out only what truly does not apply. If Ari truly has none, write only: No abilities. Never list an everyday skill (cooking, a language, fitness), a whole kind of magic (fire magic), a magic stat (gate, mana pool), another character's ability, what an item does, practice that has not worked yet, or a secret power unknown to both Ari and the status block. Later replies report only changes.

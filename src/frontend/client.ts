@@ -249,7 +249,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     onRefused(listener) { refusals.add(listener); return () => { refusals.delete(listener); }; },
     call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']> {
       if (disposed) return Promise.reject(new Error('Radiance Within is closed.'));
-      const id = `${clientId}:${++sent}`, limit = method === 'useRelease' || method === 'readActiveLore' ? SLOW_CALL_TIMEOUT : CALL_TIMEOUT;
+      const id = `${clientId}:${++sent}`, limit = method === 'useRelease' || method === 'readActiveLore' || method === 'saveRecords' ? SLOW_CALL_TIMEOUT : CALL_TIMEOUT;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { calls.delete(id); reject(new Error('Radiance Within did not answer in time.')); }, limit);
         calls.set(id, { resolve, reject, timer });

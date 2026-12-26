@@ -169,5 +169,5 @@ export function startBackend(spindle: SpindleAPI): Backend {
     for (const user of users.values()) user.startAgain();
   }));
 
-  return { users, dispose() { for (const stop of cleanup.splice(0)) stop(); intercepting?.(); } };
+  return { users, dispose() { for (const stop of cleanup.splice(0)) stop(); intercepting?.(); for (const user of users.values()) user.files.stop(); } };
 }
