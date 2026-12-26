@@ -11,7 +11,9 @@ const sent: FrontendMessage[] = [];
 const calls: { method: string; args: unknown[] }[] = [];
 const store = new Map<string, { value: string | null; rev: number; by?: string }>();
 const relays = new Set<(message: BackendMessage) => void>();
-let seq = 1, core: ViewCore, mute = false, answersAfter = 5;
+let seq = 1, core: ViewCore, mute = false;
+/** A line that is slower than any test: the backend's answers wait here until they are let go. */
+let held: (() => void)[] | null = null;
 // away: another chat is open and its snapshot is not in (client.ts).
 let away = false;
 const viewers = new Set<Parameters<ViewCore['onChange']>[0]>();
@@ -25,7 +27,7 @@ function send(message: FrontendMessage): void {
   if (message.type === 'rw:store-set' || message.type === 'rw:settings-patch') { message = { ...message, clientId }; core.take(message); }
   sent.push(message);
   if (mute) return;
-  setTimeout(() => {
+  const answer = () => {
     // Asked as the workspace of an unsaved chat opens: what stands here, once more.
     if (message.type === 'rw:hello') tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(core.snapshot), seq }, ask: message.ask });
     else if (message.type === 'rw:store-set') {
@@ -40,7 +42,8 @@ function send(message: FrontendMessage): void {
       Object.assign(settings, message.patch);
       tell({ type: 'rw:settings', seq: ++seq, settings: { ...settings } });
     }
-  }, answersAfter);
+  };
+  if (held) held.push(answer); else setTimeout(answer, 5);
 }
 function write(key: string, value: string | null, origin?: string): void {
   const rev = (store.get(key)?.rev ?? 0) + 1;
@@ -108,8 +111,8 @@ function move(on: boolean): void {
 const lab = {
   move, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
-  /** A slow line: how long the backend's answers take. */
-  slow: (ms: number) => { answersAfter = ms; },
+  hold: () => { held = []; },
+  release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },
   open: (page?: string) => openWorkspace(ctx, client, page),
   nextSeq: () => ++seq,
 };

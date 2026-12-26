@@ -292,11 +292,13 @@ await check('closing waits a moment for the last save, which a window opened aga
   await open('body');
   const toggle = () => frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
   const off = frame.getByText('Body State is off', { exact: true });
-  await page.evaluate(() => window.lab.slow(400));
+  await page.evaluate(() => window.lab.hold());
   await toggle();
+  await off.waitFor();
   await closeButton.click();
   await page.waitForTimeout(150);
   assert.equal(await page.locator('iframe').count(), 1, 'not before the answer');
+  await page.evaluate(() => window.lab.release());
   await gone();
   // No answer at all: it closes all the same, and the page still holds the save.
   await open('body');
@@ -318,12 +320,14 @@ await check('a save refused while the window closes keeps it open, and it says w
   await go('quests');
   await page.waitForTimeout(100);
   await page.evaluate(() => {
-    const { store, scope, slow } = window.lab, now = store.get(scope)!;
+    const { store, scope, hold } = window.lab, now = store.get(scope)!;
     store.set(scope, { value: now.value, rev: now.rev + 1 });
-    slow(400);
+    hold();
   });
   await frame.locator('[data-action="system:toggle"][data-system="quests"]').first().click();
   await closeButton.click();
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.lab.release());
   await frame.getByText('A newer workspace exists. Export this draft and reopen.').waitFor();
   await page.waitForTimeout(1200);
   assert.equal(await page.locator('iframe').count(), 1);
