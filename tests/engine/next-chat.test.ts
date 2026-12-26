@@ -260,7 +260,7 @@ describe('asked twice', () => {
     const second = ask(() => true);
     await table.play(chat, 'Go on.', REPLIES[2]!);
     release();
-    expect([await first, await second]).toEqual(['The new chat could not be saved. This chat is as it was.', 'Wait until the reply is finished.']);
+    expect([await first, await second]).toEqual(['The new chat could not be saved. This chat is as it was.', 'The new chat could not be saved. This chat is as it was.']);
     expect([...host.chats.keys()]).toEqual([chat]);
   });
 

@@ -115,7 +115,7 @@ export async function continueInNewChat({ ctx, client, state, count, wanted, clo
   const { chatId, characterId } = context;
   // Also when something was written, edited or deleted since: the new chat would not have it.
   const busy = () => !wanted() || client.core?.snapshot.context.chatId !== chatId || client.core.snapshot.generating || asIs(client) !== since;
-  if (busy()) throw new Error(BUSY);
+  if (busy()) throw new Error(client.core?.snapshot.generating ? BUSY : NOT_SAVED);
   // Our copy of the chat. Its numbers are the ones the records hold.
   const chat = core!.getContext().chat, from = startOf(chat, Math.max(1, count || 0)), length = chat.length;
   const startId = chat[from]?.lumiId;
