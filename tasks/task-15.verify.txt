@@ -30,3 +30,21 @@ Design choices:
 - Golden buttons no longer dim at all under the pointer; the star likewise (D-36; differs from the original).
 - Scrolling maps and file fields are always rebuilt; every other identical element is kept, so entrance animations no longer replay on it (owner).
 - Messages are only re-raised over a dialog or when not yet shown (owner).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 1c93451..9da4779 (by reading, without dist/; nothing run)
+
+Earlier concerns:
+1. Resolved. "Two off the number of patches" gives 54.
+2. Resolved. git revert is gone; the by-hand steps match what git grep shows, the leftovers are named, and the README sentence is covered.
+3. Resolved. box.showPopover is asked first, so matches(':popover-open') is not reached without the popover API.
+4. Resolved for the phone menu: inert is toggled in place, no style reads [inert]. Matching by position is left as it was, by choice.
+5. Resolved. .brand-tokens is always a new element.
+6. Resolved. The watch redraws drawer, window and dock; a redraw with the same content does nothing. The floating window still waits while a reply is being written, as before.
+7. Resolved. The frame makes the note from its own context, so the preset-changed redraw has the new one.
+
+Also: number fields with bad input are now cleared. Uncommitted: only the untracked preset file.
+Left over, not counted: the frame redraws for a preset change on name or active only (src/workspace/bridge.ts:69), so a preset that gains or loses its tags under the same name while the workspace is open no longer redraws the banner by itself. Very unlikely.
+
+New design choices: none that a user would notice.
