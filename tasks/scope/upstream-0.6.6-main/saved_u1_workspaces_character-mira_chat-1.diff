@@ -1,0 +1,7 @@
+--- baseline
++++ now
+@@ -152,3 +152,4 @@
+ <json>.value<json>.values.writing.ignore[]: empty
+ <json>.value<json>.values.writing.note: boolean
++<json>.value<json>.values.writing.own[]: empty
+ <json>.value<json>.values.writing.window: string

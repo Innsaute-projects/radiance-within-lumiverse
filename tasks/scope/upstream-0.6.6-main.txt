@@ -1,0 +1,103 @@
+# upstream-0.6.6-main: b1f6de2 against baseline (300516c)
+# source  package.json                                          |   2 +-
+# source  spindle.json                                          |   2 +-
+# source  src/workspace/bridge.ts                               |   2 +-
+# source  upstream/CHANGELOG.md                                 |  35 +++++
+# source  upstream/dev/browser-tests/checks.js                  |  37 ++++++
+# source  upstream/dev/docs/bonds.md                            |   3 +-
+# source  upstream/dev/docs/fame-infamy.md                      |   1 +
+# source  upstream/dev/docs/family-tree.md                      |   1 +
+# source  upstream/dev/docs/integration-contract.md             |   2 +-
+# source  upstream/dev/docs/npc-relationships.md                |   1 +
+# source  upstream/dev/docs/writing-check.md                    |   3 +
+# source  upstream/dev/host-tests/secret-witnesses.test.mjs     |  21 +++
+# source  upstream/dev/story-tests/building-track.test.mjs      |  22 ++++
+# source  upstream/dev/tests/blocks.test.mjs                    |  32 +++++
+# source  upstream/dev/tests/bonds.test.mjs                     |  31 ++++-
+# source  upstream/dev/tests/dialogue-palette.test.mjs          |  13 ++
+# source  upstream/dev/tests/fame-tracking.test.mjs             |  35 +++++
+# source  upstream/dev/tests/family-tracking.test.mjs           |  29 ++++
+# source  upstream/dev/tests/join-entries.test.mjs              | 228 ++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/layout-people.test.mjs             |   8 ++
+# source  upstream/dev/tests/loose-wording.test.mjs             | 247 ++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/notebook-tracking.test.mjs         |  74 +++++++++++
+# source  upstream/dev/tests/npc-relationships-refresh.test.mjs |  40 ++++++
+# source  upstream/dev/tests/relations-tracking.test.mjs        |  21 +++
+# source  upstream/dev/tests/rivals-tracking.test.mjs           |  24 ++++
+# source  upstream/dev/tests/seeds.test.mjs                     |  34 +++++
+# source  upstream/dev/tests/standing.test.mjs                  |   5 +
+# source  upstream/dev/tests/tracker-reading.test.mjs           |   2 +-
+# source  upstream/dev/tests/world-fixes.test.mjs               |   2 +-
+# source  upstream/dev/tests/writing-check.test.mjs             | 107 +++++++++++++++
+# source  upstream/host-state.js                                |   6 +-
+# source  upstream/host-world-card.js                           |  12 +-
+# source  upstream/index.js                                     |   2 +-
+# source  upstream/manifest.json                                |   2 +-
+# source  upstream/native-body.js                               |   8 +-
+# source  upstream/native-dialogue.js                           |  35 +++--
+# source  upstream/native-notebook.js                           |  12 +-
+# source  upstream/native-reputation.js                         |  14 +-
+# source  upstream/native-writing.js                            |  10 +-
+# source  upstream/preferences.js                               |   2 +-
+# source  upstream/ui/abilities-model.js                        | 222 ++++++++++++++++++++++++++-----
+# source  upstream/ui/body-tracking.js                          | 160 +++++++++++++++++-----
+# source  upstream/ui/bonds-model.js                            | 418 ++++++++++++++++++++++++++++++++++++++++++----------------
+# source  upstream/ui/bonds-panels.js                           |  47 +++++--
+# source  upstream/ui/building-floors.js                        |   7 +-
+# source  upstream/ui/building-people.js                        |  19 ++-
+# source  upstream/ui/building-track.js                         |  59 ++++++++-
+# source  upstream/ui/family-model.js                           |   3 +-
+# source  upstream/ui/family-tracking.js                        | 190 +++++++++++++++++++++-----
+# source  upstream/ui/family-tree.js                            |  37 +++++-
+# source  upstream/ui/index.html                                |   1 +
+# source  upstream/ui/join-entries.css                          |  22 ++++
+# source  upstream/ui/join-entries.js                           |  44 +++++++
+# source  upstream/ui/last-reply.js                             |   9 ++
+# source  upstream/ui/loose-lines.js                            |  58 ++++++++
+# source  upstream/ui/main.js                                   |   5 +-
+# source  upstream/ui/notebook-model.js                         | 134 ++++++++++++-------
+# source  upstream/ui/npc-relationship-model.js                 |  12 ++
+# source  upstream/ui/npc-relationships.css                     |   2 +-
+# source  upstream/ui/npc-relationships.js                      |  22 +++-
+# source  upstream/ui/own-phrases.js                            |  69 ++++++++++
+# source  upstream/ui/quest-tracking.js                         | 158 +++++++++++++++++-----
+# source  upstream/ui/relations-tracking.js                     |  99 +++++++++++---
+# source  upstream/ui/reply-panels.js                           |  84 +++++++++---
+# source  upstream/ui/reputation-model.js                       |   3 +-
+# source  upstream/ui/reputation-tracking.js                    | 185 +++++++++++++++++++++-----
+# source  upstream/ui/reputation.js                             |  48 +++++--
+# source  upstream/ui/rivals-tracking.js                        | 131 ++++++++++++++----
+# source  upstream/ui/seeds-model.js                            |  68 +++++++---
+# source  upstream/ui/standing.js                               |   8 ++
+# source  upstream/ui/story-due.js                              |   4 +-
+# source  upstream/ui/story-names.js                            |  36 ++++-
+# source  upstream/ui/story-panels.js                           |  19 ++-
+# source  upstream/ui/workspace-state.js                        |   2 +
+# source  upstream/ui/world-clock.js                            |  45 +++++++
+# source  upstream/ui/world-model.js                            | 221 +++++++++++++++++++++++++------
+# source  upstream/ui/writing-check-model.js                    | 141 +++++++++++++-------
+# source  upstream/ui/writing-check.css                         |   1 +
+# source  upstream/ui/writing-check.js                          |  51 +++++--
+message_to_the_backend_rw_store-set: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/message_to_the_backend_rw_store-set.diff
+message_to_the_page_rw_snapshot: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/message_to_the_page_rw_snapshot.diff
+message_to_the_page_rw_store: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/message_to_the_page_rw_store.diff
+prompt_after_a_change_on_the_page: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_after_a_change_on_the_page.diff
+prompt_branch: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_branch.diff
+prompt_continue: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_continue.diff
+prompt_first_reply: 9 lines came, 9 went   tasks/scope/upstream-0.6.6-main/prompt_first_reply.diff
+prompt_regenerate: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_regenerate.diff
+prompt_second_reply: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_second_reply.diff
+prompt_swipe: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_swipe.diff
+prompt_third_reply: 11 lines came, 11 went   tasks/scope/upstream-0.6.6-main/prompt_third_reply.diff
+saved_state_after_the_story: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/saved_state_after_the_story.diff
+saved_u1_workspaces_character-mira_chat-1: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/saved_u1_workspaces_character-mira_chat-1.diff
+saved_u1_workspaces_character-mira_chat-17: 1 lines came, 0 went   tasks/scope/upstream-0.6.6-main/saved_u1_workspaces_character-mira_chat-17.diff
+workspace_desktop_bonds: 4 lines came, 2 went   tasks/scope/upstream-0.6.6-main/workspace_desktop_bonds.diff
+workspace_desktop_family: 18 lines came, 17 went   tasks/scope/upstream-0.6.6-main/workspace_desktop_family.diff
+workspace_desktop_relationships: 48 lines came, 45 went   tasks/scope/upstream-0.6.6-main/workspace_desktop_relationships.diff
+workspace_desktop_writing: 53 lines came, 41 went   tasks/scope/upstream-0.6.6-main/workspace_desktop_writing.diff
+workspace_phone_bonds: 4 lines came, 2 went   tasks/scope/upstream-0.6.6-main/workspace_phone_bonds.diff
+workspace_phone_family: 5 lines came, 4 went   tasks/scope/upstream-0.6.6-main/workspace_phone_family.diff
+workspace_phone_relationships: 48 lines came, 45 went   tasks/scope/upstream-0.6.6-main/workspace_phone_relationships.diff
+workspace_phone_writing: 83 lines came, 71 went   tasks/scope/upstream-0.6.6-main/workspace_phone_writing.diff
+CHANGED 22 areas

@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -161,4 +161,5 @@
+ snapshot.fresh<json>.values.writing.ignore[]: empty
+ snapshot.fresh<json>.values.writing.note: boolean
++snapshot.fresh<json>.values.writing.own[]: empty
+ snapshot.fresh<json>.values.writing.window: string
+ snapshot.generating: boolean

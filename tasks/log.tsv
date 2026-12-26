@@ -206,3 +206,4 @@
 2026-12-26 15:34:31	orch	note	0.3.0 checked: --browsers passed on b0f0535, --e2e PASS on 300516c, seams PASS, scope only the original's Abilities change (10 areas); baseline 7832527 (now baseline-v9) -> 300516c, while the 0.6.6 agent runs, so that its comparison shows its own changes only
 2026-12-26 15:42:53	14	verify	CONCERNS 3
 2026-12-26 15:44:04	14	done	0.6.6 (0.4.0): concerns 1 (approval lines) settled by docs/UPDATING.md, which now says so and CLAUDE.md with it; 2 tested (bonds.test.ts, workspace/browser.ts); 3 corrected
+2026-12-26 15:55:17	orch	note	0.4.0 (the original's 0.6.6): check --browsers --e2e PASS in one run on b1f6de2, seams PASS, scope 22 areas, all the original's; baseline 300516c (now baseline-v10) -> b1f6de2; scan of the unpushed commits clean
