@@ -7,11 +7,28 @@ Character State in the World State window by choice, dialogue colors in it, peop
 much more.
 
 - Three presets: Radiant Rays V3.4 is new. The Preset page offers all of them, each with "Use this preset".
-- A finished reply keeps its Character State bar while the next one is written, after an empty send and in groups too.
+- The Character State bar of the last reply closes when the first words of the next one appear, as in the original.
 - World State keeps still during a reply only with "Open in the Background" on, as in the original.
 - Restoring an edited preset restores the one in use, and the page follows a preset that is changed elsewhere.
 - A preset that did not take effect is called bound only when it is.
-- Tested in groups and with two accounts on one server.
+- Tested in groups, with two accounts on one server, and in Firefox and WebKit.
+
+**After updating:** an admin allows the new permission `regex_scripts` once. If you added a preset with an earlier version, press
+"Use this preset" once: it moves a card's post-history instructions to their right place.
+
+Fixed, against the first version:
+
+- **Hidden text.** What is hidden on the page stays hidden when the extension is updated or switched off. A regex script keeps hidden
+  blocks out of Lumiverse's long-term memory; for older chats see "How it treats your chats" in the README.
+- **Switching chats.** The old story is gone at once, so an edit can no longer land in the wrong chat. A chat is loaded once, not two or
+  three times.
+- **Saving.** What you change while the connection is down is kept and sent afterwards. A workspace opened again shows your latest save.
+  A save that is refused is told, also after the workspace is closed. Of two devices that change a setting, the newer choice wins.
+- **Chats that were never saved** keep their settings while open, and take the newest ones when they or their workspace are opened.
+- **Prompt.** Macros in your own blocks are filled. A card's post-history instructions stand right after the chat. No more false warnings
+  about missing sections with "Use system prompt" off, or when a profile switches Dialogue Colors off.
+- **An open page** goes on after the extension restarts, and follows preset bindings, connections and the theme by itself.
+- Update receipts are no longer missing after a restart or in branches, and a requested update shows in the open workspace.
 
 ## 0.1.0
 
