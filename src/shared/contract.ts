@@ -215,7 +215,7 @@ export interface ViewCoreOptions {
 /** What the frontend modules work with (src/frontend/client.ts). */
 export interface RadianceClient {
   readonly clientId: string;
-  /** Null until the first snapshot came. */
+  /** Null until the snapshot of the open chat came: at the start, and again from a change of chat until then. */
   readonly core: ViewCore | null;
   onChange: ViewCore['onChange'];
   call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']>;

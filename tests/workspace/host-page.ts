@@ -12,6 +12,9 @@ const calls: { method: string; args: unknown[] }[] = [];
 const store = new Map<string, { value: string | null; rev: number; by?: string }>();
 const relays = new Set<(message: BackendMessage) => void>();
 let seq = 1, core: ViewCore, mute = false;
+// away: another chat is open and its snapshot is not in (client.ts).
+let away = false;
+const viewers = new Set<Parameters<ViewCore['onChange']>[0]>();
 
 function tell(message: BackendMessage): void {
   core.apply(message);
@@ -49,8 +52,12 @@ const answers: Record<string, unknown> = {
 };
 const client: RadianceClient = {
   clientId,
-  get core() { return core; },
-  onChange: listener => core.onChange(listener),
+  get core() { return away ? null : core; },
+  onChange(listener) {
+    viewers.add(listener);
+    const stop = core.onChange(what => { if (!away) listener(what); });
+    return () => { viewers.delete(listener); stop(); };
+  },
   call: async (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
     if (method !== 'useRelease') return structuredClone(answers[method]) as any;
@@ -88,8 +95,14 @@ function start(first: Snapshot): void {
 }
 start(snapshot());
 
+/** Another chat is opened, and later its snapshot is in. */
+function move(on: boolean): void {
+  away = on;
+  for (const listener of [...viewers]) listener('chat');
+}
+
 const lab = {
-  sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
+  move, sent, calls, store, scope, answers, presets, usePreset, tell, write, start, snapshot, chat, noChat, messages, core: () => core,
   mute: (on: boolean) => { mute = on; },
   open: (page?: string) => openWorkspace(ctx, client, page),
   nextSeq: () => ++seq,

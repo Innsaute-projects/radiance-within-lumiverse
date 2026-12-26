@@ -635,6 +635,18 @@ await check('a question of the workspace that was lost is said again once the pa
   assert.equal(asked[0], asked[1], 'under the same name');
 });
 
+await check('another chat closes the workspace at once, and one asked for meanwhile waits for it', async ({ page, frame, open, press, status, gone }) => {
+  await open('world');
+  await page.evaluate(() => window.lab.move(true));
+  await gone();
+  await press();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('iframe').count(), 0);
+  assert.equal(await status.innerText(), 'Opening workspace…');
+  await page.evaluate(() => window.lab.move(false));
+  await frame.locator('.app-shell').waitFor();
+});
+
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await open('family');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.getByText('Add picture', { exact: true }).click()]);

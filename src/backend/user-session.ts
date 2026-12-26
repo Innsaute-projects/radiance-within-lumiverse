@@ -281,7 +281,13 @@ export class UserSession {
   /** A name, a persona or a preset changed somewhere: every open chat looks again. */
   contextChanged(): void {
     for (const chat of this.chats.values()) chat.refreshSoon();
-    for (const page of this.pages.values()) if (page.chatId === null) void this.show(page.asked, page.session, undefined).catch(error => this.warn('Could not look again', error));
+    for (const page of this.pages.values()) {
+      if (page.chatId !== null) continue;
+      // A question for a chat that is being read answers it: this one must not take its place with no chat.
+      const open = this.asks.get(page.session ?? '');
+      if (open && open.chatId !== page.asked) continue;
+      void this.show(page.asked, page.session, open?.id).catch(error => this.warn('Could not look again', error));
+    }
   }
 
   // ---------------------------------------------------------------- pages --
@@ -392,7 +398,7 @@ export class UserSession {
   private async show(chatId: string | null, session: string | undefined, ask: string | undefined, client?: string): Promise<void> {
     const id = session ?? '', mine: Ask = { id: ask, chatId, reading: true };
     this.asks.set(id, mine);
-    try { await this.read(chatId, session, () => this.asks.get(id) === mine, { client }); }
+    try { await this.read(chatId, session, () => this.asks.get(id) === mine, { client, ask }); }
     catch (error) { if (this.asks.get(id) === mine) this.asks.delete(id); throw error; }
     finally { mine.reading = false; }
   }
@@ -430,7 +436,7 @@ export class UserSession {
     if (chat.core.freshText() === before) return;
     for (const other of this.showing(chat.chatId)) if (other.session !== session) await this.sendSnapshot(other, chat);
   }
-  /** wanted: false once the page has asked something else, or is gone. ask: only for the workspace's question. */
+  /** wanted: false once the page has asked something else, or is gone. ask: the question this answers. */
   private async read(chatId: string | null, session: string | undefined, wanted: () => boolean, { client, opening = false, ask }: { client?: string; opening?: boolean; ask?: string }): Promise<void> {
     // What the page wrote before it asked is part of the answer.
     await this.inbox;
@@ -498,6 +504,7 @@ export class UserSession {
       const whole = inbox.take(message);
       if (whole && whole.type !== 'rw:part') this.receive(whole, session);
     } else if (message.type === 'rw:hello') this.hello(message, session);
+    else if (message.type === 'rw:context-changed') this.contextChanged();
     // Writes keep their order.
     else if (message.type === 'rw:store-set') this.inbox = this.inbox.then(() => this.storeSet(message, session)).catch(fail);
     else if (message.type === 'rw:settings-patch') this.inbox = this.inbox.then(() => this.settingsPatch(message.patch)).catch(fail);

@@ -79,7 +79,6 @@ async function secondLab(owner: Lab): Promise<Lab> {
 const first = await connectLab(), alder = await account('ALDER', 'Kai', first), birch = await account('BIRCH', 'Juno', await secondLab(first));
 const both = [alder, birch] as const, other = (one: Account) => one === alder ? birch : alder;
 const each = <T>(run: (one: Account) => Promise<T>): Promise<[T, T]> => Promise.all([run(alder), run(birch)]);
-const known: string[] = [];
 let problems: string[] = [], failed = 0;
 
 async function visit(one: Account) {
@@ -94,13 +93,6 @@ async function visit(one: Account) {
   return {
     one, page, context, frame,
     bars: page.locator('.radiance-cstate'), hud: page.locator('#radiance-hud-window:not(.is-docked)'), dock: page.locator('#radiance-hud-window.is-docked'),
-    /** The messages on the page in their order, each with what its bar says, or null without one. */
-    barred: (): Promise<{ id: string; bar: string | null }[]> => page.evaluate(() => {
-      // A message's row and its bubble may both carry its id: the row comes first, and the bar stands in it.
-      const rows = new Map<string, Element>();
-      for (const node of document.querySelectorAll<HTMLElement>('[data-message-id]')) if (!rows.has(node.dataset.messageId!)) rows.set(node.dataset.messageId!, node);
-      return [...rows].map(([id, row]) => ({ id, bar: [...row.querySelectorAll('*')].map(node => node.shadowRoot?.querySelector<HTMLElement>('.radiance-cstate')?.innerText).find(text => text !== undefined) ?? null }));
-    }),
     shot: async (name: string) => { await page.waitForTimeout(400); await page.screenshot({ path: join(shots, `${name}-${one.word}.png`) }); },
     async go(chatId: string) { await page.goto(`${URL_BASE}/chat/${chatId}`); await input.locator('textarea').waitFor(); await page.locator('[data-component$="Message"]').first().waitFor(); await page.waitForTimeout(1200); },
     async say(text: string) { await input.locator('textarea').fill(text); await input.locator('button[title*="end" i][title*="message" i], button[aria-label*="send" i]').first().click(); },
@@ -361,34 +353,15 @@ async function goOn(a: Visit, b: Visit, clock: [string, string], name: string) {
   }
 }
 const showsReply = async (at: Visit, name: string) => assert.match(await at.bars.last().innerText(), new RegExp(`${at.one.word} ${name}`), `the newest bar on the page of ${at.one.word} is not the one of the newest reply`);
-/**
- * A bug that is reported and not fixed yet: the page is never told that its backend began anew, and asks for nothing. It is said and
- * not counted, but only as it was reported: the new reply is on the page without a bar, and the bars before it are what they were.
- */
-async function goneStale(at: Visit, before: Awaited<ReturnType<Visit['barred']>>, name: string) {
-  const { one } = at, reply = await one.lab.lastReply(chats.get(one)!), now = await at.barred(), row = now.find(({ id }) => id === reply.id);
-  assert.ok(row, `${one.word}: the new reply is on the page`);
-  assert.ok(!row.bar?.includes(`${one.word} ${name}`), `${one.word}: the open page is fixed: make this an ordinary check`);
-  assert.equal(row.bar, null, `${one.word}: the new reply has a bar, but not its own`);
-  // Lumiverse takes messages that are far up off the page.
-  const older = now.slice(0, now.indexOf(row)), same = before.filter(({ id }) => older.some(message => message.id === id));
-  assert.ok(same.some(({ bar }) => bar?.includes(`${one.word} friends`)), `${one.word}: an open bar from before is still there`);
-  assert.deepEqual(older.filter(({ id }) => same.some(message => message.id === id)), same, `${one.word}: the older bars are as they were`);
-  assert.deepEqual(older.filter(({ id, bar }) => bar !== null && !same.some(message => message.id === id)), [], `${one.word}: no other bar came`);
-  known.push(`${one.word}: an open page goes stale when only the extension restarts`);
-  console.log(`known: ${known.at(-1)}`);
-}
 const extension = async () => (await alder.lab.request<{ extensions: any[] }>('GET', '/spindle')).extensions.find(item => item.identifier === 'radiance_within');
 await check('the extension restarts under both', async (a, b) => {
   await Promise.all([a, b].map(at => at.go(chats.get(at.one)!)));
-  const before = await Promise.all([a, b].map(at => at.barred()));
   await alder.lab.request('POST', `/spindle/${(await extension()).id}/restart`);
   for (let n = 0; (await extension()).status !== 'running'; n++) { assert.ok(n < 60, 'it runs again'); await Bun.sleep(500); }
   await a.page.waitForTimeout(4000);
   await goOn(a, b, ['08:08', '20:20'], 'after a restart');
-  // Each page by itself: one that is as reported says nothing of the other.
-  const judged = await Promise.allSettled([a, b].map((at, n) => goneStale(at, before[n]!, 'after a restart')));
-  assert.deepEqual(judged.flatMap(result => result.status === 'rejected' ? [String(result.reason?.message ?? result.reason)] : []), []);
+  // The pages stood open: they heard that the extension began anew and asked it.
+  for (const at of [a, b]) await showsReply(at, 'after a restart');
   await Promise.all([a, b].map(async at => { await at.go(chats.get(at.one)!); await showsReply(at, 'after a restart'); await at.shot('after-a-restart'); }));
 });
 
@@ -431,6 +404,5 @@ for (const one of both) {
 }
 await browser.close();
 for (const { lab } of both) lab.close();
-if (known.length) console.log(`${known.length} known, not counted as failed: ${known.join('; ')}`);
 console.log(failed ? `${failed} failed` : 'All passed');
 process.exit(failed ? 1 : 0);

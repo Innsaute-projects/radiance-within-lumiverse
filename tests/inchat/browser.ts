@@ -724,6 +724,29 @@ await check('Open in the Background', async ({ page, start, shot, hud, dock, edg
   assert.equal(await dock.count(), 0);
 });
 
+await check('another chat closes the window and the menu at once, and the dock waits empty for its story', async ({ page, start, hud, dock, shot, pause, press }) => {
+  await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
+  await dock.locator('.rp-tab').first().waitFor();
+  await page.locator('#radiance-within-hud-button').click();
+  await hud.locator('.rp-tab').first().waitFor();
+  await press('#radiance-within-quick-button');
+  const menu = page.locator('#radiance-quick-menu');
+  await menu.waitFor();
+  // The page hears of the move before the backend has the new chat.
+  await page.evaluate(() => { const { back, chatView } = window.rwLab; back.leave(); chatView.show([]); });
+  await pause();
+  assert.deepEqual([await hud.count(), await menu.count(), await page.locator('.radiance-cstate').count()], [0, 0, 0]);
+  assert.match(await dock.innerText(), /Open a chat to see its World State\./);
+  await shot('dock-between-chats');
+  // Opened during the wait, the window is the new chat's and stays.
+  await page.locator('#radiance-within-hud-button').click();
+  await pause();
+  await page.evaluate(() => { const { back, chatView, story } = window.rwLab; back.open({ chatId: 'chat-2' }, story.story()); chatView.show(back.chat()); });
+  await pause(300);
+  assert.equal(await hud.count(), 1);
+  assert.match(await hud.innerText(), /23:05/);
+});
+
 // ----------------------------------------------------------------- the veil --
 const SECRET = 'Tomas sold the caravan’s route';
 const VARIANTS: Record<string, string> = {

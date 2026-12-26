@@ -8,7 +8,9 @@ export function backend(change: Partial<Snapshot> = {}) {
   const listeners = new Set<(what: any) => void>(), relays = new Set<(message: BackendMessage) => void>();
   const snapshot: Snapshot = { protocol: 1, version: 'test', seq: 1, context: { ...chat }, messages: story(), store: saved(), settings: {}, generating: false, ...change };
   const answers: Record<string, unknown> = { useRelease: { state: 'selected', presetId: 'preset-rw' }, missingPermissions: [], toast: true };
-  let core: ViewCore | null = null, seq = 1;
+  // away: another chat is open and its snapshot is not in (client.ts).
+  let core: ViewCore | null = null, seq = 1, away = false;
+  const all = (what: any) => { for (const listener of listeners) listener(what); };
   const send = (message: FrontendMessage) => {
     sent.push(message);
     // The backend confirms settings; the store is not written here.
@@ -16,13 +18,13 @@ export function backend(change: Partial<Snapshot> = {}) {
   };
   function connect() {
     core = createViewCore(snapshot, { clientId: 'page', send });
-    core.onChange(what => { for (const listener of listeners) listener(what); });
-    for (const listener of listeners) listener('chat');
+    core.onChange(what => { if (!away) all(what); });
+    all('chat');
   }
   // In the order of client.ts: the core knows it first.
   function tell(message: BackendMessage) { core!.apply(message); for (const relay of relays) relay(message); }
   const client: RadianceClient = {
-    clientId: 'page', get core() { return core; }, send, dispose() {},
+    clientId: 'page', get core() { return away ? null : core; }, send, dispose() {},
     onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
     call: async (method: string, ...args: unknown[]) => { calls.push({ method, args }); if (!(method in answers)) throw new Error(`No answer for ${method}`); return structuredClone(answers[method]) as any; },
@@ -37,7 +39,12 @@ export function backend(change: Partial<Snapshot> = {}) {
       tell({ type: 'rw:generating', chatId: core!.snapshot.context.chatId!, generating, generationType, ...(generating ? { writing } : {}) });
     },
     context(patch: Partial<ChatContext>) { const context = { ...core!.snapshot.context, ...patch }; tell({ type: 'rw:context', chatId: context.chatId, seq: ++seq, context }); },
-    open(patch: Partial<ChatContext>, messages: StMessage[]) { tell({ type: 'rw:snapshot', snapshot: { ...core!.snapshot, seq: ++seq, context: { ...core!.snapshot.context, ...patch }, messages } }); },
+    /** Another chat is opened: until open() brings its snapshot there is no core. */
+    leave() { away = true; all('chat'); },
+    open(patch: Partial<ChatContext>, messages: StMessage[]) {
+      tell({ type: 'rw:snapshot', snapshot: { ...core!.snapshot, seq: ++seq, context: { ...core!.snapshot.context, ...patch }, messages } });
+      if (away) { away = false; all('chat'); }
+    },
     store(entries: StoreEntry[]) { tell({ type: 'rw:store', seq: ++seq, entries }); },
     settings(settings: Record<string, unknown>) { tell({ type: 'rw:settings', seq: ++seq, settings }); },
   };

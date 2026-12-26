@@ -15,8 +15,10 @@ const SAVE_PATIENCE = 30_000;
 /** A long message begins again when not one of its parts is answered for this long: the backend was restarted. */
 const PART_PATIENCE = 120_000;
 type Save = Extract<FrontendMessage, { type: 'rw:store-set' }>;
-/** Settings a snapshot depends on. Lumiverse tells extensions' backends about none of them. */
-const WATCHED = ['activeChatId', 'activePersonaId', 'activeLoomPresetId'];
+/** What a chat runs with. Lumiverse tells extensions' backends about none of these choices. */
+const CHOICES = ['activePersonaId', 'activeLoomPresetId', 'activeProfileId'];
+/** Lumiverse fades a changed theme's colors in over 280 ms. */
+const THEME_SETTLED = 350;
 
 /** Whether the page behind the story is a light one; dialogue colors have to be readable on it. */
 function lightPage(): boolean | null {
@@ -35,10 +37,13 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   const changes = new Set<(what: ViewChange) => void>(), relays = new Set<(message: BackendMessage) => void>(), cleanup: (() => void)[] = [];
   const calls = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   let core: ViewCore | null = null, disposed = false, sent = 0;
+  // Another chat is open than the one the core holds: until its snapshot is in there is no core for anyone else, so
+  // that nothing is read from, or written into, the old story.
+  let away = true;
   let soon: ReturnType<typeof setTimeout> | null = null, again: ReturnType<typeof setTimeout> | null = null, tries = 0, waiting = false;
   /** The question that is open, and the chat it is about. */
   let ask = { id: '', chatId: null as string | null }, asks = 0;
-  let toldLight: boolean | null = null;
+  let toldLight: boolean | null = null, themed: ReturnType<typeof setTimeout> | null = null;
 
   const each = <T>(listeners: Set<(value: T) => void>, value: T) => { for (const listener of [...listeners]) try { listener(value); } catch (error) { console.error('[Radiance Within]', error); } };
   const put = (message: FrontendMessage) => { if (!disposed) try { ctx.sendToBackend(message); } catch (error) { console.warn('[Radiance Within] Could not reach the backend.', error); } };
@@ -46,6 +51,9 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   /** Everything to the backend goes through here, the frame's messages too. */
   function post(message: FrontendMessage): void {
     if (disposed) return;
+    // The frame's own question after a gap in its numbering: the page asks, and passes the answer on to the frame.
+    // The one of the workspace opening is a question of its own.
+    if (message.type === 'rw:hello' && message.clientId !== clientId && !message.opening) { if (!waiting) helloSoon(); return; }
     if (message.type === 'rw:store-set') {
       expect(message);
       // Of several saves that wait for a slow line only the last one counts.
@@ -83,6 +91,8 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     }
   }
   const openChat = () => { try { return ctx.getActiveChat().chatId || null; } catch { return null; } };
+  /** The chat last heard of here, which is not the core's while its snapshot is on the way. */
+  let here = openChat();
 
   /** repeat: the same question once more, for a backend that may not have heard it. */
   function hello(repeat = false): void {
@@ -121,58 +131,79 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     if (message.type === 'rw:snapshot') settleSaves(message.snapshot);
   }
   function deliver(message: BackendMessage): void {
-    if (message.type === 'rw:snapshot') {
-      waiting = false; tries = 0;
-      if (again) { clearTimeout(again); again = null; }
-      if (core) core.apply(message);
-      else {
-        core = createViewCore(message.snapshot, { clientId, send: post });
-        core.onChange(what => each(changes, what));
-        each(changes, 'chat');
-      }
-      // The person may have moved on while this was on its way.
-      if (core.snapshot.context.chatId !== openChat() && (openChat() !== null || message.snapshot.context.chatId !== null)) helloAfterMove(message.snapshot.context.chatId);
-      const light = lightPage();
-      if (light !== null && light !== toldLight) {
-        toldLight = light;
-        if ((core.snapshot.settings.lightPage === true) !== light) post({ type: 'rw:settings-patch', clientId, patch: { lightPage: light } });
-      }
-    } else if (message.type === 'rw:reply') {
+    if (message.type === 'rw:snapshot') takeSnapshot(message);
+    else if (message.type === 'rw:reply') {
       const call = calls.get(message.id);
       if (call) { calls.delete(message.id); clearTimeout(call.timer); if (message.ok) call.resolve(message.value); else call.reject(new Error(message.error)); }
     } else if (core && !core.apply(message) && !waiting) helloSoon();
     each(relays, message);
   }
-  // Asked once per open chat: a chat the backend cannot read keeps answering "none".
-  let askedFor: string | null | undefined;
-  function helloAfterMove(got: string | null): void {
-    const wanted = openChat();
-    if (got === null && askedFor === wanted) return;
-    askedFor = wanted;
-    helloSoon();
+  function takeSnapshot(message: Extract<BackendMessage, { type: 'rw:snapshot' }>): void {
+    // A chat the backend cannot read is answered with "no chat", which is told from another one's by the question.
+    const mine = message.snapshot.context.chatId === here || (message.ask !== undefined && message.ask === ask.id && ask.chatId === here);
+    // For a chat that was left while this was on its way: it carries the numbering and is taken in, and nobody is
+    // told. The question for the chat that is open is out already.
+    if (mine) {
+      waiting = false; tries = 0;
+      if (again) { clearTimeout(again); again = null; }
+    }
+    if (core) core.apply(message);
+    else {
+      core = createViewCore(message.snapshot, { clientId, send: post });
+      core.onChange(what => { if (!away) each(changes, what); });
+    }
+    if (!mine) return;
+    if (away) { away = false; each(changes, 'chat'); }
+    tellLight();
+  }
+  /** Dialogue colors are worked out in the backend, which cannot see the page. */
+  function tellLight(): void {
+    if (!core || away) return;
+    const light = lightPage();
+    if (light === null || light === toldLight) return;
+    toldLight = light;
+    if ((core.snapshot.settings.lightPage === true) !== light) post({ type: 'rw:settings-patch', clientId, patch: { lightPage: light } });
   }
 
   cleanup.push(ctx.onBackendMessage(payload => {
     if (payload && typeof payload === 'object' && typeof (payload as any).type === 'string' && (payload as any).type.startsWith('rw:')) received(payload as BackendMessage);
   }));
   const on = (event: string, handler: (payload: any) => void) => { try { cleanup.push(ctx.events.on(event, handler)); } catch { /* This host does not have it. */ } };
-  const moved = () => { askedFor = undefined; helloSoon(); };
-  // What was on its way when the connection broke is lost.
-  on('CONNECTED', () => { sender.restart(); moved(); });
-  on('CHAT_SWITCHED', moved);
-  // Said once the choice is saved, so the backend reads the new one.
-  on('SETTINGS_UPDATED', payload => { if (WATCHED.includes(payload?.key) || Array.isArray(payload?.keys) && payload.keys.some((key: string) => WATCHED.includes(key))) moved(); });
-  // The page knows of another chat before it is saved.
+  // The backend may know nothing of this page any more, under a new name of its questions: the same one would not be
+  // answered twice. What was on its way is lost with a broken connection.
+  const lost = () => { sender.restart(); helloSoon(); };
+  // The socket says it once when it opens, and again when the server has signed it in.
+  on('CONNECTED', payload => { if (payload?.userId) lost(); });
+  on('SPINDLE_EXTENSION_LOADED', payload => { if (payload?.extensionId === ctx.host.extensionInstallationId) lost(); });
+  // The chat is the same, but who or what it runs with may be another one. The backend answers by what differs.
+  const chosen = () => post({ type: 'rw:context-changed', clientId });
+  on('SETTINGS_UPDATED', payload => { if (CHOICES.includes(payload?.key) || Array.isArray(payload?.keys) && payload.keys.some((key: string) => CHOICES.includes(key))) chosen(); });
+  // A binding of a preset to a chat, a character, a persona or a connection; the other keys never change which one is used.
+  on('PRESET_PROFILE_CHANGED', payload => { if (String(payload?.key).startsWith('presetProfile:')) chosen(); });
+  // The page knows of another chat before it is saved, and tells it again once its character is known. The settings
+  // and the event that follow the save go to every device of the account, and say nothing this did not.
   try {
-    const stop = ctx.state?.subscribe<{ chatId: string | null } | null>('chat.active', value => { if ((value?.chatId || null) !== (core?.snapshot.context.chatId ?? null)) moved(); });
+    const stop = ctx.state?.subscribe<{ chatId: string | null } | null>('chat.active', () => {
+      const now = openChat();
+      if (now === here) return;
+      here = now; away = true;
+      each(changes, 'chat');
+      helloSoon();
+    });
     if (stop) cleanup.push(stop);
-  } catch { /* The events above still tell. */ }
+  } catch { /* Without it a move goes unnoticed; the oldest Lumiverse this needs has it. */ }
+  // A theme's colors are written on the root element, which a character's or an extension's theme can change too.
+  if (typeof MutationObserver === 'function' && typeof document === 'object') {
+    const watcher = new MutationObserver(() => { themed ??= setTimeout(() => { themed = null; tellLight(); }, THEME_SETTLED); });
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme-mode', 'style'] });
+    cleanup.push(() => watcher.disconnect());
+  }
 
   hello();
 
   return {
     clientId,
-    get core() { return core; },
+    get core() { return away ? null : core; },
     onChange(listener) { changes.add(listener); return () => { changes.delete(listener); }; },
     onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
     send: post,
@@ -191,6 +222,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
       for (const stop of cleanup.splice(0)) try { stop(); } catch { /* The page is going away. */ }
       if (soon) clearTimeout(soon);
       if (again) clearTimeout(again);
+      if (themed) clearTimeout(themed);
       sender.clear();
       for (const { timer } of saves.values()) if (timer) clearTimeout(timer);
       saves.clear();

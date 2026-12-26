@@ -66,7 +66,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     const services: FrameServices = { readers, memory, view: panelView(), openPage: page => openPage(page, buttons.world()), turnOn };
     const world = later(createWorldWindow(ctx, services, {
       toggled() { dock.place(); buttons.worldShown(world.isOpen); },
-      docked: () => client.core?.dock()?.on === true,
+      docked: (): boolean => dock.on,
       button: () => buttons.world(),
     }));
     const dock = later(createDock(ctx, client, layer, services, world));
@@ -78,28 +78,37 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     // everything is saved again. The words are upstream's.
     let unsavedSaid = false;
     cleanups.push(client.onBackendMessage(() => queueMicrotask(() => {
+      if (!client.core) return;
       const unsaved = !!client.core?.snapshot.unsaved?.length;
       if (unsaved && !unsavedSaid && !workspaceOpen()) void client.call('toast', { kind: 'warning', text: 'Your latest changes could not be saved. Export a copy in Settings to keep them.' }).catch(() => {});
       unsavedSaid = unsaved;
     })));
 
-    let chat = readers.chatId(), scope = client.core?.currentScope() ?? null;
+    let chat = readers.chatId(), scope = client.core?.currentScope() ?? null, left = false;
+    /** The window and the menu close, and the dock and the bars forget what they showed. */
+    function leave() {
+      buttons.closeMenu({ focus: false });
+      world.close({ focus: false });
+      dock.chatChanged();
+    }
     cleanups.push(client.onChange(what => {
-      if (what === 'chat' || what === 'context') {
+      // Another chat is open and its story is not here yet (upstream changedOwner: it closes at once).
+      if (what === 'chat' && !client.core) {
+        left = true;
+        leave();
+        bars.chatChanged();
+      } else if (what === 'chat' || what === 'context') {
         const now = readers.chatId(), owner = client.core?.currentScope() ?? null;
         list.find();
         if (now !== chat) { chat = now; bars.chatChanged(); }
-        // Another chat, or another persona in it: the window and the menu close, and the dock shows the new one.
-        if (owner !== scope) {
-          scope = owner;
-          buttons.closeMenu({ focus: false });
-          world.close({ focus: false });
-          dock.chatChanged();
-        }
+        // Another chat, or another persona in it. What was opened while the chat was on its way is the new chat's.
+        if (owner !== scope && !left) leave();
+        scope = owner; left = false;
       }
       // The first snapshot, and every settings change, may bring the dock.
       if (what !== 'messages' && what !== 'generating') { dock.place(); drawer.refresh(); }
-      dialogue.refresh(); world.refresh(what === 'settings'); dock.refresh(); bars.refresh();
+      // A window opened during the wait draws the chat as it comes, also one that is writing a reply.
+      dialogue.refresh(); world.refresh(what === 'settings' || what === 'chat'); dock.refresh(); bars.refresh();
     }));
     dock.place();
     return teardown;
