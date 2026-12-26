@@ -93,7 +93,8 @@ export class UserSession {
   /** The client that made that change. In memory only: after a restart the times decide for everybody. */
   private changedBy = new Map<string, string>();
   private timesRev = 0;
-  private memoryGuard: Promise<void> | null = null;
+  /** The one try to see to the memory's script: whether it went through. */
+  private memoryGuard: Promise<boolean> | null = null;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
@@ -185,16 +186,16 @@ export class UserSession {
   }
 
   /**
-   * Keeps the hidden blocks out of Lumiverse's memory (memory-script.ts). Once for each start of the extension, and only
-   * called while a Radiance Within preset is in use. Nothing waits for it.
+   * Keeps the hidden blocks out of Lumiverse's memory (memory-script.ts). Once for each start of the extension, also when it
+   * fails: what was refused is not asked again with every reply. Only called while a Radiance Within preset is in use, and
+   * nothing waits for it.
    */
   guardMemory(): void {
     if (!this.spindle.permissions.has('regex_scripts')) return;
     this.memoryGuard ??= this.start().then(() => keepMemoryScript(this.spindle, this.userId, this.settings.memoryScript)).then(now => {
-      if (JSON.stringify(now) === JSON.stringify(this.settings.memoryScript)) return;
-      this.settings.memoryScript = now;
-      this.settingsChanged();
-    }).catch(error => { this.memoryGuard = null; this.warn('Lumiverse\'s memory may keep hidden blocks', error); });
+      if (JSON.stringify(now) !== JSON.stringify(this.settings.memoryScript)) { this.settings.memoryScript = now; this.settingsChanged(); }
+      return true;
+    }).catch(error => { this.warn('Lumiverse\'s memory may keep hidden blocks', error); return false; });
   }
 
   // -------------------------------------------------------------- context --
@@ -460,8 +461,13 @@ export class UserSession {
   startAgain(): void {
     this.presets.clear();
     this.contextChanged();
-    // Granted just now: an open chat need not wait for a reply.
-    if ([...this.chats.values()].some(chat => chat.context.presetActive)) this.guardMemory();
+    // A try that failed may go through now. One under way is waited for, so that two never run at once.
+    const tried = this.memoryGuard;
+    void Promise.resolve(tried).then(done => {
+      if (done === false && this.memoryGuard === tried) this.memoryGuard = null;
+      // Granted just now: an open chat need not wait for a reply.
+      if ([...this.chats.values()].some(chat => chat.context.presetActive)) this.guardMemory();
+    });
   }
 
   /** A page asks what is there. While the answer is on its way, the same question is not answered again. */

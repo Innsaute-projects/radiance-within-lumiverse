@@ -116,6 +116,25 @@ describe('the script', () => {
     t.backend.dispose();
   });
 
+  test('a refusal is tried once, and again only after a permission change or a new start', async () => {
+    const t = table(), chat = t.host.newChat(), refused = () => t.host.logs.filter(line => line.includes('script_id already exists')).length;
+    // The player's imported copy of it: not ours, and in the way.
+    t.host.scripts.push({ id: 'copy', user: 'u1', script_id: 'radiance_within_memory', find_regex: 'x', placement: ['memory'] });
+    await play(t, chat); await play(t, chat);
+    const view = await t.view(chat);
+    await play(t, t.host.newChat());
+    expect(refused()).toBe(1);
+    t.host.permit('ui_panels', false); await t.host.settle(100);
+    await play(t, chat);
+    expect(refused()).toBe(2);
+    view.dispose();
+    await t.restart();
+    await play(t, chat); await play(t, chat);
+    expect(refused()).toBe(3);
+    expect(t.errors()).toEqual([]);
+    t.backend.dispose();
+  });
+
   test('the record of it is the backend\'s: no page sets it or takes it away', async () => {
     const t = table(), view = await t.view(t.host.newChat());
     await t.host.settle(100);
@@ -150,6 +169,16 @@ describe('what the memory keeps', () => {
       [`[CHARACTER | Mira]: She smiles.\n<Notebook>\n${secret}\n[CHARACTER | Tomas]: He waits. </Notebook>`, '[CHARACTER | Mira]: She smiles. / [CHARACTER | Tomas]: He waits. </Notebook>'],
     ];
     for (const [text, left] of cases) expect(words(text), text).toBe(left);
+  });
+
+  test('a block that was opened and left does not take the story up to a later one of its name', () => {
+    const proper = hidden(['Seeds_Update', secret], ['CYOA', '1. Zorblax waits']);
+    expect(words(`She smiles.\n<Seeds_Update>\n${secret}\n\nHe leaves.\nShe waits.${proper}`)).toBe('She smiles. / He leaves. / She waits.');
+    // With no empty line before the comment, which still goes whole.
+    expect(words(`She smiles.\n<Seeds_Update>\n${secret}${proper}`)).toBe('She smiles.');
+    // Another one of its name has its own end, also past an empty line.
+    expect(words(`She smiles.\n<Seeds_Update>\n\nHe leaves.\n<Seeds_Update>\n${secret}\n\n${secret}\n</Seeds_Update>\nShe waits.`)).toBe('She smiles. / He leaves. / She waits.');
+    expect(words(`She smiles.\n<Seeds_Update>\n${secret}\n<Seeds_Update>\n${secret}\n\n${secret}\n</Seeds_Update>`)).toBe('She smiles.');
   });
 
   test('every hidden block goes with its comment', () => {
