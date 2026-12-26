@@ -39,3 +39,4 @@
 2026-12-26  D-37: `main` with 0.4.2 is pushed as the branch `test-0.4.2`, for a try on the user's phone (user); `main` itself waits; the branch goes once `main` is pushed
 2026-12-26  D-38: `main` with 0.4.2 is pushed and the branch `test-0.4.2` deleted (user); only `main`, no tags; everything after that needs a new word. The flicker that is left is looked into on the user's phone, over wireless debugging
 2026-12-26  D-39: no trace on the user's phone: it had never switched to the test branch, and with 0.4.2 from `main` everything seems to work there (user)
+2026-12-26  D-40: the port moves to the original's 0.6.8 as 0.5.0, and `main` is pushed once the full check passes (user); 0.4.0 was up as the branch `old-0.4.0` for a video, deleted again

@@ -31,7 +31,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
 
-A fix for 6 and 7 on 0.6.8 is on the user's fork (`fix/phone-flicker`); they open the pull request, text in `~/radiance-pr/PR-body.md`.
+A fix for 6 and 7 on 0.6.8 is open as pull request 4 there.
 
 ## In Lumiverse 1.3.0
 
