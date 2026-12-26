@@ -102,7 +102,7 @@ function receive(message: BackendMessage): void {
     case 'rw:messages': storyUpdated(); break;
     case 'rw:generating': if (!message.generating) { storyUpdated(); void workspace.refreshStatus(); } break;
     case 'rw:snapshot': storyUpdated(); void workspace.refreshStatus(); break;
-    case 'rw:context': void workspace.refreshStatus(); break;
+    case 'rw:context': case 'rw:updated': void workspace.refreshStatus(); break;
     case 'rw:store':
       if (message.origin !== clientId && message.entries.some(entry => entry.key.startsWith(RECEIPTS))) storyUpdated();
       // It can be written again. What this page could not save meanwhile is saved now.
@@ -120,7 +120,7 @@ function receive(message: BackendMessage): void {
 let clientId = '';
 async function start(message: Extract<ToFrame, { type: 'ws:init' }>): Promise<void> {
   clientId = message.clientId;
-  core = createViewCore(message.snapshot, { clientId, send: sent => post({ type: 'ws:send', message: sent }) });
+  core = createViewCore(message.snapshot, { clientId, send: sent => post({ type: 'ws:send', message: sent }), onUpdate: storyUpdated });
   chatPage = message.chatPage;
   // Without a bridge the page says itself that the workspace could not be opened.
   try { workspace = createBridge(core, { call: call as any, close: () => requestClose(), chatPage: () => chatPage, storyUpdated, statusChanged }); }

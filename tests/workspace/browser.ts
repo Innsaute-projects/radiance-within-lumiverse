@@ -587,6 +587,54 @@ await check('a save that cannot be read', async ({ page, frame, open, shot }) =>
   void open;
 });
 
+await check('an unsaved chat is asked for again as it opens, and a tracker’s news for the status', async ({ page, frame, open }) => {
+  await open('world');
+  const openings = await page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:hello').map(message => message.type === 'rw:hello' && message.opening));
+  assert.deepEqual(openings, [true], 'so that it starts from the settings of now (upstream addFrame)');
+  const asked = () => page.evaluate(() => window.lab.calls.filter(call => call.method === 'publicContextStatus').length);
+  await frame.locator('.app-shell').waitFor();
+  await page.waitForTimeout(300);
+  const before = await asked();
+  await page.evaluate(() => { const { lab } = window; lab.tell({ type: 'rw:updated', chatId: lab.chat.chatId! }); });
+  await page.waitForFunction((count: number) => window.lab.calls.filter(call => call.method === 'publicContextStatus').length > count, before);
+});
+
+await check('an unsaved chat’s workspace waits for the answer to its own question', async ({ page, frame, press, status, closeButton, gone }) => {
+  await page.evaluate(() => window.lab.mute(true));
+  await press();
+  await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  const answer = (mine: boolean) => page.evaluate((mine: boolean) => {
+    const { lab } = window, asked = lab.sent.find(message => message.type === 'rw:hello');
+    lab.tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(lab.core().snapshot), seq: lab.nextSeq() }, ...(mine && asked?.type === 'rw:hello' ? { ask: asked.ask } : {}) });
+  }, mine);
+  await answer(false);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('iframe').count(), 0, 'another snapshot is no answer');
+  assert.equal(await status.innerText(), 'Opening workspace…');
+  // Closed while it waits, it holds on to nothing: it opens the next time.
+  await closeButton.click();
+  await gone();
+  await page.evaluate(() => { window.lab.sent.length = 0; });
+  await press();
+  await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  await answer(true);
+  await frame.locator('.app-shell').waitFor();
+  assert.equal(await status.innerText(), 'Radiance Within');
+});
+
+await check('a question of the workspace that was lost is said again once the page is heard', async ({ page, frame, press, status }) => {
+  await page.evaluate(() => window.lab.mute(true));
+  await press();
+  await page.waitForFunction(() => window.lab.sent.some(message => message.type === 'rw:hello'));
+  // The line is back: the page's own question is answered, not the lost one.
+  await page.evaluate(() => { const { lab } = window; lab.mute(false); lab.tell({ type: 'rw:snapshot', snapshot: { ...structuredClone(lab.core().snapshot), seq: lab.nextSeq() } }); });
+  await frame.locator('.app-shell').waitFor();
+  assert.equal(await status.innerText(), 'Radiance Within');
+  const asked = await page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:hello').map(message => message.type === 'rw:hello' && message.ask));
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0], asked[1], 'under the same name');
+});
+
 await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await open('family');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.getByText('Add picture', { exact: true }).click()]);

@@ -9,6 +9,8 @@ export type ViewChange = 'chat' | 'messages' | 'store' | 'settings' | 'context' 
 export interface ViewOptions extends ViewCoreOptions {
   /** See CoreOptions.document: only for a page whose messages upstream can paint. */
   document?: any;
+  /** Upstream's onUpdate: a tracker has news of its own, such as a report that can be read now. */
+  onUpdate?(): void;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -47,7 +49,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     send({ type: 'rw:settings-patch', clientId, patch: patch as Partial<RadianceSettings> });
     queueMicrotask(() => { if (!disposed) tell('settings'); });
   }
-  const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, document: options.document });
+  const core = createCore({ store, chat, context: () => snapshot.context, settings: () => snapshot.settings, saveSettings, document: options.document, onUpdate: () => { if (!disposed) options.onUpdate?.(); } });
 
   /** Replaces the chat from one place on, keeping the object of every message that is still there. */
   function setMessages(from: number, messages: StMessage[]): boolean {
@@ -81,7 +83,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   function applySnapshot(next: Snapshot): void {
     const scope = core.workspaceScope(), before = snapshot.context, { generating, running } = snapshot;
     snapshot.protocol = next.protocol; snapshot.version = next.version; snapshot.seq = next.seq;
-    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? [];
+    snapshot.context = next.context; snapshot.generating = next.generating; snapshot.running = next.running; snapshot.unsaved = next.unsaved ?? []; snapshot.fresh = next.fresh;
     for (const entry of next.store) {
       if (!pending.has(entry.key)) continue;
       // What was lost on the way is sent again; what had arrived is confirmed by standing here.
@@ -95,7 +97,7 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
     const moved = before.chatId !== next.context.chatId || scope !== core.workspaceScope();
     const messages = setMessages(0, next.messages);
     snapshot.store = store.entries();
-    core.changedOwner();
+    core.changedOwner(next.fresh);
     if (moved) { tell('chat'); return; }
     if (!same(before, next.context)) tell('context');
     if (settings) tell('settings');
@@ -107,6 +109,8 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
   const order = (seq: number) => seq === snapshot.seq + 1 ? 'next' : seq <= snapshot.seq && seq > 0 ? 'old' : 'gap';
 
   setMessages(0, first.messages);
+  // What an unsaved chat runs on is the backend's text, here as there.
+  core.changedOwner(first.fresh);
 
   return {
     ...core,
@@ -130,6 +134,8 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
       }
       if (message.type === 'rw:store-failed') { setUnsaved(message.key, true); return true; }
       if (message.type === 'rw:reply' || message.type === 'rw:hello-ok' || message.type === 'rw:part' || message.type === 'rw:part-ok') return true;
+      // Only the workspace answers to it (src/workspace/boot.ts).
+      if (message.type === 'rw:updated') return true;
       if (message.type === 'rw:store' && message.saved) for (const { key } of message.entries) setUnsaved(key, false);
       // Our own write came through. This counts also when the numbers do not fit, or it would wait forever.
       if (message.type === 'rw:store' && message.origin === clientId) for (const { key, value, rev } of message.entries) {
@@ -142,15 +148,24 @@ export function createViewCore(first: Snapshot, options: ViewOptions): ViewCore 
       if (place === 'old') return true;
       snapshot.seq = message.seq;
       if (message.type === 'rw:store') { if (adopt(message.entries)) { core.refresh(); tell('store'); } return true; }
-      if (message.type === 'rw:settings') { if (setSettings(message.settings)) { core.changedOwner(); tell('settings'); } return true; }
+      if (message.type === 'rw:settings') {
+        const shared = core.sharing();
+        if (setSettings(message.settings)) {
+          // Only one set for every chat, switched on or off, changes what an unsaved chat runs on.
+          if (shared !== core.sharing()) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+          tell('settings');
+        }
+        return true;
+      }
       if (message.type === 'rw:context') {
         const scope = core.workspaceScope(), before = snapshot.context;
         // A context for another chat belongs to a snapshot that is still on its way.
         if (message.chatId !== before.chatId) return false;
         if (same(before, message.context)) return true;
         snapshot.context = message.context;
-        core.changedOwner();
-        tell(scope !== core.workspaceScope() ? 'chat' : 'context');
+        const moved = scope !== core.workspaceScope();
+        if (moved) { snapshot.fresh = undefined; core.changedOwner(); } else core.refresh();
+        tell(moved ? 'chat' : 'context');
         return true;
       }
       if (message.chatId !== snapshot.context.chatId) return true;

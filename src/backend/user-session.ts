@@ -7,6 +7,7 @@ import { toWire } from '../compat/messages';
 import { createStore, type MemoryStore } from '../compat/store';
 import { keyFromParts, scopeParts } from '#up/host-state.js';
 import { preferencesKey } from '#up/preferences.js';
+import { isReadable } from '../core/core';
 import { ChatSession, type Running } from './chat-session';
 import { SETTINGS_KEY, UserFiles, receiptFolder, receiptScope } from './files';
 import { readActiveLore } from './lore';
@@ -46,15 +47,28 @@ export class UserSession {
   private chats = new Map<string, ChatSession>();
   private pages = new Map<string, Page>();
   private asks = new Map<string, Ask>();
+  /** Sessions whose workspace's question is being read. It stands beside the page's own, which `asks` holds. */
+  private openings = new Map<string, object>();
+  /** The chat each load of a page was last shown, by its client id: a session is a new one after every lost connection. */
+  private lastShown = new Map<string, string | null>();
+  /** The workspace's question that was last answered, by session. */
+  private opened = new Map<string, string>();
+  /** Snapshots somebody waits for by name. A later one does not take their place on the way. */
+  private awaited = new WeakSet<BackendMessage>();
   private outboxes = new Map<string, PartSender<BackendMessage>>();
   private inboxes = new Map<string, PartReceiver<FrontendMessage>>();
   private running = new Map<string, Told>();
-  /** Who wrote a key last, and the revision before the first of that writer's writes in a row. */
-  private writers = new Map<string, { client: string; since: number }>();
+  /**
+   * Who wrote a key last, and the revision before the first of that writer's writes in a row. No client: the backend's
+   * own first save of a workspace, which holds the very text the pages show.
+   */
+  private writers = new Map<string, { client: string | null; since: number }>();
   /** Keys that are not on disk yet because writing failed, with the revision the pages were told about. */
   private unsaved = new Map<string, number>();
   /** Keys that were looked up on disk. Any other may hold something nobody has seen yet. */
   private known = new Map<string, Promise<void>>();
+  /** Receipt folders that were read, or are being read. Whoever needs one waits for it, not only the first. */
+  private folders = new Map<string, Promise<void>>();
   private presets = new Map<string, Promise<PresetInfo | null>>();
   private inbox: Promise<unknown> = Promise.resolve();
   private ready: Promise<void> | null = null;
@@ -63,9 +77,11 @@ export class UserSession {
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
     // Writes of the trackers themselves. A view's writes come through storeSet().
-    this.store = createStore([], ({ key, value }) => {
+    this.store = createStore([], ({ key, value, before }) => {
       if (!this.known.has(key) && !receiptScope(key)) throw new Error('This workspace is not loaded yet.');
-      this.writers.delete(key);
+      // A save the page makes meanwhile, on the same text, is no conflict with this first one.
+      if (before === null && scopeParts(key)) this.writers.set(key, { client: null, since: this.store.revOf(key) });
+      else this.writers.delete(key);
       this.commit(key, value);
       this.sendStore([key]);
     });
@@ -97,16 +113,19 @@ export class UserSession {
     const owner = context.groupId ?? context.characterId;
     return context.chatId === null || !owner ? null : keyFromParts([context.account, context.groupId ? 'group' : 'character', owner, context.chatId, context.personaId ?? 'none']);
   }
-  hasWorkspace(context: ChatContext): boolean { const scope = this.scopeOf(context); return !!scope && this.store.getItem(scope) !== null; }
+  /** A damaged one does not count: a branch then starts from its parent again (upstream freshState). */
+  hasWorkspace(context: ChatContext): boolean { const scope = this.scopeOf(context); return !!scope && isReadable(this.store.getItem(scope)); }
   /** Brings everything a chat's trackers may read into memory. */
   async loadFor(context: ChatContext): Promise<void> {
     const scope = this.scopeOf(context);
     if (!scope) return;
     const folder = receiptFolder(scope);
-    const first = !this.known.has(scope);
-    await this.load([scope]);
-    if (first && folder) for (const { key, value, rev } of await this.files.readFolder(folder)) if (this.store.revOf(key) < rev) this.store.adopt(key, value, rev);
-    if (context.branchedFrom && this.store.getItem(scope) === null) {
+    let receipts = folder === null ? undefined : this.folders.get(folder);
+    if (folder !== null && !receipts) this.folders.set(folder, receipts = this.files.readFolder(folder).then(found => {
+      for (const { key, value, rev } of found) if (this.store.revOf(key) < rev) this.store.adopt(key, value, rev);
+    }));
+    await Promise.all([this.load([scope]), receipts]);
+    if (context.branchedFrom && !this.hasWorkspace(context)) {
       const parts = scopeParts(scope);
       await this.load([keyFromParts([...parts.slice(0, 3), context.branchedFrom, parts[4]])]);
     }
@@ -230,6 +249,7 @@ export class UserSession {
   }
   runningIn(chatId: string): Running | undefined { return this.running.get(chatId); }
   started(info: Told): void {
+    info.answers = this.chats.get(info.chatId)?.justSent;
     this.running.set(info.chatId, info);
     this.sendGenerating(info, true);
   }
@@ -274,7 +294,7 @@ export class UserSession {
     const id = session ?? '';
     let outbox = this.outboxes.get(id);
     if (!outbox) this.outboxes.set(id, outbox = new PartSender(part => this.postNow(part, session), `backend-${Date.now().toString(36)}`));
-    outbox.send(message, message.type === 'rw:snapshot' ? { replaces: inSnapshot, evenNow: true } : {});
+    outbox.send(message, message.type === 'rw:snapshot' ? { replaces: older => inSnapshot(older) && !this.awaited.has(older), evenNow: true } : {});
   }
   private postNow(message: BackendMessage, session: string | undefined): void {
     this.spindle.sendToFrontend(message, this.userId, session === undefined ? undefined : { frontendSessionId: session });
@@ -308,6 +328,10 @@ export class UserSession {
     const { chatId, type } = info, writing = info.told = this.writing(info);
     for (const page of this.showing(chatId)) this.send(page, { type: 'rw:generating', chatId, generating, generationType: type, ...(generating ? { writing } : {}) });
   }
+  /** Upstream's onUpdate, to the pages that show the chat. */
+  sendUpdated(chat: ChatSession): void {
+    for (const page of this.showing(chat.chatId)) this.send(page, { type: 'rw:updated', chatId: chat.chatId });
+  }
   private concerns(key: string, chatId: string | null): boolean {
     const parts = scopeParts(key) ?? receiptScope(key);
     return !parts || parts[3] === chatId;
@@ -321,9 +345,12 @@ export class UserSession {
     // A page this backend does not know, from before a restart. The number makes it ask for everything.
     if (from && !this.pages.has(from.session ?? '')) this.post({ type: 'rw:store', seq: 0, entries: this.entriesOf(keys), ...(origin ? { origin } : {}) }, from.session);
   }
-  private async sendSnapshot(page: Page, chat: ChatSession | null): Promise<void> {
+  /** ask: the question it answers. keep: its asker takes no other snapshot for it. */
+  private async sendSnapshot(page: Page, chat: ChatSession | null, ask?: string, keep = false): Promise<void> {
     const context = chat?.context ?? await this.contextOf(null);
     if (!context || this.pages.get(page.session ?? '') !== page) return;
+    // Before the snapshot takes its number: working this out can write a branch's first save.
+    const fresh = chat?.core.freshText();
     page.chatId = context.chatId;
     const info = chat ? this.running.get(chat.chatId) : undefined;
     const snapshot: Snapshot = {
@@ -331,12 +358,18 @@ export class UserSession {
       messages: chat ? chat.mirror.chat.map(toWire) : [],
       store: this.store.entries().filter(entry => this.concerns(entry.key, context.chatId)),
       settings: this.settings, generating: !!info, ...(info ? { running: { type: info.type, writing: info.told = this.writing(info) } } : {}),
+      ...(fresh === undefined ? {} : { fresh }),
       unsaved: [...this.unsaved.keys()].filter(key => this.concerns(key, context.chatId)),
     };
-    this.post({ type: 'rw:snapshot', snapshot }, page.session);
+    const message: BackendMessage = { type: 'rw:snapshot', snapshot, ...(ask === undefined ? {} : { ask }) };
+    if (keep) {
+      this.awaited.add(message);
+      if (ask !== undefined) this.opened.set(page.session ?? '', ask);
+    }
+    this.post(message, page.session);
   }
   pageClosed(session: string): void {
-    this.pages.delete(session); this.asks.delete(session); this.inboxes.delete(session);
+    this.pages.delete(session); this.asks.delete(session); this.openings.delete(session); this.opened.delete(session); this.inboxes.delete(session);
     this.outboxes.get(session)?.clear();
     this.outboxes.delete(session);
   }
@@ -348,19 +381,57 @@ export class UserSession {
     const id = session ?? '', chatId = typeof message.chatId === 'string' && message.chatId ? message.chatId : null, open = this.asks.get(id);
     const ask = typeof message.ask === 'string' ? message.ask : undefined;
     if (ask) this.postNow({ type: 'rw:hello-ok', ask }, session);
+    // One load of a page: the workspace's frame and window put their own name behind the page's.
+    const client = String(message.clientId).split(':')[0]!;
+    // The workspace opening is a question of its own: the page's neither replaces it nor is replaced by it.
+    if (message.opening === true) { void this.showOpening(chatId, session, ask, client).catch(error => this.warn('Could not answer a page', error)); return; }
     if (!open) this.warned.clear(); // a page that was just loaded
     if (open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === 'rw:snapshot')))) return;
-    void this.show(chatId, session, ask).catch(error => this.warn('Could not answer a page', error));
+    void this.show(chatId, session, ask, client).catch(error => this.warn('Could not answer a page', error));
   }
-  private async show(chatId: string | null, session: string | undefined, ask: string | undefined): Promise<void> {
+  private async show(chatId: string | null, session: string | undefined, ask: string | undefined, client?: string): Promise<void> {
     const id = session ?? '', mine: Ask = { id: ask, chatId, reading: true };
     this.asks.set(id, mine);
-    try { await this.read(chatId, session, () => this.asks.get(id) === mine); }
+    try { await this.read(chatId, session, () => this.asks.get(id) === mine, { client }); }
     catch (error) { if (this.asks.get(id) === mine) this.asks.delete(id); throw error; }
     finally { mine.reading = false; }
   }
-  /** wanted: false once the page has asked something else, or is gone. */
-  private async read(chatId: string | null, session: string | undefined, wanted: () => boolean): Promise<void> {
+  /** The workspace opens on a chat that was never saved (upstream addFrame), which then starts from the settings of now. */
+  private async showOpening(chatId: string | null, session: string | undefined, ask: string | undefined, client: string): Promise<void> {
+    await this.inbox;
+    await this.start();
+    const id = session ?? '', page = this.pages.get(id), chat = chatId === null ? undefined : this.chats.get(chatId);
+    // A page that shows the chat needs no new reading of it: the settings are in memory. In the chat's turn, so
+    // that a prompt under way does not hold messages back.
+    if (page && chat && page.chatId === chatId) {
+      await chat.run(async () => {
+        if (page.chatId !== chatId || this.pages.get(id) !== page) return;
+        if (!this.answeredBefore(id, ask)) await this.forgetUnsaved(chat, session);
+        await this.sendSnapshot(page, chat, ask, true);
+      });
+      return;
+    }
+    const mine = {};
+    this.openings.set(id, mine);
+    await this.read(chatId, session, () => this.openings.get(id) === mine, { client, opening: true, ask });
+  }
+  /**
+   * The window says its question again when it may have been lost. One that was answered gets the same text: the page
+   * may be open on it by now.
+   */
+  private answeredBefore(session: string, ask: string | undefined): boolean { return ask !== undefined && this.opened.get(session) === ask; }
+  /**
+   * Forgets what an unsaved chat runs on, for the page of `session`. When that changes the text, the other pages that
+   * show the chat get it too, so that all of them agree with the backend. Only inside chat.run().
+   */
+  private async forgetUnsaved(chat: ChatSession, session: string | undefined): Promise<void> {
+    const before = chat.core.freshText();
+    chat.core.changedOwner();
+    if (chat.core.freshText() === before) return;
+    for (const other of this.showing(chat.chatId)) if (other.session !== session) await this.sendSnapshot(other, chat);
+  }
+  /** wanted: false once the page has asked something else, or is gone. ask: only for the workspace's question. */
+  private async read(chatId: string | null, session: string | undefined, wanted: () => boolean, { client, opening = false, ask }: { client?: string; opening?: boolean; ask?: string }): Promise<void> {
     // What the page wrote before it asked is part of the answer.
     await this.inbox;
     await this.start();
@@ -370,12 +441,22 @@ export class UserSession {
       if (opened) { await opened.run(() => opened.refresh()); chat = opened; }
     } catch (error) { this.warn('Could not open the chat', error); }
     if (!wanted()) return;
+    const id = session ?? '', known = this.pages.get(id);
+    // Upstream forgets what an unsaved chat runs on when the chat is opened or its workspace is. A page that only asks
+    // again keeps it, also one that is unknown here because it lost its connection.
+    const again = !known && client !== undefined && this.lastShown.get(client) === chatId;
+    if (chat && ((opening && !this.answeredBefore(id, ask)) || (known?.chatId !== chatId && !again))) {
+      await chat.run(() => this.forgetUnsaved(chat, session));
+      if (!wanted()) return;
+    }
+    if (client !== undefined) this.lastShown.set(client, chat ? chatId : null);
+    // Looked up only now: another question of the same page may have made it meanwhile.
+    const page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     // A branch settles, and a chat that was never saved shows its defaults, before anybody looks.
     chat?.core.values();
-    const id = session ?? '', page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     page.asked = chatId;
     this.pages.set(id, page);
-    await this.sendSnapshot(page, chat);
+    await this.sendSnapshot(page, chat, ask, opening);
   }
 
   private async storeSet(message: Extract<FrontendMessage, { type: 'rw:store-set' }>, session: string | undefined): Promise<void> {
@@ -388,19 +469,23 @@ export class UserSession {
     const page = this.pages.get(session ?? '') ?? { session, chatId: null, asked: null, seq: 0 };
     if (value !== now) {
       // Based on what stands here, or on something only this same client has changed since.
-      const current = baseRev === rev || (writer?.client === clientId && baseRev >= writer.since);
+      const current = baseRev === rev || ((writer?.client === clientId || writer?.client === null) && baseRev >= writer.since);
       if (!current) { this.post({ type: 'rw:store-conflict', id, origin: clientId, entry: { key, value: now, rev } }, session); return; }
-      if (writer?.client !== clientId) this.writers.set(key, { client: clientId, since: rev });
+      // From what this write stands on, so that the writer's next one may stand there too.
+      if (writer?.client !== clientId) this.writers.set(key, { client: clientId, since: baseRev });
       this.commit(key, value);
-      for (const chat of this.chats.values()) chat.core.changedOwner();
+      // Only the chat that was saved forgets what it ran on (upstream settled.setItem, which runs in one tab).
+      for (const chat of this.chats.values()) if (scopeParts(key)?.[3] === chat.chatId) chat.core.changedOwner(); else chat.core.refresh();
     }
     this.sendStore([key], clientId, page);
   }
   private async settingsPatch(patch: Partial<RadianceSettings>): Promise<void> {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
     await this.start();
+    const shared = this.settings.sharedSettings === true;
     for (const [key, value] of Object.entries(patch)) if (value === null || value === undefined) delete this.settings[key]; else if (!['__proto__', 'constructor', 'prototype'].includes(key)) this.settings[key] = value;
-    for (const chat of this.chats.values()) chat.core.changedOwner();
+    const switched = shared !== (this.settings.sharedSettings === true);
+    for (const chat of this.chats.values()) if (switched) chat.core.changedOwner(); else chat.core.refresh();
     this.settingsChanged();
   }
 

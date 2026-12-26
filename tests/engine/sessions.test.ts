@@ -1,6 +1,7 @@
 // Users, pages, saved texts and what happens to them when things go wrong.
 import { describe, expect, test } from 'bun:test';
 import { createViewCore } from '../../src/core/view-core';
+import { createClient } from '../../src/frontend/client';
 import type { BackendMessage, FrontendMessage } from '../../src/shared/contract';
 import { preferencesKey } from '#up/preferences.js';
 import { normalizeState } from '#up/ui/workspace-state.js';
@@ -10,6 +11,40 @@ import { PRESET } from './fake-spindle';
 const scene = (place: string) => world(`Loc: ${place}\nClock: 18:00`);
 const place = (view: { core: any }) => view.core.services.worldState.view()?.view.scene.location;
 const saved = (table: Table, part: string) => [...table.host.files.keys()].filter(name => name.includes(part)).sort();
+const requested = (prompt: string) => /JSON \["([0-9a-f]{32})"/.exec(prompt)?.[1] ?? '';
+const report = (prompt: string) => `Your left hand is bruised.\n<Blocks>\n<Body_State>${JSON.stringify([requested(prompt), [['left hand', 'bruised', 'Your left hand is bruised.']]])}</Body_State>\n</Blocks>`;
+const receipts = (client: any) => client.core.snapshot.store.filter((entry: any) => entry.key.includes('hud-receipt')).length;
+/** A chat in which `count` requested reports were answered, each with a receipt. */
+async function reported(count: number) {
+  const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+  await change(view.client, host, values => { values['bodyState.tracking'] = false; });
+  for (let i = 0; i < count; i++) {
+    await view.client.call('requestStoryUpdate', 'body');
+    host.say(chat, 'I look at my hands.');
+    await host.generate(chat, 'normal', { answer: report }); await host.settle(5);
+  }
+  expect(receipts(view.client)).toBe(count);
+  return { table, host, chat, view };
+}
+const seeds = (core: any) => core.values()['seeds.enabled'];
+const backendCore = (table: Table, chat: string) => table.backend.users.get('u1')!.loadedChat(chat)!.core;
+/** Two pages on two unsaved chats; a setting is changed in the second. */
+async function twoUnsaved() {
+  const table = new Table(), { host } = table, one = host.newChat(), a = await table.view(one), b = await table.view(host.newChat());
+  const before = seeds(a.core);
+  await change(b.client, host, values => { values['seeds.enabled'] = !before; });
+  return { table, host, one, a, b, before };
+}
+/** What the workspace window says when it opens on a chat that was never saved. */
+const openWorkspace = (view: { client: any }, chat: string, ask = 'open') => view.client.send({ type: 'rw:hello', clientId: `${view.client.clientId}:workspace-1`, chatId: chat, ask, opening: true });
+const askAgain = (view: { client: any }, chat: string) => view.client.send({ type: 'rw:hello', clientId: view.client.clientId, chatId: chat, ask: `own-${Math.random()}` });
+/** The snapshots that reach a page from now on, whole also when they came in parts. */
+function snapshots(view: { client: any }) {
+  const got: any[] = [];
+  view.client.onBackendMessage((message: any) => { if (message.type === 'rw:snapshot') got.push(message); });
+  return got;
+}
+const startsFrom = (message: any) => JSON.parse(message.snapshot.fresh).values['seeds.enabled'];
 
 describe('saving', () => {
   test('everything is there again after a restart, also for a page that stayed open', async () => {
@@ -30,6 +65,81 @@ describe('saving', () => {
     const { told } = await table.play(chat, 'Two.', 'B.');
     expect(told).toContain('North Gate'); expect(told).toContain('Brass key');
     expect(table.errors()).toEqual([]);
+  });
+
+  test('two pages that ask at once after a restart both get every receipt', async () => {
+    const { table, host, chat, view } = await reported(15);
+    view.dispose(); await table.restart();
+    const clients = [0, 1].map(() => createClient(host.page('u1', chat).ctx)); await host.settle(200);
+    expect(clients.map(receipts)).toEqual([15, 15]);
+    clients.forEach(client => client.dispose());
+  });
+
+  test('a page that saves before it asks, after a restart, does not lose the receipts for everybody', async () => {
+    const { table, host, chat, view } = await reported(2);
+    await table.restart();
+    await change(view.client, host, values => { values['seeds.enabled'] = false; }); await host.settle(100);
+    const fresh = await table.view(chat);
+    expect(receipts(fresh.client)).toBe(2);
+    fresh.dispose(); view.dispose();
+  });
+
+  test('a chat keeps its receipts when a new branch of it was opened first', async () => {
+    const { table, host, chat, view } = await reported(2);
+    view.dispose(); await table.restart();
+    const branch = host.branch(chat, host.last(chat).id); await host.settle(100);
+    const other = await table.view(branch), parent = await table.view(chat);
+    expect(receipts(parent.client)).toBe(2);
+    other.dispose(); parent.dispose();
+  });
+
+  test('a setting saved in the moment the first reply ends is kept', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    host.say(chat, 'Hi');
+    await host.generate(chat, 'normal', { text: 'A.' });
+    const { core } = view, scope = core.workspaceScope()!;
+    // Twice, before the first is answered: both are based on "nothing stored".
+    for (const value of [2, 3]) { const state = JSON.parse(core.storage.getItem(scope)!); state.values['notebook.maxTruths'] = value; core.storage.setItem(scope, JSON.stringify(state)); }
+    await host.settle(50);
+    expect(view.page.seen.filter((message: any) => message.type === 'rw:store-conflict')).toEqual([]);
+    expect(core.values()!['notebook.maxTruths']).toBe(3);
+    expect(backendCore(table, chat).values()!['notebook.maxTruths']).toBe(3);
+    view.dispose();
+  });
+
+  test('after the first reply only one of two pages may save on the text it was shown', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), a = await table.view(chat), b = await table.view(chat);
+    host.say(chat, 'Hi');
+    await host.generate(chat, 'normal', { text: 'A.' });
+    const scope = a.core.workspaceScope()!;
+    for (const [core, value] of [[a.core, 2], [b.core, 7]] as const) { const state = JSON.parse(core.storage.getItem(scope)!); state.values['notebook.maxTruths'] = value; core.storage.setItem(scope, JSON.stringify(state)); }
+    await host.settle(50);
+    expect(b.page.seen.filter((message: any) => message.type === 'rw:store-conflict' && message.entry.key === scope)).toHaveLength(1);
+    expect(backendCore(table, chat).values()!['notebook.maxTruths']).toBe(2);
+    a.dispose(); b.dispose();
+  });
+
+  test('Start over in a branch starts from its parent, also after a restart with a damaged file', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    await table.play(chat, 'Hi', 'She nods.');
+    await change(view.client, host, values => { values['writing.ignore'] = ['a chill ran down']; values['seeds.enabled'] = false; });
+    const other = await table.view(host.newChat());
+    await change(other.client, host, values => { values['seeds.enabled'] = true; });
+    const made = host.branch(chat, host.last(chat).id); await host.settle(50);
+    view.dispose(); other.dispose();
+    await table.restart();
+    const file = [...host.files.keys()].find(name => name.includes('workspaces/') && name.includes(made))!;
+    host.files.set(file, '{ damaged');
+    const branch = await table.view(made), scope = branch.core.currentScope()!;
+    expect(branch.core.rawStorage.getItem(scope)).toBe('{ damaged');
+    const start = branch.core.freshState(scope, false), { values } = JSON.parse(start);
+    expect([values['writing.ignore'], values['seeds.enabled']]).toEqual([['a chill ran down'], false]);
+    // Nothing is written over the damaged file until the person starts over, and then it is set aside.
+    expect(host.files.get(file)).toBe('{ damaged');
+    branch.core.storage.setItem(scope, start); await host.settle(50);
+    expect(saved(table, 'damaged').map(name => host.files.get(name))).toEqual(['{ damaged']);
+    expect(JSON.parse(host.files.get(file)!).value).toContain('a chill ran down');
+    branch.dispose();
   });
 
   test('one file per workspace, with names any file system takes', async () => {
@@ -173,6 +283,135 @@ describe('users and pages', () => {
     expect(a.core.values()!['story.language']).toBe('German'); expect(b.core.values()!['story.language']).toBe('Polish');
   });
 
+  test('a setting changed in another chat reaches neither the open page on an unsaved chat nor its prompt', async () => {
+    const { table, one, a, before } = await twoUnsaved();
+    expect(seeds(a.core)).toBe(before);
+    expect(seeds(backendCore(table, one))).toBe(before);
+  });
+
+  test('a second page on an unsaved chat, and a page that asks again, agree with the backend', async () => {
+    const { table, host, one, a } = await twoUnsaved();
+    const c = await table.view(one);
+    a.page.reconnect(); await host.settle(120);
+    expect([seeds(a.core), seeds(c.core)]).toEqual([seeds(backendCore(table, one)), seeds(backendCore(table, one))]);
+  });
+
+  test('moving the dock does not change what an unsaved chat runs on', async () => {
+    const { table, host, one, a, before } = await twoUnsaved();
+    a.core.setDock({ on: true }); await host.settle();
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([before, before]);
+  });
+
+  test('opening the workspace of an unsaved chat takes the settings of now, on the page and in the prompt', async () => {
+    const { table, host, one, a, before } = await twoUnsaved();
+    openWorkspace(a, one); await host.settle(60);
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before]);
+  });
+
+  for (const [order, say] of [['before', [openWorkspace, askAgain]], ['after', [askAgain, openWorkspace]]] as const) {
+    test(`the workspace opening ${order} the page’s own question: both are answered`, async () => {
+      const { table, host, one, a, before } = await twoUnsaved(), got = snapshots(a);
+      for (const send of say) send(a, one);
+      await host.settle(60);
+      expect(got).toHaveLength(2);
+      expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before]);
+      expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before]);
+    });
+
+    test(`the same, ${order}, when the backend was restarted and does not know the page`, async () => {
+      const { table, host, one, a, before } = await twoUnsaved();
+      await table.restart();
+      const got = snapshots(a);
+      for (const send of say) send(a, one);
+      await host.settle(120);
+      expect(got).toHaveLength(2);
+      expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before]);
+    });
+  }
+
+  test('the workspace’s question said again gets the same text, another window’s the settings of now', async () => {
+    const { table, host, one, a, before } = await twoUnsaved(), got = snapshots(a);
+    openWorkspace(a, one); await host.settle(60);
+    const b = await table.view(host.newChat());
+    await change(b.client, host, values => { values['seeds.enabled'] = before; });
+    openWorkspace(a, one); await host.settle(60);
+    expect(got.filter(message => message.ask === 'open').map(startsFrom)).toEqual([!before, !before]);
+    openWorkspace(a, one, 'next'); await host.settle(60);
+    expect(got.filter(message => message.ask === 'next').map(startsFrom)).toEqual([before]);
+  });
+
+  test('the answer to the workspace’s question is not replaced on its way by a later snapshot', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { greeting: 'long '.repeat(150_000) }), view = await table.view(chat);
+    await host.settle(100);
+    const got = snapshots(view);
+    openWorkspace(view, chat); askAgain(view, chat);
+    await host.settle(300);
+    expect(got.filter(message => message.ask === 'open')).toHaveLength(1);
+    expect(got).toHaveLength(2);
+  });
+
+  test('a page whose connection was lost keeps what its unsaved chat runs on', async () => {
+    const { table, host, one, a, before } = await twoUnsaved();
+    a.page.lose(); await host.settle();
+    a.page.reconnect(); await host.settle(120);
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([before, before]);
+  });
+
+  test('a page loaded anew takes the settings of now, and so does one that was on another chat meanwhile', async () => {
+    const { table, host, one, a, before } = await twoUnsaved();
+    a.page.open(host.newChat()); await host.settle(60);
+    a.page.lose(); await host.settle();
+    a.page.open(one); a.page.reconnect(); await host.settle(120);
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before]);
+
+    const other = await twoUnsaved();
+    other.a.dispose(); await other.host.settle();
+    const loaded = await other.table.view(other.one);
+    expect([seeds(loaded.core), seeds(backendCore(other.table, other.one))]).toEqual([!other.before, !other.before]);
+  });
+
+  /** As twoUnsaved, with a second page on the first chat from before the change. */
+  async function sharedUnsaved() {
+    const table = new Table(), { host } = table, one = host.newChat(), a = await table.view(one), c = await table.view(one), b = await table.view(host.newChat());
+    const before = seeds(a.core);
+    await change(b.client, host, values => { values['seeds.enabled'] = !before; });
+    return { table, host, one, a, c, before };
+  }
+
+  test('the workspace opening on one of two pages on an unsaved chat gives both, and the backend, the settings of now', async () => {
+    const { table, host, one, a, c, before } = await sharedUnsaved();
+    expect([seeds(a.core), seeds(c.core)]).toEqual([before, before]);
+    openWorkspace(a, one); await host.settle(60);
+    expect([seeds(a.core), seeds(c.core), seeds(backendCore(table, one))]).toEqual([!before, !before, !before]);
+  });
+
+  test('so does a second page that opens the chat', async () => {
+    const { table, one, a, before } = await twoUnsaved();
+    const c = await table.view(one);
+    expect([seeds(c.core), seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before, !before]);
+  });
+
+  test('the other page hears nothing when what the chat runs on stays the same', async () => {
+    const table = new Table(), { host } = table, one = host.newChat(), a = await table.view(one), c = await table.view(one), got = snapshots(c);
+    openWorkspace(a, one); await host.settle(60);
+    const third = await table.view(one); await host.settle(60);
+    expect(got).toEqual([]);
+    third.dispose();
+  });
+
+  test('one set of settings for every chat, switched on, reaches an open unsaved chat', async () => {
+    const { table, host, one, a, b, before } = await twoUnsaved();
+    expect(b.core.setSharing(true, b.core.workspaceScope()!)).toBe(true); await host.settle();
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before]);
+  });
+
+  test('a chat that is opened again takes the settings of now', async () => {
+    const { table, host, one, a, before } = await twoUnsaved();
+    a.page.open(host.newChat()); await host.settle(60);
+    a.page.open(one); await host.settle(60);
+    expect([seeds(a.core), seeds(backendCore(table, one))]).toEqual([!before, !before]);
+  });
+
   test('without a chat a page shows the settings new chats start from', async () => {
     const table = new Table(), { host } = table, view = await table.view(null);
     expect(view.core.currentScope()).toBeNull(); expect(view.core.values()).toBeNull();
@@ -260,8 +499,26 @@ describe('users and pages', () => {
 });
 
 describe('what only the backend can do', () => {
-  const requested = (prompt: string) => /JSON \["([0-9a-f]{32})"/.exec(prompt)?.[1] ?? '';
-  const report = (prompt: string) => `Your left hand is bruised.\n<Blocks>\n<Body_State>${JSON.stringify([requested(prompt), [['left hand', 'bruised', 'Your left hand is bruised.']]])}</Body_State>\n</Blocks>`;
+  test('the pages that show a chat hear of a tracker’s news', async () => {
+    const { host, chat, view } = await reported(1);
+    const news = view.page.seen.filter((message: any) => message.type === 'rw:updated');
+    expect(news.length).toBeGreaterThan(0);
+    expect(news.every((message: any) => message.chatId === chat)).toBe(true);
+    view.dispose(); await host.settle();
+  });
+
+  test('the view of the workspace says when a requested report can be shown', async () => {
+    const { host, view } = await reported(1);
+    await host.settle(20);
+    let updates = 0;
+    const frame = createViewCore(structuredClone(view.core.snapshot), { clientId: 'frame', send() {}, onUpdate: () => { updates++; } });
+    const reports = () => frame.services.story.read(frame.getContext().chat, frame.services.requests.receiptFor).reports.length;
+    expect(reports()).toBe(0); // the first look only works out the digests, as upstream
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(reports()).toBe(1); // it is there...
+    expect(updates).toBe(1); // ...and the page was told to draw again
+    frame.dispose(); view.dispose();
+  });
 
   test('a requested update is asked for once, and its receipt outlives a restart', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
