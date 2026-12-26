@@ -110,10 +110,11 @@ export function createCompat({ chat, context, settings, saveSettings, onError }:
 export type Compat = ReturnType<typeof createCompat>;
 
 /**
- * SillyTavern's getExtensionPrompt: every slot that goes into the chat right at its end as the system, as one
- * text in the order of the slots' names.
+ * SillyTavern's getExtensionPrompt: every slot that goes into the chat right at its end as the system, in the
+ * order of the slots' names. There they are one text, joined by line breaks; UserSession.macros joins them
+ * here, which needs to know where each one ends.
  */
-export async function storyInstructions({ slots, host }: Compat, upTo?: number): Promise<string> {
+export async function storyInstructions({ slots, host }: Compat, upTo?: number): Promise<string[]> {
   const values: string[] = [];
   for (const name of [...slots.keys()].sort()) {
     const slot = slots.get(name);
@@ -121,5 +122,5 @@ export async function storyInstructions({ slots, host }: Compat, upTo?: number):
     if (slot.filter && !await slot.filter()) continue;
     if (slot.value.trim()) values.push(slot.value.trim());
   }
-  return host.substituteParams(values.join('\n'), upTo);
+  return values.map(value => host.substituteParams(value, upTo));
 }

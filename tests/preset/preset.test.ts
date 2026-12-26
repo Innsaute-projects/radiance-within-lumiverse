@@ -180,6 +180,19 @@ describe('install', () => {
     expect(row.cache_revision).toBe(revision);
   });
 
+  // It works as it is: the next press tries again.
+  test('an older copy that cannot be written is still used', async () => {
+    const host = fakeHost();
+    const { presetId } = await installPreset(host.spindle, 'a');
+    older(host.rows[0]!);
+    host.spindle.presets.update = async () => { throw new Error('revision conflict'); };
+    expect(await installPreset(host.spindle, 'a')).toEqual({ state: 'selected', presetId: presetId! });
+    expect(card(host.rows[0]!).marker).toBe('jailbreak');
+    expect(host.warnings.join('\n')).toContain('revision conflict');
+    // Asked for, a restore says that it failed.
+    expect((await installPreset(host.spindle, 'a', { restore: true })).state).toBe('unavailable');
+  });
+
   test('an edited older copy stays as it is, and a restore brings it to the version shipped now', async () => {
     const host = fakeHost();
     const { presetId } = await installPreset(host.spindle, 'a');

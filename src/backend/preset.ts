@@ -246,11 +246,16 @@ export interface InstallOptions {
  */
 async function bringUpToDate(spindle: SpindleAPI, userId: string, preset: UserPresetDTO): Promise<void> {
   if (!preset.prompt_order.some(block => block.marker === 'jailbreak')) return;
-  await spindle.presets.update(preset.id, {
-    expected_cache_revision: preset.cache_revision,
-    // Read and written back: whatever else the host keeps on a block stays with it.
-    prompt_order: preset.prompt_order.map(block => block.marker === 'jailbreak' ? { ...block, marker: 'post_history_instructions', isLocked: true } : block) as PromptBlockDTO[],
-  }, userId);
+  try {
+    await spindle.presets.update(preset.id, {
+      expected_cache_revision: preset.cache_revision,
+      // Read and written back: whatever else the host keeps on a block stays with it.
+      prompt_order: preset.prompt_order.map(block => block.marker === 'jailbreak' ? { ...block, marker: 'post_history_instructions', isLocked: true } : block) as PromptBlockDTO[],
+    }, userId);
+  } catch (error) {
+    // Saved elsewhere meanwhile, or refused: the copy works as it is, and the next press tries again.
+    spindle.log.warn(`Could not bring the preset up to date: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function install(spindle: SpindleAPI, userId: string, { restore, name, presetId }: InstallOptions): Promise<InstallResult> {

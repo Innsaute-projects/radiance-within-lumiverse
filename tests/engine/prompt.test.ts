@@ -1,7 +1,7 @@
 // What a story request is made of: the macros in the instruction, the role system messages go with, and the
 // switches the check of the preset goes by.
 import { describe, expect, test } from 'bun:test';
-import { change, Table } from './harness';
+import { change, Table, world } from './harness';
 import { COLORS, table, warned } from './prompt-table';
 import { closed } from '../../src/backend/user-session';
 
@@ -10,7 +10,7 @@ async function start(content: string, { answer, metadata }: { answer?: (text: st
   const made = new Table(), { host } = made, chat = host.newChat('u1', { metadata });
   host.macros = answer ?? (text => text.replaceAll('{{time}}', '14:05').replace(/\{\{random::[^}]*\}\}/g, 'red'));
   const view = await made.view(chat);
-  await change(view.client, host, values => { values['blockStack.custom'] = [{ id: 'c1', label: 'Mood', tag: 'Mood', kind: 'text', content, enabled: true }]; values['blockStack.order'] = ['c1']; });
+  await change(view.client, host, values => { values['blockStack.custom'] = [{ id: 'c1', label: 'Mood', tag: 'Mood', kind: 'text', content, enabled: true }]; values['blockStack.order'] = ['world', 'c1']; });
   const asked = () => host.asked.filter(item => item.method === 'macros.resolve').map(item => item.input);
   return { table: made, host, chat, asked };
 }
@@ -75,6 +75,39 @@ describe('macros in custom blocks', () => {
     expect(closed('{{{a}}} {{a::{{ }}')).toBe('{{{a}}} \\{\\{a::{{ }}');
   });
 
+  // Every system's text is one of its own: an open "{{" in a custom block and a "}}" of the story, told later, are no pair.
+  test('braces do not pair from one system\'s text into another\'s', async () => {
+    const { table: made, chat, asked } = await start('At {{time}}, OPEN {{ here');
+    await made.play(chat, 'One.', `A.${world('Loc: The }} room')}`);
+    const { prompt } = await made.play(chat, 'Two.', 'B.');
+    const sent = asked().at(-1)!.text as string;
+    expect(sent).toContain('OPEN \\{\\{ here');
+    expect(sent).toContain('The }} room');
+    expect(prompt.map((item: any) => item.content).join('\n')).toContain('At 14:05, OPEN \\{\\{ here');
+  });
+
+  test('nor when there is nothing else to fill: nothing is asked', async () => {
+    const { table: made, chat, asked } = await start('OPEN {{ here');
+    await made.play(chat, 'One.', `A.${world('Loc: The }} room')}`);
+    const { prompt } = await made.play(chat, 'Two.', 'B.');
+    expect(instruction(prompt)).toContain('OPEN {{ here');
+    expect(asked()).toHaveLength(0);
+  });
+
+  // The chat's saves and reads wait behind the prompt.
+  test('Stop ends the waiting for macros', async () => {
+    let called = false;
+    const { table: made, host, chat } = await start('At {{time}}', { answer: () => { called = true; return new Promise<string>(() => {}); } });
+    host.say(chat, 'One.');
+    const reply = host.generate(chat, 'normal', { text: 'A.' });
+    while (!called) await host.settle(5);
+    host.stop(chat);
+    await reply;
+    await host.settle(50);
+    expect(made.backend.users.get('u1')!.loadedChat(chat)!.idle).toBe(true);
+    expect(host.logs.join('\n')).not.toContain('Could not fill the macros');
+  });
+
   test('nothing is asked without a macro', async () => {
     const { table: made, chat, asked } = await start('Plain, for {{user}}');
     expect(instruction((await made.play(chat, 'One.', 'A.')).prompt)).toContain('Plain, for Ari');
@@ -117,6 +150,79 @@ describe('the check of the preset in a request', () => {
     const made = table({ colors: true, states: { [COLORS]: false } }), chat = made.host.newChat();
     await made.play(chat, 'One.', 'A.');
     expect(warned(made)).toEqual([]);
+  });
+
+  // The request was built before the profile was changed.
+  test('the switches are those the request was built from', async () => {
+    const made = table({ colors: true, states: { [COLORS]: false } }), { host } = made, chat = host.newChat(), presets = host.spindle.presets as any, ask = presets.getActive;
+    await made.play(chat, 'One.', 'A.');
+    // What Lumiverse holds when it is asked, and not when the answer gets through.
+    presets.getActive = (id: string, user: string) => { const now = { ...host.blockStates.get(user) }; return ask(id, user).then((active: any) => ({ ...active, block_states: now })); };
+    made.backend.users.get('u1')!.loadedChat(chat)!.core.compat.eventSource.on('chat_completion_settings_ready', () => { host.blockStates.set('u1', {}); });
+    await made.play(chat, 'Two.', 'B.');
+    expect(warned(made)).toEqual([]);
+  });
+
+  test('a reply does not wait for the switches of a profile', async () => {
+    const made = table(), { host } = made, chat = host.newChat(), view = await made.view(chat);
+    made.backend.users.get('u1')!.blockStates = () => new Promise(() => {});
+    host.say(chat, 'One.');
+    const reply = await Promise.race([host.generate(chat, 'normal', { text: 'A.' }), Bun.sleep(2000).then(() => 'held')]);
+    expect(reply).not.toBe('held');
+    await host.settle();
+    expect(await view.client.call('releaseStatus')).toEqual({ state: 'unverified' });
+  });
+
+  /** A chat where the switches of a profile are answered when the test says so, and a check of the request then. */
+  function late(options: Parameters<typeof table>[0] = {}) {
+    const made = table(options), { host } = made, chat = host.newChat(), user = made.backend.users;
+    let answer!: (states: Record<string, boolean>) => void;
+    const arrange = () => { const session = user.get('u1')!; session.blockStates = () => new Promise(resolve => { answer = resolve; }); return session; };
+    return { made, host, chat, arrange, answer: async () => { answer({}); await host.settle(); } };
+  }
+
+  // Something kept hold of the messages and changes them afterwards.
+  test('a late check compares the request as it was built', async () => {
+    const { made, host, chat, arrange, answer } = late(), view = await made.view(chat);
+    let kept: any[] = [];
+    arrange().loadedChat(chat)!.core.compat.eventSource.on('chat_completion_settings_ready', (data: any) => { kept = data.messages; });
+    await made.play(chat, 'One.', 'A.');
+    for (const message of kept) message.content = '';
+    await answer();
+    expect(warned(made)).toEqual([]);
+    expect((await view.client.call('releaseStatus') as any).state).toBe('complete');
+  });
+
+  /** A request with a section missing, so that its check has something to say. */
+  const INCOMPLETE = { states: { 'radiance-within-holo-userControl': false } };
+
+  test('nothing is said of a reply that was stopped, however busy the chat is', async () => {
+    const { made, host, chat, arrange, answer } = late(INCOMPLETE), view = await made.view(chat), user = arrange();
+    let open!: () => void, said: string[] | undefined, status: unknown;
+    host.say(chat, 'One.');
+    await host.generate(chat, 'normal', { text: 'A.', meanwhile: async () => {
+      // The chat's turn is taken, so the stop is only heard of; the request's signal is not told.
+      void user.loadedChat(chat)!.run(() => new Promise<void>(resolve => { open = resolve; }));
+      host.emit('GENERATION_STOPPED', { generationId: user.runningIn(chat)!.generationId, chatId: chat, content: '' }, 'u1');
+      await host.settle();
+      await answer();
+      // Looked at outside: what is thrown in here only ends the reply.
+      said = warned(made); status = await view.client.call('releaseStatus');
+      open();
+    } });
+    expect(said).toEqual([]);
+    expect(status).toEqual({ state: 'selected-awaiting-request' });
+  });
+
+  test('nor of a chat that is gone', async () => {
+    const { made, chat, arrange, answer } = late(INCOMPLETE);
+    await made.view(chat);
+    const session = arrange().loadedChat(chat)!;
+    await made.play(chat, 'One.', 'A.');
+    session.dispose();
+    await answer();
+    expect(warned(made)).toEqual([]);
+    expect(session.request).toEqual({ state: 'unverified' });
   });
 
   test('a profile that switches a core section off still warns', async () => {

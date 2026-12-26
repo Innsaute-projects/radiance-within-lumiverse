@@ -29,3 +29,10 @@ After the paragraph "SillyTavern joins all slots ...": Macros in the instruction
 Replace the last paragraph of that section with: After each story request upstream's `inspectMessages` checks that the preset's sections are all in it, as Lumiverse sends them: trimmed, with the switches of a profile (`blockStates`) over the preset's and in the role system messages go with. `releaseStatus` tells the result.
 ## Keepalive
 `park.sh run` for the lab runs and the final run, `until` for the helper.
+## Review fixes (tasks/task-9.verify.txt)
+1. A failed upgrade of an older copy logs a warning and answers `selected` (preset.ts `bringUpToDate`); Restore still fails openly. Test: preset.test.ts "cannot be written is still used".
+2. `storyInstructions` gives its slots' texts, each filled on its own; `macros` closes each before joining. Only caller: chat-session.ts `write`. Tests: prompt.test.ts, the two "braces" tests. Limit: all custom blocks share one slot (`reply-panels`), so an open `{{` in one can still pair with a `}}` in a later custom block.
+3. `macros` gets the generation's signal; Stop ends the waiting. Test: "Stop ends the waiting for macros".
+4. Changed with the orchestrator's yes: the switches are asked beside `presetOf`, the reply never waits, and `checkWhenKnown` checks a copy of the request when the answer comes. As first worded the check would have been skipped on nearly every reply. Nothing is said or stored for a stopped reply (`UserSession.finished` clears `request` at once), a disposed chat, a newer reply or another preset. Tests: five in prompt.test.ts, from "the switches are those the request was built from" on.
+`scripts/check.sh` PASS; no `--e2e` after these (orchestrator, after the merge).
+For docs/ARCHITECTURE.md, after the replaced last paragraph: The switches of a profile are asked for before the request is built and the reply does not wait for them: the check is made when the answer comes.

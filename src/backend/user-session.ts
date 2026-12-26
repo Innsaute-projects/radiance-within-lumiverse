@@ -35,7 +35,7 @@ export function closed(text: string): string {
 /** What a generation runs with, where that differs from what is selected. */
 export interface ContextChoice { personaId?: string | null; presetId?: string | null; presetMetadata?: unknown; speaker?: string | null }
 /** bound: a binding chose it, and not the person's selection. Only there when Lumiverse was asked which preset is in use. */
-interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
+export interface PresetInfo { id: string; name: string; ours: boolean; preset?: UserPresetDTO; bound?: boolean }
 
 /**
  * One loaded page. The client and the workspace frame in it hear the same messages, so they share the count.
@@ -210,18 +210,30 @@ export class UserSession {
     try { const active = await this.spindle.presets.getActive(chatId, this.userId); return active.preset_id === presetId ? active.block_states : {}; }
     catch { return {}; }
   }
-  /** Lumiverse's own macros in an instruction, as SillyTavern fills its. What cannot be filled stays as it is. */
-  async macros(text: string, chatId: string, characterId: string | null, commit: boolean): Promise<string> {
+  /**
+   * The instruction of these texts, with Lumiverse's own macros filled as SillyTavern fills its. What cannot be
+   * filled stays as it is. signal: the generation's, so that Stop ends the waiting.
+   */
+  async macros(texts: string[], chatId: string, characterId: string | null, commit: boolean, signal?: AbortSignal): Promise<string> {
+    const text = texts.join('\n');
     // Also when every "{{" is an open one: in a text without a macro Lumiverse leaves the backslashes standing.
-    if (!text.includes('{{')) return text;
-    const safe = closed(text);
+    if (!text.includes('{{') || signal?.aborted) return text;
+    // Each on its own: an open "{{" of one must not take a "}}" of a later one for its end.
+    const safe = texts.map(closed).join('\n');
     if (!safe.includes('{{')) return text;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined, stopped: (() => void) | undefined;
     try {
-      const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('no answer')), this.macroWait); });
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('no answer')), this.macroWait);
+        stopped = () => reject(signal!.reason);
+        signal?.addEventListener('abort', stopped);
+      });
       const { text: filled } = await Promise.race([this.spindle.macros.resolve(safe, { chatId, userId: this.userId, commit, ...(characterId ? { characterId } : {}) }), late]);
       return filled;
-    } catch (error) { this.warn('Could not fill the macros', error); return text; } finally { clearTimeout(timer); }
+    } catch (error) {
+      if (!signal?.aborted) this.warn('Could not fill the macros', error);
+      return text;
+    } finally { clearTimeout(timer); if (stopped) signal?.removeEventListener('abort', stopped); }
   }
   /** Presets the pages were warned about since the last one was loaded (upstream's radianceActive). */
   private warned = new Set<string>();
@@ -306,6 +318,8 @@ export class UserSession {
     const info = current?.generationId === generationId ? current : { generationId, chatId, type: type ?? 'normal', startedAt: 0 };
     if (info === current) { this.running.delete(chatId); this.sendGenerating(info, false); }
     const chat = this.chats.get(chatId);
+    // At once, not when the chat's turn comes: a check of the request may still be waiting for its switches.
+    if (chat && info === current && outcome === 'stopped') chat.request = null;
     if (chat) chat.run(() => chat.settle(info, outcome, messageId)).catch(error => this.warn('Could not take in a reply', error));
   }
   async forgetChat(chatId: string): Promise<void> {

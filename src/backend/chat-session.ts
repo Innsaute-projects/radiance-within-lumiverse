@@ -8,7 +8,7 @@ import { createStore } from '../compat/store';
 import { createCore, type HostCore } from '../core/core';
 import { customBlockTags } from '#up/ui/reply-panels.js';
 import { sentAs } from './preset';
-import type { ContextChoice, UserSession } from './user-session';
+import type { ContextChoice, PresetInfo, UserSession } from './user-session';
 import { STORY_TYPES, hideSecrets, storyPlace, type PromptMessage } from './prompt';
 
 /** A generation the host has told about. */
@@ -202,14 +202,29 @@ export class ChatSession {
     this.mirror.hold(length);
     try {
       const preset = await this.user.presetOf(this.chatId, choice);
+      // Asked for each reply, as a binding changes without a word to the backend, and before the request is built.
+      const states = preset?.preset ? this.user.blockStates(this.chatId, preset.id) : Promise.resolve({});
       const result = await this.write(this.core, messages, type, target, signal, check, { dry, system: sentAs(preset?.preset).system, characterId: this.context.characterId });
       const { name1, name2 } = this.core.getContext();
-      // Asked for each reply: a binding changes without a word to the backend.
-      if (preset) this.request = this.user.checkRequest(preset, result.messages, name1, name2, preset.preset ? await this.user.blockStates(this.chatId, preset.id) : {});
+      if (preset) this.checkWhenKnown(preset, result.messages, name1, name2, states, signal);
       return result;
     }
     catch (error) { await this.core.compat.emit('GENERATION_STOPPED'); throw error; }
     finally { this.mirror.release(); }
+  }
+  /**
+   * Upstream's check of a story request. It only serves a warning, so the reply does not wait for the switches it
+   * goes by: the check is made once they are known. Not for a reply that was stopped or a chat that is gone, and
+   * not once a newer reply or another preset has taken its place.
+   */
+  private checkWhenKnown(preset: PresetInfo, messages: readonly unknown[], user: string, char: string, states: Promise<Record<string, boolean>>, signal: AbortSignal | undefined): void {
+    // As the request is now: the answer may come much later.
+    const built = structuredClone(messages), waiting = { state: 'unverified' };
+    this.request = waiting;
+    void states.then(found => {
+      if (this.disposed || signal?.aborted || this.request !== waiting) return;
+      this.request = this.user.checkRequest(preset, built, user, char, found);
+    }).catch(error => this.user.warn('Could not check the request', error));
   }
   /** system: the role Lumiverse sends system messages with (sentAs). */
   private async write(core: HostCore, messages: PromptMessage[], type: string, target: string | undefined, signal: AbortSignal | undefined, check: () => void,
@@ -224,7 +239,7 @@ export class ChatSession {
     // As in SillyTavern, a reply that is replaced is not the last message of a macro.
     const replaced = (type === 'swipe' || type === 'regenerate') && chat.at(-1)?.lumiId === target;
     // A preview tells the macros of other extensions to change nothing.
-    const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry);
+    const text = await this.user.macros(await storyInstructions(compat, chat.length - (replaced ? 1 : 0)), this.chatId, characterId, !dry, signal);
     check();
     if (text) out.splice(storyPlace(out, type, target), 0, { role: 'system', content: text });
     await hideSecrets(out, type, true);
