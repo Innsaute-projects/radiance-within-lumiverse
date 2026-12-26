@@ -152,4 +152,5 @@ saved u1/workspaces/character-mira/chat-1
 <json>.value<json>.values.writing.enabled: boolean
 <json>.value<json>.values.writing.ignore[]: empty
 <json>.value<json>.values.writing.note: boolean
+<json>.value<json>.values.writing.own[]: empty
 <json>.value<json>.values.writing.window: string

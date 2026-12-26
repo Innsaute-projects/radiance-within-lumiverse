@@ -161,6 +161,7 @@ snapshot.fresh<json>.values.world.tracking: boolean
 snapshot.fresh<json>.values.writing.enabled: boolean
 snapshot.fresh<json>.values.writing.ignore[]: empty
 snapshot.fresh<json>.values.writing.note: boolean
+snapshot.fresh<json>.values.writing.own[]: empty
 snapshot.fresh<json>.values.writing.window: string
 snapshot.generating: boolean
 snapshot.messages[].gen_finished: string
