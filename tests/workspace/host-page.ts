@@ -1,7 +1,8 @@
 // The page around the workspace in the browser test: a make-believe Lumiverse with a backend that keeps the
 // store and its revisions. The test drives it through window.lab.
 import { createViewCore } from '../../src/core/view-core';
-import { openWorkspace, workspaceShows } from '../../src/frontend/workspace-window';
+// As a whole: scripts/check-scope.sh builds this page over the baseline too, which has not all of these names.
+import * as frameWindow from '../../src/frontend/workspace-window';
 import type { BackendMessage, FrontendMessage, RadianceClient, Snapshot, ViewCore } from '../../src/shared/contract';
 import { createSandboxFrame, showModal } from './lumiverse';
 import { chat, messages, noChat, scope, snapshot } from './story';
@@ -24,7 +25,7 @@ function tell(message: BackendMessage): void {
 }
 function send(message: FrontendMessage): void {
   // As client.ts takes the frame's writes: into the page's copy, under the page's id.
-  if (message.type === 'rw:store-set' || message.type === 'rw:settings-patch') { message = { ...message, clientId }; core.take(message); }
+  if (message.type === 'rw:store-set' || message.type === 'rw:settings-patch') { message = { ...message, clientId }; core.take?.(message); }
   sent.push(message);
   if (mute) return;
   const answer = () => {
@@ -113,9 +114,9 @@ const lab = {
   mute: (on: boolean) => { mute = on; },
   hold: () => { held = []; },
   release: () => { const waiting = held ?? []; held = null; for (const answer of waiting) answer(); },
-  open: (page?: string) => openWorkspace(ctx, client, page),
+  open: (page?: string) => frameWindow.openWorkspace(ctx, client, page),
   /** What index.ts asks before it says by toast what became of a save. */
-  shows: (key: string = scope) => workspaceShows(key),
+  shows: (key: string = scope) => frameWindow.workspaceShows(key),
   nextSeq: () => ++seq,
 };
 export type Lab = typeof lab;
