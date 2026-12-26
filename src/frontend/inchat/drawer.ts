@@ -22,6 +22,7 @@ export const PERMISSIONS: Record<string, string> = {
   personas: 'To know your character’s name.',
   world_books: 'To read the active lorebook entries for Abilities and currencies.',
   ui_panels: 'To show World State in a window of its own. Without it, it opens as a pop-up.',
+  regex_scripts: 'To keep hidden blocks, and the secrets in them, out of Lumiverse’s long-term memory. It only matters with “Vectorize chat messages” on.',
 };
 
 export interface DrawerOptions {

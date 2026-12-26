@@ -99,7 +99,8 @@ export function startBackend(spindle: SpindleAPI): Backend {
       const preset = await user.presetOf(context.chatId, { presetId: context.presetId, presetMetadata: context.presetMetadata });
       active = preset?.ours === true;
       if (preset && active) {
-        if (!dry) user.warnIfEdited(preset);
+        // The memory's script comes before the first reply with hidden blocks is stored.
+        if (!dry) { user.warnIfEdited(preset); user.guardMemory(); }
         const chat = await user.openChat(context.chatId).catch(error => { user.warn('Could not open the chat', error); return null; });
         const { tags, last } = await chat?.run(() => chat.forHistory()).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? { tags: [], last: undefined };
         // The reply being continued keeps its text, so that the next words fit on. Lumiverse does not name it.

@@ -11,6 +11,7 @@ import { isReadable } from '../core/core';
 import { ChatSession, type Running } from './chat-session';
 import { SETTINGS_KEY, UserFiles, receiptFolder, receiptScope } from './files';
 import { readActiveLore } from './lore';
+import { keepMemoryScript } from './memory-script';
 import { carriesMark, checkRequest, differs, installPreset, isRadiancePreset, presetEdited } from './preset';
 
 /** Groups have no id of their own in Lumiverse. One name for all keeps a branch beside the chat it came from. */
@@ -92,6 +93,7 @@ export class UserSession {
   /** The client that made that change. In memory only: after a restart the times decide for everybody. */
   private changedBy = new Map<string, string>();
   private timesRev = 0;
+  private memoryGuard: Promise<void> | null = null;
 
   constructor(readonly spindle: SpindleAPI, readonly userId: string, readonly innerChatter: (preset: string | null) => string) {
     this.files = new UserFiles(spindle, userId, (key, error) => this.saving(key, error));
@@ -180,6 +182,19 @@ export class UserSession {
   settingsChanged(sender?: Page, answers?: string): void {
     this.files.write(SETTINGS_KEY, JSON.stringify(this.settings), ++this.settingsRev);
     for (const page of this.pages.values()) this.send(page, { type: 'rw:settings', settings: this.settings, ...(page === sender && answers !== undefined ? { answers } : {}) });
+  }
+
+  /**
+   * Keeps the hidden blocks out of Lumiverse's memory (memory-script.ts). Once for each start of the extension, and only
+   * called while a Radiance Within preset is in use. Nothing waits for it.
+   */
+  guardMemory(): void {
+    if (!this.spindle.permissions.has('regex_scripts')) return;
+    this.memoryGuard ??= this.start().then(() => keepMemoryScript(this.spindle, this.userId, this.settings.memoryScript)).then(now => {
+      if (JSON.stringify(now) === JSON.stringify(this.settings.memoryScript)) return;
+      this.settings.memoryScript = now;
+      this.settingsChanged();
+    }).catch(error => { this.memoryGuard = null; this.warn('Lumiverse\'s memory may keep hidden blocks', error); });
   }
 
   // -------------------------------------------------------------- context --
@@ -442,7 +457,12 @@ export class UserSession {
     this.outboxes.delete(session);
   }
   /** Permissions changed: what could not be read before may be readable now, and the other way round. */
-  startAgain(): void { this.presets.clear(); this.contextChanged(); }
+  startAgain(): void {
+    this.presets.clear();
+    this.contextChanged();
+    // Granted just now: an open chat need not wait for a reply.
+    if ([...this.chats.values()].some(chat => chat.context.presetActive)) this.guardMemory();
+  }
 
   /** A page asks what is there. While the answer is on its way, the same question is not answered again. */
   private hello(message: Extract<FrontendMessage, { type: 'rw:hello' }>, session: string | undefined): void {
@@ -507,6 +527,8 @@ export class UserSession {
     if (chatId !== null) try {
       const opened = await this.openChat(chatId);
       if (opened) { await opened.run(() => opened.refresh()); chat = opened; }
+      // Also before the first reply: an old chat's memory may be built again from here.
+      if (chat?.context.presetActive) this.guardMemory();
     } catch (error) { this.warn('Could not open the chat', error); }
     if (!wanted()) return;
     const id = session ?? '', known = this.pages.get(id);
@@ -559,7 +581,8 @@ export class UserSession {
     const shared = this.settings.sharedSettings === true, now = Date.now();
     let taken = false;
     for (const [key, value] of Object.entries(patch)) {
-      if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+      // memoryScript is the backend's own record: no page sets or removes it.
+      if (['__proto__', 'constructor', 'prototype', 'memoryScript'].includes(key)) continue;
       // The page's clock only says how long ago that was. Never later than now, also for an age that makes no sense.
       const age = ages?.[key], at = now - (typeof age === 'number' && age > 0 && Number.isFinite(age) ? age : 0);
       // A saved time can lie ahead when this machine's clock was put back since. No change was made later than now.
