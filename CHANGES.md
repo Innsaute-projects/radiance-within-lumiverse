@@ -42,7 +42,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | With Character State in the World State window, its tab goes back to the reply before while a reply is regenerated. The original keeps the one being replaced. | Lumiverse empties a reply before it says that it is written again. |
 | A hidden update block quoted as code is hidden too. | Lumiverse takes tags out before it knows what is code. |
 | A hidden comment at the start of a line that never ends hides everything after it. | Lumiverse draws an open comment that way. |
-| A very short reply can show hidden lines in Lumiverse's message browser and chat list. | They show the raw beginning of a message, as SillyTavern's chat list does. |
+| A very short reply can show hidden lines in Lumiverse's message browser, in its chat list, and in the push notification for a finished reply, also on a lock screen. | They show the raw beginning of a message (a notification its first 120 characters), as SillyTavern's chat list does. |
 | Multiplayer guests receive the raw text of a reply, and see a tracker block that the model wrote without its hidden comment. | Guests do not run this extension's page. |
 
 ### The workspace
@@ -61,6 +61,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 |---|---|
 | A group's story belongs to its chat. | Lumiverse groups have no id of their own. |
 | Changing the persona in one tab changes it, and with it the workspace, in all of them. | Lumiverse keeps one selected persona for the account. |
+| Opening a chat that was never saved, or its workspace, gives every page that shows it the newest settings. | The server keeps one text for all of them. In SillyTavern each tab keeps its own. |
 | Nothing has to follow a renamed chat or card. | Ids never change in Lumiverse. The original moves stories to the new name. |
 
 ### What the model is sent

@@ -234,7 +234,7 @@ describe('users and pages', () => {
     a.core.setDock({ on: true }); await host.settle();
     expect(place(a)).toBe('North Gate'); expect(place(b)).toBe('Salt Harbor');
     expect(b.core.values()!['seeds.enabled']).toBe(true); expect(b.core.dock().on).toBe(false);
-    expect(JSON.stringify(b.page.seen)).not.toContain('North Gate'); expect(JSON.stringify(b.page.seen)).not.toContain('royal coin'); expect(JSON.stringify(b.page.seen)).not.toContain('u1');
+    expect(JSON.stringify(b.page.seen)).not.toContain('North Gate'); expect(JSON.stringify(b.page.seen)).not.toContain('royal coin'); expect(JSON.stringify(b.page.seen)).not.toMatch(/(?<![a-z0-9])u1(?![a-z0-9])/); // not a random id with these letters in it
     expect([...host.files.keys()].filter(name => name.startsWith('u2/')).map(name => host.files.get(name)).join()).not.toContain('royal coin');
     // A chat of somebody else's stays closed, whoever asks for it.
     const nosy = await table.view(mine, 'u2');

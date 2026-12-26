@@ -23370,6 +23370,16 @@ var plainPage = (light) => ({
   querySelectorAll: () => [{ parentElement: null }],
   querySelector: () => null
 });
+function isReadable(text) {
+  if (text === null)
+    return false;
+  try {
+    normalizeState(JSON.parse(text), strict);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function createCore(options) {
   const { store, chat, context, settings } = options;
   const compat = createCompat({ chat, context, settings, saveSettings: options.saveSettings, onError: options.onError });
@@ -23619,9 +23629,13 @@ function createCore(options) {
     compat,
     storage: settled,
     rawStorage: storage,
-    changedOwner() {
-      freshTexts = new Map;
+    changedOwner(fresh) {
+      freshTexts = new Map(fresh === undefined ? [] : [[currentScope(), fresh]]);
       refresh();
+    },
+    freshText() {
+      const scope = currentScope();
+      return scope && !isReadable(storage.getItem(scope)) ? freshState(scope) : undefined;
     },
     dispose() {
       for (const service of Object.values(services))
@@ -23835,6 +23849,10 @@ class ChatSession {
           user.settingsChanged();
       },
       innerChatter: () => user.innerChatter(context().presetName),
+      onUpdate: () => {
+        if (!dry)
+          user.sendUpdated(this);
+      },
       lightPage: () => user.settings.lightPage === true,
       onError: (event, error) => user.warn(`A tracker failed on ${event}`, error)
     });
@@ -23875,13 +23893,14 @@ class ChatSession {
     const messages = await this.user.spindle.chat.getMessages(this.chatId, { light: !swipes, ownMetadataOnly: true });
     this.mirror.setOptions({ swipes });
     this.mirror.replace(messages);
+    const first = !this.loaded;
     this.loaded = true;
     this.setContext(context);
-    const scope = this.core.currentScope();
-    if (swipes && scope) {
+    if (first)
       this.core.changedOwner();
+    const scope = this.core.currentScope();
+    if (swipes && scope)
       this.core.storage.getItem(scope);
-    }
   }
   setContext(next) {
     if (JSON.stringify(next) === JSON.stringify(this.context))
@@ -23890,8 +23909,11 @@ class ChatSession {
     if (next.presetName !== this.context.presetName)
       this.request = null;
     this.context = next;
-    this.core.changedOwner();
     const moved = scope !== this.core.currentScope();
+    if (moved)
+      this.core.changedOwner();
+    else
+      this.core.refresh();
     if (moved)
       this.core.compat.emit("PERSONA_CHANGED");
     this.user.sendContext(this, moved);
@@ -24021,7 +24043,7 @@ class ChatSession {
   }
   async settle(info, outcome, messageId) {
     const story = STORY_TYPES2.includes(info.type);
-    if (story)
+    if (story && this.justSent === info.answers)
       this.justSent = null;
     const id = messageId ?? info.targetMessageId ?? (info.type === "continue" ? this.target("continue", undefined) : undefined);
     if (story && id && !this.mirror.find(id))
@@ -29279,12 +29301,17 @@ class UserSession {
   chats = new Map;
   pages = new Map;
   asks = new Map;
+  openings = new Map;
+  lastShown = new Map;
+  opened = new Map;
+  awaited = new WeakSet;
   outboxes = new Map;
   inboxes = new Map;
   running = new Map;
   writers = new Map;
   unsaved = new Map;
   known = new Map;
+  folders = new Map;
   presets = new Map;
   inbox = Promise.resolve();
   ready = null;
@@ -29294,10 +29321,13 @@ class UserSession {
     this.userId = userId;
     this.innerChatter = innerChatter;
     this.files = new UserFiles(spindle2, userId, (key, error) => this.saving(key, error));
-    this.store = createStore([], ({ key, value }) => {
+    this.store = createStore([], ({ key, value, before }) => {
       if (!this.known.has(key) && !receiptScope(key))
         throw new Error("This workspace is not loaded yet.");
-      this.writers.delete(key);
+      if (before === null && scopeParts(key))
+        this.writers.set(key, { client: null, since: this.store.revOf(key) });
+      else
+        this.writers.delete(key);
       this.commit(key, value);
       this.sendStore([key]);
     });
@@ -29343,21 +29373,22 @@ class UserSession {
   }
   hasWorkspace(context) {
     const scope = this.scopeOf(context);
-    return !!scope && this.store.getItem(scope) !== null;
+    return !!scope && isReadable(this.store.getItem(scope));
   }
   async loadFor(context) {
     const scope = this.scopeOf(context);
     if (!scope)
       return;
     const folder = receiptFolder(scope);
-    const first = !this.known.has(scope);
-    await this.load([scope]);
-    if (first && folder) {
-      for (const { key, value, rev } of await this.files.readFolder(folder))
-        if (this.store.revOf(key) < rev)
-          this.store.adopt(key, value, rev);
-    }
-    if (context.branchedFrom && this.store.getItem(scope) === null) {
+    let receipts = folder === null ? undefined : this.folders.get(folder);
+    if (folder !== null && !receipts)
+      this.folders.set(folder, receipts = this.files.readFolder(folder).then((found) => {
+        for (const { key, value, rev } of found)
+          if (this.store.revOf(key) < rev)
+            this.store.adopt(key, value, rev);
+      }));
+    await Promise.all([this.load([scope]), receipts]);
+    if (context.branchedFrom && !this.hasWorkspace(context)) {
       const parts = scopeParts(scope);
       await this.load([keyFromParts([...parts.slice(0, 3), context.branchedFrom, parts[4]])]);
     }
@@ -29508,6 +29539,7 @@ class UserSession {
     return this.running.get(chatId);
   }
   started(info) {
+    info.answers = this.chats.get(info.chatId)?.justSent;
     this.running.set(info.chatId, info);
     this.sendGenerating(info, true);
   }
@@ -29560,7 +29592,7 @@ class UserSession {
     let outbox = this.outboxes.get(id);
     if (!outbox)
       this.outboxes.set(id, outbox = new PartSender((part) => this.postNow(part, session), `backend-${Date.now().toString(36)}`));
-    outbox.send(message, message.type === "rw:snapshot" ? { replaces: inSnapshot, evenNow: true } : {});
+    outbox.send(message, message.type === "rw:snapshot" ? { replaces: (older) => inSnapshot(older) && !this.awaited.has(older), evenNow: true } : {});
   }
   postNow(message, session) {
     this.spindle.sendToFrontend(message, this.userId, session === undefined ? undefined : { frontendSessionId: session });
@@ -29600,6 +29632,10 @@ class UserSession {
     for (const page of this.showing(chatId))
       this.send(page, { type: "rw:generating", chatId, generating, generationType: type, ...generating ? { writing } : {} });
   }
+  sendUpdated(chat) {
+    for (const page of this.showing(chat.chatId))
+      this.send(page, { type: "rw:updated", chatId: chat.chatId });
+  }
   concerns(key, chatId) {
     const parts = scopeParts(key) ?? receiptScope(key);
     return !parts || parts[3] === chatId;
@@ -29616,10 +29652,11 @@ class UserSession {
     if (from && !this.pages.has(from.session ?? ""))
       this.post({ type: "rw:store", seq: 0, entries: this.entriesOf(keys), ...origin ? { origin } : {} }, from.session);
   }
-  async sendSnapshot(page, chat) {
+  async sendSnapshot(page, chat, ask, keep = false) {
     const context = chat?.context ?? await this.contextOf(null);
     if (!context || this.pages.get(page.session ?? "") !== page)
       return;
+    const fresh = chat?.core.freshText();
     page.chatId = context.chatId;
     const info = chat ? this.running.get(chat.chatId) : undefined;
     const snapshot = {
@@ -29632,13 +29669,22 @@ class UserSession {
       settings: this.settings,
       generating: !!info,
       ...info ? { running: { type: info.type, writing: info.told = this.writing(info) } } : {},
+      ...fresh === undefined ? {} : { fresh },
       unsaved: [...this.unsaved.keys()].filter((key) => this.concerns(key, context.chatId))
     };
-    this.post({ type: "rw:snapshot", snapshot }, page.session);
+    const message = { type: "rw:snapshot", snapshot, ...ask === undefined ? {} : { ask } };
+    if (keep) {
+      this.awaited.add(message);
+      if (ask !== undefined)
+        this.opened.set(page.session ?? "", ask);
+    }
+    this.post(message, page.session);
   }
   pageClosed(session) {
     this.pages.delete(session);
     this.asks.delete(session);
+    this.openings.delete(session);
+    this.opened.delete(session);
     this.inboxes.delete(session);
     this.outboxes.get(session)?.clear();
     this.outboxes.delete(session);
@@ -29652,17 +29698,22 @@ class UserSession {
     const ask = typeof message.ask === "string" ? message.ask : undefined;
     if (ask)
       this.postNow({ type: "rw:hello-ok", ask }, session);
+    const client = String(message.clientId).split(":")[0];
+    if (message.opening === true) {
+      this.showOpening(chatId, session, ask, client).catch((error) => this.warn("Could not answer a page", error));
+      return;
+    }
     if (!open)
       this.warned.clear();
     if (open && (ask ? open.id === ask : open.chatId === chatId && (open.reading || this.outboxes.get(id)?.holds(({ type }) => type === "rw:snapshot"))))
       return;
-    this.show(chatId, session, ask).catch((error) => this.warn("Could not answer a page", error));
+    this.show(chatId, session, ask, client).catch((error) => this.warn("Could not answer a page", error));
   }
-  async show(chatId, session, ask) {
+  async show(chatId, session, ask, client) {
     const id = session ?? "", mine = { id: ask, chatId, reading: true };
     this.asks.set(id, mine);
     try {
-      await this.read(chatId, session, () => this.asks.get(id) === mine);
+      await this.read(chatId, session, () => this.asks.get(id) === mine, { client });
     } catch (error) {
       if (this.asks.get(id) === mine)
         this.asks.delete(id);
@@ -29671,7 +29722,37 @@ class UserSession {
       mine.reading = false;
     }
   }
-  async read(chatId, session, wanted) {
+  async showOpening(chatId, session, ask, client) {
+    await this.inbox;
+    await this.start();
+    const id = session ?? "", page = this.pages.get(id), chat = chatId === null ? undefined : this.chats.get(chatId);
+    if (page && chat && page.chatId === chatId) {
+      await chat.run(async () => {
+        if (page.chatId !== chatId || this.pages.get(id) !== page)
+          return;
+        if (!this.answeredBefore(id, ask))
+          await this.forgetUnsaved(chat, session);
+        await this.sendSnapshot(page, chat, ask, true);
+      });
+      return;
+    }
+    const mine = {};
+    this.openings.set(id, mine);
+    await this.read(chatId, session, () => this.openings.get(id) === mine, { client, opening: true, ask });
+  }
+  answeredBefore(session, ask) {
+    return ask !== undefined && this.opened.get(session) === ask;
+  }
+  async forgetUnsaved(chat, session) {
+    const before = chat.core.freshText();
+    chat.core.changedOwner();
+    if (chat.core.freshText() === before)
+      return;
+    for (const other of this.showing(chat.chatId))
+      if (other.session !== session)
+        await this.sendSnapshot(other, chat);
+  }
+  async read(chatId, session, wanted, { client, opening = false, ask }) {
     await this.inbox;
     await this.start();
     let chat = null;
@@ -29687,11 +29768,20 @@ class UserSession {
       }
     if (!wanted())
       return;
+    const id = session ?? "", known = this.pages.get(id);
+    const again = !known && client !== undefined && this.lastShown.get(client) === chatId;
+    if (chat && (opening && !this.answeredBefore(id, ask) || known?.chatId !== chatId && !again)) {
+      await chat.run(() => this.forgetUnsaved(chat, session));
+      if (!wanted())
+        return;
+    }
+    if (client !== undefined)
+      this.lastShown.set(client, chat ? chatId : null);
+    const page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     chat?.core.values();
-    const id = session ?? "", page = this.pages.get(id) ?? { session, chatId: null, asked: null, seq: 0 };
     page.asked = chatId;
     this.pages.set(id, page);
-    await this.sendSnapshot(page, chat);
+    await this.sendSnapshot(page, chat, ask, opening);
   }
   async storeSet(message, session) {
     const { key, value, clientId, id, baseRev } = message;
@@ -29706,16 +29796,19 @@ class UserSession {
     const now = this.store.getItem(key), rev = this.store.revOf(key), writer = this.writers.get(key);
     const page = this.pages.get(session ?? "") ?? { session, chatId: null, asked: null, seq: 0 };
     if (value !== now) {
-      const current = baseRev === rev || writer?.client === clientId && baseRev >= writer.since;
+      const current = baseRev === rev || (writer?.client === clientId || writer?.client === null) && baseRev >= writer.since;
       if (!current) {
         this.post({ type: "rw:store-conflict", id, origin: clientId, entry: { key, value: now, rev } }, session);
         return;
       }
       if (writer?.client !== clientId)
-        this.writers.set(key, { client: clientId, since: rev });
+        this.writers.set(key, { client: clientId, since: baseRev });
       this.commit(key, value);
       for (const chat of this.chats.values())
-        chat.core.changedOwner();
+        if (scopeParts(key)?.[3] === chat.chatId)
+          chat.core.changedOwner();
+        else
+          chat.core.refresh();
     }
     this.sendStore([key], clientId, page);
   }
@@ -29723,13 +29816,18 @@ class UserSession {
     if (!patch || typeof patch !== "object" || Array.isArray(patch))
       return;
     await this.start();
+    const shared = this.settings.sharedSettings === true;
     for (const [key, value] of Object.entries(patch))
       if (value === null || value === undefined)
         delete this.settings[key];
       else if (!["__proto__", "constructor", "prototype"].includes(key))
         this.settings[key] = value;
+    const switched = shared !== (this.settings.sharedSettings === true);
     for (const chat of this.chats.values())
-      chat.core.changedOwner();
+      if (switched)
+        chat.core.changedOwner();
+      else
+        chat.core.refresh();
     this.settingsChanged();
   }
   receive(message, session) {

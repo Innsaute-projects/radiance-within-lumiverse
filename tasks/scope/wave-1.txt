@@ -1,0 +1,13 @@
+# wave-1: 78c1067 against baseline (fac4b42)
+# source  src/backend/chat-session.ts          |  16 ++++++---
+# source  src/backend/user-session.ts          | 133 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------------
+# source  src/core/core.ts                     |  18 +++++++++--
+# source  src/core/view-core.ts                |  27 ++++++++++++----
+# source  src/frontend/inchat/character-bar.ts |  21 +++++++++---
+# source  src/frontend/inchat/drawer.ts        |   2 ++
+# source  src/frontend/inchat/veil.ts          |  25 ++++++++++++--
+# source  src/frontend/workspace-window.ts     |  31 +++++++++++++++++-
+# source  src/shared/contract.ts               |  16 +++++++--
+# source  src/workspace/boot.ts                |   4 +--
+message_to_the_page_rw_snapshot: 150 lines came, 0 went   tasks/scope/wave-1/message_to_the_page_rw_snapshot.diff
+CHANGED 1 areas

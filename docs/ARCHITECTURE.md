@@ -20,7 +20,7 @@ trackers + a SillyTavern-shaped context + a localStorage-shaped store) in three 
 | Workspace frame | `src/workspace` | A view. Runs upstream's `ui/main.js` page nearly untouched |
 
 The backend sends a snapshot and then changes. Views apply them and call upstream code synchronously. A view's write is
-applied locally at once and sent to the backend with the revision it was based on; a stale one comes back as a conflict.
+applied locally at once and sent to the backend with the revision it was based on; a stale one comes back as a conflict. What a chat without a save of its own runs on is the backend's text (`Snapshot.fresh`), which pages and the frame take over. It is forgotten when upstream's own cache would be: another chat or persona, the workspace opening (`rw:hello.opening`), a save of the chat's own, sharing switched on or off. `rw:updated` is upstream's `onUpdate`; only the workspace answers to it.
 
 `src/shared/contract.ts` is the contract. Read it first.
 
