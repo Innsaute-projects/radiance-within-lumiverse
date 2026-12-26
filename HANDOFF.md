@@ -1,9 +1,7 @@
 # Handoff (2026-12-26)
 - **Where:** `main`, 0.2.0 = the original's 0.6.3. Tasks 1 to 5 merged and checked, tag `baseline` on it. Clean, no worktrees, nothing running. **Not pushed:** only the user pushes, or says so. Commits go straight to `main` (D-6), without the `Claude-Session:` line. It was taken out of the unpushed commits on 26 December, so hashes in older records are the old ones: `tasks/commit-map.tsv`.
-- **Next, 1:** the fix waves (`/wave`), agreed in full: `tasks/review-list.md`, decisions D-13 to D-20. For each group a design in `tasks/bugs/W1.md` to `W6.md`, failing tests in `tasks/bugs/repro/`, rules in `tasks/bugs/PREP.md`.
-  - First, by the orchestrator: contracts of D-16, D-17 and D-20 into `plan.md` (next version), and the changes all groups need in `tests/engine/fake-spindle.ts` (the host's real events).
-  - Order: W3 (A-4 before the rest of it), then W1 with W2 by one owner (both live in `client.ts`), then W4 and W5, W6 last. Files overlap: each design says where.
-  - Most fixes are designs only. W3 and the core part of W2 were tried in copies.
+- **Running:** fix waves, tasks 6 to 11 in `plan.md` (`tasks/wave-brief.md`, `tasks/bugs/INDEX.md`). Wave 1 = tasks 6 and 7, base `dc85be2`, launched 26 December; state and worktrees in `tasks/log.tsv`. Owners Sonnet, verifiers Opus (D-21).
+- **Next, 1:** verify and merge wave 1, then 8, 9, 10, 11 one after the other. Contracts version 4 and the test host are done.
   - The most important for the player: B-3 (hidden text back on the page), B-2 (edit in the wrong story), C-4, C-3, C-5.
 - **Next, 2:** the original's 0.6.4 (D-19): 36 files, of the rewritten ones only `index.js` (24 lines). How: `docs/NEXT.md`, item 4.
 - **With the fixes:** see T3-1 in the lab ("This tab is inactive", two tabs of one browser) and write its rows into `CHANGES.md` (W2.md). Tell the user: grant `regex_scripts` once as admin, then Extras > Recompile Memories in old chats.

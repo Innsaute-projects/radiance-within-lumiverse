@@ -86,3 +86,4 @@
 2026-12-26 01:39:05	orch	note	last gate on 13f15cf: all browsers, unit, upstream, seams PASS; e2e: 3 of 4 groups, the fourth hit D-9 at its first step and passed when run again alone. 4 areas changed since batch 1's base, all explained (D-11, D-12, the Presets card)
 2026-12-26 01:43:38	orch	note	user's answers D-16 to D-20 recorded; keepalive fixed; worktrees of batches 1 and 2 removed; next: fix waves
 2026-12-26 08:35:43	orch	note	Claude-Session lines removed from the 27 unpushed commits (user): hashes after ab254ed changed, tree identical, tags moved with them; old to new in tasks/commit-map.tsv; backup bundle in ~/.cache/radiance-within-lumiverse
+2026-12-26 08:48:12	orch	note	wave 1 (tasks 6, 7): base dc85be2; check, seams PASS, scope UNCHANGED
