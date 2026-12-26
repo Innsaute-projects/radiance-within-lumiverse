@@ -198,3 +198,7 @@
 2026-12-26 15:02:34	13	parked	check.sh then check.sh --e2e tests/e2e/full.ts, logs /tmp/rw13-check-*.log
 2026-12-26 15:09:28	13	built	review round 1 fixed; check.sh PASS; e2e groups PASS (the path form of the done-check also runs full.ts as a unit test and fails there)
 2026-12-26 15:10:11	13	verify	CONCERNS 3
+2026-12-26 15:14:09	13	verify	CONCERNS 3
+2026-12-26 15:14:11	orch	note	0.3.0 merged (82df1bb); full gate --browsers --e2e started
+2026-12-26 15:15:53	13	verify	CONCERNS 2
+2026-12-26 15:16:47	13	done	verified in four rounds; last wording and tables by orch

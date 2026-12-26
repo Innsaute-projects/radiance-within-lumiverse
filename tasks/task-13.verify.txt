@@ -54,3 +54,41 @@ Design choices:
 - A failed opening counts as success: a notice of 9 seconds with the chat's name, and the workspace closes (orchestrator's note).
 - One sentence, "The new chat could not be saved. This chat is as it was.", for every failure after the reading, a changed chat included (owner).
 - A chat left behind halfway is an ordinary chat, not a branch (orchestrator's note).
+--- Round 3 (re-check) ---
+CONCERNS 3
+Reviewed ef6961bbb4886b7793070d0d0b4abe7e1c948c2d..d3c337ff73c8591f1538dcab9cbfa80d9b6567b7 (orchestrator's worktree agent-ab2208118c8ffb0c4; in src, tests and scripts its parent is the same as 3f47852)
+What the changes are for: next-chat.ts and its tests answer concerns 8 to 10 and the doubtful words of round 2; check.sh makes the plan's done-check with an e2e path possible. Uncommitted: only dist/. No frozen item changed; one old expectation changed with the new words. `takeBinding` is still one function with one call.
+Earlier concerns:
+8. Resolved: the chat's ids, swipes and texts are compared with those at the start, before the import and before the opening.
+9. Resolved for a failed DELETE (the chat is named) and for a lost answer when the list can be read. If the list cannot be read either (server or line down), or the import only finishes after it, a chat can still stay unnamed; small. The search itself brings concern 11.
+10. Resolved: a new window gets a job of its own, after the first has taken its chat back. A small rest: concern 13.
+New concerns:
+11. `undo` in next-chat.ts, looking for a lost chat by its name: it takes any chat of this character called "... - Part 2" that was not in the list at the start, and deletes it. Two devices or tabs continue the same chat at about the same time, and this one's import fails: the "Part 2" it finds can be the other one's good chat, perhaps already played in, and that is deleted.
+12. The new `leftStanding` words, when the chat stays because its audio could not be taken out: the warning that deleting it could take this chat's audio is gone, while "Do not go on there" invites the player to delete it. Doing so removes the old chat's audio files, which is the loss of concern 1 by the player's own hand.
+13. `continueChat` in next-chat.ts, a second window that waits for the first job: its `state` is from the moment of the press, but the chat is read, and the comparison begins, only after the wait. A reply that arrives in between goes along or counts for `from`, and is not in the records. With few replies taken along, what it said could be missing from the trackers. Rare.
+Looked at beyond their own case without a concern: a third window behind a closed second one; `running` is cleared only by the job that stands in it; the comparison while the page has no core (counts as changed, so the chat is taken back); check.sh without a path and with other paths is as before.
+Design choices:
+- Any change in the old chat during the wait, also an edit of an old message, cancels the new chat, and the sentence does not say that this was why (orchestrator).
+- A chat that stays is named with "Do not go on there: what was tracked may be missing", whatever the reason (orchestrator; doubtful, see 12).
+- A second window waits for the first one's undo without a word but "Starting…" (orchestrator).
+- `check.sh --e2e tests/e2e/<file>` runs all e2e groups, not only that file; without --e2e such a path is refused. The folder `tests/e2e` without a slash, or a path written with `./` or in full, is not recognized and goes the old way (orchestrator).
+--- Round 4 (re-check) ---
+CONCERNS 2
+Reviewed e7119fade3a4478287754c181276c068034c6dd6..2feb11a7407f0439547a7bbe1b1ed57c86e6ec61 (worktree agent-ab2208118c8ffb0c4), and the documents of d3c337f..e7119fa
+What the changes are for: next-chat.ts and its tests answer concerns 11 to 13; the fake Lumiverse now deletes a metadata key on null, as the real one does; the documents and version 0.3.0 go with the update. No uncommitted changes. No frozen item changed; one old expectation changed with the new words. `takeBinding` is still one function with one call.
+Earlier concerns:
+11. Resolved: each attempt marks its chat, and only a chat with this attempt's mark is taken back. The mark goes in the same request that makes it a branch.
+12. Resolved: a chat that stays because of its audio has words of its own, which say not to delete it.
+13. Resolved: the waiting window compares with the chat as it was at the press, and refuses when something changed.
+The small rest of 9 stands: with Lumiverse out of reach after a lost import, a chat can stay unnamed.
+New concerns:
+14. dist/ at 2feb11a is the build of the commit before: dist/frontend.js has the round 2 words, but not the attempt mark. Installed as it is, 0.3.0 still has concerns 11 to 13, 11 and 12 with their loss of data. That commit is already merged as 82df1bb.
+15. CHANGES.md does not agree with itself: "In short" now says 124 of 129 script files run, so five do not, but "Replaced files" still says four and lists four. `summary-rule.js` is missing there, and `next-chat.js`, of which only a part is used, is missing from the second table.
+Documents against the code, otherwise in order: the steps and the undo, what does not come along, the preset binding, shared audio, not in groups, the Abilities lines (as in upstream/CHANGELOG.md), the contract lines in plan.md. Two small things:
+- CHANGES.md says "if it cannot be, you are told its name"; not in the rest of 9 above.
+- The owner's report names a bug of the original, `movedPlaces` ("N messages ago" reads one more in the new chat). docs/UPSTREAM-BUGS.md does not have it, and its opening line still speaks of a comparison with 0.6.3, checked against 0.6.4.
+Design choices:
+- The mark `radiance_within_new_chat` is written into the new chat's metadata, and stays there in a chat that is left standing (orchestrator).
+- A window that waited and finds the chat changed says "Wait until the reply is finished.", also when the reply is finished or it was an edit (orchestrator; the words do not quite fit).
+- A chat that stays because of its audio: the player is told to keep it, for good, though its trackers may be missing (orchestrator).
+- The version is 0.3.0 (orchestrator).
