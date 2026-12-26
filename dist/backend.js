@@ -29987,7 +29987,7 @@ class UserSession {
       if (["__proto__", "constructor", "prototype", "memoryScript"].includes(key))
         continue;
       const age = ages?.[key], at = now - (typeof age === "number" && age > 0 && Number.isFinite(age) ? age : 0);
-      const last = Math.min(this.changedAt.get(key) ?? at, now);
+      const saved = this.changedAt.get(key), last = saved === undefined || saved > now ? at : saved;
       if (at < last && this.changedBy.get(key) !== clientId)
         continue;
       this.changedAt.set(key, Math.max(at, last));
