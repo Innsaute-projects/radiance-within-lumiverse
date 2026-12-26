@@ -166,6 +166,14 @@ test('A change starts from how they stand and names itself; correcting rewrites 
   const tie = h.data().connections[0];
   assert.equal(tie.events.length, 5, 'nothing is added');
   assert.deepEqual([tie.events.at(-1).state.tone, tie.events.at(-1).summary], ['distant', 'They barely speak.']);
+  // Since when they are married can be put right; the change after it keeps its own date.
+  const last = tie.events.at(-1).storyTime;
+  h.run('connection-edit', { id: BF });
+  assert.match(h.modal.body, /Since when \(optional\)[^]*name="storyTime"[^]*The day this step began/);
+  h.run('connection-save', {}, h.form({ bond: 'married', tone: 'distant', summary: 'They barely speak.', storyTime: '3 May, Year 416' }));
+  const events = h.data().connections[0].events;
+  assert.equal(events.find(event => event.state.bond === 'married').storyTime, '3 May, Year 416');
+  assert.equal(events.at(-1).storyTime, last);
 });
 
 test('Your character finds out about one moment, or about where things stand now', () => {
@@ -184,6 +192,38 @@ test('Your character finds out about one moment, or about where things stand now
   // The known view holds only what was learned.
   h.run('mode', { mode: 'known' });
   assert.doesNotMatch(h.page(), /Blake|Fiona|finds out|out of date|Record a change/);
+});
+
+test('What your character knows can be taken back, for one moment or for the whole couple', () => {
+  const h = harness({ 'npcRelations.data': relationshipExample() });
+  h.run('reveal', { connection: MD, sequence: '2' });
+  h.run('discovery-save', {}, h.form({ summary: 'Mara says they separated.', how: 'Mara told them', storyTime: 'Spring market' }));
+  const before = h.data().connections.find(item => item.id === MD);
+  assert.equal(relationshipView(h.api.state, 'known').connections[0].current.bond, 'separated');
+  // One moment: what they knew before it stays.
+  h.run('panel', { panel: 'journal' });
+  const shown = before.events.find(event => event.kind !== 'discovery' && event.visibility === 'known');
+  if (shown) assert.match(h.page(), new RegExp(`data-action="relationship:hide" data-connection="${MD}" data-sequence="${shown.sequence}"`));
+  h.run('hide', { connection: MD, sequence: '2' });
+  assert.ok(!h.data().connections.find(item => item.id === MD).events.some(event => event.kind === 'discovery' && event.asOf === 2));
+  assert.notEqual(relationshipView(h.api.state, 'known').connections[0]?.current.bond, 'separated');
+  // The whole couple: a secret again, and everything that happened is still there.
+  h.run('panel', { panel: 'connections' }); h.run('select', { id: MD });
+  assert.match(h.page(), new RegExp(`Your character does not know after all`));
+  h.run('hide', { connection: MD });
+  assert.equal(relationshipView(h.api.state, 'known').connections.some(item => item.id === MD), false);
+  const after = h.data().connections.find(item => item.id === MD);
+  assert.deepEqual(after.events.map(event => event.summary), before.events.filter(event => event.kind !== 'discovery').map(event => event.summary));
+  assert.ok(after.baseline.visibility === 'offscreen' && after.events.every(event => event.visibility === 'offscreen'));
+  assert.doesNotMatch(h.page(), /does not know after all/);
+  assert.match(h.page(), /Your character does not know about this yet/);
+  // Found out anew, it can be known again.
+  h.run('reveal', { connection: MD, sequence: '2' });
+  h.run('discovery-save', {}, h.form({ summary: 'Mara says they separated.', how: 'Mara told them', storyTime: 'Spring market' }));
+  assert.equal(relationshipView(h.api.state, 'known').connections.find(item => item.id === MD).current.bond, 'separated');
+  // Not from the view of what the character knows.
+  h.run('mode', { mode: 'known' });
+  assert.doesNotMatch(h.page(), /relationship:hide/);
 });
 
 test('The page shows what your character believes beside the truth', () => {

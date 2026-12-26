@@ -7,6 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WRITING_SAMPLE, isStoryText, readProse, scanWriting, writingNote, writingWindow, normalizeWritingIgnore } from '../extension/ui/writing-check-model.js';
 import { attachWriting, createWritingReader, storyText } from '../extension/native-writing.js';
+import { forPhrases, normalizeOwnPhrases, phraseFinder } from '../extension/ui/own-phrases.js';
+import { carried, withPreferences } from '../extension/preferences.js';
 import { renderWritingCheck, handleWritingAction } from '../extension/ui/writing-check.js';
 import { freshChatState, validateValues } from '../extension/ui/workspace-state.js';
 
@@ -458,4 +460,109 @@ test('Good prose stays free of reminders, terse chats and whole repeated lines d
   assert.ok(apart.filter(item => item.kind === 'phrase').every(item => !/rusty.*door/.test(item.text)));
   // An ignored phrasing that shifts by a few words stays ignored.
   assert.equal(has(scanWriting(thrice('*Light pools on the old wooden desk between them.*'), { ignore: ['phrase:lantern light pools on the old wooden desk'] }), 'phrase'), false);
+});
+
+test('A habit is the same habit in other words; plain sentences are none', () => {
+  const found = (line, kinds = ['cliche', 'tell', 'contrast', 'handoff']) => scanWriting([1, 3, 5].map(i => reply(i, `*${line}* "All right then." *Door number ${i} stands open.*`))).filter(item => kinds.includes(item.kind)).map(item => item.key);
+  for (const [key, lines] of Object.entries({
+    'tell:raises an eyebrow': ['He arches a brow.', 'One eyebrow rises.', 'She cocks an eyebrow.', 'Her eyebrows shoot up.'],
+    'tell:sighs': ['With a sigh, she sits.', 'She heaves a sigh.', 'She lets out a long, tired sigh.', 'Sighing, she turns.'],
+    'tell:crosses arms': ['She folds her arms.', 'Her arms cross over her chest.'],
+    'tell:clenches fists': ['He balls his hands into fists.', 'His hands curl into fists.'],
+    'tell:bites a lip': ['She chews her lower lip.', 'She bites her bottom lip.'],
+    'tell:knuckles whiten': ['Her knuckles turn white.', 'He holds it white-knuckled.'],
+    'tell:eyes widen': ['Her eyes widen.', 'His eyes go wide.'],
+    'cliche:heart pounding': ['His heart is racing.', 'Her heart was pounding.', 'His heart skips a beat.'],
+    'cliche:a breath they didn’t know they were holding': ['She lets out a breath she hadn’t realized she was holding.', 'He frees a breath he didn’t know he’d been holding.'],
+    'cliche:a smile that doesn’t reach the eyes': ['The smile does not reach her eyes.', 'A smile that never reaches his eyes.'],
+    'cliche:something flickers in their eyes': ['Something unreadable flickers across his face.', 'A flash of anger crosses his features.'],
+    'cliche:voice laced with': ['Her voice is laced with concern.', 'His voice drips with sarcasm.'],
+    'contrast:all': ['Not anger. Grief.', 'She doesn’t just walk; she glides.', 'It wasn’t the cold that made him shake; it was the silence.', 'He does not shout. He does not need to.'],
+  })) for (const line of lines) assert.ok(found(line).includes(key), `${key}: ${line}`);
+  for (const line of ['He raises his sword, brow furrowed.', 'She raises a hand to her brow.', 'He tucks a pencil behind his ear.', 'Smoke hangs in the air.', 'The air is thick with smoke.', 'Two swallows circle the tower.', 'He counts every beat of the drum.', 'It was not long before he saw that the gate was open. It was dark inside.',
+    'She does not answer. She looks at the map.', 'Not today. Tomorrow, maybe.', 'He eats more bread than soup.', 'A sparrow crosses her path.', 'Something in the engine shifts gears.']) assert.deepEqual(found(line), [], line);
+});
+
+test('The turn is handed back by name too, and hesitations have more than one spelling', () => {
+  const ends = (ending, player = 'Kai Ren') => scanWriting([1, 3].map(i => reply(i, `*Rain falls on door ${i}.*\n\n${ending}`)), { names: [player, 'Mira'], player }).some(item => item.kind === 'handoff');
+  for (const ending of ['"Your move, hero."', '"The choice is yours, Kai."', '"It’s up to you."', '*What will Kai do next?*', '*What does Kai Ren do?*', '*The choice is Kai’s.*', '*All eyes turn to Kai.*', '*He watches you expectantly.*', '*What happens next is up to you.*']) assert.equal(ends(ending), true, ending);
+  for (const ending of ['"What will it be, ale or wine?"', '"It’s up to you, not me."', '*All eyes turn to the door.*', '*What will Mira do next?*', '"What do you do for a living?"', '*She waits for the kettle.*']) assert.equal(ends(ending), false, ending);
+  const opens = say => scanWriting([1, 3, 5].map(i => reply(i, `"${say}" *Rain falls on door ${i}.*`))).some(item => item.kind === 'dialogue-opening');
+  for (const say of ['W-wait, what?', 'Oh, wait, really?', 'Hold on a second, what?', 'Wait. What?']) assert.equal(opens(say), true, say);
+  for (const say of ['Wait for me at the gate.', 'Hold on to the rope.', 'No, wait. Sit down.', 'Wait. Papers first.']) assert.equal(opens(say), false, say);
+  // A long line does not hold a reply up.
+  for (const part of ['a shiver ', 'something in her ', 'not a ', 'raises an ', 'let out a long, ', 'it was not the ', 'tucks her ']) { const from = performance.now(); scanWriting([1, 3, 5].map(i => reply(i, `*${part.repeat(3000)}.*`)), { player: 'Kai Ren' }); assert.ok(performance.now() - from < 1500, part); }
+});
+
+test('A phrase from your own list is found in its other forms, in narration and speech', () => {
+  const finds = (phrase, text) => phraseFinder(phrase)(forPhrases([text])).length > 0;
+  for (const [phrase, yes, no] of [
+    ['smirks', ['She smirked at him.', 'Smirking, he left.', 'A smirk.'], ['She smiles.']],
+    ['a shiver down his spine', ['A cold shiver ran down Mira’s spine.', 'A shiver runs down her spine.'], ['She shivers and walks along the row of books with a spine.']],
+    ['“A beat passes…”', ['One beat passed in silence.', 'A long beat passes.'], ['He passes a beat-up car.', 'The beat of the drum never passes.']],
+    ['she smirks', ['Rem smirks.'], ['Her smile.']],
+    ['a smirk', ['His smirk fades.'], ['She smirks.']],
+    ['running a hand through his hair', ['He ran a hand through his dark hair.'], ['He ran through the hall.']],
+    ['don’t you dare', ["Don't you dare!"], ['You dare?']],
+    ['heavy silence', ['A heavy silence.'], ['A heavy door, then silence.', 'Silence, heavy.']],
+    ['szeptem', ['Mówi szeptem.'], ['Mówi cicho.']],
+    ['空気が重い', ['部屋の空気が重い。'], ['部屋は静かだ。']],
+  ]) {
+    for (const text of yes) assert.ok(finds(phrase, text), `${phrase} | ${text}`);
+    for (const text of no) assert.ok(!finds(phrase, text), `${phrase} | not ${text}`);
+  }
+  assert.ok(phraseFinder('Not fear. Something else')(forPhrases(['Not fear.', 'Something else entirely.'])).length);
+  assert.deepEqual(normalizeOwnPhrases(['“a beat passes…”', 'A beat passes', '  ', '...', 5, 'x'.repeat(200)]).map(item => item.length), [13, 80]);
+  assert.equal(normalizeOwnPhrases(Array.from({ length: 60 }, (_, i) => `phrase ${i}`)).length, 40);
+  const found = scanWriting([reply(1, '*The smell of rain fills the hall.*'), reply(3, '*She waits.* "Whatever you need, dear."')], { own: ['whatever you need', 'smell of rain', 'ozone'] });
+  assert.deepEqual(found.filter(item => item.kind === 'own').map(item => [item.phrase, item.replies]), [['whatever you need', [3]], ['smell of rain', [1]]]);
+});
+
+test('Your own phrases cost nothing until one comes back, then one short line for three replies', () => {
+  const plain = i => reply(i, '*Rain falls on the old roof while Mira sorts letters.*'), own = ['a beat passes'];
+  assert.equal(writingNote(scanWriting([reply(1, '*Rain falls on the old roof.*')], { own })), '');
+  const back = [reply(1, '*One beat passed. Mira folds the map.*'), reply(3, '*The door creaks open.*'), reply(5, '*Snow gathers outside.*')];
+  const note = writingNote(scanWriting(back, { own }));
+  assert.equal(note, 'Silently avoid this wording and close variants of it in this reply: “a beat passes”.');
+  // Three replies later it is over, though the page still lists it.
+  const later = scanWriting([...back, reply(7, '*Someone knocks twice.*')], { own });
+  assert.equal(writingNote(later), '');
+  assert.equal(later.find(item => item.kind === 'own').note, false);
+  // Beside a habit the preset names, it stands under the note, and nothing is said twice.
+  const both = scanWriting([1, 3, 5].map(i => reply(i, '*She raises an eyebrow. A beat passes.*')), { own });
+  const long = writingNote(both);
+  assert.match(long, /raises an eyebrow[\s\S]*These are prose habits[\s\S]*\nSilently avoid this wording[^\n]*“a beat passes”\.$/);
+  assert.equal(long.match(/beat passes/gi).length, 1);
+  assert.equal(writingNote(scanWriting([plain(1)], { own: ['{{char}} <b>rain</b> falls'] })), '');
+  assert.doesNotMatch(writingNote([{ kind: 'own', note: true, phrase: '{{user}} smirks', replies: [1] }]), /[{}]/);
+  // Ignored for this chat, it is not sent.
+  assert.equal(writingNote(scanWriting(back, { own, ignore: ['own:a beat passes'] })), '');
+});
+
+test('The page adds and removes your phrases, says why one cannot be added, and new chats start with the list', async () => {
+  const state = { values: { ...freshChatState().values, 'writing.ignore': ['own:lantern light pools'] }, nativeMode: false }, toasts = [];
+  const api = { state, changed() {}, render() {}, toast: text => toasts.push(text) };
+  const add = value => { const input = { value }; handleWritingAction('writing:own-add', { dataset: {}, closest: () => ({ querySelector: () => input }) }, api); return input.value; };
+  assert.equal(add('  “lantern light pools…” '), '');
+  assert.deepEqual([state.values['writing.own'], state.values['writing.ignore']], [['lantern light pools'], []]);
+  const html = renderWritingCheck(state);
+  assert.match(html, /data-writing-finding="own:lantern light pools"/);
+  assert.match(html, /From your own list/);
+  assert.match(html, /about 20 tokens each time, and nothing while none comes back/);
+  assert.equal(add('Lantern light pools'), 'Lantern light pools');
+  add('the'); add(' … ');
+  assert.deepEqual(state.values['writing.own'], ['lantern light pools']);
+  assert.match(toasts.slice(-3).join('\n'), /already on your list[\s\S]*nearly every reply[\s\S]*Type a phrase first/);
+  assert.doesNotMatch(renderWritingCheck({ values: { ...state.values, 'writing.own': ['<img src=x>'] }, nativeMode: false }), /<img src=x>/);
+  handleWritingAction('writing:own-remove', { dataset: { phrase: 'lantern light pools' } }, api);
+  assert.deepEqual(state.values['writing.own'], []);
+  assert.deepEqual(validateValues({ 'writing.own': ['a beat passes', 'A beat passes.', ''] })['writing.own'], ['a beat passes']);
+  assert.ok(carried('writing.own') && !carried('writing.ignore'));
+  assert.deepEqual(withPreferences(freshChatState(), JSON.stringify({ 'writing.own': ['ozone'] })).values['writing.own'], ['ozone']);
+  // In a chat the next reply gets the line, and the page finds a phrase before it is saved.
+  const f = host({ ...freshChatState().values, 'writing.own': ['folds the map'] }, [...chatOf('*Mira folded the map.*'), user('I nod.')]), writing = attachWriting(f.config);
+  await f.emit('GENERATION_STARTED', 'normal', {}, false);
+  assert.equal(f.slot.at(-1)[1], 'Silently avoid this wording and close variants of it in this reply: “folds the map”.');
+  assert.deepEqual(writing.read('10', ['Mira']).findings.filter(item => item.kind === 'own').map(item => item.phrase), ['Mira']);
+  writing.dispose();
 });

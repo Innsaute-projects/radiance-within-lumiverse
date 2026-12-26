@@ -59,11 +59,28 @@ export function nameBook() {
 const words = name => bare(name).toLowerCase().replace(/^(?:the|an?)\s+/, '').split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 // Whoever already stands under the new name: the same words, or the only one with a shorter or longer form of it.
 export function underName(list, to, not = null) {
-  const others = list.filter(item => item !== not), exact = others.find(item => same(item.name, to));
+  const others = list.filter(item => item !== not), exact = others.find(item => same(item.name, to)) ?? others.find(item => isAlso(item, to));
   if (exact) return exact;
   const said = words(to), close = others.filter(item => { const have = words(item.name); return have.length && said.length && (have.every(word => said.includes(word)) || said.every(word => have.includes(word))); });
   return close.length === 1 ? close[0] : null;
 }
+// ------------------------------------------------- one entry under two names --
+// The player can join two entries that are one person or group. The joined entry keeps the names it
+// does not show in `also`, so a later line under any of them finds it.
+export const ALSO_MAX = 8;
+export const namesOf = item => [item.name, ...(Array.isArray(item.also) ? item.also : [])];
+export const isAlso = (item, name) => namesOf(item).slice(1).some(own => same(own, name));
+export function alsoOf(names, shown, length = 80) {
+  const result = [];
+  for (const raw of Array.isArray(names) ? names : []) {
+    const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, length).trim() : '';
+    if (name && !same(name, shown) && !result.some(other => same(other, name))) result.push(name);
+  }
+  return result.slice(-ALSO_MAX);
+}
+// The same entry with those other names, and without the list when there are none.
+export function withAlso({ also, ...item }, names, length) { const kept = alsoOf(names, item.name, length); return kept.length ? { ...item, also: kept } : item; }
+
 // A name that only describes somebody: "The scarred merchant", "old woman", "Tall Guard".
 const ROLE = /(?:^|[\s-])(?:man|woman|boy|girl|child|kid|person|stranger|figure|voice|lady|gentleman|youth|beggar|guards?|guardsman|watchman|soldier|knight|thug|thief|bandit|merchant|trader|shopkeeper|vendor|seller|stallkeeper|innkeeper|barkeep(?:er)?|bartender|barmaid|waiter|waitress|cook|smith|blacksmith|farmer|driver|coachman|servant|maid|butler|messenger|courier|customer|receptionist|clerk|officer|captain|priest|priestess|nun|monk|healer|doctor|nurse|student|teacher|villager|traveller|traveler|elf|dwarf|demi-human|owner|leader|boss)$/iu;
 export const isDescribed = name => { const said = String(name ?? '').trim(); return !!said && (/^(?:the|an?|some|one|another)\s/iu.test(said) || !/\p{Lu}|\p{Lo}/u.test(said) || ROLE.test(said)); };
@@ -73,6 +90,7 @@ export const isDescribed = name => { const said = String(name ?? '').trim(); ret
 export const JOINED = /&|\s(?:[Aa]nd|und|et|y|e|и|і|i|й|та|och|og|oraz|en|és|ve|și|şi|dan|và|και|κι|और|และ)\s/u;
 const KIN_WORDS = new Set('of to von vom van de del di da do du af av'.split(' ')), LATER = new Set('jr sr junior senior ii iii iv'.split(' '));
 const nameWords = name => { const list = String(name ?? '').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean); return list.length > 1 && /^(?:the|an?)$/i.test(list[0]) ? list.slice(1) : list; };
+const NICKNAME = /(?<=[\p{L}\p{N}.]) *["“„«][^"“”„«»]{1,40}["”“»] *(?=[\p{L}\p{N}])/gu;
 export function sameOne(a, b) {
   const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length), low = long.map(word => word.toLowerCase());
   if (!short.length) return false;
@@ -83,7 +101,9 @@ export function sameOne(a, b) {
     if (next === 's' || LATER.has(next) || KIN_WORDS.has(low[at - 1]) || JOINED.test(String(a)) || JOINED.test(String(b))) continue;
     if (!before.length || !/^\p{Lu}/u.test(before.at(-1)) || isDescribed(before.join(' ')) || compareNames(a, b).how === 'same') return true;
   }
-  return false;
+  // "Mira “Red” Holt" is Mira Holt.
+  const [one, two] = [a, b].map(name => String(name ?? '').replace(NICKNAME, ' '));
+  return (one !== String(a ?? '') || two !== String(b ?? '')) && sameOne(one, two);
 }
 // The single one on record by a shorter name ("Eris") when a line gives the longer one ("Eris Boreas
 // Greyrat"). "The guard" is not "The guard captain", and a name with more words around it is a sentence.
@@ -97,3 +117,15 @@ export function namingRule(names, user) {
   const who = [...new Set(names.filter(isDescribed))].slice(0, 6);
   return who.length ? `Listed by a description so far: ${who.join(', ')}. As soon as the story has told ${user} what one of them is called, write it here once, such as ${who[0]}.Name: their name, and use that name in every block of this reply and from then on.` : '';
 }
+// "Everyone present", "all who were in the room", "the whole room": whoever was in the scene, not
+// the whole world. A tracker asks who that was then (see castAt in native-story-time.js).
+export const ALL_THERE = /^(?:(?:every(?:one|body)|all)(?: else)? (?:of those\b|(?:who|that|present|there|here|around|nearby|close|within|watching|gathered|aboard)\b|(?:in|inside|at|on) (?:the|this|that) ).*|those (?:present|there|nearby|around)\b.*|(?:the )?(?:people|characters|others) (?:present|there)\b.*|the (?:whole |entire )?(?:room|party|table|group))$/iu;
+// What a note says of somebody who does not know: "(asleep)", "(only suspects)", "(did not notice)".
+export const MISSED_NOTE = /\b(?:unaware|oblivious|clueless|asleep|unconscious|absent|unconvinced|unsure|uncertain|unconfirmed|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|maybe|perhaps|possibly|partly|partially|doubts?|not (?:yet|aware|sure|certain|present|there|told|fully|in on)|still (?:not|in the dark|hidden)|(?:saw|noticed|knows?|heard) nothing)\b|(?:\bnot|n['’]t|\bnever|\bcannot)(?: \p{L}+)? (?:see|saw|notic|feel|felt|hear|know|knew|learn|find|found|understand|realis|realiz|work|catch|caught)/iu;
+// The people a line names, without the notes behind them and without whoever a note says does not
+// know: "Mira (saw it) and Old Tomas (asleep), Lena" is "Mira, Lena".
+export const withoutMissed = text => String(text ?? '').replace(/([^,，、;；|()]{0,120})\(([^()]{0,300})\)/g, (whole, before, note) => {
+  if (!MISSED_NOTE.test(note)) return `${before} `;
+  const at = Math.max(before.lastIndexOf(' and '), before.lastIndexOf(' & '));
+  return at < 0 ? ' ' : `${before.slice(0, at)}, `;
+});

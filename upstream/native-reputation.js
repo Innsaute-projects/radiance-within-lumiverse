@@ -14,6 +14,7 @@ import { storyTime } from './native-story-time.js';
 import { hiddenMark, isStoryReply } from './ui/reply-blocks.js';
 import { attachStorySlot } from './native-story-slot.js';
 import { sinceLast } from './ui/last-reply.js';
+import { namesOf } from './ui/story-names.js';
 
 const SLOT = 'radiance-within:reputation';
 
@@ -56,13 +57,14 @@ export function attachReputation({ getContext, currentScope, storage, isReleaseS
   const enabled = scope => fameOn(values(scope));
   const userName = () => { const name = getContext().name1; return typeof name === 'string' ? name.trim().slice(0, 80) : ''; };
   // Everyone the chat knows by name: a line about one of them is no group.
-  const peopleOf = (v, found) => [...new Set([...list(v['world.cast']), ...list(v['bonds.people'])].map(person => person?.name).filter(name => typeof name === 'string').concat(rivalNames(v), found))];
+  const peopleOf = (v, found) => [...new Set([...list(v['world.cast']), ...list(v['bonds.people'])].flatMap(person => person ? namesOf(person) : []).filter(name => typeof name === 'string').concat(rivalNames(v), found))];
   // The stored records with the replies' reports on top.
   function fameOf(values, chat, skip, user) {
     const found = read(chat, { skip }), v = sinceLast(values, 'reputation', fameTracking(values) ? found.replies : null);
+    const time = storyTime(v, chat, skip, user);
     return projectFame({ audiences: v['reputation.audiences'], records: v['reputation.records'] }, fameTracking(v) ? found.replies : [], {
       absorbed: v['reputation.absorbed'], tail: absorbedTail(v), playerNames: [user, publicName(v)], people: peopleOf(v, found.people), currencies: list(v['world.currencies']),
-      filled: typeof v['reputation.filled'] === 'boolean' ? v['reputation.filled'] : null, timeAt: index => storyTime(v, chat, skip, user).timeAt(index) });
+      filled: typeof v['reputation.filled'] === 'boolean' ? v['reputation.filled'] : null, timeAt: time.timeAt, placeAt: time.placeAt });
   }
   // What people know as this reply should see it. A swipe or regeneration
   // replaces the last reply, so that reply's own update does not count yet.
@@ -78,11 +80,11 @@ export function attachReputation({ getContext, currentScope, storage, isReleaseS
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT, isOn: enabled, write: promptFor });
   return {
     // Fame & Infamy updates in the active transcript, for the workspace to show.
-    // `times` holds the story time at each reply that reported something.
+    // `times` and `places` hold the story time and place at each reply that reported something.
     read() {
-      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {};
-      if (fameOn(v)) for (const reply of replies) if (!(reply.index in times)) times[reply.index] = storyTime(v, chat, -1, userName()).timeAt(reply.index);
-      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
+      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {}, places = {}, time = fameOn(v) && replies.length ? storyTime(v, chat, -1, userName()) : null;
+      if (time) for (const reply of replies) if (!(reply.index in times)) { times[reply.index] = time.timeAt(reply.index); places[reply.index] = time.placeAt(reply.index); }
+      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places };
     },
     refresh: slot.refresh,
     dispose: slot.dispose,
