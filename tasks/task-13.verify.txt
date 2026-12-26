@@ -29,3 +29,28 @@ Design choices:
 - Pressing twice gives one chat (owner; see 4).
 - Texts: "Lumiverse did not answer...", "Lumiverse's storage is full..." (plan; see 7). The notice shows for 9 seconds (original).
 - The lines for CHANGES.md, README.md, CHANGELOG.md and ARCHITECTURE.md are in the report only, not in the diff.
+--- Round 2 (re-check) ---
+CONCERNS 3
+Reviewed bad7948cdcfb24063f055f41d5f3abb39d436328..3f478522a19c94699b583c6753430c00c55ba9b9
+What the changes are for: all tie to the seven concerns (next-chat.ts, workspace-window.ts, boot.ts and their tests). boot.ts is not in Owns; the report says it was told to. The old tests that changed are this task's own and follow points 5 and 7. No frozen item changed. Uncommitted: only dist/. `takeBinding` is still one function with one call.
+Earlier concerns:
+1. Resolved: undo takes the audio out of the new chat's messages before deleting it, else leaves the chat and names it. That a later deletion by the player takes the other chat's audio is Lumiverse's own behaviour, now noted for CHANGES.md and UPSTREAM-BUGS.
+2. Resolved for closing the window, switching chats and a reply still being written. What is left: concern 8.
+3. Resolved: the frame waits as long as the job takes, and each request has a limit.
+4. Resolved between chats. What is left within one chat: concern 10.
+5. Resolved for the numbering: the branch mark comes after the records, so a chat left halfway no longer takes the parent's values. Such a chat can still stay in the list; see concern 9.
+6. Resolved: a failed opening keeps the chat, says where it is and closes the window.
+7. Resolved: the "storage is full" sentence is gone.
+New concerns:
+8. The last `busy()` in next-chat.ts, "What was written since the export would be missing": it sees only a reply that is being written at that moment. If a message was sent, edited or deleted in the old chat meanwhile (another device, or a reply that began and ended during the wait), the new chat opens without it and nothing says so. The wait can now be minutes long.
+9. `undo` in next-chat.ts answers true also when the final DELETE failed, and when the import ran into its limit though Lumiverse made the chat. The player reads "The new chat could not be saved", but a "Part 2" is in the list, unnamed: without records after a lost import; after a failed DELETE perhaps with records, branch mark and its audio taken out. The next try makes "Part 3".
+10. `running` in next-chat.ts with a window closed and opened again on the same chat: the second press joins the first job, whose `wanted` and `close` belong to the closed window. That job ends in undo, so the second window reads "could not be saved" though nothing is wrong, and its own choice of replies is ignored.
+Looked at beyond their own case without a concern: `call` in boot.ts (only continueChat has no limit; the others are as before); the anchor and branch mark in one PATCH; `finish` as `close` (safe on a closed window).
+Not a concern of the diff, for the orchestrator: the plan's done-check `scripts/check.sh --e2e tests/e2e/full.ts` ends in FAIL by the owner's own report (the path also runs as a unit test); it reports the e2e groups as PASS.
+Design choices:
+- When the audio cannot be taken out, the unfinished chat stays and the player gets its name (owner / orchestrator). Doubtful in its words: they do not say that its trackers may be missing.
+- Limits: 30 s a request, 60 s for the import, 60 s for the records (owner). With many audio messages undo asks once for each, one after the other, and the button says "Starting…" all that time.
+- Closing the window at any time before the opening cancels everything, and nothing is said about it (orchestrator's note, owner).
+- A failed opening counts as success: a notice of 9 seconds with the chat's name, and the workspace closes (orchestrator's note).
+- One sentence, "The new chat could not be saved. This chat is as it was.", for every failure after the reading, a changed chat included (owner).
+- A chat left behind halfway is an ordinary chat, not a branch (orchestrator's note).

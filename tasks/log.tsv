@@ -193,3 +193,8 @@
 2026-12-26 14:53:26	13	built	Continue in a new chat; full check --e2e PASS; report tasks/task-13.report.md
 2026-12-26 14:54:58	13	verify	CONCERNS 7
 2026-12-26 14:55:40	13	note	verify round 1: all 7 are defects, fixes sent to the owner (audio kept on undo, busy asked again, time limits, per chat, branch marks after the records, a failed opening is no failure, no 'storage is full')
+2026-12-26 14:57:38	13	launched	review round 1: fixing the 7 points of tasks/task-13.verify.txt
+2026-12-26 15:00:08	13	parked	e2e full.ts with the audio check, log /tmp/rw13-e2e.log
+2026-12-26 15:02:34	13	parked	check.sh then check.sh --e2e tests/e2e/full.ts, logs /tmp/rw13-check-*.log
+2026-12-26 15:09:28	13	built	review round 1 fixed; check.sh PASS; e2e groups PASS (the path form of the done-check also runs full.ts as a unit test and fails there)
+2026-12-26 15:10:11	13	verify	CONCERNS 3
