@@ -14,8 +14,7 @@ What Lumiverse makes different all the same is listed in CHANGES.md.
      remove this item and the second try in those three.
 2. Not tested: real Safari (only Playwright's WebKit on Linux) and a real phone. Groups, two accounts and Firefox are part of the checks.
 3. The fixes the user chose from the reviews: `tasks/review-list.md`, prepared in `tasks/bugs/W1.md` to `W6.md`.
-4. For a newer original: replace `upstream/` (see `UPSTREAM.md`), run `scripts/check.sh`, and account for every changed line in the files the port
-   rewrites: `index.js`, `host-buttons.js`, `host-character-state.js`, `host-dock.js`, `release-runtime.js`. No test fails for a part missing there.
+4. For a newer original: `docs/UPDATING.md`.
 
 `src/core/vault.ts`, its test `tests/engine/vault.test.ts` and `lab/review/split.ts` are from an earlier build and are kept on purpose
 (the owner's choice). The extension does not use them: they are not in `dist/`.
