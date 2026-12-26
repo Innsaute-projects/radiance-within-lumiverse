@@ -1,0 +1,32 @@
+CONCERNS 3
+Reviewed 89420d0..3c8c56b
+Note on the base: f8dab71 is not an ancestor of the branch; the merge base is 89420d0. `git diff f8dab71..HEAD` shows main's later work (check.sh, HANDOFF.md, log, scope files, task-13.verify.txt) as removed. The branch does not touch it. The branch was therefore checked without main's later check.sh.
+
+Concerns:
+1. Approvals, tests/contracts/snapshot: 14 pinned files changed, and there is no tasks/approved-changes/task-14.tsv, which CLAUDE.md asks for. D-28 covers the update as a whole, not the items. The report says so itself (Procedure, 3). The content is fine: all eight reworded instructions stand in upstream/ui (notebook-model, bonds-model, family-tracking, relations-tracking, reputation-tracking), and the only other change is the empty field `writing.own`.
+2. The new controls inside the port's sandboxed window (Bonds, Family Tree, Fame & Infamy: "Join with..."; Writing Check: phrase list; NPC Relationships: "does not know after all"): --browsers and --e2e were not run and nobody clicked them. The upstream tests cover the logic, not the way page -> save -> server -> next prompt and Character State bar. Worrying sequence: join two people, save, let a reply use the other name, then look at the bar and the next prompt. A join cannot be undone, so a fault there costs the player data.
+3. tasks/outside-bugs.md still calls 0.6.4 the newest version, while docs/UPSTREAM-BUGS.md, which points to it for texts ready to post, now says 0.6.6. Posted as it stands, an issue would name an old version. The report mentions it (Procedure, 9).
+
+Looked for what is missing, and found nothing:
+- index.js has one changed line (readWriting), and bridge.ts has it. No other new member is asked of the host in host-state.js or ui/main.js. `present` (Notebook) and `places` (Fame) travel inside read() and reach the page.
+- Unchanged from 0.6.4 to 0.6.6: host-buttons.js, host-dock.js, host-character-state.js and its css, ui/reply-veil.js, native-active-lore.js, next-chat.js, live-assembly.js, summary-rule.js, host.css, release/. So the files the port replaces or uses in part need nothing more.
+- host-world-card.js (joined names): the port's character-bar.ts calls its functions and passes whole people, as the original does.
+- join-entries.css is only linked by the workspace page in the original too; its classes are used only by the three workspace pages.
+- `writing.own` in preferences.js: core.ts uses the original's functions, so new chats and shared settings take it along.
+- tasks/upstream-0.6.6.md: the lines I checked are true (0.6.5 changes no file of part 1; no new sentence a player sees names SillyTavern; new files come along by import; the pinned lines come from upstream/). Small gap: the row for ui/own-phrases.js leaves out writing-check-model.js, which uses it too.
+- The five bugs in docs/UPSTREAM-BUGS.md: their code did not change, so "none is fixed in 0.6.6" holds.
+
+What each change is for:
+- src/workspace/bridge.ts and its test: phrases not saved yet count on the Writing Check page.
+- tests/contracts/snapshot: new wording and the new field.
+- CHANGES, CLAUDE, NOTICE, README, UPSTREAM, UPSTREAM-BUGS, CHANGELOG, package.json, spindle.json: version numbers and notes.
+- tasks/upstream-0.6.6*, tasks/scope/upstream-0.6.6*: records.
+
+Design choices:
+- 0.6.5 and 0.6.6 taken in one step (D-28).
+- The port's version is 0.4.0 (the owner; UPDATING.md has no rule).
+- Your own tired phrases go along to new chats, unlike what the check ignores, which stays with one story (the original).
+- A join cannot be undone; the page says so before it happens (the original).
+- Nothing new in CHANGES.md: the update is said to bring no new difference (the owner; I found none either).
+- The contracts were pinned by the owner in the branch, by UPDATING.md, not by the orchestrator after the merge as contracts.ts says (the owner).
+- dist/ is committed in the branch, by UPDATING.md step 8, against CLAUDE.md, which leaves it to the orchestrator (the owner).

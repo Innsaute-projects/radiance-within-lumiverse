@@ -204,3 +204,5 @@
 2026-12-26 15:16:47	13	done	verified in four rounds; last wording and tables by orch
 2026-12-26 15:17:03	orch	note	0.6.6: an agent takes the port there by docs/UPDATING.md alone (D-28)
 2026-12-26 15:34:31	orch	note	0.3.0 checked: --browsers passed on b0f0535, --e2e PASS on 300516c, seams PASS, scope only the original's Abilities change (10 areas); baseline 7832527 (now baseline-v9) -> 300516c, while the 0.6.6 agent runs, so that its comparison shows its own changes only
+2026-12-26 15:42:53	14	verify	CONCERNS 3
+2026-12-26 15:44:04	14	done	0.6.6 (0.4.0): concerns 1 (approval lines) settled by docs/UPDATING.md, which now says so and CLAUDE.md with it; 2 tested (bonds.test.ts, workspace/browser.ts); 3 corrected
