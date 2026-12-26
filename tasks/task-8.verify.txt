@@ -25,3 +25,27 @@ Design choices:
 - Saving forgets what an unsaved chat runs on only for that chat, not for every write (the owner, following the backend).
 - A second tab in the same browser closes the workspace in the first, and an unsaved editor is lost; only described in CHANGES.md (W2.md, T3-1).
 - The real-Lumiverse check of the bar during a stream now expects the earlier bar closed: task 7's B-6, not this task's behaviour (the owner).
+
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed 70a2cac..cb5180f
+Every change ties to concerns 1, 2, 5, the flaky check or D-24. Uncommitted in the worktree: only dist/. By the report, --e2e has not run since D-24, which is part of the task's done-check; D-24 adds a file in the real extension storage.
+Earlier concerns:
+1. Resolved: the window speaks for a save only while its page runs and answers; otherwise the toast does.
+2. Resolved for lost input: the frame is inert during the wait and the focus is on Close. Writes that are not the workspace's can still use up the second; harmless.
+3. Accepted by the orchestrator (rare, and the player is told). Unchanged.
+4. Resolved by D-24: (a) a change stays on top until its own patch is answered; (b) what is said again carries its age, and an older one is left out.
+5. Resolved: the wait needs a chat that is there and runs the preset.
+6. As designed (the orchestrator). The flaky check no longer goes by time.
+New concerns (by reading only):
+7. The backend's clock set back: settingsPatch and the saved times (changedAt) in user-session.ts. A time is held to "now" only when it is written. If the machine's clock was ahead and is put right, or goes back for another reason, the saved times lie in the future. Until the clock has caught up, a change from any other client is left out as "older", and after a restart, when nobody is known as the last one, so is every change, also from the only device: the dock or "same settings for every chat" jumps back at each try, with no word why.
+8. Sharing switched on offline and then taken back as the older choice: setSharing / settled.setItem in core.ts against settingsPatch. The switch goes by age, the texts written with it by revision, so the two can be decided differently. While A believed sharing was on, a changed setting went into everyone's text and the chat kept its old ones. If the switch is then refused but the texts are taken, this chat is back on its old settings and the change only reaches chats made later. The other way round, everyone's text is replaced by a switch that did not count. The new test looks at the switch and at agreement between pages, not at a setting changed under it.
+Looked at beyond their own case without a concern: an answer dropped because a snapshot replaced it, an answer older than the snapshot, a patch said again under a new id while the frame still knows the old one, a new window counting its patches from one, a patch waiting behind a long save, the backend not knowing the page.
+New design choices:
+- The newest choice of a setting wins, by when it was made (the user, D-24; settles the doubtful choice of round 1). It goes setting by setting; the whole dock (on, side, size, people) is one setting, so a newer size from one device also undoes the side chosen on the other (the owner; doubtful: it is not what "the same setting" suggests).
+- A choice that loses for its age is taken back on that device without a word (contract v5).
+- A page's own changes count in the order it says them, whatever their times. After a restart of the backend only the times decide, so a page's newest choice can then lose to its own older one that arrived slowly (the owner; rare, but outside the accepted limit, which speaks of two devices).
+- Changes from before D-24 have no time, so the first change of each setting is always taken (the owner).
+- The times are kept in a record of their own in the user's extension storage and go to no page (the owner).
+- If the next chat is still not there when the preset wait ends, the notice says "not selected", though the preset may have been switched (the owner).
+- While the window waits to close, the page in it takes no input (the owner).

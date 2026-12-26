@@ -123,3 +123,6 @@
 2026-12-26 10:38:04	8	parked	6b2f4bb17423029c check.sh --browsers after the review fixes and D-24, log /tmp/claude-1000/s/175805990614/scratchpad/browsers3.log
 2026-12-26 10:46:21	8	built	review defects 1, 2, 5, the flaky check and D-24; check and --browsers PASS
 2026-12-26 10:46:41	8	note	review fixes and D-24 read; one more sent to the owner: a page's own later change of a setting is always taken; then the re-check
+2026-12-26 10:49:30	8	built	a page's own newest setting always counts (D-24 limit closed for one page); check PASS
+2026-12-26 10:50:31	8	verify	CONCERNS 2
+2026-12-26 10:50:50	8	done	cb5180f verified (round 2, CONCERNS 2): 7 (the backend's clock set back) fixed by orch at the merge; 8 (sharing overruled while its texts are taken) accepted, rare
