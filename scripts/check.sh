@@ -70,8 +70,11 @@ LAB
       if [ "$lab" = 3 ]; then wait -n -p ended "${!labs[@]}"; lab=${labs[$ended]}; unset "labs[$ended]"; fi
       group "$1" bash "$out/in-lab.sh" "$lab" "$2"; labs[${pids[-1]}]=$lab
     }
-    # Only the page can select the preset, and full.ts needs it selected.
-    in_lab e2e-full "bun tests/inchat/real.ts $out/shots/e2e-full 'the preset, from the drawer' && bun tests/e2e/full.ts $out/shots/e2e-full"
+    # Only the page can select the preset, and full.ts needs it selected. When the drawer tab does not open (docs/NEXT.md, item 1),
+    # and only then, this tries again, or nothing of full.ts would run.
+    in_lab e2e-full "preset() { bun tests/inchat/real.ts $out/shots/e2e-full 'the preset, from the drawer'; }
+      first=\$(preset 2>&1) || { grep -A2 '^waitFor: Timeout' <<<\"\$first\" | grep -qF '.tab [data-do=\"world\"]' && echo 'note  the drawer tab did not open at the first try' && preset; } || { echo \"\$first\"; exit 1; }
+      bun tests/e2e/full.ts $out/shots/e2e-full"
     # One after the other in one lab: two-users.ts restarts it. Both run, whatever the first one finds. About ten minutes.
     limit=1500 in_lab e2e-groups "bun tests/e2e/groups.ts $out/shots/e2e-groups; groups=\$?; bun tests/e2e/two-users.ts $out/shots/e2e-two-users && exit \$groups"
     for i in 1 2; do in_lab e2e-inchat-$i "SHARD=$i/2 bun tests/inchat/real.ts $out/shots/e2e-inchat"; done
