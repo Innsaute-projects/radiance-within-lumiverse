@@ -121,3 +121,5 @@
 2026-12-26 10:26:02	8	launched	resumed for review defects 1, 2, 5 and the flaky check; worktree /home/innsaute/radiance-within-lumiverse/.claude/worktrees/agent-a9b0a63eccac1b6ef
 2026-12-26 10:27:46	8	note	D-24 (the newest choice of a setting wins) sent to the owner as an addition to the review's fixes
 2026-12-26 10:38:04	8	parked	6b2f4bb17423029c check.sh --browsers after the review fixes and D-24, log /tmp/claude-1000/s/175805990614/scratchpad/browsers3.log
+2026-12-26 10:46:21	8	built	review defects 1, 2, 5, the flaky check and D-24; check and --browsers PASS
+2026-12-26 10:46:41	8	note	review fixes and D-24 read; one more sent to the owner: a page's own later change of a setting is always taken; then the re-check

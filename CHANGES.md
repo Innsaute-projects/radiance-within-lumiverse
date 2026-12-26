@@ -12,7 +12,7 @@ seemed nicer.
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
-- Left out: Dev mode, Megumin Suite support, and moving old SillyTavern stories over.
+- Left out: Dev mode, presets made of `[[tags]]`, and moving old SillyTavern stories over.
 
 Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-left-out) ·
 [3. Changed under the hood](#3-changed-under-the-hood) · [4. Patches to the original's files](#4-patches-to-the-originals-files) ·
@@ -82,8 +82,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | Not in the port | What it was | Why |
 |---|---|---|
 | Dev mode and "Radiance Within Live" | Importing, comparing and switching versions of the writing instructions, and the empty preset they are poured into. Its "Writing styles" card went with it. | Agreed with the owner. The two fixed presets do not use it. |
-| `[[tags]]` presets | Filling the blanks (`[[prompt1]]`, `[[banned]]` and so on) in Megumin Suite's presets. | Agreed with the owner. |
-| Megumin Suite's reply cards, with "Earlier reply", "Later reply" and "Under replies too" | Showing Megumin's cards in the World State window. | Megumin Suite does not exist for Lumiverse. |
+| `[[tags]]` presets | Filling the blanks (`[[prompt1]]`, `[[banned]]` and so on) in Megumin Suite's presets. So the trackers do not run with such a preset, which in the original they do. | Agreed with the owner. The texts they are filled with are the original's own, which the three presets hold already. |
 | Moving stories over | Tracked stories saved in SillyTavern are not imported. | They are kept under SillyTavern's file names and dates, which do not exist in Lumiverse. |
 
 ## 3. Changed under the hood
@@ -145,6 +144,7 @@ is in `scripts/patches.ts`.
 - What is tracked, how replies are read, and every instruction written for the model.
 - The texts of the three presets.
 - The trackers run only while a Radiance Within preset is in use, known by its name. A renamed copy is your own preset.
+  (The original also runs them with the two kinds of presets under "Left out".)
 - Swipes, edits, deleted messages, Continue and branches count as in the original. What you set by hand comes along to a branch.
 - Settings carry over to new chats, and can be shared by all chats.
 - Workspaces exported from the original's Settings page have the same format.

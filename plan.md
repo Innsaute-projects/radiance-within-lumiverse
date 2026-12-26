@@ -207,6 +207,16 @@ Shared:      none
 Group:       W6.md
 Done-check:  `scripts/check.sh --browsers` PASS; `scripts/check.sh --e2e` PASS (D-9 aside); `scripts/check-scope.sh --label task-11` UNCHANGED but for D-17
 
+### Task 12: beside Megumin Suite   [owner]
+Model:       sonnet (D-21)
+Depends on:  11 merged
+Owns:        `src/frontend/inchat/world-panel.ts`, one new file in `src/frontend/inchat/`, `src/frontend/index.ts`, `scripts/patches.ts`; `tests/inchat/`, `tests/workspace/patches.test.ts`
+Accepts:     `tasks/megumin-lumiverse.md`, sections 1, 4 (A, B) and 5
+Produces:    the original's warning in the World State window when Megumin Suite is switched on too, in Lumiverse's words; Megumin's cards under replies hidden while a Radiance Within preset is in use, choices left visible as in the original (D-25)
+Does NOT:    hide Megumin's floating button; fill `[[tags]]`; call or change anything of Megumin Suite
+Shared:      none
+Done-check:  browser checks for both, with the markup taken from Megumin Suite's source; `scripts/check.sh` PASS; in a lab of its own, Megumin Suite 11.5 (`~/.cache/radiance-within-lumiverse/contrib/megumin-suite-lumiverse`) installed beside the port: the seven checks of section 5, each with what was seen
+
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
 
@@ -223,7 +233,7 @@ None: the base has working code at every path. Stories for tests: `tests/inchat/
 ## Batches
 1. Tasks 1, 2, 3 and 4, and reviews A, B and C beside them. Files are disjoint; heavy runs queue on the check's lock.
 2. Task 5.
-3. Fix waves: 6 and 7 together, then 8, 9, 10 and 11 one after the other, since each edits `user-session.ts`.
+3. Fix waves: 6 and 7 together, then 8, 9, 10 and 11 one after the other, since each edits `user-session.ts`. Then 12.
 
 ## Risks
 - A feature missing in the hand-written parts fails no test. Hence the line-by-line account in each report, checked by the verifier and at the merge.

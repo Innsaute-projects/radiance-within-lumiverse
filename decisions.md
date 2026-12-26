@@ -24,3 +24,4 @@
 2026-12-26  D-22: an unsaved chat takes the settings of now whenever it or its workspace is opened, also when another page shows it; the other pages are brought up to date (from the user's question; replaces the "known limit" of W3.md, A-4)
 2026-12-26  D-23: worktrees are deleted by the orchestrator once they are merged, without asking (user)
 2026-12-26  D-24: of two devices that change the same setting, the newest choice wins, by when it was made and not by when it arrives (user; replaces "the one that comes back wins" of W2.md; optional additions to the contract, v5)
+2026-12-26  D-25: beside Megumin Suite for Lumiverse: the original's warning is built; its cards under replies are hidden while a Radiance Within preset is in use (the original hides them always); its floating button stays; `[[tags]]` presets and Dev mode stay out (user; adds to D-7)
