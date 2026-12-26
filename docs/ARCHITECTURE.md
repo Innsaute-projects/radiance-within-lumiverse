@@ -59,6 +59,7 @@ applied locally at once and sent to the backend with the revision it was based o
 | `src/frontend/index.ts` | `setup(ctx)` |
 | `src/frontend/inchat/*` | World State window, dock, Character State bar, streaming veil, drawer tab, and the warning and card rules beside Megumin Suite (`megumin.ts`: it only looks at Megumin's button and cards; nothing of it is called) |
 | `src/frontend/workspace-window.ts` | `openWorkspace(ctx, client, page?)`: hosts the workspace frame |
+| `src/frontend/next-chat.ts` | "Continue in a new chat", on the chat page: the frame asks the window (`continueChat`), the records go through the backend's `saveRecords` |
 | `src/workspace/*` | What runs inside the frame |
 | `scripts/build.ts`, `scripts/patches.ts` | The build |
 | `lab/` | A real Lumiverse with a fake model, for end-to-end tests |

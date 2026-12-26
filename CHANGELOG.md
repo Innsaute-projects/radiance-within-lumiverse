@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+Moved to Radiance Within 0.6.4. All of its changes are in `upstream/CHANGELOG.md`.
+
+- **Continue in a new chat.** When a chat has become long, press ••• in the workspace and choose it. A new chat with the same character
+  opens with the last replies and everything tracked. The old chat stays as it is. Not in groups.
+- **Abilities:** everyone who sees an ability used now knows of it, and you can edit when one was last used.
+- **Beside Megumin Suite:** the World State window warns when it is switched on too, and its cards under replies are hidden while a
+  Radiance Within preset is in use. Choices stay.
+- Fixed: after the server's clock was put back, a changed setting could be refused.
+
 ## 0.2.0
 
 Moved to Radiance Within 0.6.3. What is new there is in `upstream/CHANGELOG.md`: Standing and trackers of your own in Bonds,

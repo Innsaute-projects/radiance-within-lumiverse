@@ -1760,7 +1760,8 @@ var MAX_TEXT = 1e5;
 var MAX_OPENERS = 32;
 var ALT = HIDDEN_BLOCK_TAGS.join("|");
 var MISNAMED = Object.freeze({ Current_Family: "Family_Update", Current_Relations: "Relations_Update", Player_Reputation: "Fame_Update", Current_Rivals: "Rivals_Update", Current_Inventory: "Inventory_Update", Current_Bonds: "Bonds_Update", Current_Quests: "Quests_Update", Player_Abilities: "Abilities_Update", Planted_Seeds: "Seeds_Update", Author_Notebook: "Notebook_Update", Dialogue_Colors: "Colors_Update" });
-var ANY = [...ALL_HIDDEN_TAGS, ...Object.keys(MISNAMED)].join("|");
+var RECORD_TAGS = Object.freeze(Object.keys(MISNAMED));
+var ANY = [...ALL_HIDDEN_TAGS, ...RECORD_TAGS].join("|");
 var OPENER = new RegExp(`<(?:${ANY})>`, "gi");
 var CLOSER = new RegExp(`</(?:${ANY})>`, "i");
 var NESTED = new RegExp(`</?(?:${ANY})>`, "i");
@@ -2604,6 +2605,23 @@ function namingRule(names, user) {
   return who.length ? `Listed by a description so far: ${who.join(", ")}. As soon as the story has told ${user} what one of them is called, write it here once, such as ${who[0]}.Name: their name, and use that name in every block of this reply and from then on.` : "";
 }
 
+// upstream/ui/message-place.js
+var isPlace = (value) => Number.isSafeInteger(value) && value > -1e7;
+var PLACES = new Set(["at", "addedAt", "updatedAt", "seenAt", "awayAt", "plantedAt", "knownAt", "endedAt", "turn"]);
+var PARTS2 = Object.freeze({
+  world: ["world.", "inventory.", "demo.world."],
+  bonds: ["bonds."],
+  questState: ["questState."],
+  bodyState: ["bodyState."],
+  abilities: ["abilities."],
+  familyTree: ["familyTree."],
+  npcRelations: ["npcRelations."],
+  reputation: ["reputation."],
+  rivalState: ["rivalState."],
+  notebook: ["notebook.", "demo.notebook"],
+  seeds: ["seeds."]
+});
+
 // upstream/ui/world-model.js
 var WORLD_KEY = /^w[0-9a-f]{16}$/;
 var WORLD_ABSORBED_MAX = 20000;
@@ -2849,7 +2867,7 @@ function normalizePlayer(value, { strict = false } = {}) {
   }
   for (const field of PLAYER_FIELDS)
     result[field.id] = field.id === "hands" ? handsValue(text(value, field.id, field.size, "world.player", strict)) : text(value, field.id, field.size, "world.player", strict);
-  if (Number.isSafeInteger(value.updatedAt) && value.updatedAt > 0)
+  if (isPlace(value.updatedAt) && value.updatedAt !== 0)
     result.updatedAt = value.updatedAt;
   return result;
 }
@@ -2877,9 +2895,9 @@ function normalizeCast(value, { strict = false } = {}) {
     for (const field of NPC_FIELDS)
       person[field.id] = field.id === "hands" ? handsValue(text(item, field.id, field.size, path, strict)) : text(item, field.id, field.size, path, strict);
     for (const key of ["addedAt", "updatedAt", "seenAt"])
-      if (Number.isSafeInteger(item[key]) && item[key] > 0)
+      if (isPlace(item[key]) && item[key] !== 0)
         person[key] = item[key];
-    if (!person.present && Number.isSafeInteger(item.awayAt) && item.awayAt > 0)
+    if (!person.present && isPlace(item.awayAt) && item.awayAt !== 0)
       person.awayAt = item.awayAt;
     if (!person.present && typeof item.place === "string" && item.place)
       person.place = clip(item.place, SIZE.location);
@@ -2915,7 +2933,7 @@ function normalizeItems(value, { strict = false } = {}) {
     const entry = { name, qty: quantity(item.qty), note: text(item, "note", WORLD_LIMITS.note, path, strict) }, why = text(item, "why", WORLD_LIMITS.why, path, strict);
     if (why)
       entry.why = why;
-    if (Number.isSafeInteger(item.addedAt) && item.addedAt > 0)
+    if (isPlace(item.addedAt) && item.addedAt !== 0)
       entry.addedAt = item.addedAt;
     result.push(entry);
   }
@@ -2964,7 +2982,7 @@ function normalizeInventoryLog(value, { strict = false } = {}) {
       continue;
     }
     const name = text(item, "name", WORLD_LIMITS.item, path, strict);
-    if (!name || !["item", "money"].includes(item.kind) || !Number.isSafeInteger(item.at) || item.at < 0 || !amount(item.from) || !amount(item.to)) {
+    if (!name || !["item", "money"].includes(item.kind) || !isPlace(item.at) || !amount(item.from) || !amount(item.to)) {
       fail(strict, path, "a change with a name, a message number and how many before and after");
       continue;
     }
@@ -4935,6 +4953,7 @@ var paths = {
   sliders: '<path d="M4 3v4m0 4v10M12 3v10m0 4v4M20 3v4m0 4v10M1 7h6v4H1ZM9 13h6v4H9ZM17 7h6v4h-6Z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  forward: '<path d="M20 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13l4-4h4m3 3h7m-3-3 3 3-3 3"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M3 15v6h18v-6"/>',
   upload: '<path d="M12 15V3m-5 5 5-5 5 5M3 15v6h18v-6"/>',
   link: '<path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/>',
@@ -5175,7 +5194,7 @@ function normalizeLog(value, path, strict) {
     fail2(strict, path, `a list of up to ${BONDS_LIMITS.log} changes`);
   for (const [index, entry] of value.slice(-BONDS_LIMITS.log).entries()) {
     const at = `${path}.${index}`;
-    if (!isRecord3(entry) || !Number.isSafeInteger(entry.at) || entry.at < 0) {
+    if (!isRecord3(entry) || !isPlace(entry.at)) {
       fail2(strict, at, "a change with a reply number");
       continue;
     }
@@ -5232,7 +5251,7 @@ function normalizeBondPeople(value, { strict = false } = {}) {
       fail2(strict, `${path}.values`, "an object");
     const person = { name, values, log: normalizeLog(item.log, `${path}.log`, strict) };
     for (const key of ["addedAt", "updatedAt"])
-      if (Number.isSafeInteger(item[key]) && item[key] > 0)
+      if (isPlace(item[key]) && item[key] !== 0)
         person[key] = item[key];
     result.push(person);
   }
@@ -6189,12 +6208,12 @@ function bondsPrompt(view, { user = "", present = [], naming = false, at = null,
   const ranked = view.people.filter((person) => !aside.includes(person)).sort((a, b) => Number(here.some((item) => sameOne(item, b.name))) - Number(here.some((item) => sameOne(item, a.name))) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
   const starting = startingPeople(view.people, here.map((item) => ({ name: item, present: true }))).slice(0, PROMPT2.people);
   const listed = ranked.slice(0, Math.max(PROMPT2.people - starting.length, ranked.filter((person) => here.some((item) => sameOne(item, person.name))).length));
-  const lines = [], people = shownPeople({ ...view, people: listed });
+  const lines = [], people = shownPeople({ ...view, people: listed }), told = (at) => at < 0 ? "earlier" : `reply ${at}`;
   for (const person of people) {
     lines.push(personLine(person, fields));
     const recent = person.log.filter((entry) => entry.kind !== "edit" && (!entry.field || findField(fields, entry.field))).slice(-BONDS_LIMITS.recent);
     if (recent.length)
-      lines.push(`- Recent: ${recent.map((entry) => entry.kind === "known" ? `reply ${entry.at} ${entry.text ? "first numbers" : "met again"}${entry.reason ? ` (${entry.reason})` : ""}` : entry.kind === "set" ? `reply ${entry.at} ${entry.field} became ${entry.text}` : `reply ${entry.at} ${entry.field} ${signed(entry.applied)} (${entry.reason})`).join("; ")}`);
+      lines.push(`- Recent: ${recent.map((entry) => entry.kind === "known" ? `${told(entry.at)} ${entry.text ? "first numbers" : "met again"}${entry.reason ? ` (${entry.reason})` : ""}` : entry.kind === "set" ? `${told(entry.at)} ${entry.field} became ${entry.text}` : `${told(entry.at)} ${entry.field} ${signed(entry.applied)} (${entry.reason})`).join("; ")}`);
   }
   for (const person of starting)
     lines.push(`${person.name}: in the scene, ${fields.some(numeric) ? "no numbers" : "nothing written"} yet`);
@@ -6587,7 +6606,7 @@ function normalizeHistory(value, path, strict) {
       continue;
     }
     const item = { kind: entry.kind, text: clip3(typeof entry.text === "string" ? entry.text : "", ABILITY_LIMITS.reason) };
-    if (Number.isSafeInteger(entry.at) && entry.at >= 0)
+    if (isPlace(entry.at))
       item.at = entry.at;
     if (typeof entry.reason === "string" && entry.reason.trim())
       item.reason = clip3(entry.reason, ABILITY_LIMITS.reason);
@@ -6659,7 +6678,7 @@ function normalizeAbility(item, path = "ability", strict = false) {
     fail3(strict, `${path}.lore`, "a lorebook reference");
   if (Number.isSafeInteger(item.uses) && item.uses > 0)
     ability.uses = Math.min(item.uses, ABILITY_LIMITS.uses);
-  if (isRecord4(item.lastUse) && Number.isSafeInteger(item.lastUse.at) && item.lastUse.at >= 0) {
+  if (isRecord4(item.lastUse) && isPlace(item.lastUse.at)) {
     ability.lastUse = { at: item.lastUse.at };
     for (const [key, max] of [["when", ABILITY_LIMITS.when], ["why", ABILITY_LIMITS.reason]]) {
       const said = typeof item.lastUse[key] === "string" ? clip3(line2(item.lastUse[key]), max) : "";
@@ -6669,7 +6688,7 @@ function normalizeAbility(item, path = "ability", strict = false) {
   } else if (item.lastUse !== undefined && item.lastUse !== null)
     fail3(strict, `${path}.lastUse`, "when it was last used");
   for (const key of ["addedAt", "updatedAt"])
-    if (Number.isSafeInteger(item[key]) && item[key] >= 0)
+    if (isPlace(item[key]))
       ability[key] = item[key];
   return ability;
 }
@@ -6745,7 +6764,7 @@ var LABELS = [
   ["why", /^(?:why|reason|because|how)$/]
 ];
 var REPORT_LABELS = [
-  ["known", /^(?:known (?:to|by)|who (?:already )?knows|knows|seen by|witnessed by|to)$/],
+  ["known", /^(?:known (?:to|by)|who (?:already )?knows|knows|(?:seen|noticed|watched|observed|felt|heard|witnessed)(?: by)?|witness(?:es)?|who (?:saw|noticed|witnessed)(?: it)?|in front of|to)$/],
   ["owner", /^(?:who|whose|owner|user|caster|wielder|character)$/],
   ["name", /^(?:name|new name|now called|renamed(?: to)?)$/]
 ];
@@ -6757,7 +6776,7 @@ var reportLabel = (raw) => {
   const key = squash3(raw).toLowerCase();
   return labelOf(raw) || REPORT_LABELS.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
-var PLACEHOLDER = /^(?:name|ability|ability name|new ability|skill|spell|\[[^\]]*\]|character name|who)$/i;
+var PLACEHOLDER = /^(?:names?|ability|ability name|new ability|skill|spell|\[[^\]]*\]|character name|who)$/i;
 var VERBS = {
   learned: "learned",
   learnt: "learned",
@@ -6836,8 +6855,12 @@ var TYPE_WORDS = /^(?:spell|skill|technique|passive|talent|ritual|art|power|abil
 var typeOrReason = (inside) => TYPE_WORDS.test(inside) || /^[\p{Lu}]/u.test(inside) && inside.split(/\s+/).length <= 2 && TYPE_WORDS.test(inside.split(/\s+/).at(-1)) ? "type" : "reason";
 var NOT_A_PERSON = /^(?:who|which|that|after|when|while|because|since|as|by|in|at|on|from|during|through)\b/i;
 var NOBODY3 = /^(?:no[ -]?one|nobody|none)\b|^(?:her|him|it|one|my|your|them)sel(?:f|ves)$|^(?:niemand|keiner|nadie|personne|nessuno|ningu[\u00E9e]m|nikt|hi\u00E7 ?kimse|\u043D\u0438\u043A\u0442\u043E|\u043D\u0456\u0445\u0442\u043E|\u8AB0\u3082|\u65E0\u4EBA|\u6CA1\u6709\u4EBA|\u6C92\u6709\u4EBA|\uC544\uBB34\uB3C4)$/iu;
-var people = (text) => text.replace(/\([^()]*\)/g, " ").split(/\s*(?:[,\uFF0C\u3001]|\band\b|&|\+)\s*/i).map((who) => line2(who).replace(/^(?:only|just)\s+/i, "").replace(/^(?:no[ -]?one|nobody|none)(?: else)? (?:but|except(?: for)?|besides|other than|apart from|aside from)\s+/i, "").replace(/\s+(?:only|alone)$/i, "")).filter((who) => who && !NOBODY3.test(who));
-var knowers = (value) => people(squash3(value)).filter((who) => !NOT_A_PERSON.test(who) && who.split(/\s+/).length <= 4 && !NONE.test(who) && !PLACEHOLDER.test(who)).slice(0, ABILITY_LIMITS.known);
+var DID = /\s+(?:both |all |each |then |also )?(?:saw|sees?|seen|watched|watches|witness(?:ed|es)?|felt|feels?|heard|hears?|noticed|notices?|learn(?:ed|s|t)?|knows?|knew|was|were|is|are|has|have|had|looked|stood)\b.*$/u;
+var UNSURE = /^(?:[\p{L}'\u2019]+ )?(?:(?:is|still|yet|currently) )*(?:un(?:known|clear|confirmed|certain|disclosed|revealed|determined|noticed)|secret|hidden|private)(?: (?:to|by|at|so|yet|for|as|whether|if)\b.*)?$|\b(?:unaware|oblivious|clueless|not|never|\p{L}+n['\u2019]t)(?!\p{L})|^(?:maybe|perhaps|possibly|presumably|probably|likely|potentially)\b/iu;
+var MISSED = /[^,\uFF0C\u3001;\uFF1B(|]{0,80}\(\s*(?:(?:is|was|still|remains?|remained) )*(?:unaware|oblivious|clueless|asleep|unconscious|not aware|did(?:n['\u2019]t| not) (?:see|notice|feel|hear)|saw nothing|noticed nothing)\b[^()]*\)/gi;
+var people = (text) => text.replace(/\bn\/a\b/gi, " ").replace(MISSED, " ").replace(/\([^()]*\)/g, " ").replace(/\s+[-\u2013\u2014]\s+(?=\p{Ll}).*$/u, "").split(/\s*(?:[,\uFF0C\u3001;\uFF1B/]|->|\u2192|=>|\u21D2|\bas well as\b|\band\b|&|\+)\s*/i).map((who) => line2(who).replace(/^(?:(?:only|just|both(?! of\b)|then|also|even|or|finally)\s+)+(?=\S)/i, "").replace(DID, "").replace(/^(?:no[ -]?one|nobody|none)(?: else)? (?:but|except(?: for)?|besides|other than|apart from|aside from)\s+/i, "").replace(/\s+(?:only|alone|so far|for now|at present|himself|herself|themselves)$/i, "")).filter((who) => who && !NOBODY3.test(who) && !UNSURE.test(who));
+var THERE = /^(?:(?:every(?:one|body)|all)(?: else)? (?:of (?:them|those|the)\b|(?:who|that|present|there|here|around|nearby|close|within|watching|gathered)\b|in (?:the|this|that) (?:scene|room|house|hall|carriage|cell|shop|tavern|inn|building)\b|at (?:the|this|that) (?:table|scene|gate)\b).*|both(?: of them)?|(?:all )?(?:the )?(?:two|three|four|five) of them|those (?:present|there|nearby|around).*|(?:the )?(?:people|characters) (?:present|there).*|(?:the )?(?:others|rest)(?: present| there)?|the (?:whole |entire )?(?:room|party|table|group))$/i;
+var knowers = (value) => people(squash3(value)).filter((who) => !NOT_A_PERSON.test(who) && (who.split(/\s+/).length <= 4 || THERE.test(who)) && !NONE.test(who) && !PLACEHOLDER.test(who)).slice(0, ABILITY_LIMITS.known);
 var nameEnds = (text) => [...text.matchAll(/\s+[-\u2013\u2014]\s+|:\s+/g)].map((mark) => ({ at: mark.index, next: mark.index + mark[0].length })).filter(({ at, next }) => at > 1 && next < text.length);
 var isType = (text) => TYPE_WORDS.test(text) || ABILITY_TYPES.some((type) => type.toLowerCase() === text.toLowerCase());
 var SMALL_WORD = /^(?:of|the|and|to|in|no|de|du|la|le|des|del|von|der)$/;
@@ -6850,6 +6873,7 @@ function newName(text, does, parts) {
   const ends = nameEnds(text), end = ends.find((mark, n) => !goesOn(text.slice(mark.next, ends[n + 1]?.at)));
   return end ? [text.slice(0, end.at), text.slice(end.next)] : [text, ""];
 }
+var SHOWN = /^(?:[-*\u2022]\s*)?reveal(?:ed)?\s*:.*(?:->|\u2192|=>|\u21D2)/i;
 function reportRows(body) {
   const rows = [];
   for (const raw of plainWidth(body).replace(/\r\n?/g, `
@@ -6859,6 +6883,8 @@ function reportRows(body) {
     const goesOn = pair && rows.length && VERB.test(rows.at(-1)) && reportLabel(pair[1]) && (!VERB.test(row) || /^known to$/i.test(pair[1]) && !/\u2192|[-=]>/.test(pair[2]));
     if (goesOn)
       rows[rows.length - 1] += ` | ${row.replace(/^[-*\u2022]\s*/, "")}`;
+    else if (row && rows.length && SHOWN.test(rows.at(-1)) && !VERB.test(row) && !row.includes(":") && /^(?:[-*\u2022]\s*)?(?:the\s+)?\p{Lu}/u.test(row) && people(row.replace(/^[-*\u2022]\s*/, "")).every((who) => who.split(/\s+/).length <= 4))
+      rows[rows.length - 1] += `${/(?:>|\u2192|\u21D2)\s*$/.test(rows.at(-1)) ? "" : ","} ${row.replace(/^[-*\u2022]\s*/, "")}`;
     else if (row)
       rows.push(row);
   }
@@ -6899,7 +6925,11 @@ ${value}`;
         fields[key] = value;
       else if (op === "learned" && !fields.does && !TEMPLATE_WORDS.test(part))
         fields.does = part;
+      else if (op === "revealed" && /->|\u2192|=>|\u21D2/.test(head) && /^(?:the\s+)?\p{Lu}/u.test(part) && people(part).every((who) => who.split(/\s+/).length <= 4))
+        head += `, ${part}`;
     }
+    if (op === "used" && known)
+      known = known.map((who) => /^(?:every(?:one|body)|all)$/i.test(who) ? "everyone present" : who);
     const mine = owner.length ? { owner: clip3(owner.at(-1), ABILITY_LIMITS.knownName) } : {};
     if (NONE.test(head) || EMPTY_LINE.test(head)) {
       if (op === "learned")
@@ -6918,7 +6948,7 @@ ${value}`;
         continue;
       for (const [left, right] of splits) {
         const name = clip3(squash3(left).replace(/\s*\([^()]*\)\s*$/, ""), ABILITY_LIMITS.name);
-        const who = people(right).filter((item) => !NOT_A_PERSON.test(item) && item.split(/\s+/).length <= 4);
+        const who = people(right).filter((item) => !NOT_A_PERSON.test(item) && (item.split(/\s+/).length <= 4 || THERE.test(item)));
         if (realName(name) && who.length && !who.some((item) => PLACEHOLDER.test(item)))
           candidates.push({ name, who: who.slice(0, ABILITY_LIMITS.known) });
       }
@@ -6926,15 +6956,17 @@ ${value}`;
         dropped.count++;
         continue;
       }
-      ops.push({ op, name: candidates[0].name, who: candidates[0].who, ...candidates.length > 1 ? { candidates } : {}, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...mine });
+      ops.push({ op, name: candidates[0].name, who: candidates[0].who, ...candidates.some((item) => item.who.some((who) => THERE.test(who))) ? { there: true } : {}, ...candidates.length > 1 ? { candidates } : {}, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...mine });
       continue;
     }
     const list = (op === "learned" || op === "used") && !Object.keys(fields).length && !/[():]/.test(head) ? head.split(/\s*[,\uFF0C\u3001]\s*/).filter(Boolean) : [];
     if (list.length > 1 && list.every((item) => realName(item) && item.split(/\s+/).length <= 4)) {
       for (const item of list)
-        ops.push({ op, name: clip3(item.replace(/^and\s+/i, ""), ABILITY_LIMITS.name), reason: clip3(reason, ABILITY_LIMITS.reason), ...op === "learned" ? { fields: {} } : {}, ...known ? { known } : {}, ...mine });
+        ops.push({ op, name: clip3(item.replace(/^and\s+/i, ""), ABILITY_LIMITS.name), reason: clip3(reason, ABILITY_LIMITS.reason), ...op === "learned" ? { fields: {} } : {}, ...known ? { known } : {}, ...op === "used" && known?.some((who) => THERE.test(who)) ? { there: true } : {}, ...mine });
       continue;
     }
+    if (op === "used")
+      head = head.replace(/\s*(?:->|\u2192|=>|\u21D2)\s*/, " on ");
     let [name0, why] = op === "learned" || op === "changed" ? [head, ""] : trailingReason(head);
     name0 = name0.replace(/\s*\(([^()]*)\)\s*$/, (whole, inside) => {
       const kind = typeOrReason(squash3(inside));
@@ -6963,13 +6995,18 @@ ${value}`;
       dropped.count++;
       continue;
     }
-    const entry = { op, name, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...known ? { known } : {}, ...mine };
+    const entry = { op, name, reason: clip3(reason || why, ABILITY_LIMITS.reason), ...known ? { known } : {}, ...op === "used" && known?.some((who) => THERE.test(who)) ? { there: true } : {}, ...mine };
     if (seals(op, verb, entry.reason, fields.limits))
       entry.sealed = true;
-    const usedOn = (called) => op === "used" ? /^(.+?)\s+((?:on|against|to|for|at)\s+.+)$/i.exec(called) : null, on = usedOn(name);
+    const usedOn = (called) => op === "used" ? /^(.+?)\s+((?:on|against|to|for|at|in front of)\s+.+)$/i.exec(called) : null, on = usedOn(name);
     if (on) {
       entry.short = squash3(on[1]);
       entry.on = clip3(on[2], ABILITY_LIMITS.reason);
+      if (!known && /^in front of\s/i.test(on[2])) {
+        entry.known = knowers(on[2].replace(/^in front of\s+/i, ""));
+        if (entry.known.some((who) => THERE.test(who)))
+          entry.there = true;
+      }
     }
     if (longer.length) {
       entry.tries = longer.flatMap(([called, rest]) => {
@@ -7043,9 +7080,9 @@ var remember = (ability, entry) => {
   if (ability.history.length > ABILITY_LIMITS.history)
     ability.history.splice(0, ability.history.length - ABILITY_LIMITS.history);
 };
-var GROUP = /^(?:everyone|everybody|all|all of them|the public|the whole [\p{L} ]+|the (?:crowd|town|city|village|court|guild|party|class|room|world|kingdom|army|market|square))$/iu;
+var GROUP = /^(?:everyone|everybody|all|the public|the whole [\p{L} ]+|the (?:crowd|town|city|village|court|guild|class|world|kingdom|army|market|square))$/iu;
 var FIELD_NAMES = Object.fromEntries([["type", "Type"], ["level", "Level"], ...ABILITY_TEXT]);
-function projectAbilities(items, replies, { absorbed = [], tail = null, playerNames = [], filled = null, timeAt = null } = {}) {
+function projectAbilities(items, replies, { absorbed = [], tail = null, playerNames = [], filled = null, timeAt = null, presentAt = null } = {}) {
   const view = { items: normalizeAbilities(items).map((item) => ({ ...item, knownBy: [...item.knownBy], history: item.history.map((entry) => ({ ...entry })) })), events: [], lastUpdate: null, dropped: 0 };
   const list = Array.isArray(replies) ? replies : [];
   const skip = takenIn(absorbed, list);
@@ -7058,7 +7095,9 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
   const isPlayer = (who) => isPlayerName(who, names) || words5(who).length > 0 && words5(who).every((word) => personaWords.has(word));
   view.started = filled === true || filled === null && view.items.length > 0 || list.some((reply) => reply && !skip.has(reply.key) && Array.isArray(reply.ops) && reply.ops.some((op) => op?.op !== "named"));
   const everyday = [], used = new Map, book = nameBook();
-  const tell = (ability, who) => {
+  const tell = (ability, named, index = -1) => {
+    const there = named.some((item) => THERE.test(item)) && typeof presentAt === "function" ? presentAt(index) : null;
+    const who = Array.isArray(there) && there.length ? [...new Set(named.flatMap((item) => THERE.test(item) ? there : [item]))] : named;
     const everyone = who.some((item) => GROUP.test(item));
     const people = who.filter((item) => !GROUP.test(item) && !/^(?:you|me|myself|yourself|the player|\{\{user\}\})$/i.test(item) && !isPlayer(item));
     const knows = (list, name) => list.some((other) => sameName(other, name)) || list.filter((other) => byShorterName([name], other, (item) => item)).length === 1 || !!byShorterName(list, name, (item) => item);
@@ -7084,7 +7123,8 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
     }
     let changed = false;
     book.open(reply.index);
-    for (let op of reply.ops) {
+    const fresh = reply.ops.filter((op) => op?.op === "learned" && typeof op.name === "string" && !view.items.some((item) => likeAbility(item.name, op.name)));
+    for (let op of fresh.length ? [...fresh, ...reply.ops.filter((op) => !fresh.includes(op))] : reply.ops) {
       if (!op || typeof op.name !== "string" || op.op === "checked")
         continue;
       if (op.op === "named") {
@@ -7143,7 +7183,7 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
           const filled = Object.entries(op.fields || {}).filter(([key, value]) => Object.hasOwn(FIELD_NAMES, key) && !ability[key] && value);
           for (const [key, value] of filled)
             ability[key] = value;
-          const told = tell(ability, Array.isArray(op.known) ? op.known : []);
+          const told = tell(ability, Array.isArray(op.known) ? op.known : [], reply.index);
           if (told.changed) {
             remember(ability, { kind: "revealed", at, text: told.everyone ? "Revealed to everyone" : `Revealed to ${told.added.join(", ")}`, ...op.reason ? { reason: op.reason } : {} });
             ability.updatedAt = at;
@@ -7165,7 +7205,7 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
           view.dropped++;
           continue;
         }
-        tell(fresh, Array.isArray(op.known) ? op.known : []);
+        tell(fresh, Array.isArray(op.known) ? op.known : [], reply.index);
         remember(fresh, { kind: "learned", at, text: "Added by the story", ...op.reason ? { reason: op.reason } : {} });
         view.items.push(fresh);
         event("learned", at, fresh.name);
@@ -7180,14 +7220,14 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
         continue;
       }
       if (op.op === "revealed") {
-        const told = tell(ability, who);
+        const told = tell(ability, who, reply.index);
         if (!told.changed)
           continue;
         remember(ability, { kind: "revealed", at, text: told.everyone ? "Revealed to everyone" : `Revealed to ${told.added.join(", ")}`, ...op.reason ? { reason: op.reason } : {} });
       } else if (op.op === "changed") {
         const set = Object.entries(op.fields).filter(([key, value]) => Object.hasOwn(FIELD_NAMES, key) && ability[key] !== value);
         const renamed = op.newName && !view.items.some((item) => item !== ability && sameAbility(item.name, op.newName)) && op.newName !== ability.name ? ability.name : "";
-        const told = tell(ability, Array.isArray(op.known) ? op.known : []);
+        const told = tell(ability, Array.isArray(op.known) ? op.known : [], reply.index);
         const seal = op.sealed === true && !ability.lost;
         if (seal) {
           ability.lost = true;
@@ -7220,6 +7260,9 @@ function projectAbilities(items, replies, { absorbed = [], tail = null, playerNa
         const why = op.reason || (op.on && !findAbility(view.items, op.name) ? op.on : "");
         ability.lastUse = { at, ...why ? { why } : {} };
         used.set(ability, reply.index);
+        const told = tell(ability, Array.isArray(op.known) ? op.known : [], reply.index);
+        if (told.changed)
+          remember(ability, { kind: "revealed", at, text: told.everyone ? "Revealed to everyone" : `Revealed to ${told.added.join(", ")}`, reason: "Seen when it was used" });
       } else if (op.op === "lost" || op.op === "regained") {
         const lost = op.op === "lost", sealed = lost && op.sealed === true;
         if (ability.lost === lost && ability.sealed === true === sealed)
@@ -7264,7 +7307,7 @@ var whoKnows = (ability, user) => {
   const all = [user, ...named, ...more ? [`${more} more`] : []];
   return `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
 };
-var agoText = (at, latest) => Number.isSafeInteger(latest) && Number.isSafeInteger(at) && latest >= at ? latest - at <= 1 ? "in the previous reply" : `${latest - at} messages ago` : "";
+var agoText = (at, latest) => Number.isSafeInteger(latest) && Number.isSafeInteger(at) && at !== 0 && latest >= at ? latest - at <= 1 ? "in the previous reply" : `${latest - at} messages ago` : "";
 var lostWhy = (ability) => {
   const why = ability.history.filter((entry) => entry.kind === "lost").at(-1)?.reason;
   return why ? `, ${clip3(oneLine(why), 160).replace(/[.\s]+$/, "")}` : "";
@@ -7285,6 +7328,7 @@ function abilityBlock(ability, user, full, latest = null) {
 function abilitiesPrompt(view, { user = "", tracking = true, body = false, latest = null } = {}) {
   const who = user || "{{user}}";
   const items = [...view?.items || []].sort((a, b) => Number(a.lost) - Number(b.lost));
+  const usedLine = "Used: Ability name | Seen by: names, or nobody | Why: what for and how it went";
   const report = [
     `<!--<Abilities_Update>`,
     `Learned: New ability | Type: Spell | Level: Novice | Does: what it does | Pros: what makes it strong | Drawbacks: where it falls short and what it takes from ${who} | Cost: what it costs | Limitations: when it cannot be used | Known to: who already knows, or only ${who}`
@@ -7299,9 +7343,10 @@ function abilitiesPrompt(view, { user = "", tracking = true, body = false, lates
     if (first)
       return [
         `<Player_Abilities>`,
-        `No abilities of ${who} are recorded yet. In this reply, ${BLOCK_PLACEMENT}, write down every ability ${who} already has: ${has} One Learned line each:`,
+        `No abilities of ${who} are recorded yet. In this reply, ${BLOCK_PLACEMENT}, write down every ability ${who} already has: ${has} One Learned line each, and a Used line for one used in this reply:`,
         `<!--<Abilities_Update>`,
         report[1],
+        usedLine,
         `</Abilities_Update>-->`,
         `${parts} If ${who} truly has none, write only: No abilities. ${never} Later replies report only changes.`,
         "</Player_Abilities>"
@@ -7342,7 +7387,7 @@ function abilitiesPrompt(view, { user = "", tracking = true, body = false, lates
     out.push(`(${left} more ${left === 1 ? "ability is" : "abilities are"} not listed here.)`);
   out.push("", "Rules:", `- An ability works exactly as written: it does what "What it does" says and no more, its cost is paid and its drawbacks happen every time ${who} uses it, and its limitations hold; where one counts uses or time, go by when it was last used. If a lorebook entry describes it differently, this list is the current version.`, `- Abilities are secret. A character who is not listed under "Who knows" does not know the ability exists: they do not name it, expect it or plan around it, and only react to what they see happen.`, `- ${who} uses an ability only when the player's message has ${who} use it. A lost or sealed ability cannot be used until it is regained.`);
   if (tracking)
-    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what happened in this reply. Leave the block out when nothing changed. Every reply, check: did ${who} use, learn, improve, lose or regain an ability, was one sealed or freed, or did someone see one, hear of it or work it out?`, `<!--<Abilities_Update>`, `Used: Ability name | Why: what for and how it went`, `Revealed: Ability name -> Character name (how they learned of it)`, report[1], `Changed: Ability name | Level: the new level | Why: what changed it`, `Sealed: Ability name (what blocks it for now)`, `Lost: Ability name (why it is gone for good)`, `Regained: Ability name (why it works again)`, `</Abilities_Update>-->`, `- Changed accepts the same parts as Learned; write only the ones that changed. ${parts} Name a listed ability exactly as listed. Report Learned only when the story gives ${who} a new one. ${never}`, ...first ? [`- This time, also write one Learned line for each ability above that lacks a part, with the missing parts, and for each ability ${who} already has that is missing above: ${has}`] : [], ...body ? [`- When a cost or drawback hurts or drains ${who}'s body, report that in Body_Update as well.`] : []);
+    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what happened in this reply. Leave the block out when nothing changed. Every reply, check: did ${who} use, learn, improve, lose or regain an ability, was one sealed or freed, or did someone hear of one or work it out?`, `<!--<Abilities_Update>`, usedLine, `Revealed: Ability name -> Character name, Character name (how they learned of it)`, report[1], `Changed: Ability name | Level: the new level | Why: what changed it`, `Sealed: Ability name (what blocks it for now)`, `Lost: Ability name (why it is gone for good)`, `Regained: Ability name (why it works again)`, `</Abilities_Update>-->`, `- Seen by: go through everyone in the scene one by one and name each who could see, hear or feel it, silent bystanders too: from then on they know of it. Leave out only who could not notice: asleep, out of sight, or nothing of it showed.`, `- Changed accepts the same parts as Learned; write only the ones that changed. ${parts} Name a listed ability exactly as listed. Report Learned only when the story gives ${who} a new one. ${never}`, ...first ? [`- This time, also write one Learned line for each ability above that lacks a part, with the missing parts, and for each ability ${who} already has that is missing above: ${has}`] : [], ...body ? [`- When a cost or drawback hurts or drains ${who}'s body, report that in Body_Update as well.`] : []);
   out.push("</Player_Abilities>");
   return out.join(`
 `);
@@ -8667,7 +8712,7 @@ function attachStorySlot({ getContext, currentScope, isReleaseSelected, name, is
 }
 
 // upstream/ui/last-reply.js
-var PARTS2 = {
+var PARTS3 = {
   bonds: ["bonds.people"],
   questState: ["questState.records"],
   abilities: ["abilities.items"],
@@ -8679,7 +8724,7 @@ var PARTS2 = {
   npcRelations: ["npcRelations.data"],
   notebook: ["demo.notebook"]
 };
-var LAST_REPLY_PARTS = Object.freeze(Object.keys(PARTS2));
+var LAST_REPLY_PARTS = Object.freeze(Object.keys(PARTS3));
 var lastReplyDefaults = Object.freeze(Object.fromEntries(LAST_REPLY_PARTS.map((name) => [`${name}.before`, null])));
 var isRecord7 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var written = (value) => JSON.stringify(value, (key, item) => isRecord7(item) ? Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]])) : item);
@@ -8771,7 +8816,7 @@ function sinceLast(values, name, replies) {
   const taken = values[`${name}.absorbed`];
   if (Array.isArray(taken))
     out[`${name}.absorbed`] = taken.filter((key) => !before.keys.includes(key));
-  for (const part of PARTS2[name])
+  for (const part of PARTS3[name])
     if (isRecord7(before.values[part]))
       out[part] = takeBack(before.values[part].had, before.values[part].was, values[part]);
   return out;
@@ -8784,7 +8829,7 @@ function takeReplies(values, name, replies, valuesOf, max = 20000) {
     if (from[`${name}.${key}`] !== values[`${name}.${key}`])
       patch[`${name}.${key}`] = from[`${name}.${key}`];
   if (!replies.length) {
-    for (const part of PARTS2[name])
+    for (const part of PARTS3[name])
       if (from[part] !== values[part])
         patch[part] = from[part];
     return patch;
@@ -8794,7 +8839,7 @@ function takeReplies(values, name, replies, valuesOf, max = 20000) {
   let before = known;
   if (!known || !keys.some((key) => known.keys.includes(key))) {
     const had = valuesOf(replies), was = valuesOf(replies.filter((reply) => reply.index !== index));
-    before = { index, keys, values: Object.fromEntries(PARTS2[name].filter((part) => !same3(had[part], was[part])).map((part) => [part, structuredClone(changes(had[part], was[part]))])) };
+    before = { index, keys, values: Object.fromEntries(PARTS3[name].filter((part) => !same3(had[part], was[part])).map((part) => [part, structuredClone(changes(had[part], was[part]))])) };
   }
   return { ...patch, [`${name}.absorbed`]: [...new Set([...Array.isArray(taken) ? taken : [], ...replies.map((reply) => reply.key)])].slice(-max), ...tailed(values, name) ? { [`${name}.tailIndex`]: index, [`${name}.tailKeys`]: keys } : {}, [`${name}.before`]: before };
 }
@@ -8802,7 +8847,7 @@ function normalizeLastReply(value, name, goodKey) {
   if (!isRecord7(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !isRecord7(value.values))
     return null;
   const keys = value.keys.filter((key) => typeof key === "string" && goodKey.test(key)).slice(0, 32);
-  const kept = PARTS2[name].filter((part) => isRecord7(value.values[part]) && value.values[part].had && value.values[part].was).map((part) => [part, { had: value.values[part].had, was: value.values[part].was }]);
+  const kept = PARTS3[name].filter((part) => isRecord7(value.values[part]) && value.values[part].had && value.values[part].was).map((part) => [part, { had: value.values[part].had, was: value.values[part].was }]);
   return keys.length ? { index: value.index, keys, values: Object.fromEntries(kept) } : null;
 }
 
@@ -9143,7 +9188,7 @@ function normalizeSeed(item, path = "seed", strict = false) {
   for (const key of ["plantedAt", "knownAt", "endedAt"]) {
     if (item[key] === undefined)
       continue;
-    if (Number.isSafeInteger(item[key]) && item[key] >= 0)
+    if (isPlace(item[key]))
       seed[key] = item[key];
     else
       fail4(strict, `${path}.${key}`, "a message number");
@@ -10092,7 +10137,7 @@ function normalizeHistory2(value, members, location, strict) {
     const result = { id: item.id, memberId: person.id, type: item.type, storyDate: field(item, "storyDate", "", at, strict, 120), summary, changes, createdAt };
     if (own2(item, "reviewedReply")) {
       const source = item.reviewedReply;
-      if (!isRecord9(source) || !Number.isSafeInteger(source.turn) || source.turn < 1 || !(source.swipe === null || Number.isSafeInteger(source.swipe) && source.swipe >= 0)) {
+      if (!isRecord9(source) || !isPlace(source.turn) || source.turn === 0 || !(source.swipe === null || Number.isSafeInteger(source.swipe) && source.swipe >= 0)) {
         invalid2(`${at}: the reviewed reply must name a reply and swipe.`, strict);
         return null;
       }
@@ -10552,11 +10597,11 @@ function normalizeEvent(item, strict) {
       basis[key] = clean;
     }
   }
-  const at = own3(item, "at") ? Number.isSafeInteger(item.at) && item.at >= 0 ? item.at : reject("Event reply needs a whole number.", strict) : -1;
+  const at = own3(item, "at") ? isPlace(item.at) ? item.at : reject("Event reply needs a whole number.", strict) : undefined;
   const delta = normalizeDelta(item.delta, strict);
   if ([id, kind, visibility, title, summary, storyTime, source, delta, at].includes(null))
     return null;
-  return { id, kind, visibility, title, summary, storyTime, source, ...basis ? { basis } : {}, delta, ...reported ? { by: "story" } : {}, ...at >= 0 ? { at } : {} };
+  return { id, kind, visibility, title, summary, storyTime, source, ...basis ? { basis } : {}, delta, ...reported ? { by: "story" } : {}, ...at !== undefined ? { at } : {} };
 }
 function normalizeEvents(value, strict) {
   if (!Array.isArray(value))
@@ -12974,7 +13019,7 @@ function normalizeLog2(value, strict) {
   const result = [];
   for (const entry of value.slice(-QUEST_LIMITS.log)) {
     const change = isRecord11(entry) && typeof entry.text === "string" ? cleanQuestText(entry.text).trim().slice(0, QUEST_LIMITS.logText) : "";
-    if (!change || !Number.isSafeInteger(entry.at) || entry.at < 1) {
+    if (!change || !isPlace(entry.at) || entry.at === 0) {
       reject2("Each quest change needs a message number and a text.", strict);
       continue;
     }
@@ -14047,9 +14092,9 @@ function normalizeRecord(item, audiences, strict) {
   }
   if (item.by === "story")
     result.by = "story";
-  if (Number.isSafeInteger(item.at) && item.at > 0)
+  if (isPlace(item.at) && item.at !== 0)
     result.at = item.at;
-  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord12(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...Number.isSafeInteger(entry.at) && entry.at > 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
+  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord12(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...isPlace(entry.at) && entry.at !== 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
   if (log.length)
     result.log = log;
   return result;
@@ -15617,7 +15662,7 @@ function storyTime(v, chat, skip, user) {
     const taken = v?.["systems.left"]?.includes?.("world") ? new Set(v["world.absorbed"] ?? []) : null;
     const kept = taken ? updates.filter((update) => taken.has(update.key)) : updates;
     const last = kept.reduce((at, update) => Math.max(at, update.index), -1), timeAt = storyTimeline(kept);
-    return { now: "", timeAt: (index) => index <= last ? timeAt(index) : "", placeAt: () => "" };
+    return { now: "", timeAt: (index) => index <= last ? timeAt(index) : "", placeAt: () => "", castAt: () => [] };
   }
   const savedAt = Number.isSafeInteger(v?.["world.savedAt"]) ? v["world.savedAt"] : -1;
   const past = (values) => {
@@ -15641,7 +15686,7 @@ function storyTime(v, chat, skip, user) {
   };
   return { get now() {
     return read(saved(chat.length - 1)).time;
-  }, timeAt: (index) => at(index).time, placeAt };
+  }, timeAt: (index) => at(index).time, placeAt, castAt: (index) => at(index).cast };
 }
 
 // upstream/native-abilities.js
@@ -15695,7 +15740,8 @@ function attachAbilities({ getContext, currentScope, storage, isReleaseSelected 
       playerNames: [user],
       tail: absorbedTail4(v),
       filled: typeof v["abilities.filled"] === "boolean" ? v["abilities.filled"] : null,
-      timeAt: (index) => storyTime(v, chat, skip, user).timeAt(index)
+      timeAt: (index) => storyTime(v, chat, skip, user).timeAt(index),
+      presentAt: (index) => storyTime(v, chat, skip, user).castAt(index)
     });
   };
   function promptFor(scope, type) {
@@ -15711,13 +15757,15 @@ function attachAbilities({ getContext, currentScope, storage, isReleaseSelected 
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT7, isOn: enabled, write: promptFor });
   return {
     read() {
-      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {};
-      if (abilitiesOn(v)) {
-        for (const reply of replies)
+      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {}, present = {};
+      if (abilitiesOn(v))
+        for (const reply of replies) {
           if (!(reply.index in times) && reply.ops.some((op) => op.op === "used"))
             times[reply.index] = storyTime(v, chat, -1, userName()).timeAt(reply.index);
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
+          if (!(reply.index in present) && reply.ops.some((op) => op.there))
+            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
+        }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, present };
     },
     view() {
       const v = values(currentScope()), chat = getContext().chat;
@@ -15956,16 +16004,16 @@ function sanitizeTruths(list) {
       when: text("when"),
       changes: text("changes"),
       clueIdeas: text("clueIdeas"),
-      clues: (Array.isArray(item.clues) ? item.clues : []).filter((clue) => clue && typeof clue.text === "string" && clue.text.trim()).map((clue) => ({ turn: Number.isSafeInteger(clue.turn) && clue.turn >= 0 ? clue.turn : 0, text: clue.text })),
+      clues: (Array.isArray(item.clues) ? item.clues : []).filter((clue) => clue && typeof clue.text === "string" && clue.text.trim()).map((clue) => ({ turn: isPlace(clue.turn) ? clue.turn : 0, text: clue.text })),
       past: item.past === true
     };
     if (item.origin === "story")
       truth.origin = "story";
-    if (Number.isSafeInteger(item.addedAt) && item.addedAt >= 0)
+    if (isPlace(item.addedAt))
       truth.addedAt = item.addedAt;
     if (truth.past && item.resolved && RESOLUTION_IDS.has(item.resolved.how)) {
       truth.resolved = { how: item.resolved.how, note: typeof item.resolved.note === "string" ? item.resolved.note.slice(0, LIMIT.note) : "" };
-      if (Number.isSafeInteger(item.resolved.at) && item.resolved.at >= 0)
+      if (isPlace(item.resolved.at))
         truth.resolved.at = item.resolved.at;
     }
     result.push(truth);
@@ -16066,8 +16114,8 @@ function resolveOp(id, rest) {
   note = note.replace(/^[\s|:,.\-\u2013\u2014]+/, "").replace(/^\((.*)\)\.?$/, "$1");
   return { op: "resolve", id, how, note: clip10(plain3(note), LIMIT.note) };
 }
-var UNSURE = /\b(?:not|never|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|unaware|doubts?)\b|n['\u2019]t\b/i;
-var learners = (text) => hiddenNames(text.split(/\s*(?:,|;)\s*|\s+(?:and|&)\s+/i).filter((part) => !UNSURE.test(part)).join(", "));
+var UNSURE2 = /\b(?:not|never|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|unaware|doubts?)\b|n['\u2019]t\b/i;
+var learners = (text) => hiddenNames(text.split(/\s*(?:,|;)\s*|\s+(?:and|&)\s+/i).filter((part) => !UNSURE2.test(part)).join(", "));
 var EXCEPT = /\b(?:except(?: for)?|but(?: not)?|save(?: for)?|apart from|other than|besides)\b/i;
 function readOps(body, setup) {
   const ops = [];
@@ -16425,7 +16473,7 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
     item.when.trim() && "Comes out when: " + clip10(item.when, size.field),
     item.changes.trim() && "What it changes: " + clip10(item.changes, size.field),
     item.clueIdeas.trim() && "Clue ideas: " + clip10(item.clueIdeas, size.field),
-    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- reply ${clue.turn}: ${clip10(clue.text, size.clue)}`)] : []
+    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- ${clue.turn < 0 ? "earlier" : `reply ${clue.turn}`}: ${clip10(clue.text, size.clue)}`)] : []
   ].filter(Boolean).join(`
 `);
   const form = (id) => [
@@ -16446,7 +16494,7 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
     out.push(`Live truths: ${live.length} of ${limit}. Next id: ${next.id}.`, "");
   const ended = all.filter((item) => item.past && item.resolved && item.resolved.how !== "user" && (!Number.isSafeInteger(latest) || latest - (item.resolved.at ?? 0) <= PROMPT3.recent)).sort((a, b) => (b.resolved.at ?? 0) - (a.resolved.at ?? 0)).slice(0, PROMPT3.ended);
   if (ended.length)
-    out.push("Out already (play out what they change; never hide them again or write them as new truths):", ...ended.map((item) => `- ${item.id}${item.resolved.at ? `, reply ${item.resolved.at}` : ""}, ${ENDED[item.resolved.how]}${item.resolved.how === "player" ? ` ${who}` : ""}: ${clip10(item.truth, 200)}${item.resolved.note ? ` (${clip10(item.resolved.note, 120)})` : ""}`), "");
+    out.push("Out already (play out what they change; never hide them again or write them as new truths):", ...ended.map((item) => `- ${item.id}${item.resolved.at > 0 ? `, reply ${item.resolved.at}` : ""}, ${ENDED[item.resolved.how]}${item.resolved.how === "player" ? ` ${who}` : ""}: ${clip10(item.truth, 200)}${item.resolved.note ? ` (${clip10(item.resolved.note, 120)})` : ""}`), "");
   if (!live.length)
     out.push(`${ended.length ? "No truth is live now" : "It is empty"}, so write ${AMOUNT3(limit)} in this reply, built from the setting, the characters and their lore, and the story so far. If this story follows a known canon, draw on what that canon keeps hidden, where the story has not changed it. A good truth has not been given away on the page yet, and once it is out, earlier scenes read differently.`, `Write each one like this, from ${next.id} on, one below the other, ${BLOCK_PLACEMENT}:`, "<!--<Notebook_Update>", ...form(next.id), "</Notebook_Update>-->", "");
   out.push("Rules:", `- A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. ${seeds ? "Something still to come belongs in Seeds_Update, not here." : "Something still to come is not one."} ${who}'s own past, thoughts and secrets belong to the player, and nothing ${who} already knows is a hidden truth.`, "- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from does not know, suspect or hint at it without a cause in the story.", "- Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.", `- When ${who} goes where a truth is kept, asks someone who would tell, or puts the clues together, ${who} finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.`, "- The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.");
@@ -16705,7 +16753,7 @@ var ALWAYS = [
   "bonds.base",
   "bonds.standing"
 ];
-var PARTS3 = [
+var PARTS4 = [
   ["world", createWorldReader, ["world.", "inventory.", "demo.world."]],
   ["bonds", createBondsReader, ["bonds."]],
   ["questState", createQuestsReader, ["questState."]],
@@ -16749,7 +16797,7 @@ function branchValues(values, chat) {
   if (!values || typeof values !== "object")
     return [];
   const told = versions(chat), names = Object.keys(values);
-  return [...ALWAYS.map((name) => [name]), ...PARTS3.filter(([name, reader]) => {
+  return [...ALWAYS.map((name) => [name]), ...PARTS4.filter(([name, reader]) => {
     try {
       return settled(values, name, reader(), list8(chat), told);
     } catch {
@@ -18875,7 +18923,7 @@ var userName3 = (state) => {
   return typeof name === "string" && name.trim() ? name.trim() : "";
 };
 function abilitiesView(state, replies = abilityReplies(state)) {
-  const user = userName3(state), world = state.host?.worldState?.replies, times = state.host?.abilities?.times;
+  const user = userName3(state), world = state.host?.worldState?.replies, times = state.host?.abilities?.times, present = state.host?.abilities?.present;
   const lines = storyTimeline(Array.isArray(world) && systemOn(state.values, "world") ? world : []);
   state = { nativeMode: state.nativeMode, values: sinceLast(state.values, "abilities", told5(state, replies)) };
   return projectAbilities(get(state, "abilities.items", []), replies, {
@@ -18883,7 +18931,8 @@ function abilitiesView(state, replies = abilityReplies(state)) {
     playerNames: user ? [user] : [],
     tail: { index: get(state, "abilities.tailIndex", -1), keys: get(state, "abilities.tailKeys", []) },
     filled: get(state, "abilities.filled", null),
-    timeAt: (index) => times && typeof times === "object" && typeof times[index] === "string" && times[index] || lines(index)
+    timeAt: (index) => times && typeof times === "object" && typeof times[index] === "string" && times[index] || lines(index),
+    presentAt: (index) => Array.isArray(present?.[index]) ? present[index] : []
   });
 }
 function absorb3(api) {
@@ -20903,6 +20952,12 @@ function missingRules(values, { settings = null, tagged = false, type = "normal"
 
 // upstream/ui/settings-panel.js
 var settingsDefaults = { ...languageDefaults };
+var SUMMARY_TROUBLE = Object.freeze({
+  regex: "SillyTavern\u2019s Regex extension is off, so this has no effect. Turn it on under Extensions, Manage extensions.",
+  old: "Your Summaryception does not use Regex rules yet, so this has no effect. Update it under Extensions, Manage extensions.",
+  option: "\u201CApply regex scripts to summarizer input\u201D is off in Summaryception, so this has no effect. You find it there under Prompts.",
+  preset: "It rests now, because no Radiance Within preset is selected."
+});
 
 // upstream/ui/story-prose.js
 var squash16 = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
@@ -28148,7 +28203,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.2.0",
+  version: "0.3.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -29066,6 +29121,10 @@ function pathOf(key) {
     return "settings.json";
   return `other/${hashText(key)}.json`;
 }
+var answer = (job, there) => {
+  for (const tell of job.waiting.splice(0))
+    tell(there);
+};
 var SLOWEST = 3000;
 var messageOf = (error) => error instanceof Error ? error.message : String(error);
 
@@ -29075,6 +29134,7 @@ class UserFiles {
   told;
   unreadable = new Set;
   jobs = new Map;
+  stopped = false;
   constructor(spindle2, userId, told = () => {}) {
     this.spindle = spindle2;
     this.userId = userId;
@@ -29143,13 +29203,30 @@ class UserFiles {
   write(key, value, rev) {
     const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
     if (job) {
+      if (text === null)
+        answer(job, false);
       job.text = text;
       job.wake();
       return;
     }
-    const next = { text, done: Promise.resolve(), wake() {} };
+    const next = { text, done: Promise.resolve(), wake() {}, waiting: [] };
     this.jobs.set(path, next);
     next.done = this.run(key, path, next);
+  }
+  written(key) {
+    if (this.stopped)
+      return Promise.resolve(false);
+    const job = this.jobs.get(pathOf(key));
+    if (!job)
+      return Promise.resolve(true);
+    return job.text === null ? Promise.resolve(false) : new Promise((resolve) => {
+      job.waiting.push(resolve);
+    });
+  }
+  stop() {
+    this.stopped = true;
+    for (const job of this.jobs.values())
+      answer(job, false);
   }
   async run(key, path, job) {
     await null;
@@ -29173,6 +29250,7 @@ class UserFiles {
           this.spindle.log.error(`Could not save ${path} (try ${failures}): ${messageOf(error)}`);
         if (job.text !== null)
           this.told(key, messageOf(error));
+        answer(job, false);
         if (job.text !== text)
           continue;
         await new Promise((resolve) => {
@@ -29191,6 +29269,7 @@ class UserFiles {
         this.spindle.log.info(`${path} is saved after all.`);
         this.told(key, null);
       }
+      answer(job, true);
       break;
     }
     this.jobs.delete(path);
@@ -29202,6 +29281,7 @@ class UserFiles {
       return folderOf(kind, rest) !== null;
     }).map(([, job]) => job);
     for (const job of waiting) {
+      answer(job, false);
       job.text = null;
       job.wake();
     }
@@ -29395,6 +29475,7 @@ class UserSession {
   known = new Map;
   folders = new Map;
   presets = new Map;
+  gone = new Set;
   inbox = Promise.resolve();
   ready = null;
   settingsRev = 0;
@@ -29713,6 +29794,7 @@ class UserSession {
       chat.run(() => chat.settle(info, outcome, messageId)).catch((error) => this.warn("Could not take in a reply", error));
   }
   async forgetChat(chatId) {
+    this.gone.add(chatId);
     this.running.delete(chatId);
     const chat = this.chats.get(chatId);
     this.chats.delete(chatId);
@@ -30049,6 +30131,26 @@ class UserSession {
       this.post({ type: "rw:reply", id, ok: false, error: error instanceof Error ? error.message : String(error) }, session);
     }
   }
+  async saveRecords(chatId, text) {
+    if (typeof chatId !== "string" || typeof text !== "string" || text.length > MAX_VALUE)
+      return false;
+    const context = await this.contextOf(chatId), scope = context && this.scopeOf(context);
+    if (!scope)
+      return false;
+    await this.load([scope]);
+    if (this.gone.has(chatId))
+      return false;
+    this.writers.delete(scope);
+    this.commit(scope, text);
+    if (!await this.files.written(scope)) {
+      if (!this.gone.has(chatId))
+        this.commit(scope, null);
+      return false;
+    }
+    this.loadedChat(chatId)?.core.changedOwner();
+    this.sendStore([scope]);
+    return true;
+  }
   calls = {
     readActiveLore: async (chat) => chat ? readActiveLore(this.spindle, this.userId, chat.context, chat.mirror.chat) : { books: [] },
     useRelease: async (chat, options) => {
@@ -30077,10 +30179,11 @@ class UserSession {
           return cards;
       }
     },
+    saveRecords: async (_, records) => this.saveRecords(records?.chatId, records?.text),
     toast: async (_, notice) => {
       if (typeof notice?.text !== "string" || !notice.text.trim())
         return false;
-      this.toast(notice.text.slice(0, 1000), undefined, notice.kind === "success" ? "success" : "warning");
+      this.toast(notice.text.slice(0, 1000), typeof notice.duration === "number" ? notice.duration : undefined, notice.kind === "success" ? "success" : "warning");
       return true;
     },
     missingPermissions: async () => (this.spindle.manifest.permissions ?? []).filter((permission) => !this.spindle.permissions.has(permission))
@@ -30520,6 +30623,8 @@ function startBackend(spindle2) {
     for (const stop of cleanup.splice(0))
       stop();
     intercepting?.();
+    for (const user of users.values())
+      user.files.stop();
   } };
 }
 

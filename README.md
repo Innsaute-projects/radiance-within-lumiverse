@@ -79,6 +79,11 @@ server's `git` needs to still have access.
 
 The preset holds prompts only. Your model, connection and samplers are your own.
 
+## When a chat has become long
+
+**Continue in a new chat**, under ••• in the workspace: the story goes on in a fresh chat of the same character, with its last
+replies and everything tracked. The old chat stays as it was. Not in groups.
+
 ## How it treats your chats
 
 Like the original, it never changes a saved message. A reply keeps its hidden tracker blocks, and is stored as the model

@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 122 of its 126 script files run in the port as they are, 18 of them with
+- The original's code is in `upstream/`, unedited. 124 of its 129 script files run in the port as they are, 19 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -68,6 +68,10 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | A save of the workspace that is refused after its window closed is said by a notice. | The original knows at once; here the answer can come after the window is gone. |
 | Of two devices that change the same setting, the newer choice wins, also when the other one was offline and sends it later. | SillyTavern keeps whatever was saved last. |
 | Opening a chat that was never saved, or its workspace, gives every page that shows it the newest settings. | The server keeps one text for all of them. In SillyTavern each tab keeps its own. |
+| "Continue in a new chat" first makes the chat, through Lumiverse's export and import, and then saves its records. If something fails or the old chat changes meanwhile, the new chat is deleted again; if it cannot be, you are told its name. | Extensions have no call that makes a chat, and its id is only known once it is there. |
+| The new chat counts as a branch of the old one. It does not take timed lorebook effects, the memory cortex's index, a multiplayer room or Lumiverse's long-term memory (vectorized messages) along. | They belong to the old chat's messages. |
+| A preset bound to the old chat is bound to the new one too, with its block switches. | In the original the new chat runs on the same preset. A branch in Lumiverse does not take the binding along. |
+| The new chat uses the same audio files as the old one. Deleting either chat, or such a message, deletes the file for both. | It is so with every branch in Lumiverse. |
 | Nothing has to follow a renamed chat or card. | Ids never change in Lumiverse. The original moves stories to the new name. |
 
 ### What the model is sent
@@ -92,6 +96,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 |---|---|---|
 | Dev mode and "Radiance Within Live" | Importing, comparing and switching versions of the writing instructions, and the empty preset they are poured into. Its "Writing styles" card went with it. | Agreed with the owner. The two fixed presets do not use it. |
 | `[[tags]]` presets | Filling the blanks (`[[prompt1]]`, `[[banned]]` and so on) in Megumin Suite's presets. So the trackers do not run with such a preset, which in the original they do. | Agreed with the owner. The texts they are filled with are the original's own, which the three presets hold already. |
+| Notes kept out of Summaryception | A switch on the Settings page, and that extension's summaries in "Continue in a new chat". | Summaryception is an extension for SillyTavern. For Lumiverse's own memory see "What the model is sent". |
 | Moving stories over | Tracked stories saved in SillyTavern are not imported. | They are kept under SillyTavern's file names and dates, which do not exist in Lumiverse. |
 
 ## 3. Changed under the hood

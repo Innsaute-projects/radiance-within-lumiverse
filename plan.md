@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 5)
+## Contracts (version 6)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -27,6 +27,8 @@ Agents never change this section. The orchestrator may add to it (a new optional
 - (v5, D-24) Settings: the newest choice wins, by when it was made. `rw:settings-patch` gains `id?: string` and `ages?: Record<string, number>` (for each key, the milliseconds since it was changed; absent: now). The backend keeps for each key when it was last changed, by its own clock and across a restart, and leaves out a change that is older. `rw:settings` gains `answers?: string`, to the page that sent it: the patch of that id is dealt with, and `settings` is what counts, whether it was taken or not.
 - (v4, D-15, D-20) `RadianceSettings.memoryScript?: { id; find }`, written by the backend only; a tenth permission, `regex_scripts`.
 - (v4, D-17) `PROTOCOL`, `Snapshot.protocol`, `Snapshot.version` and `SyncStore`'s `removeItem`, `key`, `length` go, in task 11 and not before.
+
+- (v6, task 13) `BackendCalls.saveRecords({ chatId, text }): boolean`, true only once the text is on disk; `toast` takes `duration?`; the frame asks its window `continueChat(state, count)` (`src/workspace/messages.ts`).
 
 ### State shape
 - A write that is not confirmed is held by the page, never by the frame alone.
