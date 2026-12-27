@@ -40,7 +40,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    - Fame & Infamy: the list of audiences runs off the right edge, by 51 pixels at 390, and the page scrolls sideways (`ui/reputation.css`, `.rp-menu`).
    - Inventory: the cards are 330 pixels wide at least, 20 more than their column at 390, and cut off at 360 (`ui/world-live.css`, `.rp-inv-groups:has(.w-item-tools)`).
    - Settings, Systems: 76 pixels for a name, five lines each. Words split in two: "Acquaintance" (Bonds), "Appreciated" (Fame).
-   - World State, "Changed this reply": the preview has 7 pixels. The map of NPC Relationships and the Family Tree open with people out of sight.
+   - World State, "Changed this reply": the preview has 7 pixels. The map of NPC Relationships and the Family Tree open with people out of sight (a swipe shows them).
    - The buttons of an item are 24 by 24. In the search results no space stands between the category and the description.
    Issue text, not posted: `~/radiance-pr/phone-review/issue.md`, pictures beside it.
 
