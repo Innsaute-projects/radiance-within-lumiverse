@@ -156,6 +156,30 @@ describe('a story', () => {
     expect(place(view)).toBe('Old Mill');
   });
 
+  test('a branch knows which systems were off in the chat it comes from', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), rumor = (what: string) => hidden(['Fame_Update', `Rumor: ${what} | Among: Harrow townsfolk | Source: a drunk`]);
+    await table.play(chat, 'One.', `A.${rumor('He sings well')}`);
+    // As the page's switch leaves it (upstream's ui/system-switch.js).
+    await change(view.client, host, values => { values['reputation.enabled'] = false; values['reputation.absorbed'] = view.core.services.fame.read().replies.map((reply: any) => reply.key); values['systems.left'] = ['reputation', 'world']; });
+    const { messageId } = await table.play(chat, 'Two.', 'B.');
+    const other = await table.view(host.branch(chat, messageId!));
+    await host.settle(20);
+    expect(other.core.values()!['reputation.enabled']).toBe(false);
+    // The world's records are the branch's own to read, so only the other is carried.
+    expect(other.core.values()!['systems.left']).toEqual(expect.arrayContaining(['reputation']));
+  });
+
+  test('who admires you is read from the persona, unless the Settings page says it', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), admirers = () => view.core.services.fame.read().admirers;
+    expect(view.core.snapshot.context).not.toHaveProperty('personaText');
+    expect(admirers()).toBe('');
+    Object.assign(host.persona('u1'), { description: 'Name: Ari\nGender: Female\nAge: 24' });
+    host.emit('PERSONA_CHANGED', { id: host.persona('u1').id }, 'u1'); await host.settle(400);
+    expect(admirers()).toBe('men');
+    await change(view.client, host, values => { values['story.pronouns'] = 'he'; });
+    expect(admirers()).toBe('girls');
+  });
+
   test('a group: the one who replies, and the settings of the group', async () => {
     const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { group: true, character_ids: ['mira', 'tomas'] } }), view = await table.view(chat);
     expect(view.core.currentScope()).toContain('"group"');

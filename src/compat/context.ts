@@ -60,6 +60,7 @@ export function createCompat({ chat, context, onError }: CompatOptions) {
     get chatId() { return context().chatId ?? undefined; },
     get name1() { return names.user(); },
     get name2() { return names.char(); },
+    get powerUserSettings() { return { persona_description: context().personaText ?? '' }; },
     get characters() { return characters(); },
     // SillyTavern gives the place in the list, not the id.
     get characterId() { return speaker(); },

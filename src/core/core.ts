@@ -7,7 +7,7 @@ import type { ChatContext, Core, RadianceSettings, StMessage, SyncStore } from '
 import { createCompat, type Compat } from '../compat/context';
 import { keyFromParts, scopeKey, scopeParts } from '#up/host-state.js';
 import { keepOwnSettings, keepStarts, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences, withStarts } from '#up/preferences.js';
-import { branchValues } from '#up/chat-branch.js';
+import { branchLeft, branchValues } from '#up/chat-branch.js';
 import { freshChatState, normalizeState } from '#up/ui/workspace-state.js';
 import { dockSettings } from '#up/ui/world-dock.js';
 import { createStoryJournal } from '#up/story-runtime.js';
@@ -114,6 +114,7 @@ export function createCore(options: CoreOptions): HostCore {
     const build = (base: string | null, names: string[]) => {
       const state = withPreferences(freshChatState(), base);
       for (const name of names) if (parentValues?.[name] != null && typeof parentValues[name] === typeof state.values[name] && Array.isArray(parentValues[name]) === Array.isArray(state.values[name])) state.values[name] = parentValues[name];
+      if (parentValues) state.values['systems.left'] = branchLeft(parentValues, names);
       return JSON.stringify(state);
     };
     // What is carried must pass the check every save passes. A carried item that fails is left out; then
@@ -236,8 +237,8 @@ export function createCore(options: CoreOptions): HostCore {
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });
   const scene = attachScene({ ...nativeServices, innerChatter: () => options.innerChatter?.() ?? '' });
-  const rivals = attachRivals(nativeServices);
-  const family = attachFamily(nativeServices);
+  const rivals: any = attachRivals({ ...nativeServices, readFamily: () => family.read() });
+  const family: any = attachFamily(nativeServices);
   const relations = attachRelations(nativeServices);
   const writing = attachWriting(nativeServices);
   const publicContext = createPublicContext({ ...nativeServices, readWorld: () => story.read(chat, requests.receiptFor).world });

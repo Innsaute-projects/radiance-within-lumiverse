@@ -133,9 +133,9 @@ await check('bars follow the story', async ({ page, start, bar, bars, pause }) =
 
 await check('a reply that changed a title of Standing says so, above its bar', async ({ page, start, shot, pause }) => {
   await start();
-  // Each message that has notices: what they say, and what stands in its part, from the top.
+  // Each message that has notices of Standing: what they say, and what stands in its part, from the top.
   const parts = () => page.evaluate(() => Object.fromEntries(window.rwLab.back.chat().flatMap(({ lumiId }) => {
-    const roots = [...window.rwLab.chatView.row(lumiId)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].map(host => host.shadowRoot!), found = roots.filter(root => root.querySelector('.radiance-notices'));
+    const roots = [...window.rwLab.chatView.row(lumiId)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].map(host => host.shadowRoot!), found = roots.filter(root => root.querySelector('.radiance-notice'));
     if (found.length > 1) throw new Error(`${lumiId} has its notices twice`);
     return found.map(root => [lumiId, [...[...root.querySelectorAll('.radiance-notice')].map(one => `${one.classList.contains('is-up') ? '+' : '-'} ${one.querySelector('.radiance-notice-text')!.textContent}`), ...[...root.children].filter(node => node.tagName === 'DIV').map(node => node.classList[0]!.replace('radiance-', ''))]]);
   })));
@@ -194,6 +194,113 @@ await check('a reply that changed a title of Standing says so, above its bar', a
   await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-2' }, []); chatView.show([]); });
   await pause();
   assert.equal(await page.locator('.radiance-notices').count(), 0);
+});
+
+// Rivals, Infamy, Fame, quests and Standing in one reply: upstream's words in upstream's order, with your answer in the first.
+const TOLD = {
+  Rivals_Update: ['Julius Juukulius.New: envious | Cause: declared | Tie: acquaintance | Said: "Next time I will be faster." | Wants: to prove himself', 'Kai.New: hostile | Cause: grudge | Tie: stranger | Said: "You took my place."'],
+  Fame_Update: ['Deed: Robbed the granary | Among: Arlam villagers | Seen as: condemned | Weight: major | Source: the miller saw it', 'Deed: Carried the elder home | Among: Harrow townsfolk | Seen as: admired | Weight: major | Source: the elder'],
+  Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'],
+  Bonds_Update: ['Mira.Standing: +3 (you kept your word)'], NPC_Inner_Chatter: ['Mira: Well then.'],
+};
+const noticesIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-notices > *')]).map(node => node.className.split(' ')[0]!.replace('radiance-', '')), id);
+const ALL = ['rival-notice', 'rival-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
+/** The story goes on with this reply; first, Mira is met, so that her Standing can change, and people have heard of you: the first report is what they knew before. */
+async function tells(page: any, pause: Visit['pause'], told: Record<string, string[]>) {
+  await page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She nods.', { Bonds_Update: ['Mira.Known: Standing 23 (old friends)'], Fame_Update: ['Known as: a traveller | Type: occupation | Among: Arlam villagers'] })]); });
+  await pause(300);
+  await page.evaluate((told: any) => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She looks up.', told)]);
+    // Lumiverse follows the end of the chat by itself.
+    let area = document.querySelector<HTMLElement>('.row')!.parentElement!; while (!/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement!; area.scrollTop = area.scrollHeight; }, told);
+  await pause(300);
+}
+await check('all notices of a reply, and your answer to a rival', async ({ page, start, shot, pause }) => {
+  await start();
+  await tells(page, pause, TOLD);
+  assert.deepEqual(await noticesIn(page, 'm11'), ALL);
+  const row = page.locator('.row[data-message-id="m11"]'), kept = () => page.evaluate(() => { const core = window.rwLab.back.core; return core.services.rivals.read() && JSON.parse(core.storage.getItem(core.currentScope()!)!).values['rivalState.data']; });
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1, 'they come in under the reply just written');
+  // The light on the fame notice runs longer than the notices move, and is not cut off.
+  await pause(900);
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1);
+  await pause(1600);
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0);
+  assert.match(await row.locator('.radiance-infamy-notice').innerText(), /^Due to your recent choices, the Arlam villagers see you as Distrusted/);
+  assert.match(await row.locator('.radiance-fame-notice').innerText(), /Due to your recent goodwill, the Harrow townsfolk recognize you as Respected/);
+  await row.scrollIntoViewIfNeeded();
+  await row.locator('.radiance-notices').evaluate((node: HTMLElement) => node.scrollIntoView());
+  await shot('notices');
+  // As large as the chat's text.
+  const size = () => row.locator('.radiance-fame-notice p').first().evaluate((node: Element) => getComputedStyle(node).fontSize);
+  assert.equal(await size(), '14px');
+  await page.evaluate(() => document.documentElement.style.setProperty('--lumiverse-font-scale', '1.5'));
+  assert.equal(await size(), '21px');
+  await shot('notices-large');
+  await page.evaluate(() => document.documentElement.style.removeProperty('--lumiverse-font-scale'));
+  // A double click answers one of them, not the one that moves up, and is saved as your own act.
+  await row.locator('[data-answer="accept"]').first().dblclick();
+  await pause();
+  assert.deepEqual(await noticesIn(page, 'm11'), ALL.slice(1));
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0, 'the others do not come in again');
+  assert.match(JSON.stringify((await kept()).rivals ?? await kept()), /Julius Juukulius/);
+  assert.equal(await page.evaluate(() => { const { back } = window.rwLab; return back.byHand.length === 1 && back.byHand[0] === back.core.currentScope() && back.sent.some(message => message.type === 'rw:store-set' && message.key === back.byHand[0]); }), true);
+  await row.locator('[data-answer="deny"]').click();
+  await pause();
+  assert.deepEqual(await noticesIn(page, 'm11'), ALL.slice(2));
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), []);
+  // The line in the pane opens the page.
+  await row.locator('.radiance-infamy-notice [data-nav]').click();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['reputation']);
+  // Another device was first: the question is back, and it is said.
+  await page.evaluate(() => { const { back } = window.rwLab; back.refuse(back.byHand[0]!); });
+  await pause();
+  assert.match(JSON.stringify(await page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast'))), /were not saved/);
+});
+
+await check('an answer that cannot be saved opens the Rivals page', async ({ page, start, pause }) => {
+  await start();
+  await tells(page, pause, TOLD);
+  await page.evaluate(() => { window.rwLab.back.core.services.rivals.answer = () => false; });
+  await page.locator('.row[data-message-id="m11"] [data-answer="accept"]').first().click();
+  await pause();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['rivals']);
+  assert.deepEqual(await noticesIn(page, 'm11'), ALL);
+  assert.deepEqual(await page.evaluate(() => window.rwLab.back.byHand), []);
+});
+
+await check('notices move only under a reply that was just written', async ({ page, start, pause }) => {
+  const moving = () => page.locator('.radiance-notices.is-new').count(), quest = { Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'] };
+  await start();
+  // Not in a chat that is opened: its replies are old.
+  await page.evaluate((quest: any) => { const { back, chatView, story } = window.rwLab; back.open({ chatId: 'chat-3' }, [...story.story(), story.message(true, 'Go on.'), story.reply('She nods.', quest)]); chatView.show(back.chat()); }, quest);
+  await pause(300);
+  const last = () => page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId);
+  assert.deepEqual([await noticesIn(page, await last()), await moving()], [['quest-notice'], 0]);
+  // Not after an edit by hand.
+  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(), old = chat.at(-1)!; put(chat.length - 1, [{ ...old, mes: old.mes.replace('Wolf hunt', 'Boar hunt') }]); });
+  await pause(300);
+  assert.deepEqual([await noticesIn(page, await last()), await moving()], [['quest-notice'], 0]);
+  // A new version of the reply, whose text comes after the word that it is finished.
+  await page.evaluate(() => window.rwLab.back.generating(true, 'swipe'));
+  await pause();
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause();
+  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(), old = chat.at(-1)!; put(chat.length - 1, [{ ...old, swipe_id: 1, mes: old.mes.replace('Boar hunt', 'Bear hunt') }]); });
+  await pause(300);
+  assert.deepEqual([await noticesIn(page, await last()), await moving()], [['quest-notice'], 1]);
+});
+
+for (const [what, thoughts] of [['with an open bar under them', TOLD.NPC_Inner_Chatter], ['without one', []]] as const) await check(`tall notices leave the end of a new reply in view, ${what}`, async ({ page, start, pause }) => {
+  await start();
+  const top = () => page.evaluate(() => {
+    const row = [...document.querySelectorAll<HTMLElement>('.row')].at(-1)!, notices = [...row.querySelectorAll('[data-spindle-inj-id] > div')].map(host => host.shadowRoot!.querySelector('.radiance-notices')).find(Boolean)!;
+    let area = row.parentElement!; while (!/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement!;
+    return (notices.getBoundingClientRect().top - area.getBoundingClientRect().top) / area.clientHeight;
+  });
+  await tells(page, pause, { ...TOLD, NPC_Inner_Chatter: [...thoughts] });
+  await pause(1800);
+  const at = await top();
+  assert.ok(at > 0.23 && at < 0.9, `the notices begin at ${at} of the view, so the reply above them is seen`);
 });
 
 await check('no bar while a reply is written', async ({ page, start, bars, pause }) => {

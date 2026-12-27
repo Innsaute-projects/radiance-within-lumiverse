@@ -206,6 +206,36 @@ await check('a system switched off asks for nothing', async ({ go, workspace, op
   await page.waitForTimeout(1500);
 });
 
+await check('a rival asks under the reply, and your answer reaches the server and the story', async ({ go, page, shot }) => {
+  const chat = await lab.newChat('A rival');
+  await lab.script(['She nods.', `Julius points at you.${hide({
+    Rivals_Update: 'Julius Juukulius.New: envious | Cause: declared | Tie: acquaintance | Said: "Next time I will be faster." | Wants: to prove himself',
+    Quests_Update: 'Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3',
+  })}`, 'He bows.']);
+  await lab.send('I look around.', { chatId: chat });
+  await go(chat);
+  await lab.send('I greet him.', { chatId: chat });
+  const rival = page.locator('.radiance-rival-notice'), quest = page.locator('.radiance-quest-notice');
+  await rival.waitFor(); await quest.waitFor();
+  assert.match(await rival.innerText(), /Julius Juukulius would like to become your rival/);
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1, 'they come in under a reply that has just been written');
+  await shot('rival');
+  // As large as the chat's text.
+  const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);
+  assert.equal(await size('.radiance-rival-notice p'), await size('[data-component="MessageContent"]'));
+  await rival.getByRole('button', { name: 'Accept' }).click();
+  await rival.waitFor({ state: 'detached' });
+  assert.equal(await quest.count(), 1);
+  await page.waitForTimeout(1500);
+  await go(chat);
+  await quest.waitFor();
+  assert.equal(await rival.count(), 0, 'the answer was saved');
+  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0, 'nothing comes in when a chat is opened');
+  await lab.send('I bow back.', { chatId: chat });
+  assert.match((await told()).all, /Julius Juukulius/);
+  await lab.deleteChat(chat);
+});
+
 await check('another chat closes the workspace', async ({ go, workspace, page }) => {
   const other = await lab.newChat('Another one');
   await go(story);

@@ -2,15 +2,22 @@
 // ended, as of that reply. The newest is open and older ones are closed, and a closed one is drawn when it is opened.
 // Or it is a tab of the World State window instead: then no reply has a bar, and panel() gives that tab what the newest
 // reply's bar would show. A port of upstream's host-character-state.js. It is only a display and never part of the
-// message's text. A reply that changed a title of Standing also has a notice of it (upstream's ui/standing-notice.js), above
-// the bar and without one, for as long as Standing is on and Bonds is shown.
+// message's text.
+// Above the bar, and without one too, a reply has its notices, in this order: somebody wants to be your rival, until you
+// answered (upstream's ui/rival-notice.js), people think worse of you, or better (ui/infamy-notice.js, ui/fame-notice.js), a
+// quest was taken on or ended (ui/quest-notice.js), a title of Standing changed (ui/standing-notice.js). Each is there while
+// its system is on and shown.
 //
 // Lumiverse keeps what ctx.dom.inject() puts under a message through scrolling, so a bar is put in once and then only
-// changed. The notice stands in the same part, so the two never change places. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
+// changed. The notices stand in the same part, so the two never change places. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { bondsHere, senderOf, thinkerMoods } from '#up/host-world-card.js';
+import { renderFameNotice } from '#up/ui/fame-notice.js';
+import { renderInfamyNotice } from '#up/ui/infamy-notice.js';
 import { renderCharacterState } from '#up/ui/live-panels.js';
+import { renderQuestNotices } from '#up/ui/quest-notice.js';
 import { isWrittenReply } from '#up/ui/reply-blocks.js';
+import { renderRivalNotices } from '#up/ui/rival-notice.js';
 import { renderStandingNotices, titleChanges } from '#up/ui/standing-notice.js';
 import { icon } from '#up/ui/ui.js';
 import { peopleInWindow } from '#up/ui/world-dock.js';
@@ -50,32 +57,41 @@ const NEAR_BOTTOM = 40;
 // After a bar is drawn, Lumiverse measures its rows anew and takes the chat to its end, some frames later and more
 // than once. For this long the place of the chat is looked after.
 const SETTLE = 1500;
+// The end of a reply and its text come as two messages, in either order. For this long a reply counts as just written.
+const ARRIVE = 3000;
 
 /** What stands under one reply: its notices, and its bar. `key` is '' while there is no bar. */
 interface Bar { wrapper: Element; root: ShadowRoot; notices: HTMLElement | null; news: string; box: HTMLElement; head: HTMLElement; body: HTMLElement; id: string; key: string; colorOf: unknown; html: string | null; swipe: number }
 
-export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
+export function attachCharacterBars({ ctx, client, memory, list, openPage, answerRival }: {
   ctx: SpindleFrontendContext; client: RadianceClient; memory: BrowserMemory; list: ChatList; openPage(page: string | null, from?: HTMLElement): void;
+  /** Saves the answer to a proposal; false sends you to the Rivals page. */
+  answerRival(id: string, accepted: boolean): boolean;
 }): CharacterBars {
   const bars = new Map<string, Bar>(), marks = createMarks();
   // By message id: whether you opened or closed its bar, and what it was when it turned out to have nothing to show.
   const byHand = new Map<string, boolean>(), nothing = new Map<string, string>();
-  // By message id: what its notices say, and what they said when they last came in.
+  // By message id: what its notices of Standing say, and what all of them said when they last came in.
   const notices = new Map<string, { key: string; html: string }>(), greeted = new Map<string, string>();
+  // By message id: until when it counts as written just now, while the chat was open; an opened chat and a hand edit bring none.
+  const fresh = new Map<string, number>();
+  // The messages the chat had when it was last looked at; null before the first look.
+  let seen: Set<string> | null = null;
   let source: any = null, newest: string | null = null, newestAt = -1, last: string | null = null, frame = 0, disposed = false;
 
   // ------------------------------------------------------- what replies say --
   // The replies' thoughts and bonds, read once for each change of the chat or the workspace.
   function read(chat: StMessage[]) {
-    const core = client.core!, scope = core.currentScope(), { scene, bonds, worldState, palette } = core.services;
+    const core = client.core!, scope = core.currentScope(), { scene, bonds, quests, rivals, fame, worldState, palette } = core.services;
     // Without the time of the save: every page opened in the workspace saves it anew.
     const state = scope ? `${scope}\n${core.storage.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null;
     const user = core.snapshot.context.userName, at = marks.of(chat), end = at.at(-1) ?? 0;
     const same = source?.state === state && source.user === user;
     if (same && source.last === end && source.size === chat.length) return source;
     const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
+    const turns = bar?.quests ? quests.turns() : null, asking = state === null ? null : rivals.waiting(), named = state === null ? null : fame.turns();
     return source = { state, last: end, user, size: chat.length, at, version: same ? source.version : marks.next(),
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, met: history ? worldState.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, met: history ? worldState.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing. Everything from a reply is escaped by upstream's renderer.
   function contents(message: StMessage, index: number, bondsAll = memory.get().bondsAll === true): string {
@@ -85,13 +101,12 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
       bonds: split && (split.people.length || split.starting.length) ? { ...split, fields: source.history.fields, at: index + 1 } : null });
   }
 
-  /** The notices of a reply; '' when it changed no title. key: what they are read from. */
+  /** The notices of a reply; '' when it has none. key: what those of Standing are read from; a quest's title can also change with a later reply. */
   function noticesOf(id: string, index: number, key: string): string {
-    const known = notices.get(id);
-    if (known?.key === key) return known.html;
-    const html = source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '';
-    notices.set(id, { key, html });
-    return html;
+    let known = notices.get(id);
+    if (known?.key !== key) notices.set(id, known = { key, html: source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '' });
+    const at = index + 1;
+    return renderRivalNotices(source.asking?.get(at)) + renderInfamyNotice(source.named?.get(at)) + renderFameNotice(source.named?.get(at)) + renderQuestNotices(source.turns?.get(at)) + known.html;
   }
 
   /** The message a reply is being written into now: it has no bar until it is finished. */
@@ -126,9 +141,14 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
   function sync() {
     if (disposed) return;
     const core = client.core, chat: StMessage[] = core?.snapshot.context.chatId ? core.getContext().chat ?? [] : [];
-    if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); return; }
-    const told = read(chat).on, on = told && !inWindow(), places = new Map(chat.map((message, index) => [message.lumiId, index]));
+    if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); if (core) seen = new Set(); return; }
+    const said = read(chat), on = said.on && !inWindow(), told = said.on || said.turns || said.asking || said.named, places = new Map(chat.map((message, index) => [message.lumiId, index]));
     const writing = writingInto();
+    // One that came at once was never seen being written.
+    for (const { lumiId } of chat) if (seen && !seen.has(lumiId)) fresh.set(lumiId, Date.now() + ARRIVE);
+    seen = new Set(places.keys());
+    for (const [id, until] of fresh) if (id !== writing) { if (until === Infinity) fresh.set(id, Date.now() + ARRIVE); else if (until < Date.now()) fresh.delete(id); }
+    if (writing !== null) fresh.set(writing, Infinity);
     // A reply written anew is a new one, whose notices come in again; Lumiverse writes it into the same message.
     if (writing !== null && core.snapshot.running?.type === 'regenerate') greeted.delete(writing);
     const rows = new Map(list.rows().map(({ id, row }) => [id, row]));
@@ -170,7 +190,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
         bar = build(id, row) ?? undefined;
         if (!bar) continue;
       }
-      if (bar.news !== news) { announce(bar, news); moved = true; }
+      if (bar.news !== news) { if (announce(bar, news)) opened = bar; moved = true; }
       if (!shows) { if (bar.key) { bar.box.remove(); bar.key = ''; bar.swipe = -1; moved = true; } continue; }
       if (known) continue;
       // Also when you swiped to another version of the reply.
@@ -219,19 +239,38 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     return bar;
   }
   function drop(bar: Bar) { bars.delete(bar.id); ctx.dom.uninject(bar.wrapper); }
-  function announce(bar: Bar, html: string) {
+  // Accept or Deny in a rival's notice, which goes away with the answer, and the line that opens a page.
+  function answered(bar: Bar, event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const page = event.target.closest<HTMLElement>('[data-nav]');
+    if (page) { openPage(page.dataset.nav || null, page); return; }
+    const button = event.target.closest<HTMLElement>('[data-rival]');
+    // A double click is one answer: by then the next rival's button stands in the same place.
+    if (!button || event.detail > 1) return;
+    // What is left does not come in again.
+    fresh.delete(bar.id);
+    keepReading(bar);
+    if (answerRival(button.dataset.rival!, button.dataset.answer === 'accept')) { byYou = true; sync(); stay(bar); } else openPage('rivals', button);
+  }
+  /** Whether they come in now, under the reply that was just written. */
+  function announce(bar: Bar, html: string): boolean {
     bar.news = html;
-    if (!html) { bar.notices?.remove(); bar.notices = null; return; }
+    if (!html) { bar.notices?.remove(); bar.notices = null; return false; }
     if (!bar.notices) {
       bar.notices = document.createElement('div');
       // Or they would come in again whenever Lumiverse puts a reply that was scrolled away back on the page.
-      bar.notices.addEventListener('animationend', event => { (event.currentTarget as Element).classList.remove('is-new'); });
+      // Not before the last one ended: the light on a fame notice runs longer than the notice moves.
+      bar.notices.addEventListener('animationend', event => { const node = event.currentTarget as Element; if (!node.getAnimations({ subtree: true }).some(one => one.playState !== 'finished')) node.classList.remove('is-new'); });
+      bar.notices.addEventListener('click', event => { answered(bar, event); });
+      bar.notices.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
       bar.root.prepend(bar.notices);
     }
     // They come in once, under the reply that was just written.
-    bar.notices.className = `radiance-notices rw-ext${bar.id === newest && greeted.get(bar.id) !== html ? ' is-new' : ''}`;
-    greeted.set(bar.id, html);
+    const met = !!greeted.get(bar.id)?.includes(html), isNew = bar.id === newest && fresh.has(bar.id) && !met;
+    bar.notices.className = `radiance-notices rw-ext${isNew ? ' is-new' : ''}`;
+    if (!met) greeted.set(bar.id, html);
     bar.notices.innerHTML = html;
+    return isNew;
   }
   function draw(bar: Bar, open: boolean, html: string) {
     bar.box.classList.toggle('is-open', open);
@@ -279,7 +318,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     if (below > 0) area.scrollTop += below;
   }
   // The chat stands at its end and stays there. The open bar of a reply that has just come takes the lower half of the
-  // view at most, so the reply's last lines stay where they are being read. Your own scrolling is left alone.
+  // view at most, and its notices with it three quarters, so the reply's last lines stay where they are being read. Your own scrolling is left alone.
   let unsettle = () => {};
   function settle(area: HTMLElement, bar: Bar | null) {
     unsettle();
@@ -289,9 +328,10 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     function look() {
       if (Date.now() > until || !area.isConnected) { stop(); return; }
       next = requestAnimationFrame(look);
-      const open = bar?.box.isConnected && bar.box.classList.contains('is-open');
-      // How far down the chat may go before the bar stands above the middle; below zero, it stands too high.
-      const room = open ? bar!.box.getBoundingClientRect().top - area.getBoundingClientRect().top - area.clientHeight / 2 : Infinity;
+      // How far down the chat may go before the bar stands above the middle, or the notices in the first quarter; below
+      // zero, one stands too high.
+      const above = (node: Element | null | undefined, share: number) => node?.isConnected ? node.getBoundingClientRect().top - area.getBoundingClientRect().top - area.clientHeight * share : Infinity;
+      const room = Math.min(bar?.box.classList.contains('is-open') ? above(bar.box, 1 / 2) : Infinity, above(bar?.notices, 1 / 4));
       const by = Math.max(Math.min(toEnd(area), room), -area.scrollTop);
       if (Math.abs(by) > 1) {
         // Or Lumiverse goes on taking the chat to its end.
@@ -324,7 +364,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage }: {
     refresh, panel,
     chatChanged() {
       for (const bar of [...bars.values()]) drop(bar);
-      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; left = null;
+      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); fresh.clear(); seen = null; marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; left = null;
       refresh();
     },
     dispose() { disposed = true; unsettle(); cancelAnimationFrame(frame); for (const stop of undo) stop(); for (const bar of [...bars.values()]) drop(bar); },

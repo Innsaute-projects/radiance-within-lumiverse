@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+Moved to Radiance Within 0.6.16, with everything from 0.6.9 on. All of its changes are in `upstream/CHANGELOG.md`.
+
+- **New notices under a reply,** each only while its system is on:
+  - *Quests:* a sheet of parchment when you accept, complete or fail one.
+  - *Rivals:* somebody wants to become your rival, and you can Accept or Deny right there.
+  - *Infamy:* a pane of cracked red glass when people think worse of you.
+  - *Fame:* a pane of green glass when they think better of you. The Fame & Infamy page has a switch for each of the two.
+- **Notices are as large as the chat's text** and follow Lumiverse's Font Scale. The notice of a new Standing is a little smaller than before.
+- **People stay where they are** in Building Layout when a reply only describes them in other words.
+- **A deed nobody is said to admire or condemn brings no fame,** so a title can drop a step after this update.
+- **After a change by hand, several replies can be taken back,** not only the newest.
+- Bonds tells the AI of the ten people whose bonds changed last, instead of the ten you met first.
+- Branches, imports and "Continue in a new chat" keep more of what belongs to them.
+- Faster in long chats.
+
+Some Fame lines go by your pronouns: those on the Settings page, or else what your persona's description says. The pronouns in Lumiverse's
+persona editor cannot be read by an extension.
+
+The new instructions cost about 30 tokens more in each reply, with both Fame & Infamy notices off none.
+
 ## 0.5.0
 
 Moved to Radiance Within 0.6.8, with 0.6.7 in it. All of its changes are in `upstream/CHANGELOG.md`.

@@ -100,12 +100,15 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.reputation.audiences[]: empty
 <json>.value<json>.values.reputation.before: null
 <json>.value<json>.values.reputation.enabled: boolean
+<json>.value<json>.values.reputation.fameNotices: boolean
 <json>.value<json>.values.reputation.filled: boolean
+<json>.value<json>.values.reputation.infamyNotices: boolean
 <json>.value<json>.values.reputation.records[]: empty
 <json>.value<json>.values.reputation.subjectName: string
 <json>.value<json>.values.reputation.tailIndex: number
 <json>.value<json>.values.reputation.tailKeys[]: empty
 <json>.value<json>.values.reputation.tracking: boolean
+<json>.value<json>.values.reputation.turns[]: empty
 <json>.value<json>.values.rivalState.absorbed[]: empty
 <json>.value<json>.values.rivalState.before: null
 <json>.value<json>.values.rivalState.data.dismissedTriggers[]: empty

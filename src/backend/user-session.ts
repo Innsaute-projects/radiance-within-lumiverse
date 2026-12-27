@@ -19,6 +19,8 @@ const GROUP = 'group';
 /** Characters in the longest message a page may send: the longest text, at its worst as JSON. */
 const MAX_MESSAGE = 6 * MAX_VALUE + 100_000;
 const IDLE = 10 * 60_000, MAX_IDLE_CHATS = 6;
+/** Upstream reads no more of a persona's description than this (ui/infamy.js, admirersOf). */
+const PERSONA_TEXT = 20_000;
 /** When each setting was last changed, in a record of its own: no page gets it, as it would the settings and the other texts. */
 const SETTINGS_TIMES_KEY = 'radiance-within:port-settings-times';
 
@@ -276,7 +278,7 @@ export class UserSession {
     if (typeof id === 'string') this.presets.delete(id); else this.presets.clear();
     this.contextChanged();
   }
-  private async persona(id: string | null | undefined): Promise<{ id: string; name: string } | null> {
+  private async persona(id: string | null | undefined): Promise<{ id: string; name: string; description?: string } | null> {
     const { personas } = this.spindle;
     // As Lumiverse chooses: the one asked for, the selected one, the default one.
     try { return (id ? await personas.get(id, this.userId) : null) ?? await personas.getActive(this.userId) ?? await personas.getDefault(this.userId); }
@@ -301,7 +303,7 @@ export class UserSession {
     const before = chatId === null ? undefined : this.loadedChat(chatId)?.context;
     const presetBound = preset?.bound ?? (preset && before?.presetName === preset.name ? before.presetBound : undefined);
     return {
-      chatId, account: this.userId, personaId: persona?.id ?? null, userName: persona?.name || 'User',
+      chatId, account: this.userId, personaId: persona?.id ?? null, userName: persona?.name || 'User', ...(persona?.description ? { personaText: persona.description.slice(0, PERSONA_TEXT) } : {}),
       characterId: group ? (choice.speaker && ids.includes(choice.speaker) ? choice.speaker : null) : ids[0] ?? null,
       characters, groupId: group ? GROUP : null, branchedFrom: typeof metadata.branched_from === 'string' ? metadata.branched_from : null,
       presetName: preset?.name || null, presetActive: preset?.ours === true, ...(presetBound === undefined ? {} : { presetBound }), ...(preset?.tags ? { presetTags: true as const } : {}),

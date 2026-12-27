@@ -2,6 +2,8 @@
    They come after the upstream sheets and only undo what was SillyTavern's page around them. */
 :host {
   all: initial; display: block; visibility: inherit; box-sizing: border-box; color-scheme: dark;
+  /* The size of the chat's text, which the notices have. */
+  --mainFontSize: calc(14px * var(--lumiverse-font-scale, 1));
   --mainFontFamily: var(--lumiverse-font-family, system-ui, sans-serif);
   font-family: var(--mainFontFamily); color: #f2e8ce;
 }
@@ -61,7 +63,6 @@
 
 /* The Character State bar stands under the reply, across the message's width. As a tab it reads like the others. */
 .radiance-cstate:not(.is-tab) { margin: 8px 0 0; font: 400 15px/1.6 var(--mainFontFamily); }
-/* The notices of a new title stand between the reply and its bar, as wide as the bar. */
+/* The notices stand between the reply and its bar, as wide as the bar. */
 .radiance-notices { margin: 12px 0 10px; font-family: var(--mainFontFamily); }
-.radiance-notices .radiance-notice { font-size: 15px; }
 @container radiance-cstate (max-width: 420px) { .radiance-cstate .radiance-cstate-head { padding: 8px 14px; } }

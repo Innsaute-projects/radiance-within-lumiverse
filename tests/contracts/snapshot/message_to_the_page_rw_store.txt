@@ -99,12 +99,15 @@ entries[].value<json>.values.reputation.activeAudienceId: string
 entries[].value<json>.values.reputation.audiences[]: empty
 entries[].value<json>.values.reputation.before: null
 entries[].value<json>.values.reputation.enabled: boolean
+entries[].value<json>.values.reputation.fameNotices: boolean
 entries[].value<json>.values.reputation.filled: boolean
+entries[].value<json>.values.reputation.infamyNotices: boolean
 entries[].value<json>.values.reputation.records[]: empty
 entries[].value<json>.values.reputation.subjectName: string
 entries[].value<json>.values.reputation.tailIndex: number
 entries[].value<json>.values.reputation.tailKeys[]: empty
 entries[].value<json>.values.reputation.tracking: boolean
+entries[].value<json>.values.reputation.turns[]: empty
 entries[].value<json>.values.rivalState.absorbed[]: empty
 entries[].value<json>.values.rivalState.before: null
 entries[].value<json>.values.rivalState.data.dismissedTriggers[]: empty

@@ -455,3 +455,41 @@ ui/rivals-tracking.js:   const strict = `New is only for someone who in earnest 
  ui/world-state.css                         |  22 -----------
  79 files changed, 1376 insertions(+), 470 deletions(-)
 ```
+
+# What became of it
+
+All eight versions were taken in one step: what they change in the files written by hand is about 280 lines of diff in all, and three of them mend the version before.
+
+**Part 1**
+- `host-character-state.js`: ported to `src/frontend/inchat/character-bar.ts`, line by line:
+  - the order of the notices, `read()` with `turns`, `asking`, `named`, `noticesOf()`, `answered()`, the double click: as there.
+  - `fresh`: the original marks a message while it sees it being written, and in `arrived()`. Here a message counts as fresh while the backend says that it is written, and one that was not in the chat at the last look does too; both for 3 seconds after the end, since the end and the text come as two messages in either order. An answer by hand ends it.
+  - `restAt()`: ported to `settle()`: the bar in the lower half, the notices in the lower three quarters.
+  - `is-new` goes only when the last animation in the notices has ended, as the light on a Fame notice runs longer. The original never takes it off; here Lumiverse puts rows back that were scrolled away.
+- `index.js`:
+  - `branchLeft`: ported to `src/core/core.ts`.
+  - `attachRivals` with `readFamily`: ported to `src/core/core.ts`.
+  - `didSave`: became a function only; the port's pages refresh by the change of the store.
+  - `quests, rivals, fame, answerRival`: ported to `character-bar.ts` and `src/frontend/index.ts`. A refused save is told (`RadianceClient.byHand`).
+  - `characterState?.arrived(index)`: see `fresh`.
+- `host.css`: only rules that nothing used are gone; taken as it is.
+
+**Part 2**
+- The two pictures: the build puts smaller copies of the same ones in (`scripts/build-workspace.ts`).
+- `ui/draw.js`: the port's own fix, now the original's. `src/workspace/draw.ts`, its three patches, its test and the gold rules of `frame.css` are gone; the test for gold stays.
+- `ui/fame-notice.js`, `ui/infamy-notice.js`, `ui/quest-notice.js`, `ui/rival-notice.js`: drawn by `character-bar.ts`. No sentence names SillyTavern or a place that is not there; none stores anything.
+- `ui/infamy.js`, `ui/remembered.js`, `ui/rivals-own.js`: come along by themselves.
+
+**Part 3:** the two PNGs; the patch for the cat and `BACKGROUND` in the build name the new files.
+
+**Part 4:** comments only.
+
+**Part 4b:** taken as they are. They speak of the Fame/Infamy and Rivals tabs, which the port has, or go to the model.
+
+**Part 5:** nothing new from `host-state.js`, and `ui/main.js` asks its host for no new member. `readReputation()` has a new field, `admirers`, which `native-reputation.js` fills from `getContext().powerUserSettings.persona_description`: given by `src/compat/context.ts` from the new `ChatContext.personaText`.
+
+**Part 6:** `release/engine-format.js` lost a helper nothing used. The presets are the same.
+
+**Part 7:** every other file runs as it is. `preferences.js`: the two new switches are among the settings that carry over. `chat-branch.js`: used by `core.ts`. `ui/message-place.js`: used by `src/frontend/next-chat.ts`, which passes the same arguments. `host-character-state.css`: its `--mainFontSize` is set in `inchat.css`. `manifest.json`, `CHANGELOG.md`, `NOTICE.md`: not used.
+
+**Contracts:** 21 lines: two saved switches, `reputation.turns`, and the three lines of the Fame instruction, all from `ui/reputation-tracking.js`.

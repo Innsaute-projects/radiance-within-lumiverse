@@ -41,29 +41,9 @@ export const patches: readonly Patch[] = [
   },
   {
     file: 'ui/main.js',
-    find: `src="assets/radiance-sidebar-cat-doodle.png"`,
+    find: `src="assets/radiance-sidebar-cat-doodle.webp"`,
     replace: `src="\${window.radianceWorkspace.cat}"`,
     why: 'the frame loads nothing from the network',
-  },
-
-  // The page is drawn anew at every switch and every reply. Only what differs is replaced (src/workspace/draw.ts).
-  {
-    file: 'ui/main.js',
-    find: 'app.innerHTML=`<div class="app-shell">',
-    replace: 'window.radianceWorkspace.draw(app,`<div class="app-shell">',
-    why: 'with every element new, a phone shows the bare background for a frame',
-  },
-  {
-    file: 'ui/main.js',
-    find: 'Source & credits</a></span></footer></main></div></div>`;',
-    replace: 'Source & credits</a></span></footer></main></div></div>`);',
-    why: 'the end of the call above',
-  },
-  {
-    file: 'ui/main.js',
-    find: `document.getElementById('toasts').appendChild(node);raiseToasts();`,
-    replace: `const box=document.getElementById('toasts');box.appendChild(node);if(dialog.open||!box.showPopover||!box.matches(':popover-open'))raiseToasts();`,
-    why: 'taking the messages out of the top layer and putting them back draws them all anew; only over a dialog is that needed',
   },
 
   // Dev mode is not part of the port.

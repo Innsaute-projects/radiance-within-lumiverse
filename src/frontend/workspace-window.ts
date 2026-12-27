@@ -46,6 +46,8 @@ export interface WorkspaceWindow { close(): void }
 let current: (WorkspaceWindow & { shows(key: string): boolean }) | null = null;
 /** Whether the workspace on the page says itself what becomes of a save of `key`, for what only a closed one leaves unsaid. */
 export const workspaceShows = (key: string): boolean => current?.shows(key) === true;
+/** Whether the workspace is open or opening. */
+export const workspaceOpen = (): boolean => current !== null;
 /** Each opening asks under a name of its own, or the backend would take it for the last one said again. */
 let openings = 0;
 

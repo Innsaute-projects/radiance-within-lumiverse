@@ -36,7 +36,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
   const clientId = `page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const changes = new Set<(what: ViewChange) => void>(), relays = new Set<(message: BackendMessage) => void>(), cleanup: (() => void)[] = [];
   const refusals = new Set<(key: string) => void>();
-  /** Keys saved in the workspace, until they are confirmed or refused. */
+  /** Keys saved in the workspace, or by hand on the page, until they are confirmed or refused. */
   const byHand = new Set<string>();
   const calls = new Map<string, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   let core: ViewCore | null = null, disposed = false, sent = 0;
@@ -246,6 +246,7 @@ export function createClient(ctx: SpindleFrontendContext): RadianceClient {
     onBackendMessage(listener) { relays.add(listener); return () => { relays.delete(listener); }; },
     send: fromWindow,
     waiting: () => core?.waiting() ?? false,
+    byHand(key) { byHand.add(key); },
     onRefused(listener) { refusals.add(listener); return () => { refusals.delete(listener); }; },
     call<M extends keyof BackendCalls>(method: M, ...args: BackendCalls[M]['args']): Promise<BackendCalls[M]['result']> {
       if (disposed) return Promise.reject(new Error('Radiance Within is closed.'));

@@ -248,45 +248,6 @@ await check('messages come and go in a browser without popovers', async ({ frame
   assert.deepEqual(await frame.locator('#toasts .toast p').allTextContents(), ['World State is off.', 'World State is on.']);
 });
 
-await check('a page drawn over another is what plain HTML would make of it', async ({ frame, open }) => {
-  await open('world');
-  const wrong = await frame.locator('body').evaluate(() => {
-    const draw = (window as any).radianceWorkspace.draw, wrong: string[] = [];
-    const pages = [
-      '<main><p class="a">One</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>old</textarea></main>',
-      '<main><p class="a">Two</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>new</textarea><input type="file"></main>',
-      '<main><!-- note --><details open><summary>S</summary>text</details><input type="radio" name="r" checked><input type="radio" name="r"></main><svg viewBox="0 0 1 1"><path d="M0 0"/></svg>',
-      '<main><details><summary>S</summary>text <b>bold</b></details><input type="radio" name="r"><input type="radio" name="r" checked></main>', ''];
-    const fields = (root: HTMLElement) => [...root.querySelectorAll<any>('input, textarea, select')].map(field => `${field.value}|${field.checked}`).join();
-    const root = document.createElement('div'), plain = document.createElement('div');
-    document.body.append(root, plain);
-    for (const before of pages) for (const after of pages) {
-      draw(root, before);
-      // What a reader does to a page, which its HTML does not know of.
-      for (const field of root.querySelectorAll<any>('input, textarea, select')) { if (field.type === 'checkbox' || field.type === 'radio') field.checked = !field.checked; else if (field.type !== 'file') field.value = field.tagName === 'SELECT' ? 'x' : 'typed'; }
-      for (const fold of root.querySelectorAll('details')) fold.open = !fold.open;
-      const file = root.querySelector('[type=file]');
-      root.remove();
-      plain.innerHTML = after;
-      const wanted = fields(plain);
-      plain.remove();
-      document.body.append(root);
-      root.querySelector<HTMLElement>('input')?.focus();
-      draw(root, after);
-      const step = `${pages.indexOf(before)} to ${pages.indexOf(after)}`, now = fields(root);
-      if (root.innerHTML !== plain.innerHTML) wrong.push(`${step}: ${root.innerHTML}`);
-      if (now !== wanted) wrong.push(`${step}: ${now} for ${wanted}`);
-      if (root.contains(document.activeElement)) wrong.push(`${step}: the focus stayed`);
-      if (file?.isConnected) wrong.push(`${step}: the file field stayed`);
-      document.body.append(plain);
-      plain.innerHTML = '';
-    }
-    root.remove(); plain.remove();
-    return wrong;
-  });
-  assert.deepEqual(wrong, []);
-});
-
 await check('a change is saved, and export gives a file', async ({ page, frame, open, go }) => {
   await open('world');
   await go('body');

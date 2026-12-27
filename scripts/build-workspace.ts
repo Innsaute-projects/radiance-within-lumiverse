@@ -14,10 +14,11 @@ const root = join(import.meta.dir, '..');
 const ui = join(root, 'upstream', 'ui');
 const assets = join(root, 'src', 'workspace', 'assets');
 
-// Upstream's two pictures are 1.6 and 1.9 MB PNGs. These copies were made once, with Pillow:
+// Upstream's two pictures are 0.3 MB each. These smaller copies were made once, with Pillow, from the PNGs it had before
+// 0.6.15, which look the same:
 //   background.webp  radiance-background-clean.png as RGB, 1774 x 887, quality 80, method 6
 //   cat.webp         radiance-sidebar-cat-doodle.png, 480 x 480 (shown at most 198 wide), quality 82, method 6
-const BACKGROUND = 'assets/radiance-background-clean.png';
+const BACKGROUND = 'assets/radiance-background-clean.webp';
 
 export interface WorkspaceBuildOptions {
   /** More plugins. */

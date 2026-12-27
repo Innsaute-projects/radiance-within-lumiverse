@@ -149,12 +149,12 @@ Person: Name | Likes: … | Dislikes: … | Wants: …
 - One of the two keeps coming back in this story, such as Ari's friends and relatives; the other may be a new person with a name, a job and a place of their own. No passers-by, never Ari, and nothing that is not a romance. Couples inside Ari's own family belong in Family_Update; a relative's wedding Ari knows of goes there too. A truth kept in the notebook is not copied here.
 </Current_Relations>
 <Player_Reputation>
-Nothing is written down yet about what people have heard of Ari. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down what groups already know or say about Ari, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply:
+Nothing is written down yet about what people have heard of Ari. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down what groups already know or say about Ari, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply, and with | New: yes at its end when it first happened or got around in this reply:
 <!--<Fame_Update>
 Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence
 Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence
-Known as: role or tie | Type: occupation, family or connection | Among: every group that heard | About: one sentence
-Bounty: Short headline | Among: every group that heard | Amount: 100 coins | Issuer: who posted it | Terms: what it asks for
+Known as: role or tie | Type: occupation, family or connection | Organization: one Ari belongs to or works with, if any | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | About: one sentence
+Bounty: Short headline | Among: every group that heard | Amount: 100 coins | Issuer: who posted it | Side: lawful, or criminals and enemies | Terms: what it asks for
 </Fame_Update>-->
 If no group has heard of Ari yet, write only: Unknown. A group is a village, a household, a guild, an order, never one person (how one person feels belongs in Bonds). Name the lasting group, such as the villagers, not the crowd of the moment. A Bounty is a price on Ari, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told. Later replies report only what is new.
 </Player_Reputation>

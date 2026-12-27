@@ -1,7 +1,7 @@
 # Bugs that are not the port's
 
 Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; the original mended 1 to 4 in its
-0.6.8 (its issues 1 to 3), and on 26 December 2026 none was fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
+0.6.8 (its issues 1 to 3) and 6 and 7 in its 0.6.15 (pull request 4), and on 26 December 2026 none was fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
 
 ## In Radiance Within (the original)
 
@@ -19,19 +19,19 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    button. To see it: select another preset, open World State, press the button in its note, press Escape. The window stays open. Run. The
    port does not do this. **Mended in 0.6.8.**
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
-   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code. Still in 0.6.8.
+   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code. Still in 0.6.16.
 6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
-   a golden button. A `background-color` under the gradient mends it, as in the port's `src/workspace/frame.css`. Run. `host.css` has no hover rule for
+   a golden button. A `background-color` under the gradient mends it. Run. `host.css` has no hover rule for
    `.rw-ext .btn-primary` at all, so one would turn dark blue there, but none is shown there today. Read.
-   The star at the top left (`ui/radiance.css`, `.rail-home`) has the same fault; on a phone it shows whenever the menu opens. Run.
+   The star at the top left (`ui/radiance.css`, `.rail-home`) has the same fault; on a phone it shows whenever the menu opens. Run. **Mended in 0.6.15.**
 7. **The whole workspace goes blank for a frame at a switch, on a phone.** `ui/main.js`: `render()` gives `#app` new HTML, and `raiseToasts()` takes the
    messages down and up again, so every layer is a new one. To see it: Chrome with GPU raster, phone size, `--force-gpu-mem-available-mb=8`, then flip
-   World State (7 of 8 times). Run. The port replaces only what differs (`src/workspace/draw.ts`). On the user's phone (Android, Brave) nothing
+   World State (7 of 8 times). Run. Only what differs is replaced now (`ui/draw.js`). **Mended in 0.6.15.** On the user's phone (Android, Brave) nothing
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
 
-A fix for 6 and 7 on 0.6.8 is open as pull request 4 there.
+The fix for 6 and 7 was the port's own, given to the original as pull request 4 and taken out here with 0.6.0.
 
 ## In Lumiverse 1.3.0
 

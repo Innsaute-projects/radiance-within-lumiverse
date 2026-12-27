@@ -6,7 +6,7 @@ import { standIns } from './harness';
 
 test('the page is one file that loads nothing', async () => {
   const html = await buildWorkspace({ plugins: [standIns] });
-  expect(Buffer.byteLength(html)).toBeLessThan(2_700_000);
+  expect(Buffer.byteLength(html)).toBeLessThan(2_800_000);
   // The script is the last thing in the page, so nothing inside it may look like its end.
   expect(html.match(/<\/script/gi)).toHaveLength(1);
   const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');

@@ -4,7 +4,7 @@
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { createClient } from './client.ts';
 import { scopeParts } from '#up/host-state.js';
-import { openWorkspace, workspaceShows } from './workspace-window.ts';
+import { openWorkspace, workspaceOpen, workspaceShows } from './workspace-window.ts';
 import { createButtons } from './inchat/buttons.ts';
 import { attachCharacterBars } from './inchat/character-bar.ts';
 import { createChatList } from './inchat/chat-list.ts';
@@ -69,7 +69,15 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     }));
     const dock = later(createDock(ctx, client, layer, services, world));
     const buttons = later(createButtons({ ctx, layer, readers, toggleWorld: () => world.toggle(), openPage, turnOn }));
-    const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage }));
+    // Your answer in a rival's notice. With the workspace open, that has the say.
+    function answerRival(id: string, accepted: boolean): boolean {
+      const core = client.core, scope = core?.currentScope();
+      if (!core || !scope || workspaceOpen() || !core.services.rivals.answer(id, accepted)) return false;
+      client.byHand(scope);
+      core.refresh();
+      return true;
+    }
+    const bars = later(attachCharacterBars({ ctx, client, memory, list, openPage, answerRival }));
     cleanups.push(attachMegumin(ctx, client, () => { world.refresh(); dock.refresh(); }));
     const drawer = later(createDrawer({ ctx, client, toggleWorld: from => world.toggle(from), openPage, turnOn: async () => (await usePreset()).text }));
     cleanups.push(attachTagsNotice(client, () => { drawer.refresh(); world.refresh(); dock.refresh(); }));

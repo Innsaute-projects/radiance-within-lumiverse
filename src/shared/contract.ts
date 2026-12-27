@@ -38,6 +38,8 @@ export interface ChatContext {
   account: string;
   personaId: string | null;
   userName: string;
+  /** What the persona's description says, for upstream's guess at who admires the player. Absent: nothing, or no persona. */
+  personaText?: string;
   /** The character of a one-to-one chat; in a group, the member replying or null. */
   characterId: string | null;
   /** Characters of this chat (one, or a group's members), not the whole library. */
@@ -241,7 +243,9 @@ export interface RadianceClient {
   send(message: FrontendMessage): void;
   /** ViewCore.waiting of this page, also while `core` is null. */
   waiting(): boolean;
-  /** A save made in the workspace was refused: somebody else saved first. */
+  /** A save made in the workspace, or by hand on the page, was refused: somebody else saved first. */
   onRefused(listener: (key: string) => void): () => void;
+  /** The save of `key` that this page has just made was a person's own act, so onRefused tells of it too. */
+  byHand(key: string): void;
   dispose(): void;
 }

@@ -1570,6 +1570,9 @@ function createCompat({ chat, context, onError }) {
     get name2() {
       return names.char();
     },
+    get powerUserSettings() {
+      return { persona_description: context().personaText ?? "" };
+    },
     get characters() {
       return characters();
     },
@@ -2057,6 +2060,22 @@ function replyKey(prefix, message, raw) {
   return prefix + hash(2166136261) + hash(2538058380);
 }
 
+// upstream/ui/remembered.js
+function remembered(make) {
+  const kept = new Map;
+  return (text) => {
+    if (typeof text !== "string" || text.length > 200)
+      return make(text);
+    let known = kept.get(text);
+    if (known === undefined) {
+      if (kept.size > 5000)
+        kept.clear();
+      kept.set(text, known = make(text));
+    }
+    return known;
+  };
+}
+
 // upstream/ui/world-clock.js
 var CLOCK_GAP_CAP = 30 * 60000;
 var DAY = 1440;
@@ -2251,7 +2270,8 @@ var PROPER = "[\\p{Lu}\\p{Lo}][\\p{L}\\p{M}'\u2019-]+";
 var NOT_MONTHS = "days?|years?|weeks?|months?|moons?|nights?|hours?|minutes?|winters?|summers?|chapters?|act|part|arc|book|seasons?|ages?|eras?|cycles?|session|scene|turn|round";
 var NOT_MONTH = new RegExp(`(?:^|\\s)(?:a|an|the|am|pm|${NOT_MONTHS})(?:\\s|$)`, "i");
 var COUNTED = new RegExp(`(?:^|\\s)(?!day)(?:${NOT_MONTHS})\\s+$`, "i");
-function readDate(line) {
+var readDate = remembered(partsOfDate);
+function partsOfDate(line) {
   const found = { weekday: null, count: null, day: null, order: "", month: null, year: null, at: -1, list: null };
   let rest = line;
   const take = (regex, fn) => {
@@ -2774,6 +2794,192 @@ var PARTS2 = Object.freeze({
   seeds: ["seeds."]
 });
 
+// upstream/ui/last-reply.js
+var TAKE_BACK_MAX = 4;
+var PARTS3 = {
+  bonds: ["bonds.people"],
+  questState: ["questState.records"],
+  abilities: ["abilities.items"],
+  seeds: ["seeds.items"],
+  rivalState: ["rivalState.data"],
+  bodyState: ["bodyState.regions", "bodyState.organs", "bodyState.trackers", "bodyState.armor"],
+  reputation: ["reputation.audiences", "reputation.records"],
+  familyTree: ["familyTree.bots"],
+  npcRelations: ["npcRelations.data"],
+  notebook: ["demo.notebook"]
+};
+var LAST_REPLY_PARTS = Object.freeze(Object.keys(PARTS3));
+var lastReplyDefaults = Object.freeze(Object.fromEntries(LAST_REPLY_PARTS.map((name) => [`${name}.before`, null])));
+var isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var written = (value) => JSON.stringify(value, (key, item) => isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]])) : item);
+var same3 = (a, b) => a === b || written(a) === written(b);
+function keyed(list) {
+  const map = new Map;
+  for (const item of Array.isArray(list) ? list : []) {
+    const base = isRecord(item) && (item.id ?? item.name) !== undefined ? `id:${item.id ?? item.name}` : `is:${written(item)}`;
+    let key = base;
+    for (let n = 2;map.has(key); n++)
+      key = `${base}#${n}`;
+    map.set(key, item);
+  }
+  return map;
+}
+function takeBack(had, was, now) {
+  if (same3(had, now))
+    return was;
+  if (same3(had, was))
+    return now;
+  if (Array.isArray(had) && Array.isArray(was) && Array.isArray(now)) {
+    const [h, w, n] = [had, was, now].map(keyed), out = [];
+    for (const [key, item] of n) {
+      if (!h.has(key))
+        out.push(item);
+      else if (w.has(key))
+        out.push(takeBack(h.get(key), w.get(key), item));
+      else if (!same3(h.get(key), item))
+        out.push(item);
+    }
+    let at = 0;
+    for (const [key, item] of w) {
+      if (!h.has(key) && !n.has(key))
+        out.splice(Math.min(at, out.length), 0, item);
+      at++;
+    }
+    return out;
+  }
+  if (isRecord(had) && isRecord(was) && isRecord(now)) {
+    const out = {};
+    for (const key of new Set([...Object.keys(now), ...Object.keys(was)])) {
+      const value = takeBack(had[key], was[key], now[key]);
+      if (value !== undefined)
+        out[key] = value;
+    }
+    return out;
+  }
+  return now;
+}
+function changes(had, was) {
+  if (isRecord(had) && isRecord(was)) {
+    const out = { had: {}, was: {} };
+    for (const key of new Set([...Object.keys(had), ...Object.keys(was)]))
+      if (!same3(had[key], was[key])) {
+        const part = changes(had[key], was[key]);
+        if (part.had !== undefined)
+          out.had[key] = part.had;
+        if (part.was !== undefined)
+          out.was[key] = part.was;
+      }
+    return out;
+  }
+  if (!Array.isArray(had) || !Array.isArray(was))
+    return { had, was };
+  const h = keyed(had), w = keyed(was), out = { had: [], was: [] }, parts = new Map;
+  for (const [key, item] of h) {
+    const old = w.get(key);
+    if (!w.has(key))
+      out.had.push(item);
+    else if (!same3(item, old)) {
+      const part = isRecord(item) && isRecord(old) ? changes(item, old) : { had: item, was: old }, name = isRecord(item) ? item.id !== undefined ? { id: item.id } : { name: item.name } : null;
+      parts.set(key, name ? { ...name, ...part.was } : part.was);
+      out.had.push(name ? { ...name, ...part.had } : part.had);
+    }
+  }
+  for (const [key, item] of w)
+    if (!h.has(key))
+      out.was.push(item);
+    else if (parts.has(key))
+      out.was.push(parts.get(key));
+  return out;
+}
+var tailed = (values, name) => Object.hasOwn(values, `${name}.tailIndex`);
+var isNote = (note) => isRecord(note) && Array.isArray(note.keys) && isRecord(note.values);
+function withoutLast(values, name) {
+  const before = values[`${name}.before`], earlier = isNote(before.earlier) ? before.earlier : null;
+  const out = { ...values, [`${name}.before`]: earlier, ...tailed(values, name) ? { [`${name}.tailIndex`]: earlier?.index ?? -1, [`${name}.tailKeys`]: earlier?.keys ?? [] } : {} };
+  const taken = values[`${name}.absorbed`];
+  if (Array.isArray(taken))
+    out[`${name}.absorbed`] = taken.filter((key) => !before.keys.includes(key));
+  for (const part of PARTS3[name])
+    if (isRecord(before.values[part]))
+      out[part] = takeBack(before.values[part].had, before.values[part].was, values[part]);
+  return out;
+}
+function sinceLast(values, name, replies) {
+  if (!Array.isArray(replies) || !isNote(values?.[`${name}.before`]))
+    return values;
+  const here = new Set(replies.map((reply) => reply?.key));
+  let out = values;
+  while (isNote(out[`${name}.before`]) && !out[`${name}.before`].keys.some((key) => here.has(key)))
+    out = withoutLast(out, name);
+  return out;
+}
+var upTo = (note, left) => !isNote(note) || left < 1 ? null : note.earlier ? { ...note, earlier: upTo(note.earlier, left - 1) } : note;
+function takeReplies(values, name, replies, valuesOf, max = 20000) {
+  if (!Array.isArray(replies))
+    return {};
+  const from = sinceLast(values, name, replies), patch = {};
+  for (const key of ["before", "tailIndex", "tailKeys", "absorbed"])
+    if (from[`${name}.${key}`] !== values[`${name}.${key}`])
+      patch[`${name}.${key}`] = from[`${name}.${key}`];
+  if (!replies.length) {
+    for (const part of PARTS3[name])
+      if (from[part] !== values[part])
+        patch[part] = from[part];
+    return patch;
+  }
+  const known = from[`${name}.before`], taken = from[`${name}.absorbed`], held = new Set(Array.isArray(taken) ? taken : []);
+  const places = [...new Set(replies.map((reply) => reply.index))].sort((a, b) => b - a), keysAt = (index) => replies.filter((reply) => reply.index === index).map((reply) => reply.key).slice(-16);
+  const index = places[0], keys = keysAt(index);
+  const noteFrom = (at, had, left) => {
+    const own = at < places.length && left > 0 ? keysAt(places[at]) : [];
+    if (!own.length || isNote(known) && own.some((key) => known.keys.includes(key)))
+      return own.length ? upTo(known, left) : null;
+    if (at > 0 && own.every((key) => held.has(key)))
+      return null;
+    const was = valuesOf(replies.filter((reply) => reply.index < places[at]));
+    const note = { index: places[at], keys: own, values: Object.fromEntries(PARTS3[name].filter((part) => !same3(had[part], was[part])).map((part) => [part, structuredClone(changes(had[part], was[part]))])) };
+    const earlier = noteFrom(at + 1, was, left - 1);
+    return earlier ? { ...note, earlier } : note;
+  };
+  const before = isNote(known) && keys.some((key) => known.keys.includes(key)) ? known : noteFrom(0, valuesOf(replies), TAKE_BACK_MAX);
+  return { ...patch, [`${name}.absorbed`]: [...new Set([...Array.isArray(taken) ? taken : [], ...replies.map((reply) => reply.key)])].slice(-max), ...tailed(values, name) ? { [`${name}.tailIndex`]: index, [`${name}.tailKeys`]: keys } : {}, [`${name}.before`]: before };
+}
+function forget(values, name) {
+  if (!isNote(values?.[`${name}.before`]))
+    return {};
+  const without = (had, was, now) => {
+    if (isRecord(had) && isRecord(was)) {
+      const out = { had: { ...had }, was: { ...was } };
+      for (const key of Object.keys(had))
+        if (Object.hasOwn(was, key))
+          ({ had: out.had[key], was: out.was[key] } = without(had[key], was[key], now?.[key]));
+      return out;
+    }
+    if (!Array.isArray(had) || !Array.isArray(was))
+      return { had, was };
+    const h = keyed(had), w = keyed(was), here = keyed(now), gone = (key) => h.has(key) && !here.has(key), inside = new Map([...h].filter(([key, item]) => !gone(key) && isRecord(item) && isRecord(w.get(key))).map(([key, item]) => [key, without(item, w.get(key), here.get(key))]));
+    return { had: [...h].filter(([key]) => !gone(key)).map(([key, item]) => inside.get(key)?.had ?? item), was: [...w].filter(([key]) => !gone(key)).map(([key, item]) => inside.get(key)?.was ?? item) };
+  };
+  const noteOf = (from) => {
+    const before = from[`${name}.before`];
+    if (!isNote(before))
+      return null;
+    const note = { ...before, values: Object.fromEntries(Object.entries(before.values).map(([part, item]) => [part, without(item.had, item.was, from[part])])) };
+    return before.earlier ? { ...note, earlier: noteOf(withoutLast({ ...from, [`${name}.before`]: note }, name)) } : note;
+  };
+  return { [`${name}.before`]: noteOf(values) };
+}
+function normalizeLastReply(value, name, goodKey, left = TAKE_BACK_MAX) {
+  if (left < 1 || !isRecord(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !isRecord(value.values))
+    return null;
+  const keys = value.keys.filter((key) => typeof key === "string" && goodKey.test(key)).slice(0, 32);
+  const kept = PARTS3[name].filter((part) => isRecord(value.values[part]) && value.values[part].had && value.values[part].was).map((part) => [part, { had: value.values[part].had, was: value.values[part].was }]);
+  if (!keys.length)
+    return null;
+  const earlier = normalizeLastReply(value.earlier, name, goodKey, left - 1);
+  return { index: value.index, keys, values: Object.fromEntries(kept), ...earlier && earlier.index < value.index ? { earlier } : {} };
+}
+
 // upstream/ui/world-model.js
 var WORLD_KEY = /^w[0-9a-f]{16}$/;
 var WORLD_ABSORBED_MAX = 20000;
@@ -2882,7 +3088,7 @@ function normalizeCard(value, { strict = false } = {}) {
   const result = [], seen = new Set;
   for (const [index, item] of value.slice(0, CARD_LIMITS.items).entries()) {
     const path = `world.card.${index}`;
-    if (!isRecord(item)) {
+    if (!isRecord2(item)) {
       fail(strict, path, "an object");
       continue;
     }
@@ -2913,20 +3119,6 @@ function cardValue(item, value) {
   return clean;
 }
 var cardSignature = (entry) => `${entry?.path === true ? "\u2192" : ""}${labelFold(entry?.label)}|${squash2(entry?.value).slice(0, CARD_LIMITS.value)}`;
-var remembered = (make) => {
-  const kept = new Map;
-  return (text) => {
-    if (typeof text !== "string" || text.length > 200)
-      return make(text);
-    let known = kept.get(text);
-    if (known === undefined) {
-      if (kept.size > 5000)
-        kept.clear();
-      kept.set(text, known = make(text));
-    }
-    return known;
-  };
-};
 var squash2 = remembered((text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim());
 var clip = (text, size) => {
   const clean = squash2(text);
@@ -3014,7 +3206,7 @@ function belongingsParts(text) {
   }
   return dropped ? { value: kept.join(", "), dropped } : { value: clean, dropped: 0 };
 }
-var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var isRecord2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var fail = (strict, path, expectation) => {
   if (strict)
     throw new TypeError(`${path} must be ${expectation}.`);
@@ -3033,7 +3225,7 @@ function text(record, key, size, path, strict) {
 }
 function normalizePlayer(value, { strict = false } = {}) {
   const result = { outfit: "", position: "", condition: "", hands: "" };
-  if (!isRecord(value)) {
+  if (!isRecord2(value)) {
     fail(strict, "world.player", "an object");
     return result;
   }
@@ -3053,7 +3245,7 @@ function normalizeCast(value, { strict = false } = {}) {
   const result = [], seen = new Set;
   for (const [index, item] of value.slice(0, WORLD_LIMITS.cast).entries()) {
     const path = `world.cast.${index}`;
-    if (!isRecord(item)) {
+    if (!isRecord2(item)) {
       fail(strict, path, "an object");
       continue;
     }
@@ -3090,7 +3282,7 @@ function normalizeItems(value, { strict = false } = {}) {
   const result = [], seen = new Set;
   for (const [index, item] of value.slice(0, WORLD_LIMITS.items).entries()) {
     const path = `inventory.items.${index}`;
-    if (!isRecord(item)) {
+    if (!isRecord2(item)) {
       fail(strict, path, "an object");
       continue;
     }
@@ -3124,7 +3316,7 @@ function normalizeWealth(value, { strict = false } = {}) {
   const result = [], seen = new Set;
   for (const [index, item] of value.slice(0, WORLD_LIMITS.currencies).entries()) {
     const path = `inventory.wealth.${index}`;
-    if (!isRecord(item)) {
+    if (!isRecord2(item)) {
       fail(strict, path, "an object");
       continue;
     }
@@ -3151,7 +3343,7 @@ function normalizeInventoryLog(value, { strict = false } = {}) {
   const result = [];
   for (const [index, item] of value.slice(-WORLD_LIMITS.log).entries()) {
     const path = `inventory.log.${index}`;
-    if (!isRecord(item)) {
+    if (!isRecord2(item)) {
       fail(strict, path, "an object");
       continue;
     }
@@ -3210,7 +3402,7 @@ function castFromPeople(text) {
   return parts.map((part) => clip(part, WORLD_LIMITS.name)).filter((name) => name && !/^(?:me|you|myself|yourself|\{\{user\}\})$|\((?:me|you)\)$/i.test(name) && !seen.has(fold(name)) && seen.add(fold(name))).slice(0, WORLD_LIMITS.cast).map((name) => ({ name, present: true, note: "", outfit: "", position: "", condition: "", mood: "", agenda: "", hands: "", opinion: "" }));
 }
 function storedWorld(values = {}) {
-  const v = isRecord(values) ? values : {};
+  const v = isRecord2(values) ? values : {};
   const scene = {};
   for (const field of SCENE_FIELDS)
     scene[field.id] = clip(typeof v[`demo.world.${field.id}`] === "string" ? v[`demo.world.${field.id}`] : "", field.size);
@@ -3223,7 +3415,7 @@ function storedWorld(values = {}) {
   return {
     scene,
     threads: threadList(v["demo.world.threads"]),
-    player: normalizePlayer(isRecord(v["world.player"]) ? v["world.player"] : {}),
+    player: normalizePlayer(isRecord2(v["world.player"]) ? v["world.player"] : {}),
     cast: normalizeCast(Array.isArray(v["world.cast"]) ? v["world.cast"] : []),
     items: normalizeItems(Array.isArray(v["inventory.items"]) ? v["inventory.items"] : []),
     wealth: normalizeWealth(Array.isArray(v["inventory.wealth"]) ? v["inventory.wealth"] : []),
@@ -3244,21 +3436,50 @@ function worldValues(view) {
   values["inventory.log"] = normalizeInventoryLog(view.log ?? []);
   return values;
 }
-function normalizeBefore(value, { strict = false } = {}) {
-  if (value === null || value === undefined)
-    return null;
-  if (!isRecord(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !value.keys.length || !isRecord(value.values)) {
-    fail(strict, "world.before", "nothing, or a reply with its keys and the world before it");
-    return null;
-  }
-  const keys = value.keys.filter((key) => typeof key === "string" && WORLD_KEY.test(key)).slice(0, 16);
-  return keys.length ? { index: value.index, keys, values: worldValues(storedWorld(value.values)) } : null;
+var written2 = (value) => JSON.stringify(value);
+function packedList(after, list) {
+  const known = after.map(written2);
+  return list.map((item) => {
+    const at = known.indexOf(written2(item)), kin = at < 0 && item.name !== undefined ? after.findIndex((other) => other.name === item.name) : -1;
+    if (at >= 0 || kin < 0)
+      return at >= 0 ? at : item;
+    return [kin, Object.fromEntries(Object.entries(item).filter(([key, value]) => written2(value) !== written2(after[kin][key]))), Object.keys(after[kin]).filter((key) => !Object.hasOwn(item, key))];
+  });
 }
+var unpackedList = (after, list) => list.map((item) => {
+  if (!Array.isArray(item))
+    return Number.isSafeInteger(item) ? after[item] : item;
+  const [at, fields, gone] = item, out = { ...after[at], ...isRecord2(fields) ? fields : {} };
+  for (const key of Array.isArray(gone) ? gone : [])
+    delete out[key];
+  return out;
+});
+var packed = (after, values) => Object.fromEntries(Object.entries(values).filter(([key, value]) => written2(value) !== written2(after[key])).map(([key, value]) => [key, Array.isArray(value) ? packedList(after[key], value) : value]));
+var unpacked = (after, values) => ({ ...after, ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Array.isArray(value) && Array.isArray(after[key]) ? unpackedList(after[key], value) : value])) });
+function worldsBefore(value, { strict = false } = {}) {
+  const levels = [];
+  for (let level = value, after = null;level !== null && level !== undefined && levels.length < TAKE_BACK_MAX; level = level.earlier) {
+    if (!isRecord2(level) || !Number.isSafeInteger(level.index) || level.index < 0 || !Array.isArray(level.keys) || !level.keys.length || !isRecord2(level.values)) {
+      fail(strict, "world.before", "nothing, or a reply with its keys and the world before it");
+      break;
+    }
+    const keys = level.keys.filter((key) => typeof key === "string" && WORLD_KEY.test(key)).slice(0, 16);
+    if (!keys.length || after && level.index >= after.index)
+      break;
+    levels.push(after = { index: level.index, keys, values: worldValues(storedWorld(after ? unpacked(after.values, level.values) : level.values)) });
+  }
+  return levels;
+}
+var packedBefore = (levels) => levels.reduceRight((earlier, level, at) => {
+  return { ...level, values: at ? packed(levels[at - 1].values, level.values) : level.values, ...earlier ? { earlier } : {} };
+}, null);
+var normalizeBefore = (value, options) => packedBefore(worldsBefore(value, options));
 function startingWorld(values, replies) {
-  const before = Array.isArray(replies) ? normalizeBefore(values?.["world.before"]) : null;
-  if (!before || replies.some((reply) => before.keys.includes(reply?.key)))
+  const levels = Array.isArray(replies) ? worldsBefore(values?.["world.before"]) : [], here = new Set(replies?.map((reply) => reply?.key));
+  const first = levels.findIndex((level) => level.keys.some((key) => here.has(key))), gone = first < 0 ? levels : levels.slice(0, first);
+  if (!gone.length)
     return { stored: storedWorld(values), from: null, gone: [] };
-  return { stored: storedWorld(before.values), from: before.index, gone: before.keys };
+  return { stored: storedWorld(gone.at(-1).values), from: gone.at(-1).index, gone: gone.flatMap((level) => level.keys) };
 }
 function rebaseWorld(before, full, wanted, { minutes = 0 } = {}) {
   const [out, had, want] = [before, full, wanted].map((view) => storedWorld(worldValues(view)));
@@ -4094,6 +4315,7 @@ var NAME_FILLER = new Set("the a an of and old young little big sir lord lady mr
 var DROPPED_VOWEL = /[aeiouy\u0430\u0435\u0451\u0438\u043E\u0443\u044B\u044C\u044D\u044E\u044F\u0439\u03B1\u03B5\u03B7\u03B9\u03BF\u03C5\u03C9\u03C3\u03C2]$/u;
 var plainWord = (word) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 var cased = (word) => word.toLowerCase() !== word.toUpperCase();
+var BELONGS = /^(?:village|town|city|capital|kingdom|castle|palace|mansion|manor|estate|house|household|inn|tavern|shop|market|square|street|road|gate|harbou?r|port|dock|temple|church|shrine|guild|school|academy|library|kitchen|stables?|forest|woods|river|mountain|camp|farm|room|door|window|table|counter)s?$/i;
 var spoken = new WeakMap;
 function tokensOf2(prose) {
   const tokens = new Map;
@@ -4107,8 +4329,8 @@ function tokensOf2(prose) {
 function nameWords2(name, playerWords) {
   const own = squash2(name).normalize("NFC").replace(/[\u2019]/g, "'").split(/[^\p{L}\p{N}\p{M}']+/u).filter((word) => /[\p{L}\p{N}]/u.test(word) && !NAME_FILLER.has(word.toLowerCase()));
   const free = own.filter((word) => !/'s$/i.test(word) && !playerWords.has(word.toLowerCase()));
-  const kin = free.length < own.length;
-  return (free.length ? free : own.filter((word) => !playerWords.has(word.toLowerCase()))).map((word) => ({ word: word.replace(/'.*$/, ""), any: kin || isDescribed(name) || !/^\p{Lu}/u.test(word) })).filter((item) => item.word);
+  const kin = free.length < own.length, called = isDescribed(name) ? free.filter((word) => !BELONGS.test(word)) : free;
+  return (called.length ? called : free.length ? free : own.filter((word) => !playerWords.has(word.toLowerCase()))).map((word) => ({ word: word.replace(/'.*$/, ""), any: kin || isDescribed(name) || !/^\p{Lu}/u.test(word) })).filter((item) => item.word);
 }
 function namedIn2({ word, any }, reply, said) {
   if (!cased(word)) {
@@ -4134,6 +4356,11 @@ function speaksOf(reply, person, playerWords) {
 }
 var ALONE = /\b(?:alone|by yourself|on your own|sol[oa]|seule?|allein|sozinh[oa]|sam[ao]? jeden)\b|(?<!\p{L})\u043E\u0434\u0438\u043D(?!\p{L})|(?<!\p{L})\u043E\u0434\u043D\u0430(?!\p{L})|\u4E00\u4EBA\u3067|\u72EC\u81EA|\u7368\u81EA|\uD63C\uC790/iu;
 var TOGETHER = /\b(?:the others|the rest of (?:them|the)|all of you|you all|the (?:whole )?(?:group|party) (?:\p{L}+)|both of them|the (?:two|three|four|five|six) of (?:you|them))\b/iu;
+var COMPANY = { both: 2, two: 2, three: 3, four: 4, five: 5, six: 6 };
+var cameAlong = (prose, spoken) => [...prose.matchAll(new RegExp(TOGETHER, "giu"))].some(([words]) => {
+  const said = /^(?:the )?(\p{L}+) of (you|them)$/iu.exec(words), many = COMPANY[said?.[1].toLowerCase()];
+  return !many || spoken < many - (/you/i.test(said[2]) ? 1 : 0);
+});
 var SCENE_LIST = /<Scene>([\s\S]*?)<\/Scene>/gi;
 function sceneList(source) {
   if (!/<Scene>/i.test(source))
@@ -4256,7 +4483,7 @@ var findThread = (threads, text) => {
   const exact = threads.findIndex((item) => threadFold(item) === threadFold(text));
   return exact >= 0 ? exact : threads.findIndex((item) => sameThread(item, text));
 };
-var tooBrief = (outfit) => !outfit || outfit.length < 30 && /\p{Script=Latin}/u.test(outfit) && !/^(?:none|nothing|naked|nude|bare|no )/i.test(outfit);
+var tooBrief = remembered((outfit) => !outfit || outfit.length < 30 && /\p{Script=Latin}/u.test(outfit) && !/^(?:none|nothing|naked|nude|bare|no )/i.test(outfit));
 var unsaidOf = (record, fields) => fields.filter(({ id }) => id !== "condition" && (id === "outfit" ? tooBrief(record.outfit) : !record[id]));
 var unsaidKey = (who, what) => `${fold(who)}|${what}`;
 var asksNow = (view, who, what) => {
@@ -4393,8 +4620,16 @@ function heldUpdates(absorbed, list) {
   return skip;
 }
 var copies = (list) => list.map((entry) => ({ ...entry }));
+function stillAround(cast, latest = 0) {
+  const inChat = Number.isSafeInteger(latest) && latest > 0;
+  const away = cast.filter((person) => !person.present);
+  const lapsed = away.filter((person) => inChat && (!person.awayAt || latest - person.awayAt >= OFFSCREEN_LAPSE));
+  const kept = away.filter((person) => !lapsed.includes(person)).map((person, order) => ({ person, order })).sort((a, b) => (b.person.awayAt || 0) - (a.person.awayAt || 0) || b.order - a.order);
+  const gone = new Set([...lapsed, ...kept.slice(OFFSCREEN_LIMIT).map((item) => item.person)]);
+  return gone.size ? cast.filter((person) => !gone.has(person)) : cast;
+}
 function projectWorld(stored, replies, { absorbed = [], playerNames = [], currencies = [], tail = null, latest = 0, off = [], card = [], savedAt = -1, savedCard = null, running = null, from = null, resume = null, partWay = false } = {}) {
-  const base = isRecord(stored) ? stored : storedWorld({});
+  const base = isRecord2(stored) ? stored : storedWorld({});
   const view = resume ? { ...resume, scene: { ...resume.scene }, threads: [...resume.threads], player: { ...resume.player }, cast: copies(resume.cast), items: copies(resume.items), wealth: copies(resume.wealth), log: copies(resume.log), events: resume.events.slice(-20), fed: { ...resume.fed } } : {
     scene: { ...base.scene || {} },
     threads: [...base.threads || []],
@@ -4414,8 +4649,9 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     fed: {}
   };
   const skipPart = offSet(off);
-  if (!resume && savedAt > 0) {
-    const last = Math.max(0, ...view.cast.map((person) => person.present ? person.seenAt || 0 : 0)) || savedAt;
+  const madeAt = from === null ? savedAt : Math.min(savedAt, from);
+  if (!resume && madeAt > 0) {
+    const last = Math.max(0, ...view.cast.map((person) => person.present ? person.seenAt || 0 : 0)) || madeAt;
     for (const person of view.cast)
       if (person.present)
         person.seenAt ||= last;
@@ -4558,8 +4794,8 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
     }
     if (moved) {
       const present = view.cast.filter((person) => person.present), prose = replies.map((reply) => reply.prose ?? "").join(`
-`), last = Math.max(before, ...present.map((person) => person.seenAt === at ? 0 : person.seenAt));
-      if (TOGETHER.test(prose) || !ALONE.test(prose) && !present.some((person) => person.seenAt === at)) {
+`), last = Math.max(before, ...present.map((person) => person.seenAt === at ? 0 : person.seenAt)), named = present.filter((person) => person.seenAt === at).length;
+      if (cameAlong(prose, named) || !ALONE.test(prose) && !named) {
         for (const person of present)
           if (person.seenAt === last)
             person.seenAt = at;
@@ -4579,7 +4815,7 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
         }
       return;
     }
-    const here = view.cast.filter((person) => person.present), quiet = here.filter((person) => at - Math.max(person.seenAt, savedAt) >= STILL_HERE);
+    const here = view.cast.filter((person) => person.present), quiet = here.filter((person) => at - Math.max(person.seenAt, madeAt) >= STILL_HERE);
     if (quiet.length && quiet.length === here.length)
       quiet.splice(quiet.indexOf(quiet.reduce((last, person) => person.seenAt > last.seenAt ? person : last)), 1);
     for (const person of quiet)
@@ -5012,15 +5248,8 @@ function projectWorld(stored, replies, { absorbed = [], playerNames = [], curren
   blocksBefore(Infinity);
   if (partWay)
     return view;
-  if (!skipPart.has("offscreen")) {
-    const inChat = Number.isSafeInteger(latest) && latest > 0;
-    const away = view.cast.filter((person) => !person.present);
-    const lapsed = away.filter((person) => inChat && (!person.awayAt || latest - person.awayAt >= OFFSCREEN_LAPSE));
-    const kept = away.filter((person) => !lapsed.includes(person)).map((person, order) => ({ person, order })).sort((a, b) => (b.person.awayAt || 0) - (a.person.awayAt || 0) || b.order - a.order);
-    const gone = new Set([...lapsed, ...kept.slice(OFFSCREEN_LIMIT).map((item) => item.person)]);
-    if (gone.size)
-      view.cast = view.cast.filter((person) => !gone.has(person));
-  }
+  if (!skipPart.has("offscreen"))
+    view.cast = stillAround(view.cast, latest);
   if (view.cast.filter((person) => person.present).length > PROMPT.present) {
     view.active = new Map;
     for (const reply of list)
@@ -5457,7 +5686,7 @@ var STANDING_RULES = Object.freeze({ max: 100, tier: 25, start: 80, reply: 3, ri
 var RULES = STANDING_RULES;
 var NEUTRAL = 4;
 var finite = (value) => typeof value === "number" && Number.isFinite(value);
-var isRecord2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var isRecord3 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var round1 = (number) => Math.round(number * 10) / 10;
 var cleanTitle = (text) => String(text ?? "").replace(/[\x00-\x1f\x7f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).trim();
 var plain2 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -5469,7 +5698,7 @@ function normalizeStanding(value, { strict = false } = {}) {
     if (strict)
       throw new Error(`Invalid workspace value at bonds.standing${path}: expected ${expected}.`);
   };
-  if (!isRecord2(value)) {
+  if (!isRecord3(value)) {
     if (value !== undefined)
       wrong("", "an object");
     value = {};
@@ -5487,12 +5716,16 @@ function normalizeStanding(value, { strict = false } = {}) {
   }) };
 }
 function standingOf(values) {
-  const { on, titles } = normalizeStanding(isRecord2(values) ? values["bonds.standing"] : undefined);
+  const { on, titles } = normalizeStanding(isRecord3(values) ? values["bonds.standing"] : undefined);
   return { on, titles: titles.map((title, i) => title || STANDING_TITLES[i]) };
 }
 var standingField = (standing) => ({ label: STANDING, type: "standing", min: -RULES.max, max: RULES.max, titles: standing.titles });
 var clampStanding = (value, limit = RULES.max) => Math.max(-limit, Math.min(limit, value));
-var isTitle = (text, titles) => [...STANDING_TITLES, ...titles || []].some((title) => plain2(title) === plain2(text).replace(/[.!]+$/, ""));
+var USUAL = new Set(STANDING_TITLES.map(plain2));
+function isTitle(text, titles) {
+  const word = plain2(text).replace(/[.!]+$/, "");
+  return USUAL.has(word) || (titles || []).some((title) => !STANDING_TITLES.includes(title) && plain2(title) === word);
+}
 function titleNumber(text, titles, current) {
   const word = plain2(text).replace(/^[\s"'\u201C\u2018(]+|[\s"'\u201D\u2019).!]+$/g, ""), index = STANDING_TITLES.findIndex((usual, i) => plain2(titles?.[i] || usual) === word || plain2(usual) === word);
   if (index < 0)
@@ -5626,27 +5859,15 @@ var clip2 = (text, size) => {
   const clean = squash3(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
-var folded2 = (text) => squash3(text).toLowerCase().replace(/^(?:the|a|an)\s+/, "");
-var folds = new Map;
-var fold2 = (text) => {
-  if (typeof text !== "string" || text.length > 200)
-    return folded2(text);
-  let known = folds.get(text);
-  if (known === undefined) {
-    if (folds.size > 5000)
-      folds.clear();
-    folds.set(text, known = folded2(text));
-  }
-  return known;
-};
+var fold2 = remembered((text) => squash3(text).toLowerCase().replace(/^(?:the|a|an)\s+/, ""));
 var words4 = (text) => fold2(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
-var isRecord3 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var isRecord4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var round12 = (number) => Math.round(number * 10) / 10;
 var finite2 = (value) => typeof value === "number" && Number.isFinite(value);
 function bondFields(fields, base = null) {
-  const result = [], seen = new Set, starts = isRecord3(base) ? Object.entries(base) : [], named = new Set((Array.isArray(fields) ? fields : []).map((field) => fold2(field?.label)));
+  const result = [], seen = new Set, starts = isRecord4(base) ? Object.entries(base) : [], named = new Set((Array.isArray(fields) ? fields : []).map((field) => fold2(field?.label)));
   for (const field of Array.isArray(fields) ? fields : []) {
-    if (!isRecord3(field) || typeof field.label !== "string" || !squash3(field.label) || seen.has(fold2(field.label)))
+    if (!isRecord4(field) || typeof field.label !== "string" || !squash3(field.label) || seen.has(fold2(field.label)))
       continue;
     seen.add(fold2(field.label));
     const type = ["meter", "number", "text", "list"].includes(field.type) ? field.type : "meter", about = clip2(field.about, BONDS_LIMITS.about);
@@ -5659,10 +5880,10 @@ function bondFields(fields, base = null) {
   return result;
 }
 function oldStarts(fields) {
-  return normalizeBase(Object.fromEntries((Array.isArray(fields) ? fields : []).filter((field) => isRecord3(field) && typeof field.label === "string" && squash3(field.label) && Object.hasOwn(field, "start")).map((field) => [field.label, field.start])));
+  return normalizeBase(Object.fromEntries((Array.isArray(fields) ? fields : []).filter((field) => isRecord4(field) && typeof field.label === "string" && squash3(field.label) && Object.hasOwn(field, "start")).map((field) => [field.label, field.start])));
 }
 function normalizeBase(value) {
-  if (!isRecord3(value))
+  if (!isRecord4(value))
     return {};
   return Object.fromEntries(Object.entries(value).slice(0, BONDS_LIMITS.fields).map(([label, start]) => [clip2(label, BONDS_LIMITS.field), typeof start === "string" ? clip2(start, BONDS_LIMITS.text) : start]).filter(([label, start]) => label && (finite2(start) && Math.abs(start) <= 1e6 || typeof start === "string" && start)));
 }
@@ -5721,7 +5942,7 @@ function normalizeLog(value, path, strict) {
     fail2(strict, path, `a list of up to ${BONDS_LIMITS.log} changes`);
   for (const [index, entry] of value.slice(-BONDS_LIMITS.log).entries()) {
     const at = `${path}.${index}`;
-    if (!isRecord3(entry) || !isPlace(entry.at)) {
+    if (!isRecord4(entry) || !isPlace(entry.at)) {
       fail2(strict, at, "a change with a reply number");
       continue;
     }
@@ -5752,7 +5973,7 @@ function normalizeBondPeople(value, { strict = false } = {}) {
   const result = [];
   for (const [index, item] of value.slice(0, BONDS_LIMITS.people).entries()) {
     const path = `bonds.people.${index}`;
-    if (!isRecord3(item) || typeof item.name !== "string" || !squash3(item.name)) {
+    if (!isRecord4(item) || typeof item.name !== "string" || !squash3(item.name)) {
       fail2(strict, `${path}.name`, "a name");
       continue;
     }
@@ -5762,7 +5983,7 @@ function normalizeBondPeople(value, { strict = false } = {}) {
       continue;
     }
     const values = {};
-    if (isRecord3(item.values)) {
+    if (isRecord4(item.values)) {
       for (const [label, raw] of Object.entries(item.values).slice(0, BONDS_LIMITS.fields + 1)) {
         const key = clip2(label, BONDS_LIMITS.field);
         if (!key)
@@ -5792,8 +6013,9 @@ function bondsTracked(values) {
   const order = Array.isArray(values["blockStack.order"]) ? values["blockStack.order"] : [];
   return order.includes("bonds") && (standingOf(values).on || bondFields(values["blockFields.bonds"]).length > 0);
 }
-var storedBonds = (values) => ({ people: normalizeBondPeople(isRecord3(values) ? values["bonds.people"] ?? [] : []), base: baseOf(values), standing: standingOf(values) });
-var baseOf = (values) => !isRecord3(values) ? {} : isRecord3(values["bonds.base"]) ? normalizeBase(values["bonds.base"]) : oldStarts(values["blockFields.bonds"]);
+var storedBonds = (values) => ({ people: normalizeBondPeople(isRecord4(values) ? values["bonds.people"] ?? [] : []), base: baseOf(values), standing: standingOf(values) });
+var baseOf = (values) => !isRecord4(values) ? {} : isRecord4(values["bonds.base"]) ? normalizeBase(values["bonds.base"]) : oldStarts(values["blockFields.bonds"]);
+var changedAt = (person) => person.updatedAt || person.log?.at(-1)?.at || person.addedAt || -1e7;
 function bondsValues(view) {
   return { "bonds.people": view.people.map((person) => ({ name: person.name, ...person.also?.length ? { also: [...person.also] } : {}, values: { ...person.values }, log: trimLog(person.log.map((entry) => ({ ...entry }))) })) };
 }
@@ -6920,8 +7142,30 @@ function asOf(person, at, fields) {
     return null;
   return then;
 }
+function placedNow(stored, taken, { tail, ...options }) {
+  const people = normalizeBondPeople(stored?.people || []), newest = taken.findLast((reply) => tail?.keys?.includes(reply.key));
+  if (!newest || newest.index === tail.index)
+    return { people, tail: tail?.index };
+  const places = new Map([[tail.index + 1, newest.index + 1]]), said = (entry) => JSON.stringify([entry.kind, entry.field, entry.reason]);
+  for (const { name, log } of projectBonds({ ...stored, people: [] }, taken, { ...options, absorbed: [] }).people) {
+    const own = people.find((person) => fold2(person.name) === fold2(name))?.log ?? [];
+    for (let i = log.length - 1, at = own.length - 1;i >= 0 && at >= 0; i--) {
+      const found = own.findLastIndex((entry, n) => n <= at && entry.at >= log[i].at && said(entry) === said(log[i]));
+      if (found < 0)
+        continue;
+      if (!places.has(own[found].at))
+        places.set(own[found].at, log[i].at);
+      at = found - 1;
+    }
+  }
+  const known = [...places].sort((a, b) => a[0] - b[0]), now = (at) => {
+    const next = known.findIndex(([was]) => was >= at), before = known.at(next < 0 ? -1 : next - 1);
+    return places.get(at) ?? Math.min(next ? at - before[0] + before[1] : at, next < 0 ? Infinity : known[next][1] - 1);
+  };
+  return { people: people.map((person) => ({ ...person, log: person.log.map((entry) => ({ ...entry, at: now(entry.at) })) })), tail: newest.index };
+}
 function bondsHistory(stored, replies, { last = Infinity, ...options } = {}) {
-  const list = Array.isArray(replies) ? replies : [], taken = takenIn(options.absorbed, list), { tracked, kept: hidden } = chatFields(options.fields, stored), base = underNewNames(normalizeBondPeople(stored?.people || []), tracked), states = [], tail = options.tail?.index;
+  const list = Array.isArray(replies) ? replies : [], taken = takenIn(options.absorbed, list), { tracked, kept: hidden } = chatFields(options.fields, stored), states = [], { people: kept, tail } = placedNow(stored, list.filter((reply) => reply && taken.has(reply.key)), options), base = underNewNames(kept, tracked);
   let saved = Number.isSafeInteger(tail) && options.tail.keys?.length && tail <= last ? tail : -1;
   for (const reply of list)
     if (reply && taken.has(reply.key) && reply.index > saved)
@@ -7010,7 +7254,7 @@ function bondsPrompt(view, { user = "", present = [], naming = false, at = null,
   const name = squash3(user) || "{{user}}";
   const here = (Array.isArray(present) ? present : []).filter((item) => typeof item === "string" && item.trim());
   const aside = setAside(view.people, view.tracked ?? fields, { at, here, askers });
-  const ranked = view.people.filter((person) => !aside.includes(person)).sort((a, b) => Number(here.some((item) => isCalled(b, item))) - Number(here.some((item) => isCalled(a, item))) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
+  const ranked = view.people.filter((person) => !aside.includes(person)).sort((a, b) => Number(here.some((item) => isCalled(b, item))) - Number(here.some((item) => isCalled(a, item))) || changedAt(b) - changedAt(a));
   const starting = startingPeople(view.people, here.map((item) => ({ name: item, present: true }))).slice(0, PROMPT2.people);
   const listed = ranked.slice(0, Math.max(PROMPT2.people - starting.length, ranked.filter((person) => here.some((item) => isCalled(person, item))).length));
   const lines = [], people = shownPeople({ ...view, people: listed }), told = (at) => at < 0 ? "earlier" : `reply ${at}`;
@@ -7089,6 +7333,8 @@ var EXACT = new Set([
   "abilities.tracking",
   "reputation.enabled",
   "reputation.tracking",
+  "reputation.infamyNotices",
+  "reputation.fameNotices",
   "rivalState.enabled",
   "rivalState.tracking",
   "seeds.enabled",
@@ -7349,7 +7595,7 @@ var ABILITY_TEXT = Object.freeze([
 ]);
 var ABILITY_TYPES = Object.freeze(["Spell", "Barrier", "Aura", "Blessing", "Curse", "Sword art", "Technique", "Passive", "Ritual"]);
 var HISTORY_KINDS = ["learned", "revealed", "changed", "lost", "regained", "edited", "lore"];
-var isRecord4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var isRecord5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var squash4 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/[ \t]+/g, " ").trim();
 var line2 = (text) => squash4(text).replace(/\s*\n\s*/g, " ");
 var clip3 = (text, max) => {
@@ -7407,7 +7653,7 @@ function normalizeHistory(value, path, strict) {
   }
   const result = [];
   for (const [index, entry] of value.slice(-ABILITY_LIMITS.history).entries()) {
-    if (!isRecord4(entry) || !HISTORY_KINDS.includes(entry.kind)) {
+    if (!isRecord5(entry) || !HISTORY_KINDS.includes(entry.kind)) {
       fail3(strict, `${path}.${index}`, "a history entry");
       continue;
     }
@@ -7442,7 +7688,7 @@ function normalizeKnown(value, path, strict) {
   return result;
 }
 function normalizeAbility(item, path = "ability", strict = false) {
-  if (!isRecord4(item)) {
+  if (!isRecord5(item)) {
     fail3(strict, path, "an ability");
     return null;
   }
@@ -7478,13 +7724,13 @@ function normalizeAbility(item, path = "ability", strict = false) {
       fail3(strict, `${path}.image`, `a PNG, JPEG or WebP picture of up to ${ABILITY_LIMITS.image} characters`);
   }
   const loreId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value) && !["__proto__", "constructor", "prototype"].includes(value);
-  if (isRecord4(item.lore) && loreId(item.lore.bookId) && loreId(item.lore.entryId)) {
+  if (isRecord5(item.lore) && loreId(item.lore.bookId) && loreId(item.lore.entryId)) {
     ability.lore = { bookId: item.lore.bookId, entryId: item.lore.entryId, book: clip3(String(item.lore.book ?? ""), ABILITY_LIMITS.lore), title: clip3(String(item.lore.title ?? ""), ABILITY_LIMITS.lore) };
   } else if (item.lore !== undefined && item.lore !== null)
     fail3(strict, `${path}.lore`, "a lorebook reference");
   if (Number.isSafeInteger(item.uses) && item.uses > 0)
     ability.uses = Math.min(item.uses, ABILITY_LIMITS.uses);
-  if (isRecord4(item.lastUse) && isPlace(item.lastUse.at)) {
+  if (isRecord5(item.lastUse) && isPlace(item.lastUse.at)) {
     ability.lastUse = { at: item.lastUse.at };
     for (const [key, max] of [["when", ABILITY_LIMITS.when], ["why", ABILITY_LIMITS.reason]]) {
       const said = typeof item.lastUse[key] === "string" ? clip3(line2(item.lastUse[key]), max) : "";
@@ -8598,7 +8844,7 @@ var arrayLimits = { regions: BODY_REGIONS.length, organs: BODY_ORGANS.length, tr
 var kinds = Object.keys(arrayLimits);
 var own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 var clone = (value) => structuredClone(value);
-var isRecord5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord6 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var safeId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reservedIds.has(value);
 var colorPattern = /^#[0-9A-Fa-f]{6}$/;
 var blankRecord = (id, severity = "healthy") => ({ id, severity, conditions: [], note: "", treatment: "" });
@@ -8795,7 +9041,7 @@ function normalizeBodyValue(value, key, { strict = false, nativeMode = false } =
   const result = [];
   value.slice(0, limit).forEach((item, index) => {
     const path = `${setting}[${index}]`;
-    if (!isRecord5(item)) {
+    if (!isRecord6(item)) {
       invalid(path, "an object", strict);
       return;
     }
@@ -9394,7 +9640,7 @@ var PANEL_TAGS = Object.freeze({ chatter: "NPC_Inner_Chatter" });
 var BUILTIN_BLOCKS = Object.freeze(["world", "inventory", "quests", "body", "chatter", "bonds"]);
 var BUILTIN = new Set(BUILTIN_BLOCKS);
 var LIMITS3 = Object.freeze({ chatter: 8, rows: 60, label: 60, text: 400, free: 1200, carried: 700, about: 2000, template: 16000 });
-var isRecord6 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var isRecord7 = (value) => value && typeof value === "object" && !Array.isArray(value);
 var squash6 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 var clip4 = (value, max = LIMITS3.text) => {
   const text = squash6(value);
@@ -9416,10 +9662,10 @@ function customTags(custom) {
   const taken = new Set(custom.map((block) => String(block.tag ?? "").toLowerCase()));
   return new Map(custom.map((block) => [block, typeof block.id === "string" && !BUILTIN.has(block.id) && typeof block.label === "string" && block.label.trim() ? fittingBlockTag(typeof block.tag === "string" ? block.tag.trim() : block.tag, taken) : null]));
 }
-var customOf = (values) => isRecord6(values) && Array.isArray(values["blockStack.custom"]) ? values["blockStack.custom"].filter(isRecord6) : [];
-var customBlockTags = (values) => [...new Set([...customTags(customOf(values)).values(), ...isRecord6(values) && Array.isArray(values["blockStack.oldTags"]) ? values["blockStack.oldTags"] : []])].filter((tag) => tagOk(tag) && !reservedBlockTag(tag));
+var customOf = (values) => isRecord7(values) && Array.isArray(values["blockStack.custom"]) ? values["blockStack.custom"].filter(isRecord7) : [];
+var customBlockTags = (values) => [...new Set([...customTags(customOf(values)).values(), ...isRecord7(values) && Array.isArray(values["blockStack.oldTags"]) ? values["blockStack.oldTags"] : []])].filter((tag) => tagOk(tag) && !reservedBlockTag(tag));
 function keptBlocks(values) {
-  if (!isRecord6(values))
+  if (!isRecord7(values))
     return [];
   const order = Array.isArray(values["blockStack.order"]) ? values["blockStack.order"] : [], custom = customOf(values), tags = customTags(custom), result = [];
   for (const id of order) {
@@ -9442,7 +9688,7 @@ function keptBlocks(values) {
   return result;
 }
 var shownBlocks = (values) => keptBlocks(values).filter((block) => !block.hidden).map(({ hidden, ...block }) => block);
-var inStack = (values, id) => isRecord6(values) && Array.isArray(values["blockStack.order"]) && values["blockStack.order"].includes(id);
+var inStack = (values, id) => isRecord7(values) && Array.isArray(values["blockStack.order"]) && values["blockStack.order"].includes(id);
 var panelBlocks = (values) => keptBlocks(values).filter((block) => block.custom || Object.hasOwn(PANEL_TAGS, block.id) && !block.hidden);
 var BAR_BLOCKS = Object.freeze(["chatter", "bonds"]);
 var OPENS = "([{\uFF08\uFF3B\u3010\u300C";
@@ -9616,7 +9862,7 @@ function jsonLines(body) {
   if (!/^\{[^]*\}$/.test(text))
     return null;
   try {
-    return Object.entries(JSON.parse(text)).map(([label, value]) => `${label}: ${isRecord6(value) || Array.isArray(value) ? Object.values(value).join(", ") : value}`);
+    return Object.entries(JSON.parse(text)).map(([label, value]) => `${label}: ${isRecord7(value) || Array.isArray(value) ? Object.values(value).join(", ") : value}`);
   } catch {
     return null;
   }
@@ -9921,146 +10167,6 @@ function attachStorySlot({ getContext, currentScope, isReleaseSelected, name, is
       hub.remove(slot);
     }
   };
-}
-
-// upstream/ui/last-reply.js
-var PARTS3 = {
-  bonds: ["bonds.people"],
-  questState: ["questState.records"],
-  abilities: ["abilities.items"],
-  seeds: ["seeds.items"],
-  rivalState: ["rivalState.data"],
-  bodyState: ["bodyState.regions", "bodyState.organs", "bodyState.trackers", "bodyState.armor"],
-  reputation: ["reputation.audiences", "reputation.records"],
-  familyTree: ["familyTree.bots"],
-  npcRelations: ["npcRelations.data"],
-  notebook: ["demo.notebook"]
-};
-var LAST_REPLY_PARTS = Object.freeze(Object.keys(PARTS3));
-var lastReplyDefaults = Object.freeze(Object.fromEntries(LAST_REPLY_PARTS.map((name) => [`${name}.before`, null])));
-var isRecord7 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-var written = (value) => JSON.stringify(value, (key, item) => isRecord7(item) ? Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]])) : item);
-var same3 = (a, b) => a === b || written(a) === written(b);
-function keyed(list) {
-  const map = new Map;
-  for (const item of Array.isArray(list) ? list : []) {
-    const base = isRecord7(item) && (item.id ?? item.name) !== undefined ? `id:${item.id ?? item.name}` : `is:${written(item)}`;
-    let key = base;
-    for (let n = 2;map.has(key); n++)
-      key = `${base}#${n}`;
-    map.set(key, item);
-  }
-  return map;
-}
-function takeBack(had, was, now) {
-  if (same3(had, now))
-    return was;
-  if (same3(had, was))
-    return now;
-  if (Array.isArray(had) && Array.isArray(was) && Array.isArray(now)) {
-    const [h, w, n] = [had, was, now].map(keyed), out = [];
-    for (const [key, item] of n) {
-      if (!h.has(key))
-        out.push(item);
-      else if (w.has(key))
-        out.push(takeBack(h.get(key), w.get(key), item));
-      else if (!same3(h.get(key), item))
-        out.push(item);
-    }
-    let at = 0;
-    for (const [key, item] of w) {
-      if (!h.has(key) && !n.has(key))
-        out.splice(Math.min(at, out.length), 0, item);
-      at++;
-    }
-    return out;
-  }
-  if (isRecord7(had) && isRecord7(was) && isRecord7(now)) {
-    const out = {};
-    for (const key of new Set([...Object.keys(now), ...Object.keys(was)])) {
-      const value = takeBack(had[key], was[key], now[key]);
-      if (value !== undefined)
-        out[key] = value;
-    }
-    return out;
-  }
-  return now;
-}
-function changes(had, was) {
-  if (isRecord7(had) && isRecord7(was)) {
-    const out = { had: {}, was: {} };
-    for (const key of new Set([...Object.keys(had), ...Object.keys(was)]))
-      if (!same3(had[key], was[key])) {
-        const part = changes(had[key], was[key]);
-        if (part.had !== undefined)
-          out.had[key] = part.had;
-        if (part.was !== undefined)
-          out.was[key] = part.was;
-      }
-    return out;
-  }
-  if (!Array.isArray(had) || !Array.isArray(was))
-    return { had, was };
-  const h = keyed(had), w = keyed(was), out = { had: [], was: [] }, parts = new Map;
-  for (const [key, item] of h) {
-    const old = w.get(key);
-    if (!w.has(key))
-      out.had.push(item);
-    else if (!same3(item, old)) {
-      const part = isRecord7(item) && isRecord7(old) ? changes(item, old) : { had: item, was: old }, name = isRecord7(item) ? item.id !== undefined ? { id: item.id } : { name: item.name } : null;
-      parts.set(key, name ? { ...name, ...part.was } : part.was);
-      out.had.push(name ? { ...name, ...part.had } : part.had);
-    }
-  }
-  for (const [key, item] of w)
-    if (!h.has(key))
-      out.was.push(item);
-    else if (parts.has(key))
-      out.was.push(parts.get(key));
-  return out;
-}
-var tailed = (values, name) => Object.hasOwn(values, `${name}.tailIndex`);
-function sinceLast(values, name, replies) {
-  const before = values?.[`${name}.before`];
-  if (!isRecord7(before) || !Array.isArray(before.keys) || !isRecord7(before.values) || !Array.isArray(replies) || replies.some((reply) => before.keys.includes(reply?.key)))
-    return values;
-  const out = { ...values, [`${name}.before`]: null, ...tailed(values, name) ? { [`${name}.tailIndex`]: -1, [`${name}.tailKeys`]: [] } : {} };
-  const taken = values[`${name}.absorbed`];
-  if (Array.isArray(taken))
-    out[`${name}.absorbed`] = taken.filter((key) => !before.keys.includes(key));
-  for (const part of PARTS3[name])
-    if (isRecord7(before.values[part]))
-      out[part] = takeBack(before.values[part].had, before.values[part].was, values[part]);
-  return out;
-}
-function takeReplies(values, name, replies, valuesOf, max = 20000) {
-  if (!Array.isArray(replies))
-    return {};
-  const from = sinceLast(values, name, replies), patch = {};
-  for (const key of ["before", "tailIndex", "tailKeys", "absorbed"])
-    if (from[`${name}.${key}`] !== values[`${name}.${key}`])
-      patch[`${name}.${key}`] = from[`${name}.${key}`];
-  if (!replies.length) {
-    for (const part of PARTS3[name])
-      if (from[part] !== values[part])
-        patch[part] = from[part];
-    return patch;
-  }
-  const index = Math.max(...replies.map((reply) => reply.index)), keys = replies.filter((reply) => reply.index === index).map((reply) => reply.key).slice(-16);
-  const known = from[`${name}.before`], taken = from[`${name}.absorbed`];
-  let before = known;
-  if (!known || !keys.some((key) => known.keys.includes(key))) {
-    const had = valuesOf(replies), was = valuesOf(replies.filter((reply) => reply.index !== index));
-    before = { index, keys, values: Object.fromEntries(PARTS3[name].filter((part) => !same3(had[part], was[part])).map((part) => [part, structuredClone(changes(had[part], was[part]))])) };
-  }
-  return { ...patch, [`${name}.absorbed`]: [...new Set([...Array.isArray(taken) ? taken : [], ...replies.map((reply) => reply.key)])].slice(-max), ...tailed(values, name) ? { [`${name}.tailIndex`]: index, [`${name}.tailKeys`]: keys } : {}, [`${name}.before`]: before };
-}
-function normalizeLastReply(value, name, goodKey) {
-  if (!isRecord7(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !isRecord7(value.values))
-    return null;
-  const keys = value.keys.filter((key) => typeof key === "string" && goodKey.test(key)).slice(0, 32);
-  const kept = PARTS3[name].filter((part) => isRecord7(value.values[part]) && value.values[part].had && value.values[part].was).map((part) => [part, { had: value.values[part].had, was: value.values[part].was }]);
-  return keys.length ? { index: value.index, keys, values: Object.fromEntries(kept) } : null;
 }
 
 // upstream/native-body.js
@@ -11729,6 +11835,7 @@ function normalizeExisting(value, strict) {
     return;
   return { source, reference, relationship, basis, moment };
 }
+var isExistingRival = (record) => isRecord10(record?.existing);
 function rivalProposalIssues(proposal) {
   if (!isRecord10(proposal))
     return ["Create a proposal before accepting."];
@@ -12038,6 +12145,13 @@ function rawData(state) {
 function strictData(data) {
   return normalizeRivalData(data, { strict: true });
 }
+function pendingIndex(data, proposalId) {
+  identifier2(proposalId, "Proposal ID", true);
+  const index = data.proposals.findIndex((proposal) => proposal.id === proposalId);
+  if (index < 0)
+    throw new TypeError("This proposal is no longer available.");
+  return index;
+}
 var EXISTING_TWICE = "This existing character already has a rival proposal or is already a rival.";
 var foldName = (value) => typeof value === "string" ? value.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ") : "";
 var NAME_FILLER2 = new Set(("the of and van von de der den la le da di du del old young sir ser lady lord master mistress miss mister mr mrs ms madam madame dame captain commander general colonel major " + "sergeant lieutenant guildmaster chief elder knight prince princess king queen emperor empress duke duchess baron baroness count countess marquis marquess doctor dr professor instructor teacher saint st " + "bishop archbishop priest priestess sister brother san sama kun chan dono senpai sensei").split(" "));
@@ -12069,6 +12183,34 @@ function makeDeclineRoom(result, extra) {
   const overflow = result.dismissedTriggers.length + result.proposals.length + extra - RIVAL_LIMITS.dismissedTriggers;
   if (overflow > 0)
     result.dismissedTriggers.splice(0, overflow);
+}
+function acceptRivalProposal(data, proposalId) {
+  const result = strictData(data);
+  const index = pendingIndex(result, proposalId);
+  const proposal = result.proposals[index];
+  const issues = rivalProposalIssues(proposal);
+  if (issues.length)
+    throw new TypeError(`Complete the proposal before accepting. ${issues.join(" ")}`);
+  result.established.push({
+    id: proposal.id,
+    triggerId: proposal.triggerId,
+    origin: proposal.origin,
+    ...proposal.existing ? { existing: proposal.existing } : {},
+    profile: proposal.profile,
+    portrait: proposal.portrait,
+    grounding: proposal.grounding,
+    initialApproach: proposal.approach,
+    events: []
+  });
+  result.proposals.splice(index, 1);
+  return strictData(result);
+}
+function declineRivalProposal(data, proposalId) {
+  const result = strictData(data);
+  const index = pendingIndex(result, proposalId);
+  result.dismissedTriggers.push(result.proposals[index].triggerId);
+  result.proposals.splice(index, 1);
+  return strictData(result);
 }
 function makeEventRoom(events) {
   while (events.length > RIVAL_LIMITS.events) {
@@ -13822,6 +13964,10 @@ function conditionOf2(value) {
   }
   return read || (/\b(?:not|no longer|isn['\u2019]?t) (?:yet |very |feeling |so )*(?:well|healthy|fine|unharmed)\b/i.test(text) ? "injured" : /\b(?:not|no longer|never) (?:yet |really |actually )*(?:dead|injured|hurt|wounded|missing|sick|ill|unconscious)\b/i.test(text) ? "active" : /\b(?:no longer|not) alive\b/i.test(text) ? "deceased" : "");
 }
+function isOver(op) {
+  const said = (key) => op.op === key || op.op === "loose" && squash11(op.value).split(" ").length < 3 ? op.value : op.fields[key] || "";
+  return ["deceased", "retired"].includes(conditionOf2(said("condition"))) || roleOf2(said("role")) === "ally" || approachOf(said("approach")) === "friendship";
+}
 var CAUSE = [
   ["envy", /\b(?:env(?:y|ies|ied|ious)|jealous\w*)\b/i],
   ["grudge", /\b(?:grudge|revenge|aveng\w*|resent\w*|humiliat\w*|debt|wronged)\b/i],
@@ -14266,7 +14412,14 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
         if (READ[op.op] && !op.reason)
           [op.value, op.reason] = stateAndCause(op.op, op.value);
       }
-      const rivals = whom(op);
+      const rivals = whom(op), asking = rivals.length ? null : findRivalByName(data.proposals, op.name);
+      if (asking?.origin === "story" && isOver(op)) {
+        data.proposals.splice(data.proposals.indexOf(asking), 1);
+        taken.delete(asking.triggerId);
+        event("withdrawn", at, asking.profile.name);
+        changed = true;
+        continue;
+      }
       if (op.op === "loose") {
         const state = squash11(op.value).split(" ").length < 3 ? ["condition", "approach", "role"].find((key) => READ[key](op.value)) : "";
         if (!rivals.length || !(state || squash11(op.value).split(" ").length > 2) || /^(?:still|remains?|same|unchanged|no)\b/i.test(op.value)) {
@@ -14361,6 +14514,18 @@ function projectRivals(stored, replies, { absorbed = [], tail = null, playerName
   }
   return view;
 }
+function proposedAt(proposals, replies) {
+  const made = new Map, at = new Map, news = list5(replies).flatMap((reply) => list5(reply?.ops).filter((op) => op?.op === "new" && typeof op.name === "string").map((op) => ({ key: reply.key, at: reply.index + 1, name: op.name })));
+  for (const { key, at, name } of news)
+    for (const said of new Set([name, name.replace(/,.*$/, ""), ...apart2(name)]))
+      made.set(`rival_story_${hash2(`${key}|${fold10(clip7(said, TRACKING_LIMITS.name))}`)}`, at);
+  for (const { id, existing } of proposals) {
+    const place = made.get(id.replace(/^(rival_story_[0-9a-z]+)_\d+$/, "$1")) ?? Number(/^Reply (\d+) of this chat$/.exec(existing?.reference ?? "")?.[1]);
+    if (news.some((item) => item.at === place))
+      at.set(id, place);
+  }
+  return at;
+}
 function rivalsOf(values, replies, { known = true, user = "", timeAt = null, placeAt = null } = {}) {
   const v = sinceLast(values && typeof values === "object" ? values : {}, "rivalState", known && values?.["rivalState.tracking"] !== false ? replies : null);
   return projectRivals(v["rivalState.data"], v["rivalState.tracking"] !== false ? replies : [], {
@@ -14393,7 +14558,7 @@ function rivalsPrompt(view, { user = "", tracking = true, bonds = false, fame = 
   const who = squash11(user) || "{{user}}";
   const rivals = list5(view?.established), waiting = list5(view?.proposals).filter((item) => item.existing).map((item) => item.profile.name);
   const fresh = "Name.New: friendly, envious or hostile | Cause: declared, envy, competition, grudge or opposition | Tie: stranger, acquaintance, friend, colleague, mentor or family | Said: their own words or deed | Wants: what drives them";
-  const strict = `New is only for someone who in earnest sets out to rival ${who}: a challenge, a vow to outdo ${who}, envy of what ${who} achieved, a grudge, or going after the same goal against ${who}. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed.${waiting.length ? ` Do not report New again: ${waiting.map((name) => clip7(name, 60)).join(", ")}.` : ""}`;
+  const strict = `New is only for someone who in earnest sets out to rival ${who}: a challenge, a vow to outdo ${who}, envy of what ${who} achieved, a grudge, or going after the same goal against ${who}. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed.${waiting.length ? ` Do not report New again: ${waiting.map((name) => clip7(name, 60)).join(", ")}. When one of them dies or makes peace, write Name.Condition: dead or over (why).` : ""}`;
   if (!rivals.length) {
     if (!tracking)
       return "";
@@ -14436,6 +14601,187 @@ function rivalsPrompt(view, { user = "", tracking = true, bonds = false, fame = 
 `);
 }
 var rivalsView = (values, projected) => rivalView({ values: { ...values, "rivalState.data": projected.data } });
+
+// upstream/ui/rivals-own.js
+var list6 = (value) => Array.isArray(value) ? value : [];
+var enabled = (state) => systemOn(state.values, "rivals");
+var tracking = (state) => state.values?.["rivalState.tracking"] !== false;
+var userOf = (host) => typeof host?.user === "string" ? host.user.trim() : "";
+var repliesOf = (state, host = state.host?.rivals) => state.nativeMode && enabled(state) && tracking(state) ? list6(host?.replies) : [];
+var known = (state, host) => !!state.nativeMode && enabled(state) && tracking(state) && Array.isArray(host?.replies);
+function projected(state, host = state.host?.rivals, replies = repliesOf(state, host)) {
+  const at = (map, index) => typeof map?.[index] === "string" ? map[index] : "";
+  return rivalsOf(familyValues(state), replies, { known: known(state, host), user: userOf(host), timeAt: (index) => at(host?.times, index), placeAt: (index, name) => at(host?.places, `${index}|${name}`) || at(host?.places, index) });
+}
+var viewOf = (state, story = projected(state)) => rivalsView(familyValues(state), story);
+function takenIn2(state) {
+  const host = state.host?.rivals, replies = repliesOf(state, host), patch = { "rivalState.data": projected(state, host).data };
+  return { ...takeReplies(state.values, "rivalState", known(state, host) ? replies : null, (some) => ({ "rivalState.data": projected(state, host, some).data }), RIVALS_ABSORBED_MAX), ...patch };
+}
+function store(state, change) {
+  const taken = takenIn2(state);
+  Object.assign(state.values, taken, { "rivalState.data": change(taken["rivalState.data"]) });
+  Object.assign(state.values, forget(state.values, "rivalState"));
+}
+function dismissStory(data, record) {
+  if (!isExistingRival(record) || !record.profile?.name)
+    return data;
+  const again = findRivalByName(data.proposals, record.profile.name);
+  if (again?.origin === "story" && isExistingRival(again))
+    data = declineRivalProposal(data, again.id);
+  return dismissStoryMarks(data, storyMarks(record.profile.name));
+}
+function answerProposal(state, id, accepted) {
+  const record = viewOf(state).proposals.find((item) => item.id === id);
+  if (accepted && record?.issues.includes(RIVAL_FAMILY_PARTNER))
+    throw new TypeError(RIVAL_FAMILY_PARTNER);
+  store(state, (data) => accepted ? acceptRivalProposal(data, id) : dismissStory(declineRivalProposal(data, id), record));
+}
+
+// upstream/ui/speaker-colors.js
+var SPEAKER_LIMITS = Object.freeze({ prompt: 24, name: 100, free: 4 });
+var isHex = (value) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
+var squash12 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var foldSpeaker = (name) => squash12(name).toLowerCase().replace(/^the\s+/, "");
+var ROLES2 = new Set(`man men woman women boy girl child children kid person people stranger traveler traveller passerby figure voice crowd someone somebody everyone male female lad youth beggar
+guard guards guardsman watchman sentry soldier soldiers warrior fighter knight squire archer mage wizard witch sorcerer cleric healer nurse medic assassin thief thug thugs robber bandit bandits pirate raider brute mercenary hunter adventurer rogue ranger cultist acolyte monk nun
+leader boss chief captain commander general king queen prince princess lord lady master mistress elder noble nobleman noblewoman officer official clerk agent detective policeman cop driver pilot
+merchant trader shopkeeper vendor seller peddler innkeeper barkeep bartender barmaid tavernkeeper waiter waitress cook chef baker butcher smith blacksmith farmer fisherman miner carpenter servant maid butler steward messenger courier coachman stablehand gardener customer patron host hostess receptionist secretary student teacher professor doctor scholar librarian apprentice assistant villager townsman peasant slave prisoner
+goblin orc ogre troll elf dwarf demon devil angel spirit ghost skeleton zombie vampire dragon golem slime beast monster creature wolf dog cat bird robot android machine system narrator computer clone twin sister brother mother father son daughter wife husband
+m\u0119\u017Cczyzna kobieta ch\u0142opiec dziewczyna dziecko stra\u017Cnik \u017Co\u0142nierz kupiec bandyta karczmarz kowal wie\u015Bniak nieznajomy g\u0142os rycerz s\u0142u\u017C\u0105ca kapitan przyw\xF3dca`.split(/\s+/).map((word) => nameParts(word).core[0]));
+var FOREIGN_ROLES = new Set(`mann frau junge m\xE4dchen kind fremder fremde stimme menge wache w\xE4chter wachmann soldat ritter r\xE4uber dieb h\xE4ndler kaufmann wirt wirtin gastwirt schmied diener dienerin magd dienstm\xE4dchen knecht bote botin hauptmann kapit\xE4n anf\xFChrer priester priesterin heiler heilerin arzt \xE4rztin alte greis k\xF6nig k\xF6nigin prinz prinzessin erz\xE4hler
+homme femme gar\xE7on fille enfant \xE9tranger \xE9trang\xE8re voix foule garde gardien soldat chevalier bandit voleur marchand marchande aubergiste tavernier forgeron serviteur servante domestique capitaine chef pr\xEAtre pr\xEAtresse gu\xE9risseur gu\xE9risseuse m\xE9decin vieillard vieille roi reine narrateur
+hombre mujer ni\xF1o ni\xF1a chico chica muchacho muchacha extra\xF1o extra\xF1a desconocido desconocida multitud guardia soldado caballero bandido ladr\xF3n ladrona mercader comerciante posadero posadera tabernero herrero criado criada sirviente sirvienta capit\xE1n sacerdote sacerdotisa curandero curandera m\xE9dico m\xE9dica anciano anciana princesa narrador narradora
+uomo donna ragazzo ragazza bambino bambina straniero straniera sconosciuto sconosciuta folla soldato cavaliere ladro mercante oste ostessa locandiere fabbro servo serva cameriera cameriere capitano capo prete guaritore guaritrice medico vecchio vecchia principe principessa narratore
+homem mulher menino menina rapaz mo\xE7a garoto garota estranho estranha guarda soldado cavaleiro ladr\xE3o mercador comerciante taverneiro estalajadeiro ferreiro criada empregada capit\xE3o l\xEDder curandeira velho velha rainha
+vrouw jongen meisje vreemdeling stem menigte wachter bewaker soldaat ridder rover dief koopman handelaar herbergier waard smid bediende dienaar meid kapitein hoofdman priesteres genezer oude koning koningin prinses verteller
+kvinna kvinde kvinne pojke flicka barn dreng pige gutt jente fr\xE4mling fremmed r\xF6st stemme vakt vagt soldat riddare ridder r\xF6vare r\xF8ver tjuv tyv handlare k\xF6pman k\xF8bmand kj\xF8pmann v\xE4rd krov\xE6rt smed tj\xE4nare tjener piga tjenestepige kapten kaptajn kaptein pr\xE4st prest l\xE4kare l\xE6ge lege gammal gammel gamle drottning dronning dronningen ber\xE4ttare fort\xE6ller forteller
+mies nainen poika tytt\xF6 lapsi muukalainen \xE4\xE4ni vartija sotilas ritari rosvo varas kauppias sepp\xE4 palvelija kapteeni p\xE4\xE4llikk\xF6 pappi parantaja l\xE4\xE4k\xE4ri vanha kuningas kuningatar kertoja
+f\xE9rfi n\u0151 fi\xFA l\xE1ny gyerek idegen hang \u0151r katona lovag rabl\xF3 tolvaj keresked\u0151 fogad\xF3s szolga szolg\xE1l\xF3 orvos gy\xF3gy\xEDt\xF3 \xF6reg kir\xE1ly kir\xE1lyn\u0151
+\u03AC\u03BD\u03C4\u03C1\u03B1\u03C2 \u03B3\u03C5\u03BD\u03B1\u03AF\u03BA\u03B1 \u03B1\u03B3\u03CC\u03C1\u03B9 \u03BA\u03BF\u03C1\u03AF\u03C4\u03C3\u03B9 \u03C0\u03B1\u03B9\u03B4\u03AF \u03BE\u03AD\u03BD\u03BF\u03C2 \u03BE\u03AD\u03BD\u03B7 \u03C6\u03C9\u03BD\u03AE \u03C6\u03C1\u03BF\u03C5\u03C1\u03CC\u03C2 \u03C3\u03C4\u03C1\u03B1\u03C4\u03B9\u03CE\u03C4\u03B7\u03C2 \u03B9\u03C0\u03C0\u03CC\u03C4\u03B7\u03C2 \u03BB\u03B7\u03C3\u03C4\u03AE\u03C2 \u03BA\u03BB\u03AD\u03C6\u03C4\u03B7\u03C2 \u03AD\u03BC\u03C0\u03BF\u03C1\u03BF\u03C2 \u03C0\u03B1\u03BD\u03B4\u03BF\u03C7\u03AD\u03B1\u03C2 \u03C3\u03B9\u03B4\u03B5\u03C1\u03AC\u03C2 \u03C5\u03C0\u03B7\u03C1\u03AD\u03C4\u03B7\u03C2 \u03C5\u03C0\u03B7\u03C1\u03AD\u03C4\u03C1\u03B9\u03B1 \u03BA\u03B1\u03C0\u03B5\u03C4\u03AC\u03BD\u03B9\u03BF\u03C2 \u03B9\u03B5\u03C1\u03AD\u03B1\u03C2 \u03B3\u03B9\u03B1\u03C4\u03C1\u03CC\u03C2 \u03B3\u03AD\u03C1\u03BF\u03C2 \u03B3\u03C1\u03B9\u03AC \u03B2\u03B1\u03C3\u03B9\u03BB\u03B9\u03AC\u03C2 \u03B2\u03B1\u03C3\u03AF\u03BB\u03B9\u03C3\u03C3\u03B1 \u03B1\u03C6\u03B7\u03B3\u03B7\u03C4\u03AE\u03C2
+mu\u017E \u017Eena chlapec d\xEDvka d\xEDt\u011B cizinec hlas str\xE1\u017En\xFD str\xE1\u017E voj\xE1k ryt\xED\u0159 lupi\u010D zlod\u011Bj obchodn\xEDk kupec hostinsk\xFD hostinsk\xE1 kov\xE1\u0159 sluha slu\u017Eka kapit\xE1n velitel kn\u011Bz l\xE9\u010Ditel l\xE9ka\u0159 sta\u0159ec sta\u0159ena kr\xE1l kr\xE1lovna princezna vyprav\u011B\u010D
+\u017Cebrak kupcowa stra\u017Cniczka karczmarka s\u0142u\u017C\u0105cy pokoj\xF3wka dow\xF3dca kap\u0142an kap\u0142anka uzdrowiciel uzdrowicielka lekarz lekarka medyk starzec staruszka staruszek stary stara kr\xF3l kr\xF3lowa ksi\u0105\u017C\u0119 ksi\u0119\u017Cniczka z\u0142odziej zb\xF3j pos\u0142aniec narrator g\u0142osy t\u0142um ch\u0142op ch\u0142opka m\u0142odzieniec dziewczynka nieznajoma obcy go\u015B\u0107
+\u043C\u0443\u0436\u0447\u0438\u043D\u0430 \u0436\u0435\u043D\u0449\u0438\u043D\u0430 \u043C\u0430\u043B\u044C\u0447\u0438\u043A \u0434\u0435\u0432\u043E\u0447\u043A\u0430 \u0434\u0435\u0432\u0443\u0448\u043A\u0430 \u043F\u0430\u0440\u0435\u043D\u044C \u0440\u0435\u0431\u0451\u043D\u043E\u043A \u0440\u0435\u0431\u0435\u043D\u043E\u043A \u043D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u0435\u0446 \u043D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u043A\u0430 \u0433\u043E\u043B\u043E\u0441 \u0442\u043E\u043B\u043F\u0430 \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u043A \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u0446\u0430 \u0441\u0442\u0440\u0430\u0436\u0430 \u043E\u0445\u0440\u0430\u043D\u043D\u0438\u043A \u0441\u0442\u0440\u0430\u0436 \u0441\u043E\u043B\u0434\u0430\u0442 \u0432\u043E\u0438\u043D \u0440\u044B\u0446\u0430\u0440\u044C \u0440\u0430\u0437\u0431\u043E\u0439\u043D\u0438\u043A \u0431\u0430\u043D\u0434\u0438\u0442 \u0432\u043E\u0440 \u043A\u0443\u043F\u0435\u0446 \u0442\u043E\u0440\u0433\u043E\u0432\u0435\u0446 \u0442\u043E\u0440\u0433\u043E\u0432\u043A\u0430 \u0442\u0440\u0430\u043A\u0442\u0438\u0440\u0449\u0438\u043A \u0442\u0440\u0430\u043A\u0442\u0438\u0440\u0449\u0438\u0446\u0430 \u043A\u0443\u0437\u043D\u0435\u0446 \u0441\u043B\u0443\u0433\u0430 \u0441\u043B\u0443\u0436\u0430\u043D\u043A\u0430 \u0433\u043E\u0440\u043D\u0438\u0447\u043D\u0430\u044F \u043A\u0430\u043F\u0438\u0442\u0430\u043D \u043A\u043E\u043C\u0430\u043D\u0434\u0438\u0440 \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u0438\u043A \u0436\u0440\u0435\u0446 \u0436\u0440\u0438\u0446\u0430 \u043B\u0435\u043A\u0430\u0440\u044C \u0432\u0440\u0430\u0447 \u0446\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0446\u0435\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u0438\u0446\u0430 \u0441\u0442\u0430\u0440\u0438\u043A \u0441\u0442\u0430\u0440\u0443\u0445\u0430 \u0441\u0442\u0430\u0440\u0443\u0448\u043A\u0430 \u043A\u043E\u0440\u043E\u043B\u044C \u043A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u043F\u0440\u0438\u043D\u0446 \u043F\u0440\u0438\u043D\u0446\u0435\u0441\u0441\u0430 \u0440\u0430\u0441\u0441\u043A\u0430\u0437\u0447\u0438\u043A
+\u0447\u043E\u043B\u043E\u0432\u0456\u043A \u0436\u0456\u043D\u043A\u0430 \u0445\u043B\u043E\u043F\u0447\u0438\u043A \u0445\u043B\u043E\u043F\u0435\u0446\u044C \u0434\u0456\u0432\u0447\u0438\u043D\u043A\u0430 \u0434\u0456\u0432\u0447\u0438\u043D\u0430 \u0434\u0438\u0442\u0438\u043D\u0430 \u043D\u0435\u0437\u043D\u0430\u0439\u043E\u043C\u0435\u0446\u044C \u043D\u0435\u0437\u043D\u0430\u0439\u043E\u043C\u043A\u0430 \u043D\u0430\u0442\u043E\u0432\u043F \u0432\u0430\u0440\u0442\u043E\u0432\u0438\u0439 \u043E\u0445\u043E\u0440\u043E\u043D\u0435\u0446\u044C \u0441\u043E\u043B\u0434\u0430\u0442 \u043B\u0438\u0446\u0430\u0440 \u0440\u043E\u0437\u0431\u0456\u0439\u043D\u0438\u043A \u0437\u043B\u043E\u0434\u0456\u0439 \u043A\u0443\u043F\u0435\u0446\u044C \u0442\u043E\u0440\u0433\u043E\u0432\u0435\u0446\u044C \u043A\u043E\u0440\u0447\u043C\u0430\u0440 \u0448\u0438\u043D\u043A\u0430\u0440 \u0441\u043B\u0443\u0433\u0430 \u0441\u043B\u0443\u0436\u043D\u0438\u0446\u044F \u043A\u0430\u043F\u0456\u0442\u0430\u043D \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u0438\u043A \u043B\u0456\u043A\u0430\u0440 \u0446\u0456\u043B\u0438\u0442\u0435\u043B\u044C \u0441\u0442\u0430\u0440\u0438\u0439 \u0441\u0442\u0430\u0440\u0430 \u0434\u0456\u0434 \u043A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u043F\u0440\u0438\u043D\u0446\u0435\u0441\u0430 \u043E\u043F\u043E\u0432\u0456\u0434\u0430\u0447
+kad\u0131n \xE7ocuk k\u0131z yabanc\u0131 ses kalabal\u0131k bek\xE7i muhaf\u0131z n\xF6bet\xE7i asker \u015F\xF6valye haydut h\u0131rs\u0131z t\xFCccar hanc\u0131 demirci hizmet\xE7i kaptan rahip \u015Fifac\u0131 ya\u015Fl\u0131 ihtiyar kral krali\xE7e anlat\u0131c\u0131
+b\u0103rbat femeie b\u0103iat fat\u0103 copil str\u0103in str\u0103in\u0103 voce mul\u021Bime gardian paznic soldat cavaler bandit ho\u021B negustor hangiu fierar servitor servitoare c\u0103pitan preot vindec\u0103tor b\u0103tr\xE2n b\u0103tr\xE2n\u0103 rege regin\u0103
+pria wanita perempuan orang asing suara penjaga pengawal prajurit ksatria perampok pencuri pedagang pelayan kapten pendeta tabib kakek nenek
+l\xEDnh canh th\u01B0\u01A1ng nh\xE2n
+\u0631\u062C\u0644 \u0627\u0645\u0631\u0623\u0629 \u0648\u0644\u062F \u0628\u0646\u062A \u0641\u062A\u0627\u0629 \u0637\u0641\u0644 \u063A\u0631\u064A\u0628 \u0635\u0648\u062A \u062D\u0627\u0631\u0633 \u062C\u0646\u062F\u064A \u0644\u0635 \u062A\u0627\u062C\u0631 \u062D\u062F\u0627\u062F \u062E\u0627\u062F\u0645 \u062E\u0627\u062F\u0645\u0629 \u0642\u0627\u0626\u062F \u0643\u0627\u0647\u0646 \u0637\u0628\u064A\u0628 \u0639\u062C\u0648\u0632 \u0645\u0644\u0643\u0629 \u0627\u0644\u0631\u062C\u0644 \u0627\u0644\u0645\u0631\u0623\u0629 \u0627\u0644\u0641\u062A\u0627\u0629 \u0627\u0644\u062D\u0627\u0631\u0633 \u0627\u0644\u062C\u0646\u062F\u064A \u0627\u0644\u0641\u0627\u0631\u0633 \u0627\u0644\u0644\u0635 \u0627\u0644\u062A\u0627\u062C\u0631 \u0627\u0644\u062D\u062F\u0627\u062F \u0627\u0644\u062E\u0627\u062F\u0645 \u0627\u0644\u062E\u0627\u062F\u0645\u0629 \u0627\u0644\u0642\u0627\u0626\u062F \u0627\u0644\u0637\u0628\u064A\u0628 \u0627\u0644\u0639\u062C\u0648\u0632 \u0627\u0644\u0645\u0644\u0643
+\u05D0\u05D9\u05E9 \u05D0\u05D9\u05E9\u05D4 \u05D9\u05DC\u05D3 \u05D9\u05DC\u05D3\u05D4 \u05E0\u05E2\u05E8 \u05E0\u05E2\u05E8\u05D4 \u05D6\u05E8 \u05D6\u05E8\u05D4 \u05E7\u05D5\u05DC \u05E9\u05D5\u05DE\u05E8 \u05D7\u05D9\u05D9\u05DC \u05D2\u05E0\u05D1 \u05E1\u05D5\u05D7\u05E8 \u05E0\u05E4\u05D7 \u05DE\u05E9\u05E8\u05EA \u05DE\u05E9\u05E8\u05EA\u05EA \u05DE\u05E4\u05E7\u05D3 \u05DB\u05D5\u05DE\u05E8 \u05E8\u05D5\u05E4\u05D0 \u05D6\u05E7\u05DF \u05D6\u05E7\u05E0\u05D4 \u05DE\u05DC\u05DA \u05DE\u05DC\u05DB\u05D4 \u05D4\u05E9\u05D5\u05DE\u05E8 \u05D4\u05D7\u05D9\u05D9\u05DC \u05D4\u05E1\u05D5\u05D7\u05E8
+\u0906\u0926\u092E\u0940 \u0914\u0930\u0924 \u0932\u0921\u093C\u0915\u093E \u0932\u0921\u093C\u0915\u0940 \u092C\u091A\u094D\u091A\u093E \u0905\u091C\u0928\u092C\u0940 \u0906\u0935\u093E\u091C\u093C \u092A\u0939\u0930\u0947\u0926\u093E\u0930 \u0938\u0948\u0928\u093F\u0915 \u0921\u093E\u0915\u0942 \u091A\u094B\u0930 \u0935\u094D\u092F\u093E\u092A\u093E\u0930\u0940 \u0932\u094B\u0939\u093E\u0930 \u0928\u094C\u0915\u0930 \u0928\u094C\u0915\u0930\u093E\u0928\u0940 \u0915\u092A\u094D\u0924\u093E\u0928 \u092A\u0941\u091C\u093E\u0930\u0940 \u0935\u0948\u0926\u094D\u092F \u092C\u0942\u0922\u093C\u093E \u092C\u0942\u0922\u093C\u0940
+\u7537 \u5973 \u7537\u6027 \u5973\u6027 \u5C11\u5E74 \u5C11\u5973 \u5B50\u4F9B \u8001\u4EBA \u8001\u5A46 \u58F0 \u5175\u58EB \u885B\u5175 \u756A\u5175 \u9580\u756A \u9A0E\u58EB \u5C71\u8CCA \u76D7\u8CCA \u5546\u4EBA \u5E97\u4E3B \u5BBF\u5C4B \u935B\u51B6\u5C4B \u53EC\u4F7F\u3044 \u30E1\u30A4\u30C9 \u4F8D\u5973 \u968A\u9577 \u8239\u9577 \u53F8\u796D \u795E\u5B98 \u533B\u8005 \u5973\u738B \u738B\u5B50 \u738B\u5973 \u30CA\u30EC\u30FC\u30BF\u30FC
+\u7537\u4EBA \u5973\u4EBA \u7537\u5B69 \u5973\u5B69 \u5B69\u5B50 \u964C\u751F\u4EBA \u58F0\u97F3 \u5B88\u536B \u885B\u5175 \u5B88\u885B \u58EB\u5175 \u9A91\u58EB \u5C71\u8D3C \u5F3A\u76D7 \u5C0F\u5077 \u8001\u677F \u8001\u677F\u5A18 \u638C\u67DC \u94C1\u5320 \u4EC6\u4EBA \u5973\u4EC6 \u961F\u957F \u8239\u957F \u7267\u5E08 \u533B\u751F \u8001\u5934 \u56FD\u738B \u65C1\u767D
+\uB0A8\uC790 \uC5EC\uC790 \uC18C\uB144 \uC18C\uB140 \uC544\uC774 \uB178\uC778 \uBAA9\uC18C\uB9AC \uACBD\uBE44\uBCD1 \uBB38\uC9C0\uAE30 \uBCD1\uC0AC \uAE30\uC0AC \uC0B0\uC801 \uB3C4\uC801 \uB3C4\uB451 \uC0C1\uC778 \uC8FC\uC778 \uB300\uC7A5\uC7A5\uC774 \uD558\uC778 \uD558\uB140 \uB300\uC7A5 \uC120\uC7A5 \uC0AC\uC81C \uC758\uC0AC \uC5EC\uC655 \uC655\uC790 \uACF5\uC8FC
+\u0E1C\u0E39\u0E49\u0E0A\u0E32\u0E22 \u0E1C\u0E39\u0E49\u0E2B\u0E0D\u0E34\u0E07 \u0E40\u0E14\u0E47\u0E01 \u0E17\u0E2B\u0E32\u0E23 \u0E17\u0E2B\u0E32\u0E23\u0E22\u0E32\u0E21 \u0E22\u0E32\u0E21 \u0E2D\u0E31\u0E28\u0E27\u0E34\u0E19 \u0E42\u0E08\u0E23 \u0E1E\u0E48\u0E2D\u0E04\u0E49\u0E32 \u0E41\u0E21\u0E48\u0E04\u0E49\u0E32 \u0E0A\u0E48\u0E32\u0E07\u0E15\u0E35\u0E40\u0E2B\u0E25\u0E47\u0E01 \u0E04\u0E19\u0E23\u0E31\u0E1A\u0E43\u0E0A\u0E49 \u0E2B\u0E31\u0E27\u0E2B\u0E19\u0E49\u0E32 \u0E19\u0E31\u0E01\u0E1A\u0E27\u0E0A \u0E2B\u0E21\u0E2D \u0E04\u0E19\u0E41\u0E1B\u0E25\u0E01\u0E2B\u0E19\u0E49\u0E32`.split(/\s+/).map((word) => nameParts(word).core[0]));
+var JOINED2 = /\s(?:and|oraz|und|et)\s|[&/+,\u3001\uFF0C\u30FB]/iu;
+var JOINED_SMALL = /\s(?:i|y|e|a|en|og|och|ja|es|\u00E9s|ve|\u0219i|\u015Fi|dan|v\u00E0|\u0438|\u0439|\u0456|\u0442\u0430|\u03BA\u03B1\u03B9|\u03BA\u03B9|\u0914\u0930|\u0E41\u0E25\u0E30)\s|\s\u0648(?:\s|(?!\u0644\u064A\u062F|\u0627\u0626\u0644|\u0633\u0627\u0645|\u0633\u064A\u0645|\u0641\u0627\u0621|\u0631\u062F|\u062C\u062F\u064A|\u0647\u064A\u0628|\u0647\u0628\u0629|\u0639\u062F)\p{L}{2})|\s\u05D5(?!\u05D9\u05E7\u05D8\u05D5\u05E8|\u05D9\u05E0\u05E8|\u05D9\u05D9\u05E1|\u05D9\u05E1|\u05D5\u05DC\u05E3)\p{L}{2}/u;
+var together = (name) => JOINED2.test(name) || JOINED_SMALL.test(name);
+var unnamed = (name) => /^(?:the|an?|some|one|another)\s/i.test(name) || !/\p{Lu}|\p{Lo}/u.test(name);
+function sameSpeaker(a, b) {
+  if (foldSpeaker(a) === foldSpeaker(b))
+    return true;
+  if (together(squash12(a)) || together(squash12(b)))
+    return false;
+  const { how, weak, marked } = compareNames(a, b);
+  if (!how || weak || marked || unnamed(squash12(a)) || unnamed(squash12(b)))
+    return false;
+  const [short, long] = [a, b].map((name) => nameParts(name).core).sort((x, y) => x.length - y.length);
+  if (how === "same")
+    return !short.every((word) => ROLES2.has(word));
+  return !short.some((word) => ROLES2.has(word)) && !short.every((word) => FOREIGN_ROLES.has(word)) && !long.some((word) => !short.includes(word) && ROLES2.has(word)) && !(short.length === 1 && long.at(-1) === short[0]);
+}
+function findSpeaker(name, rows) {
+  const said = foldSpeaker(name);
+  if (!said)
+    return null;
+  const exact = rows.find((row) => foldSpeaker(row.name) === said);
+  if (exact)
+    return exact;
+  const close = rows.filter((row) => sameSpeaker(name, row.name));
+  return close.length === 1 ? close[0] : null;
+}
+function nowCalled(name, picks) {
+  const said = foldSpeaker(name), given = [...picks.filter((item) => item?.was?.some((old) => foldSpeaker(old) === said)).map(nameOf2), ...(picks.named ?? []).filter((item) => foldSpeaker(item.name) === said).map((item) => squash12(item.to).slice(0, SPEAKER_LIMITS.name))];
+  return given.every((to) => sameSpeaker(to, given[0])) ? given[0] ?? "" : "";
+}
+var nameOf2 = (row) => squash12(row.name).slice(0, SPEAKER_LIMITS.name);
+function paletteRows(values, story = []) {
+  const picks = Array.isArray(story) ? story : [];
+  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf2(row) && isHex(row.color)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: squash12(row.avoid).slice(0, 120), story: false })).map((row, at, all) => {
+    const now = nowCalled(row.name, picks);
+    return now && !findSpeaker(now, all.filter((other) => other !== row)) ? { ...row, name: now, was: row.name } : row;
+  });
+  const picked = picks.filter((row) => row && nameOf2(row) && isHex(row.color) && !findSpeaker(row.name, chosen)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: "", story: true, index: row.index, last: row.last ?? row.index }));
+  return [...chosen, ...picked];
+}
+function speakerColors(values, story = []) {
+  if (!systemOn(values, "colors"))
+    return () => "";
+  const rows = paletteRows(values, story), known = new Map;
+  const renamed = (Array.isArray(story) ? story : []).filter((item) => item && Array.isArray(item.was));
+  const find = (name) => {
+    const said = foldSpeaker(name), exact = rows.find((row) => foldSpeaker(row.name) === said);
+    if (!said || exact)
+      return exact?.color ?? "";
+    const mine = rows.filter((row) => row.was && foldSpeaker(row.was) === said);
+    if (mine.length)
+      return mine.length === 1 ? mine[0].color : "";
+    const now = renamed.filter((item) => item.was.some((old) => foldSpeaker(old) === said));
+    if (now.length)
+      return now.length === 1 ? findSpeaker(now[0].name, rows)?.color ?? "" : "";
+    return findSpeaker(name, rows)?.color ?? "";
+  };
+  return (name) => {
+    if (!known.has(name))
+      known.set(name, find(name));
+    return known.get(name);
+  };
+}
+var rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+function colorDistance(a, b) {
+  const [r1, g1, b1] = rgb(a), [r2, g2, b2] = rgb(b), mean = (r1 + r2) / 2;
+  return Math.sqrt((2 + mean / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - mean) / 256) * (b1 - b2) ** 2);
+}
+function hsl(h, s, l) {
+  const a = s * Math.min(l, 1 - l), part = (n) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
+  };
+  return `#${part(0)}${part(8)}${part(4)}`.toUpperCase();
+}
+var shades = (light) => (light ? [[0.62, 0.34], [0.45, 0.42]] : [[0.78, 0.74], [0.55, 0.66]]).flatMap(([s, l]) => Array.from({ length: 24 }, (_, n) => hsl(n * 15, s, l)));
+var DARK = shades(false);
+var LIGHT = shades(true);
+function freeColors(used, { light = false, count = SPEAKER_LIMITS.free } = {}) {
+  const near = used.filter(isHex), picked = [];
+  if (!near.length)
+    return [];
+  const pool = light ? LIGHT : DARK;
+  while (picked.length < count) {
+    let best = null, most = -1;
+    for (const color of pool) {
+      const gap = Math.min(...[...near, ...picked].map((other) => colorDistance(color, other)));
+      if (gap > most) {
+        most = gap;
+        best = color;
+      }
+    }
+    if (!best || most < 40)
+      break;
+    picked.push(best);
+  }
+  return picked;
+}
+var tellingWords = (name) => nameParts(name).core.filter((word) => word.length > 2 || /[^\x00-\x7f]/.test(word));
+
+// upstream/ui/dialogue-colors.js
+var dialogueColorDefaults = {
+  "dialogueColors.assignments": [
+    { id: "traveler", name: "The traveler", traits: "Curious, warm, and hopeful. A gentle gold feels right.", color: "#F2D08C", avoid: "Harsh neon colors" },
+    { id: "keeper", name: "The archive keeper", traits: "Reserved and thoughtful. A calm blue suits their voice.", color: "#9CC5FF", avoid: "Bright red and orange" }
+  ]
+};
 
 // upstream/ui/quest-model.js
 var metadata3 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
@@ -14563,7 +14909,7 @@ function normalizeLog2(value, strict) {
       continue;
     }
     const reason = typeof entry.reason === "string" ? cleanQuestText(entry.reason).trim().slice(0, QUEST_LIMITS.logText) : "";
-    result.push({ at: entry.at, text: change, ...reason ? { reason } : {} });
+    result.push({ at: entry.at, text: change, ...reason ? { reason } : {}, .../^q[0-9a-f]{16}$/.test(entry.reply) ? { reply: entry.reply } : {} });
   }
   return result;
 }
@@ -14716,3005 +15062,76 @@ var questDefaults = {
   "questState.tailKeys": Object.freeze([])
 };
 
-// upstream/ui/quest-tracking.js
-var QUESTS_KEY = /^q[0-9a-f]{16}$/;
-var QUESTS_ABSORBED_MAX = 20000;
-var QUEST_TRACK_LIMITS = Object.freeze({ ops: 24, reason: 240, full: 14, closed: 6, prompt: 7000 });
-var OWN_GOAL = "Your own goal";
-var squash12 = (value) => cleanQuestText(value).replace(/\s+/g, " ").trim();
-var clip8 = (value, max) => {
-  const text = squash12(value);
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text;
-};
-var unmark2 = (value) => String(value ?? "").replace(/<[^<>]*>/g, "").replace(/\*\*+|__+|`+/g, "");
-var QUOTES = { '"': '"', "\u201C": "\u201D\u201C", "\u201D": "\u201D", "\u201E": "\u201C\u201D", "\xAB": "\xBB", "\xBB": "\xAB", "\u300C": "\u300D", "\u300E": "\u300F", "\u300A": "\u300B" };
-var QUOTE2 = /["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]/g;
-function unquote(value) {
-  const text = squash12(value);
-  if (/^[\u201A\u2018][^\u201A\u2018]+[\u2018\u2019]$/.test(text))
-    return text.slice(1, -1).trim();
-  if (text.match(QUOTE2)?.length === 1)
-    return text.replace(/^["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]$/, "").trim();
-  if (text.length < 3 || !QUOTES[text[0]]?.includes(text.at(-1)))
-    return text;
-  const inside = text.slice(1, -1).trim(), next = inside.search(QUOTE2);
-  return next <= 0 || /[\s(\[]/.test(inside[next - 1]) || "\u201E\u300C\u300E\u300A".includes(inside[next]) ? inside : text;
-}
-var fold11 = (value) => plainWidth(value).replace(QUOTE2, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[\u2019`]/g, "'").replace(/^(?:the|a|an)\s+/, "").replace(/[.!]+$/, "");
-var STOP = new Set(["the", "a", "an", "to", "for", "of", "with", "in", "on", "at", "from", "by", "and", "his", "her", "their", "your", "my", "some", "is", "are"]);
-var keyWords = (value) => [...new Set(fold11(value).split(/[^\p{L}\p{N}']+/u).map((word) => word.replace(/'s$|'+$/, "")).filter((word) => word && !STOP.has(word)))];
-var overlap = (a, b) => {
-  const shared = a.filter((word) => b.includes(word)).length;
-  return shared ? shared / (a.length + b.length - shared) : 0;
-};
-var holds2 = (all, some) => some.length > 0 && some.every((word) => all.includes(word));
-var onlyOne = (list) => list.length === 1 ? list[0] : null;
-var isOpen2 = (quest) => quest.status === "offered" || quest.status === "active" || quest.status === "ready";
-var VERBS5 = {
-  offered: "offered",
-  offer: "offered",
-  new: "offered",
-  posted: "offered",
-  requested: "offered",
-  request: "offered",
-  accepted: "accepted",
-  accept: "accepted",
-  started: "accepted",
-  taken: "accepted",
-  agreed: "accepted",
-  begun: "accepted",
-  resumed: "accepted",
-  progress: "progress",
-  "in progress": "progress",
-  progressed: "progress",
-  advanced: "progress",
-  step: "progress",
-  ongoing: "progress",
-  continued: "progress",
-  continuing: "progress",
-  active: "progress",
-  ready: "ready",
-  "ready to turn in": "ready",
-  "ready to hand in": "ready",
-  "ready to report": "ready",
-  "goals met": "ready",
-  "all goals met": "ready",
-  updated: "updated",
-  update: "updated",
-  changed: "updated",
-  renamed: "updated",
-  postponed: "held",
-  paused: "held",
-  "on hold": "held",
-  delayed: "held",
-  completed: "completed",
-  complete: "completed",
-  done: "completed",
-  finished: "completed",
-  "handed in": "completed",
-  "turned in": "completed",
-  fulfilled: "completed",
-  accomplished: "completed",
-  achieved: "completed",
-  solved: "completed",
-  resolved: "completed",
-  rewarded: "rewarded",
-  "reward received": "rewarded",
-  paid: "rewarded",
-  failed: "failed",
-  expired: "failed",
-  withdrawn: "failed",
-  abandoned: "abandoned",
-  dropped: "abandoned",
-  cancelled: "abandoned",
-  canceled: "abandoned",
-  "given up": "abandoned",
-  declined: "declined",
-  "turned down": "declined",
-  refused: "declined",
-  rejected: "declined"
-};
-var WORDS2 = Object.keys(VERBS5).sort((a, b) => b.length - a.length).join("|");
-var KIND2 = "(?:(?:main|side|new|personal)\\s+)?(quest|task|chore|errand|job|goal|promise|favou?r|bounty|mission)";
-var VERB3 = new RegExp(`^\\[?(${WORDS2})(?:\\s+(quest|task|chore|errand|job|goal|promise))?\\s*(?:\\]\\s*:?|:|\\||\\s[\u2013\u2014-]\\s|\u2192|->)\\s*(.+)$`, "i");
-var KIND_VERB = new RegExp(`^${KIND2}\\s+(${WORDS2})\\s*:\\s*(.+)$`, "i");
-var KIND_ONLY = new RegExp(`^${KIND2}\\s*:\\s*(.+)$`, "i");
-var LISTED = new RegExp(`^([^|[\\]]{2,140}?)\\s*(?:\\[\\s*(${WORDS2})\\b[^\\]]*\\]|\\(\\s*(${WORDS2})\\s*\\))(?:\\s+from\\s+([^|]{1,80}?))?\\s*(?:[|:]\\s*(.*))?$`, "i");
-var LABELS5 = [
-  ["kind", /^(?:type|kind)$/],
-  ["giver", /^(?:from|giver|given by|quest giver|client|asked by|for)$/],
-  ["to", /^(?:title|name|new (?:title|name)|now called|renamed(?: to)?)$/],
-  ["ungoal", /^(?:goals?|objectives?|steps?)\s+(?:removed|dropped|cancell?ed|struck|no longer needed)$/],
-  ["goal", /^(?:goals?|objectives?|steps?|to do)(?:\s*\d{1,2})?$/],
-  ["reward", /^(?:rewards?|payment|pay|promised)$/],
-  ["location", /^(?:where|location|place|at)$/],
-  ["deadline", /^(?:due|deadline|when|by when|until|before)$/],
-  ["description", /^(?:about|description|details?|summary)$/],
-  ["info", /^(?:notes?|info|information|additional information|hint)$/],
-  ["why", /^(?:why|reason|because|how)$/],
-  ["status", /^status$/]
-];
-var labelOf5 = (raw) => {
-  const key = squash12(raw).toLowerCase();
-  return LABELS5.find(([, pattern]) => pattern.test(key))?.[0] || "";
-};
-var EMPTY_LINE4 = /^(?:none|nothing(?: (?:new|changed|to (?:report|add|change)))?|no (?:new |open |active |quest |other )*(?:changes?|updates?|quests?|tasks?|chores?|requests?|entries)(?: (?:this|here|in this|to report|yet)\b.{0,20})?|unchanged|(?:the )?same(?: as before)?|as before|n\/a|-+|\.+)\.?$/i;
-var latest = (value) => {
-  const last = value.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>)\s*/).filter(Boolean).at(-1);
-  return last ?? value;
-};
-var LIFTED = /^(?:lifted|removed|cancell?ed|gone|no longer\b.*|no deadline(?: (?:any ?more|now))?|none (?:any ?more|now))\.?$/i;
-var UNSAID = /^(?:unknown|unspecified|not (?:said|stated|specified|given|mentioned|known|set)|unclear|n\/a|na|tbd|\?+|-+|none (?:given|stated|mentioned|specified))\.?$/i;
-var NO_REWARD = /^(?:none|no|nothing|no reward|none offered|no reward offered|free|unpaid)\.?$/i;
-var FEELING = "(?:gratitude|thanks|a thank you|trust|good ?will|respect|affection|approval|appreciation|friendship|reputation)";
-var GOODWILL = new RegExp(`^(?:(?:just|only|simply)\\s+)?(?:(?:his|her|their|my|the|[\\p{L}-]+['\u2019]s?)\\s+)?(?:(?:sincere|heartfelt|deep|quiet|honest|warm|increased|more)\\s+)?${FEELING}(?:\\s*(?:,|and|&)\\s*(?:(?:his|her|their|some|more)\\s+)?${FEELING})*\\.?$`, "iu");
-var PLACEHOLDER5 = /^(?:title|quest title|\[[^\]]*\]|name|who asks|what to do|what was promised|place|when|the request in one sentence)$/i;
-var RECEIVED = /^(.*?)[\s,;:(\u2013\u2014-]*\b(?<!\b(?:half|part|partly|partially)\s)(?:received|collected|paid(?: out)?|handed over|given)\b(?:\s+(?:in (?:advance|full)|already|up ?front|on the spot|(?:by|from)\s[^()|]{1,60}))?\)?\.?$/i;
-var NOT_RECEIVED = /\b(?:not|never|un|isn't|wasn't|yet to be|to be)\s*(?:yet\s+)?(?:been\s+)?(?:received|collected|paid|handed over|given)\b|\bunpaid\b/i;
-var COUNTED2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-var NUMBER_WORD = `(?:${Object.keys(COUNTED2).join("|")})`;
-var OF = new RegExp(`\\b(${NUMBER_WORD}|\\d[\\d,]*)\\s+(of|out of)\\s+(?:the\\s+)?(${NUMBER_WORD}|\\d[\\d,]*)\\b`, "gi");
-var digits = (word) => COUNTED2[word.toLowerCase()] ?? word;
-var whole = (value) => {
-  const n = Number(String(value).replace(/,/g, ""));
-  return Number.isSafeInteger(n) && n >= 0 && n <= QUEST_LIMITS.count ? n : null;
-};
-function parseGoal(raw, moving = false) {
-  let value = squash12(raw).replace(/^(?:[-*\u2022]|\d{1,2}[.)])\s+/, "").replace(OF, (_, a, of, b) => `${digits(a)} ${of} ${digits(b)}`);
-  const box = /^(?:\[\s*([xX\u2713\u2714]?)\s*\]|([\u2611\u2705\u2713\u2714])|[\u2610\u2B1C])\uFE0F?\s*(?=\S)/u.exec(value);
-  if (box)
-    value = value.slice(box[0].length) + (/\d\s*\/\s*\d|\(done\)$/.test(value) ? "" : box[1] || box[2] ? " (done)" : " (open)");
-  value = value.replace(/(\d\s*(?:\/|\bof\b|\bout of\b)\s*\d[\d,]*)(?:\s*\([^()]*\)|\s+[\u2013\u2014-]\s+[^()]*)$/i, "$1");
-  if (!value || EMPTY_LINE4.test(value))
+// upstream/story-runtime-approvals.js
+var limit = 128;
+var id = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+var revision = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+var recordId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !["__proto__", "prototype", "constructor"].includes(value);
+var amount = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 1e6;
+var position = (value) => value === null || Number.isSafeInteger(value) && value >= 0;
+var same4 = (a, b) => a.sourceId === b.sourceId && a.field === b.field;
+var properties = ["sourceId", "revision", "kind", "field", "value", "baseline"];
+var ongoing2 = new Set(["active", "ready"]);
+function parseApplied(text) {
+  if (typeof text !== "string" || text.length > 1000)
     return null;
-  const text = (part) => clip8(squash12(part).replace(/[\s:;,(\[\u2013\u2014-]+$/, ""), QUEST_LIMITS.objectiveText);
-  const count = /^(.*?)[\s:(\[\u2013\u2014-]*(\d[\d,]*)\s*(?:\/|\bof\b|\bout of\b)\s*(\d[\d,]*)\s*[)\]]?\.?$/i.exec(value);
-  if (count) {
-    const current = whole(count[2]), target = whole(count[3]);
-    if (current !== null && target)
-      return { text: text(count[1]), current: Math.min(current, target), target };
-  }
-  const plus = /^(.*?)[\s:(\u2013\u2014-]*\+\s*(\d[\d,]*)\s*\)?$/.exec(value);
-  if (plus && whole(plus[2]))
-    return { text: text(plus[1]), add: whole(plus[2]) };
-  const share = moving && /^(.*?)[\s:(\u2013\u2014-]*(\d{1,3})\s*%\s*\)?\.?$/.exec(value);
-  if (share)
-    return { text: text(share[1]), share: Math.min(100, Number(share[2])), said: value };
-  const still = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(?:(?:still )?(?:open|pending|ongoing|in progress|under way|underway|to do|unchanged|remaining|waiting)|not (?:yet )?started|started|begun)\s*[)\]]?\.?$/iu.exec(value);
-  if (still && moving)
-    return { text: text(still[1]), open: true };
-  const so = moving && /^(.*?)\s*:\s*(?:(\d[\d,]*)|all(?: (?:of them|\p{L}+|\d+))?(?: (?:done|met))?)\.?$/iu.exec(value);
-  if (so && squash12(so[1]))
-    return { text: text(so[1]), ...so[2] ? { count: whole(so[2]) } : { done: true }, said: value };
-  const done = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(not (?:yet )?(?:done|met|finished)|not yet|done|met|completed?|finished|yes|\u2713|\u2714)\s*[)\]]?\.?$/iu.exec(value) ?? (moving ? /^(.*?)(?:\s+(?![\u2713\u2714\u2705])|\s*(?=[\u2713\u2714\u2705]))(not (?:yet )?(?:done|met|finished)|done|met|completed?|finished|\u2713|\u2714|\u2705)\uFE0F?\.?$/iu : /^(.*?)\s*(\u2713|\u2714)$/u).exec(value);
-  if (done && squash12(done[1]))
-    return { text: text(done[1]), .../^not/i.test(done[2]) ? { current: 0 } : { done: true } };
-  if (/^(?:done|met|completed?|finished|all|\u2713|\u2714)\.?$/iu.test(value))
-    return { text: "", done: true };
-  const said = moving && new RegExp(`^(?:(${NUMBER_WORD}|\\d{1,6})\\s+(\\S.*)|(\\S.*?)\\s+(${NUMBER_WORD}|\\d{1,6}))$`, "i").exec(value);
-  if (said)
-    return { text: text(value), count: whole(digits(said[1] ?? said[4])), rest: text(said[2] ?? said[3]) };
-  return { text: text(value) };
-}
-function rewardOf(raw) {
-  const value = squash12(raw);
-  if (!value || UNSAID.test(value) || PLACEHOLDER5.test(value))
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
     return null;
-  if (NO_REWARD.test(value) || GOODWILL.test(value))
-    return { mode: "none" };
-  const got = NOT_RECEIVED.test(value) ? null : RECEIVED.exec(value);
-  if (!got && !NOT_RECEIVED.test(value) && /^(?:received|collected|paid(?: out)?|handed over)\b(?!.*\b(?:later|soon|tomorrow|tonight|after|when|once|on)\b)/i.test(value))
-    return { received: true, text: "" };
-  if (got || /^(?:yes|y)$/i.test(value))
-    return { received: true, text: clip8(got?.[1] ?? "", QUEST_LIMITS.rewardText), .../\b(?:in advance|up ?front)\b/i.test(value) ? { early: true } : {} };
-  return { text: clip8(value.replace(/[\s,;(]*\b(?:not (?:yet )?(?:received|paid)|unpaid)\b\)?\.?$/i, ""), QUEST_LIMITS.rewardText) };
-}
-function kindOf4(raw) {
-  const value = fold11(raw);
-  if (/\b(?:chores?|housework|household)\b/.test(value))
-    return "chore";
-  if (/\b(?:quest|bounty|mission|contract|commission)\b/.test(value))
-    return "quest";
-  return /\b(?:task|errand|favou?r|promise|goal|job|request|plan)\b/.test(value) ? "task" : "";
-}
-var FIELD_MAX = { giver: QUEST_LIMITS.giverName, location: QUEST_LIMITS.location, deadline: QUEST_LIMITS.deadline, description: 600, info: 600, status: 40 };
-var DUE_NOTE = /\s*\((?:said on|its time has passed|due (?:by|today|now)|\d+ days? left)\b.*\)\.?$/i;
-var moves = (op) => op.op === "progress" || op.op === "completed";
-function goalsIn(value) {
-  const parts = value.split(/\s*;\s*/).flatMap((part) => /^1[.)]\s/.test(part) ? part.split(/\s*,?\s+(?=\d{1,2}[.)]\s)/) : [part]);
-  return parts.flatMap((part) => {
-    const listed = part.split(/\s*,\s+(?:and\s+)?/);
-    return listed.length > 1 && listed.every((item) => /\d\s*(?:\/|\bof\b|\bout of\b)\s*\d|(?:\(\s*done\s*\)|[\u2713\u2714\u2705]\uFE0F?)$/i.test(item)) ? listed : [part];
-  });
-}
-function readField(op, key, raw) {
-  const value = key === "goal" || key === "why" ? squash12(raw) : latest(squash12(raw));
-  if (!value || key !== "why" && EMPTY_LINE4.test(value) && key !== "reward" || key === "reward" && /^(?:(?:the )?same|unchanged|no changes?|as before)\b.{0,20}$/i.test(value))
-    return;
-  if (key === "to") {
-    op.to = clip8(unquote(value), QUEST_LIMITS.title);
-    return;
   }
-  if (key === "ungoal") {
-    (op.ungoals ??= []).push(...value.split(/\s*;\s*/).filter(Boolean).slice(0, QUEST_LIMITS.objectives).map((part) => clip8(part.replace(/\s*\d+\s*\/\s*\d+$/, ""), QUEST_LIMITS.objectiveText)));
-    return;
-  }
-  if (key === "deadline" && LIFTED.test(value)) {
-    op.lifted = true;
-    return;
-  }
-  if (key === "goal") {
-    for (const part of goalsIn(value)) {
-      const goal = parseGoal(part, moves(op));
-      if (goal && !PLACEHOLDER5.test(goal.text) && op.goals.length < QUEST_LIMITS.objectives)
-        op.goals.push(goal);
-    }
-  } else if (key === "reward") {
-    const reward = rewardOf(value);
-    if (reward)
-      op.reward = reward;
-  } else if (key === "kind") {
-    const kind = kindOf4(value);
-    if (kind)
-      op.kind = kind;
-  } else if (key === "why")
-    op.reason = clip8(value, QUEST_TRACK_LIMITS.reason);
-  else if (!UNSAID.test(value) && !/^none\.?$/i.test(value) && !PLACEHOLDER5.test(value))
-    op[key] = clip8(key === "deadline" ? value.replace(DUE_NOTE, "") || value : value, FIELD_MAX[key]);
-}
-function readPart(op, raw) {
-  const part = squash12(raw);
-  if (!part)
-    return;
-  const pair = /^([^:]{1,30}?)\s*:\s*(.*)$/.exec(part), key = pair ? labelOf5(pair[1]) : "";
-  if (key) {
-    readField(op, key, pair[2]);
-    return;
-  }
-  const goal = parseGoal(part, moves(op));
-  if (goal && (("current" in goal) || ("add" in goal) || ("share" in goal) || goal.done || goal.open || ("count" in goal) && !("rest" in goal))) {
-    if (op.goals.length < QUEST_LIMITS.objectives)
-      op.goals.push(goal);
-  } else if (op.op === "offered" || op.op === "accepted")
-    op.description ||= clip8(part, FIELD_MAX.description);
-  else
-    op.reason ||= clip8(part, QUEST_TRACK_LIMITS.reason);
-}
-var PART2 = /^(?:(?!(?:day|night|reply|message|turn|at|by|on|in|around|about)\b)[\p{L}.]{1,14}\s*)?(?:#|n[\u00B0\u00BAo]\.?)?\s*(?:\d{1,3}|[ivx]{1,5})$|^(?:part|act|chapter|book|volume|phase|stage|round)\s+[\p{L}\d]+$|^\u7B2C?[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\d]{1,3}[\u90E8\u7AE0\u8A71\u8BDD\u56DE\u5377\u5E55]$/iu;
-var named4 = (op, note) => PART2.test(note) || op === "offered" && !kindOf4(note) && !/[.!?,;]/.test(note) && note.split(/\s+/).length <= 4;
-var STATUS_AFTER = /^([^|]{2,140}?)\s*(?::|\||\u2013|\u2014|\s-\s|\u2192|->)\s*(accepted|completed|failed|abandoned|declined|in progress|progress|updated)\b\s*[:.]?\s*(.*)$/i;
-var FIELD_NAMES3 = "(?:from|giver|given by|goals?|objectives?|rewards?|where|location|due|deadline|type|about|why|reason|status)";
-function withVerb(line) {
-  if (VERB3.test(line))
-    return { line };
-  const kind = KIND_VERB.exec(line);
-  if (kind)
-    return { line: `${kind[2]} ${/^(?:bounty|mission)$/i.test(kind[1]) ? "quest" : /^favou?r$/i.test(kind[1]) ? "task" : kind[1]}: ${kind[3]}` };
-  const listed = LISTED.exec(line);
-  if (listed)
-    return { line: `${listed[2] ?? listed[3]}: ${listed[1]}${listed[4] ? ` | From: ${listed[4]}` : ""}${listed[5] ? ` | ${listed[5]}` : ""}` };
-  const only = KIND_ONLY.exec(line);
-  if (only && (only[2].includes("|") || !/\d\s*\/\s*\d+\s*$/.test(only[2])) && !labelOf5(line.split(":")[0]))
-    return { line: `offered: ${only[2]}`, kind: kindOf4(only[1]), loose: true };
-  if (/^[^:|]{2,140}\|\s*[^:|]{1,30}:/.test(line) && !labelOf5(line.split("|")[0]))
-    return { line: `offered: ${line}`, loose: true };
-  if (/^[^:|]{2,140}:\s*[^:|]*\d\s*\/\s*\d+/.test(line) && !labelOf5(line.split(":")[0]))
-    return { line: `progress: ${line}` };
-  return { line };
-}
-function questOps(body, dropped, echo = false) {
-  const ops = [];
-  for (const raw of plainWidth(unmark2(body)).replace(/\r\n?/g, `
-`).split(`
-`)) {
-    const plain = squash12(plainRow(raw)).replace(new RegExp(`\\s+[\u2013\u2014-]\\s+(?=${FIELD_NAMES3}\\s*:)`, "gi"), " | ");
-    if (!plain || EMPTY_LINE4.test(plain))
-      continue;
-    const { line, kind: lineKind, loose } = echo ? { line: plain } : withVerb(plain);
-    const after = VERB3.test(line) ? null : STATUS_AFTER.exec(line), match = VERB3.exec(after && !labelOf5(after[1]) ? `${after[2]}: ${after[1]} ${after[3]}` : line);
-    if (!match) {
-      const pair = /^([^:|]{1,30}?)\s*:\s*(.*)$/.exec(line);
-      if (ops.length && pair && labelOf5(pair[1])) {
-        for (const part of line.split("|"))
-          readPart(ops.at(-1), part);
-        continue;
-      }
-      const goal = ops.length && /^(?:\[\s*[xX\u2713\u2714]?\s*\]|[\u2611\u2705\u2713\u2714\u2610\u2B1C])/u.test(line) ? parseGoal(line, moves(ops.at(-1))) : null;
-      if (goal && ops.at(-1).goals.length < QUEST_LIMITS.objectives) {
-        ops.at(-1).goals.push(goal);
-        continue;
-      }
-      dropped.count++;
-      continue;
-    }
-    const op = { op: VERBS5[match[1].toLowerCase()], title: "", goals: [], reason: "" };
-    if (match[2])
-      op.kind = kindOf4(match[2]) || undefined;
-    if (lineKind)
-      op.kind = lineKind;
-    if (loose)
-      op.loose = true;
-    const parts = match[3].split("|");
-    let head = squash12(parts.shift());
-    if (EMPTY_LINE4.test(head))
-      continue;
-    const within = KIND_ONLY.exec(head);
-    if (within) {
-      op.kind ??= kindOf4(within[1]) || undefined;
-      head = squash12(within[2]);
-    }
-    if (op.op === "updated") {
-      const steps = head.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>|\brenamed (?:to|as)\b)\s*/i).filter(Boolean);
-      if (steps.length === 2) {
-        head = steps[0];
-        op.to = clip8(unquote(steps[1]), QUEST_LIMITS.title);
-      }
-    }
-    const reason = /^(.+?)\s*\(([^()]*)\)\s*\.?$/.exec(head);
-    if (reason && !/^\d[\d,]*\s*\/\s*\d/.test(reason[2]) && !named4(op.op, squash12(reason[2]))) {
-      head = squash12(reason[1]);
-      op.reason = clip8(reason[2], QUEST_TRACK_LIMITS.reason);
-    }
-    if (op.op === "progress" || op.op === "updated" || loose) {
-      const counted = /^(.{2,140}?)(?:\s*[:\u2013\u2014]\s*(.*?))?[\s(]+(\d[\d,]*\s*\/\s*\d[\d,]*)\)?$/.exec(head);
-      if (counted) {
-        const goal = parseGoal(`${counted[2] ?? ""} ${counted[3]}`);
-        if (goal) {
-          op.goals.push(goal);
-          head = squash12(counted[1]);
-        }
-      }
-    }
-    op.title = clip8(unquote(head), QUEST_LIMITS.title);
-    for (const part of parts)
-      readPart(op, part);
-    if (!op.title || PLACEHOLDER5.test(op.title) || !/\p{L}/u.test(op.title)) {
-      dropped.count++;
-      continue;
-    }
-    if (op.op === "offered" && /\b(?:accepted|active|in progress|started)\b/i.test(op.status ?? ""))
-      op.op = "accepted";
-    const ended = (loose || ["updated", "progress"].includes(op.op)) && /^(?:completed|failed|abandoned|declined)\b/i.exec(op.status ?? "");
-    if (ended)
-      op.op = VERBS5[ended[0].toLowerCase()] ?? op.op;
-    delete op.status;
-    ops.push(op);
-  }
-  return ops;
-}
-function parseQuestsReply(text) {
-  const located = locateHiddenBlocks(text);
-  const found = located?.found.filter((item) => item.name === "Quests_Update") ?? [];
-  const blocks = namedBlocks(text);
-  if (!found.length && !blocks.length)
+  if (!Array.isArray(data) || data.length !== 6 || !recordId2(data[0]) || !recordId2(data[1]) || !amount(data[2]) || !amount(data[3]) || data[2] > data[3] || !position(data[4]) || !position(data[5]))
     return null;
-  for (const block of found) {
-    const dropped = { count: 0 };
-    const raw = located.source.slice(block.start, block.end);
-    const ops = questOps(block.body, dropped, /^\W*Current/i.test(raw)).slice(0, QUEST_TRACK_LIMITS.ops);
-    if (ops.length || dropped.count)
-      blocks.push({ ops, dropped: dropped.count, raw });
-  }
-  return blocks.length ? { blocks, ops: blocks.flatMap((block) => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0) } : null;
+  return { quest: data[0], objective: data[1], from: data[2], to: data[3], index: data[4], swipe: data[5] };
 }
-var questsReplyKey = (message, raw) => replyKey("q", message, raw);
-function questsReplyEntries(message, parsed, index) {
-  const seen = new Map;
-  return (parsed?.blocks || []).map((block) => {
-    const n = seen.get(block.raw) || 0;
-    seen.set(block.raw, n + 1);
-    return { key: questsReplyKey(message, n ? `${block.raw}#${n}` : block.raw), index, ops: block.ops, dropped: block.dropped };
-  });
-}
-function storyQuestId(seed, taken) {
-  const hash = (start) => {
-    let h = start >>> 0;
-    for (let i = 0;i < seed.length; i++) {
-      h ^= seed.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
-  };
-  const base = `q_s${hash(2166136261)}${hash(2538058380)}`;
-  let id = base;
-  for (let n = 2;taken.some((quest) => quest.id === id); n++)
-    id = `${base}_${n}`;
-  return id;
-}
-var sameGiver = (quest, giver) => !giver || fold11(quest.giver.name) === fold11(giver) || overlap(keyWords(quest.giver.name), keyWords(giver)) >= 0.5;
-var COUNTING = /^(?:\d+|[ivx]+|first|second|third|fourth|fifth|sixth|next|another|again|final|last)$/;
-var numbersIn2 = (value) => keyWords(value).filter((word) => COUNTING.test(word)).sort().join(" ");
-var goalsFit = (quest, goals) => !goals.length || goals.some((goal) => {
-  const said = stems(goal.text || quest.title);
-  return [quest.title, ...quest.objectives.map((item) => item.text)].some((text) => {
-    const words = stems(text);
-    return fold11(text) === fold11(goal.text) || holds2(words, said) || holds2(said, words) || overlap(words, said) >= 0.5;
-  });
-});
-function findQuest(records, title, { define = false, taking = false, giver = "", goals = [] } = {}) {
-  const exact = records.filter((quest) => fold11(quest.title) === fold11(title));
-  if (exact.length)
-    return exact.find(isOpen2) ?? exact[0];
-  const said = keyWords(title);
-  if (!said.length)
-    return null;
-  const open = records.filter(isOpen2), holding = (quest) => {
-    const words = keyWords(quest.title);
-    return holds2(words, said) || holds2(said, words);
-  };
-  if (define)
-    return onlyOne(open.filter((quest) => sameGiver(quest, giver) && holding(quest) && numbersIn2(quest.title) === numbersIn2(title) && goalsFit(quest, goals)));
-  const number = numbersIn2(title), sameNumber = (quest) => {
-    const own = numbersIn2(quest.title);
-    return !number || own === number || !own && !taking;
-  };
-  for (const pool of [open, records.filter((quest) => !isOpen2(quest))]) {
-    const like = pool.filter(sameNumber);
-    const found = onlyOne(like.filter(holding)) ?? onlyOne(like.filter((quest) => (!taking || quest.status === "offered") && overlap(keyWords(quest.title), said) >= 0.5));
-    if (found)
-      return found;
-  }
-  return null;
-}
-function findObjective(objectives, goal) {
-  const unmet = objectives.filter((item) => item.current < item.target);
-  if (!goal.text)
-    return objectives.length === 1 ? objectives[0] : (goal.target ? onlyOne(objectives.filter((item) => item.target === goal.target)) : null) ?? onlyOne(unmet);
-  const numbered = /^(?:goal|objective|step)?\s*#?(\d{1,2})$/i.exec(goal.text);
-  if (numbered && objectives[Number(numbered[1]) - 1])
-    return objectives[Number(numbered[1]) - 1];
-  const exact = objectives.find((item) => fold11(item.text) === fold11(goal.text));
-  if (exact)
-    return exact;
-  const said = keyWords(goal.text);
-  const part = onlyOne(objectives.filter((item) => {
-    const words = keyWords(item.text);
-    return holds2(words, said) || holds2(said, words);
-  }));
-  if (part)
-    return part;
-  const scored = objectives.map((item) => ({ item, score: overlap(keyWords(item.text), said) })).sort((a, b) => b.score - a.score);
-  if (scored[0]?.score >= 0.4 && scored[0].score > (scored[1]?.score ?? 0))
-    return scored[0].item;
-  return goal.target > 1 ? onlyOne(unmet.filter((item) => item.target === goal.target)) : null;
-}
-function shareOf(objectives, { text, share, said }) {
-  if (objectives.some((item) => fold11(item.text) === fold11(said)))
-    return { text: said };
-  const listed = findObjective(objectives, { text }), target = listed && listed.target > 1 ? listed.target : 100;
-  return share === 100 ? { text, done: true } : { text, current: Math.floor(target * share / 100), target };
-}
-var goalText = (item) => item.target === 1 ? item.text : `${item.text} ${item.current}/${item.target}`;
-function projectQuests(records, replies, { absorbed = [], tail = null, playerNames = [], timeAt = null } = {}) {
-  const view = { records: normalizeQuests(Array.isArray(records) ? records : []), events: [], lastUpdate: null, dropped: 0 };
-  const list = Array.isArray(replies) ? replies : [];
-  const skip = takenIn(absorbed, list);
-  const names = (Array.isArray(playerNames) ? playerNames : []).filter((item) => typeof item === "string" && item.trim());
-  const playerWords = names.flatMap(keyWords);
-  const present = new Set(list.map((reply) => reply?.key));
-  const tailKeys = Array.isArray(tail?.keys) ? tail.keys.filter((key) => typeof key === "string") : [];
-  const replacedAt = Number.isSafeInteger(tail?.index) && tailKeys.length && !tailKeys.some((key) => present.has(key)) ? tail.index : -1;
-  const event = (kind, at, name = "") => view.events.push({ kind, at, name });
-  const dueFrom = (index) => {
-    try {
-      return typeof timeAt === "function" ? clip8(timeAt(index) || "", QUEST_LIMITS.dueFrom) : "";
-    } catch {
-      return "";
-    }
-  };
-  const giverOf = (raw) => {
-    const name = clip8(squash12(raw).replace(/\s*\((?:npc|guild|other)\)\s*$/i, ""), QUEST_LIMITS.giverName);
-    if (!name)
-      return { kind: "other", name: "Not said" };
-    if (isPlayerName(name, names) || holds2(playerWords, keyWords(name)) || /^(?:you|me|myself|self|yourself|(?:her|him|them)sel(?:f|ves)|self[- ](?:imposed|set|given|assigned)|own (?:goal|idea|initiative|choice)|your own goal|\{\{user\}\}|the player)$/i.test(name) || /\(own goal\)$/i.test(name))
-      return { kind: "other", name: OWN_GOAL };
-    if (/\(guild\)\s*$/i.test(squash12(raw)) || /\b(?:guild|company|order|association|union|syndicate|council|consortium)\b/i.test(name))
-      return { kind: "guild", name };
-    return { kind: /\b(?:board|notice|poster|letter|sign|rumou?r)\b/i.test(name) ? "other" : "npc", name };
-  };
-  const objectivesOf = (goals, title) => {
-    const made = [];
-    for (const goal of goals.length ? goals : [{ text: title }]) {
-      const text = clip8(goal.text || title, QUEST_LIMITS.objectiveText), target = goal.target || 1;
-      if (!text || made.some((item) => fold11(item.text) === fold11(text)))
-        continue;
-      made.push({ id: `g${made.length + 1}`, text, target, current: goal.done ? target : Math.min(target, goal.current ?? 0) });
-    }
-    return made;
-  };
-  const rewardFor = (reward, before, { settle = false } = {}) => {
-    if (!reward)
-      return before;
-    if (reward.mode === "none")
-      return before.mode === "specified" && before.received ? before : { mode: "none", text: "", received: false };
-    const text = reward.text || (before.mode === "specified" ? before.text : "");
-    if (!text)
-      return reward.received && settle ? { mode: "specified", text: "Reward received", received: true } : before;
-    return { mode: "specified", text: settle && before.mode === "specified" ? before.text : text, received: settle && reward.received ? true : before.mode === "specified" && before.received };
-  };
-  const eachQuest = (op) => {
-    if (typeof op?.title !== "string" || !/[;,&+]|\band\b/i.test(op.title) || view.records.some((quest) => fold11(quest.title) === fold11(op.title)))
-      return [op];
-    const parts = op.title.split(/\s*(?:[;,&+]|\band\b)\s*/i).filter(Boolean);
-    return parts.length > 1 && parts.every((part) => view.records.some((quest) => fold11(quest.title) === fold11(part))) ? parts.map((title) => ({ ...op, title })) : [op];
-  };
-  const FACTS = [["location", "location", "place"], ["deadline", "deadline", "deadline"], ["description", "description", ""], ["info", "additionalInfo", ""]];
-  for (const reply of list) {
-    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
-      continue;
-    const at = reply.index + 1;
-    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
-      view.dropped += reply.dropped;
-    let changed = false;
-    for (let op of reply.ops.flatMap(eachQuest)) {
-      if (op?.op === "named") {
-        if (typeof op.to !== "string" || isPlayerName(op.name, names) || isPlayerName(op.to, names))
-          continue;
-        for (const [n, quest] of view.records.entries())
-          if (quest.giver.kind === "npc" && fold11(quest.giver.name) === fold11(op.name))
-            view.records[n] = { ...quest, giver: { ...quest.giver, name: clip8(op.to, QUEST_LIMITS.giverName) } };
-        continue;
-      }
-      if (!op || typeof op.title !== "string" || !op.title)
-        continue;
-      if (reply.index === replacedAt && (op.op === "progress" || op.op === "ready")) {
-        event("replaced", at);
-        continue;
-      }
-      let goals = Array.isArray(op.goals) ? op.goals : [];
-      const known = op.loose ? findQuest(view.records, op.title, { giver: op.giver }) : null;
-      if (known && isOpen2(known) && op.op === "offered") {
-        goals = goals.filter((goal) => goal.current > 0 || goal.add || goal.done || "share" in goal || "count" in goal);
-        if (!goals.length)
-          continue;
-        op = { ...op, op: "progress" };
-      }
-      if (op.op === "ready") {
-        goals = [{ all: true }];
-        op = { ...op, op: "progress" };
-      }
-      const defines = op.op === "offered" || op.op === "accepted";
-      const complete = goals.length > 0 || !!op.giver, request = complete || !!(op.description || op.reward || op.location || op.deadline);
-      const whole = op.reason && view.records.find((quest) => fold11(quest.title) === fold11(`${op.title} (${op.reason})`))?.title;
-      if (whole)
-        op = { ...op, title: whole, reason: "" };
-      let quest = findQuest(view.records, op.title, { define: op.op === "offered" || op.op === "accepted" && request, taking: op.op === "accepted", giver: op.giver, goals });
-      if (quest && !isOpen2(quest) && defines) {
-        if (complete)
-          quest = null;
-        else if (quest.status === "completed") {
-          view.dropped++;
-          continue;
-        }
-      }
-      const lines = [];
-      let next = null, reworded = false;
-      if (!quest) {
-        if (!defines) {
-          view.dropped++;
-          event("unknown", at, op.title);
-          continue;
-        }
-        if (view.records.length >= QUEST_LIMITS.records) {
-          const ended = (quest) => quest.log.reduce((last, entry) => Math.max(last, entry.at ?? 0), 0);
-          const oldest = view.records.filter((quest) => quest.id.startsWith("q_s") && ["completed", "failed", "abandoned"].includes(quest.status)).sort((a, b) => ended(a) - ended(b))[0];
-          if (!oldest) {
-            event("full", at, op.title);
-            continue;
-          }
-          view.records.splice(view.records.indexOf(oldest), 1);
-        }
-        const giver = giverOf(op.giver);
-        const kind = op.kind || (giver.kind === "guild" ? "quest" : "task");
-        next = {
-          id: storyQuestId(`${reply.key}|${fold11(op.title)}`, view.records),
-          kind,
-          title: op.title,
-          description: op.description || "",
-          additionalInfo: op.info || "",
-          giver,
-          location: op.location || "",
-          deadline: op.deadline || "",
-          dueFrom: op.deadline ? dueFrom(reply.index) : "",
-          status: op.op === "accepted" ? "active" : "offered",
-          objectives: objectivesOf(goals, op.title),
-          reward: rewardFor(op.reward, { mode: kind === "chore" ? "none" : "unspecified", text: "", received: false }, { settle: !!op.reward?.early }),
-          notes: "",
-          log: []
-        };
-        lines.push(op.op === "accepted" ? "Taken on" : "Offered");
-      } else {
-        const before = quest;
-        next = { ...quest, giver: { ...quest.giver }, reward: { ...quest.reward }, objectives: quest.objectives.map((item) => ({ ...item })), log: [...quest.log ?? []] };
-        const closed = !isOpen2(before), overwrite = op.op === "updated";
-        if (closed && ["progress", "updated", "offered", "failed", "abandoned", "declined", "held"].includes(op.op)) {
-          view.dropped++;
-          continue;
-        }
-        if (defines || overwrite) {
-          const filled = [];
-          for (const [key, name, said] of FACTS)
-            if (op[key] && (overwrite ? fold11(next[name]) !== fold11(op[key]) : !next[name])) {
-              next[name] = op[key];
-              if (key === "deadline")
-                next.dueFrom = dueFrom(reply.index);
-              if (said)
-                filled.push(said);
-              else
-                reworded = true;
-            }
-          if (overwrite && op.kind && op.kind !== before.kind) {
-            next.kind = op.kind;
-            filled.push("type");
-            if (op.kind === "chore" && before.reward.mode === "unspecified")
-              next.reward = { mode: "none", text: "", received: false };
-          }
-          if (op.reward && (overwrite || before.reward.mode === "unspecified" || before.kind === "chore" && before.reward.mode === "none")) {
-            const reward = rewardFor(op.reward, before.reward, { settle: op.reward.received === true });
-            if (JSON.stringify(reward) !== JSON.stringify(before.reward)) {
-              next.reward = reward;
-              filled.push("reward");
-            }
-          }
-          if (op.giver && (overwrite || before.giver.name === "Not said") && !sameGiver(before, op.giver)) {
-            next.giver = giverOf(op.giver);
-            filled.push("giver");
-          }
-          if (filled.length && overwrite)
-            lines.push(`Changed: ${filled.join(", ")}`);
-          else if (filled.length && before.status === "offered" && op.op === "offered")
-            lines.push(`Added: ${filled.join(", ")}`);
-        }
-        if (op.op === "accepted" && (before.status === "offered" || closed)) {
-          next.status = "active";
-          lines.unshift(closed ? "Taken up again" : "Taken on");
-        }
-        if (op.op === "progress" && before.status === "offered") {
-          next.status = "active";
-          lines.push("Taken on");
-        }
-        if (["progress", "updated", "accepted", "completed"].includes(op.op)) {
-          if (goals.some((goal) => goal.all)) {
-            for (const item of next.objectives)
-              if (item.current < item.target) {
-                item.current = item.target;
-                lines.push(item.target === 1 ? `Done: ${item.text}` : goalText(item));
-              }
-          }
-          for (let goal of goals) {
-            if (goal.all || goal.open)
-              continue;
-            if ("share" in goal)
-              goal = shareOf(next.objectives, goal);
-            let item = findObjective(next.objectives, goal);
-            if ("count" in goal) {
-              const listed = item ?? findObjective(next.objectives, { text: goal.rest ?? goal.text });
-              if (listed && listed.target > 1) {
-                item = listed;
-                goal = { text: item.text, current: goal.count };
-              } else if (!item && !("rest" in goal))
-                goal = { text: goal.said };
-            }
-            const renamed = overwrite && item && goal.text && fold11(goal.text) !== fold11(item.text) && !holds2(keyWords(item.text), keyWords(goal.text)) && !/^(?:goal|objective|step)?\s*#?\d{1,2}$/i.test(goal.text);
-            if (renamed && goals.some((other) => other !== goal && fold11(other.text ?? "") === fold11(item.text)))
-              item = null;
-            else if (renamed)
-              item.text = goal.text;
-            if (!item) {
-              if (goal.text && next.objectives.length < QUEST_LIMITS.objectives && op.op !== "completed") {
-                let n = next.objectives.length + 1;
-                while (next.objectives.some((other) => other.id === `g${n}`))
-                  n++;
-                const added = { id: `g${n}`, text: goal.text, target: goal.target || 1, current: 0 };
-                added.current = goal.done ? added.target : Math.min(added.target, goal.current ?? 0);
-                next.objectives.push(added);
-                lines.push(`New goal: ${goalText(added)}`);
-              } else if (op.op !== "completed")
-                view.dropped++;
-              continue;
-            }
-            const was = item.current, target = item.target;
-            if (goal.target && goal.target !== item.target && (overwrite || item.target === 1))
-              item.target = goal.target;
-            const plain = op.op === "progress" && goal.current === undefined && !goal.add && item.target === 1;
-            const to = goal.done || plain ? item.target : goal.add ? item.current + goal.add : goal.current ?? item.current;
-            const least = overwrite || op.op === "progress" && op.reason ? 0 : was;
-            item.current = Math.max(Math.min(least, item.target), Math.min(item.target, to));
-            if (renamed)
-              lines.push(`Goal now: ${goalText(item)}`);
-            else if (item.current !== was || item.target !== target)
-              lines.push(item.target === 1 ? `${item.current ? "Done" : "Not done after all"}: ${item.text}` : goalText(item));
-          }
-        }
-        if (overwrite && op.to && fold11(op.to) !== fold11(next.title) && !view.records.some((quest) => quest.id !== next.id && fold11(quest.title) === fold11(op.to))) {
-          lines.push(`Now called: ${op.to}`);
-          next.title = op.to;
-        }
-        if (overwrite && op.lifted && next.deadline) {
-          next.deadline = "";
-          next.dueFrom = "";
-          lines.push("No deadline any more");
-        }
-        for (const text of overwrite ? op.ungoals ?? [] : []) {
-          const item = next.objectives.length > 1 ? findObjective(next.objectives, { text }) : null;
-          if (item) {
-            next.objectives = next.objectives.filter((other) => other !== item);
-            lines.push(`Goal dropped: ${item.text}`);
-          }
-        }
-        const latestLog = (before.log ?? []).slice(-3);
-        if (op.op === "held") {
-          if (latestLog.at(-1)?.text !== "On hold")
-            lines.push("On hold");
-        } else if (!lines.length && !goals.length && op.reason && op.op === "progress" && !latestLog.some((entry) => entry.reason === op.reason))
-          lines.push("In progress");
-        if (op.op === "completed") {
-          next.objectives = next.objectives.map((item) => ({ ...item, current: item.target }));
-          if (before.status !== "completed") {
-            next.status = "completed";
-            lines.length = 0;
-            lines.push("Completed");
-          }
-          const reward = rewardFor(op.reward, before.reward, { settle: true });
-          if (reward.received && !before.reward.received)
-            lines.push("Reward received");
-          next.reward = reward;
-        } else if (op.op === "rewarded") {
-          const reward = rewardFor({ text: op.reward?.text || "", received: true }, before.reward, { settle: true });
-          if (reward.received && !before.reward.received) {
-            next.reward = reward;
-            lines.push("Reward received");
-          }
-        } else if (op.op === "failed") {
-          next.status = "failed";
-          lines.push("Failed");
-        } else if (op.op === "abandoned" || op.op === "declined") {
-          next.status = "abandoned";
-          lines.push(op.op === "declined" || before.status === "offered" ? "Turned down" : "Given up");
-        }
-        if (!lines.length) {
-          const [clean] = reworded ? normalizeQuests([next]) : [];
-          if (clean)
-            view.records = view.records.map((item) => item.id === clean.id ? clean : item);
-          continue;
-        }
-      }
-      const same = next.log.at(-1)?.at === at ? next.log.at(-1) : null;
-      const said = [same?.reason, op.reason].filter(Boolean).map(squash12), reason = said.join(/[.!?\u2026]$/.test(said[0] ?? "") ? " " : "; ");
-      const entry = { at, text: clip8([same?.text, ...lines].filter(Boolean).join(". "), QUEST_LIMITS.logText), ...reason ? { reason: clip8(reason, QUEST_LIMITS.logText) } : {} };
-      next.log = [...same ? next.log.slice(0, -1) : next.log, entry].slice(-QUEST_LIMITS.log);
-      const [clean] = normalizeQuests([next]);
-      if (!clean) {
-        view.dropped++;
-        continue;
-      }
-      view.records = [clean, ...view.records.filter((item) => item.id !== clean.id)];
-      changed = true;
-    }
-    if (changed)
-      view.lastUpdate = at;
-  }
-  if (view.lastUpdate === null)
-    view.lastUpdate = view.records.flatMap((quest) => quest.log ?? []).reduce((last, entry) => Math.max(last, entry.at), 0) || null;
-  return view;
-}
-var stems = (value) => [...new Set(keyWords(value).map((word) => word.replace(/(?<=\p{L}{3})(?:ing|ed|es|s|e)$/u, "")))];
-function dueOf(quest, now) {
-  const due = quest.deadline && now && isOpen2(quest) ? seedDue({ when: quest.deadline, plantedTime: quest.dueFrom }) : null, stands = dueStands(due, due && pointOf(now));
-  return stands.left === null ? null : { ...stands, exact: due.exact, day: dayName(due.from, due.days), clock: due.minutes === null ? "" : formatClock(due.minutes) };
-}
-var daysText = (count) => `${count} ${count === 1 ? "day" : "days"}`;
-function dueNote(quest, now) {
-  const due = dueOf(quest, now), notes = [quest.dueFrom ? `said on ${quest.dueFrom}` : ""], at = due?.clock && `, ${due.clock}`;
-  if (due?.passed)
-    notes.push(`its time has passed: it was due by ${due.day || "then"}${at}${due.left < 0 ? `, ${daysText(-due.left)} ago` : ""}`);
-  else if (due?.night)
-    notes.push("due now, in this night");
-  else if (due?.left === 0)
-    notes.push(`due today${due.clock && `${due.exact ? " at" : " by"} ${due.clock}`}${due.minutes === null ? "" : `, in ${spanText(due.minutes)}`}`);
-  else if (due)
-    notes.push(`${due.day ? `due by ${due.day}${at}, ` : ""}${daysText(due.left)} left`);
-  const said = notes.filter(Boolean).join("; ");
-  return `Due: ${squash12(quest.deadline)}${said ? ` (${said})` : ""}`;
-}
-var STATUS_TEXT = { offered: "offered, not accepted yet", active: "in progress", ready: "goals met, not reported or handed in yet" };
-function questLines(quest, who, now) {
-  const own = quest.giver.name === OWN_GOAL;
-  const facts = [
-    quest.reward.mode === "specified" ? `Reward: ${squash12(quest.reward.text)}${quest.reward.received ? " (received)" : ""}` : quest.reward.mode === "none" ? "Reward: none" : "",
-    quest.location ? `Where: ${squash12(quest.location)}` : "",
-    quest.deadline ? dueNote(quest, now) : ""
-  ].filter(Boolean);
-  const about = clip8([quest.description, quest.additionalInfo].filter(Boolean).join(" "), 260);
-  return [
-    `- ${squash12(quest.title)} [${STATUS_TEXT[quest.status]}${quest.kind === "chore" ? ", chore" : ""}]${own ? ` ${who}'s own goal` : ` from ${squash12(quest.giver.name)}`}`,
-    `  Goals: ${quest.objectives.map((item) => `${squash12(item.text)} ${item.current}/${item.target}`).join("; ")}`,
-    facts.length ? `  ${facts.join(" | ")}` : "",
-    about ? `  About: ${about}` : ""
-  ].filter(Boolean).join(`
-`);
-}
-function questsPrompt(view, { user = "", bonds = false, now = "" } = {}) {
-  const who = squash12(user) || "{{user}}", records = view?.records || [];
-  const open = records.filter(isOpen2).sort((a, b) => Number(a.status === "offered") - Number(b.status === "offered")), closed = records.filter((quest) => !isOpen2(quest));
-  const out = [`Quest journal: what ${who} has been asked to do, has taken on or has promised, carried between replies.`, "<Current_Quests>"];
-  let used = 0, short = 0;
-  for (const [index, quest] of open.entries()) {
-    const full = questLines(quest, who, now);
-    if (index < QUEST_TRACK_LIMITS.full && used + full.length < QUEST_TRACK_LIMITS.prompt) {
-      out.push(full);
-      used += full.length;
-    } else if (short < 40) {
-      out.push(`- ${squash12(quest.title)} [${STATUS_TEXT[quest.status]}]`);
-      short++;
-    }
-  }
-  if (!open.length)
-    out.push(`(Nothing open.${records.length ? "" : ` If ${who} already has an open request, promise or goal from earlier in the story, record it now, with its progress so far.`})`);
-  if (closed.length)
-    out.push(`Closed: ${closed.slice(0, QUEST_TRACK_LIMITS.closed).map((quest) => `${squash12(quest.title)} (${quest.status})`).join("; ")}`);
-  out.push("</Current_Quests>", "How the journal works:", `- Every reply, check: did someone ask ${who} for something, did ${who} agree to it or turn it down, and did anything move, finish or fail? If so, report it.`, `- An entry is anything ${who} is asked to do, promises or sets out to do that takes more than this one reply: a guild job, a favour, an errand, a search, a plan. Not a passing remark, and not something already over within this reply.`, `- Offered: someone asks, or a job is posted, and ${who} has not agreed yet. Accepted: ${who}'s own words or actions took it on. Never accept anything for ${who}.`, "- Type: Quest for a real job or mission, Task for an errand, favour, promise or goal, Chore for everyday help such as cleaning, laundry, cooking or carrying. Chores, and many tasks, come with no reward: leave Reward out then, and never write thanks, trust or goodwill as one.", '- Goals are short and can be checked off, each with a count: "Goblins defeated 0/5", or 0/1 for a single thing. Progress gives the new total, only as far as the story showed.', "- Updated: only when the terms themselves change, not when they are repeated.", "- Write only what was said: never invent a reward, a deadline or a place. One entry per request: use a listed title exactly as written, and never list the same request twice.", `- When every goal is met but someone still has to hear of it, only report the goals. Completed: it is over and nothing is left to report. Failed: it can no longer be done, or its time ran out and that ends it. Abandoned: ${who} gives it up or turns it down.`, ...bonds ? [`- What ${who} does for someone, or lets slide, can change how that person feels. When something asked for is completed, failed or dropped, consider the person who asked and report what moved in Bonds_Update as well, naming what was done in the reason. A chore done properly is worth about +1, more only for real effort, risk or a kept promise that mattered; letting someone down costs. A polite no usually costs nothing.`] : [], "- The people in the story remember what they asked for. Let an open quest come up when one of them would naturally mention it, never as a reminder to the player.", `When the journal changes in this reply, report it ${BLOCK_PLACEMENT}, one line for each change:`, "<!--", "<Quests_Update>", "Offered: Title | Type: Quest, Task or Chore | From: who asks | Goal: what to do 0/1 | Reward: what was promised | Where: place | Due: when | About: the request in one sentence", `Accepted: Title (how ${who} agreed)`, "Progress: Title | Goal: the goal as listed 3/5 | Why: what happened", "Updated: Title | Reward: the new terms | Why: what changed it", "Completed: Title | Reward: received | Why: how it ended", "Failed: Title (why)", "Abandoned: Title (why)", "</Quests_Update>", "-->", `Something ${who} takes on right away starts with Accepted and carries the same fields as Offered. About says what was asked, never how far it got. Leave out fields nobody mentioned, and leave Quests_Update out when the journal did not change.`);
-  return out.join(`
-`);
-}
-var questsTracked = (values) => !!values && Array.isArray(values["blockStack.order"]) && values["blockStack.order"].includes("quests") && values["questState.tracking"] !== false;
-var fetched2 = null;
-var memo2 = null;
-function questsHost(state) {
-  if (!state?.nativeMode || !state.host)
-    return { replies: [], user: "", times: {} };
-  if (fetched2?.host !== state.host) {
-    let read = null;
-    try {
-      read = state.host.quests ?? null;
-    } catch {
-      read = null;
-    }
-    fetched2 = { host: state.host, known: Array.isArray(read?.replies), replies: Array.isArray(read?.replies) ? read.replies : [], user: typeof read?.user === "string" ? read.user.trim() : "", times: read?.times && typeof read.times === "object" ? read.times : {} };
-    queueMicrotask(() => {
-      fetched2 = null;
-    });
-  }
-  return fetched2;
-}
-var openAskers = (records) => records.filter((quest) => ["offered", "active", "ready"].includes(quest.status)).map((quest) => quest.giver.name);
-var questsTold = (state, replies) => questsTracked(state?.values) && questsHost(state).known ? replies : null;
-function countQuests(values, replies, told, user, times) {
-  const v = sinceLast(values, "questState", told);
-  return projectQuests(v["questState.records"], replies, { absorbed: v["questState.absorbed"], playerNames: user ? [user] : [], tail: { index: v["questState.tailIndex"], keys: v["questState.tailKeys"] }, timeAt: (index) => times[index] });
-}
-function questsProjection(state) {
-  const v = state?.values || {}, { replies, user, times } = questsHost(state), used = questsTracked(state?.values) ? replies : [];
-  const parts = [v["questState.before"], v["questState.records"], v["questState.absorbed"], v["questState.tailIndex"], v["questState.tailKeys"], used.length ? used : null, user];
-  if (memo2 && memo2.parts.every((part, index) => part === parts[index]))
-    return memo2.view;
-  const view = countQuests(v, used, questsTold(state, used), user, times);
-  memo2 = { parts, view };
-  return view;
-}
-function takeIn(state) {
-  const { replies, user, times } = questsHost(state), v = state?.values;
-  if (!questsTracked(v))
-    return;
-  Object.assign(v, takeReplies(v, "questState", questsTold(state, replies), (list) => ({ "questState.records": countQuests(v, list, list, user, times).records }), QUESTS_ABSORBED_MAX));
-}
-setQuestProjector({ read: (state) => questsHost(state).replies.length || state?.values?.["questState.before"] ? questsProjection(state).records : null, takeIn });
-
-// upstream/ui/reputation-model.js
-var metadata4 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
-var RECORD_KINDS = metadata4([
-  { id: "deed", label: "Known deed" },
-  { id: "rumor", label: "Rumor" },
-  { id: "news", label: "News" },
-  { id: "bounty", label: "Bounty notice" },
-  { id: "profile", label: "Public connection" }
-]);
-var SOURCE_KINDS = metadata4([
-  { id: "witness", label: "Identified witness" },
-  { id: "evidence", label: "Verified evidence" },
-  { id: "official", label: "Official record" },
-  { id: "hearsay", label: "Hearsay" },
-  { id: "self", label: "Player claim" }
-]);
-var CHANNELS = metadata4([
-  { id: "word_of_mouth", label: "Word of mouth" },
-  { id: "notice", label: "Public notice" },
-  { id: "press", label: "News report" },
-  { id: "broadcast", label: "Broadcast" },
-  { id: "organization", label: "Organization record" }
-]);
-var REPUTATION_LIMITS = Object.freeze({
-  audiences: 24,
-  records: 240,
-  id: 80,
-  name: 80,
-  title: 140,
-  summary: 1600,
-  storyDate: 80,
-  description: 400,
-  sourceDetail: 1200,
-  currency: 40,
-  issuer: 120,
-  jurisdiction: 120,
-  terms: 600,
-  bountyAmount: 1e9,
-  totalChars: 1e6,
-  log: 8
-});
-var own5 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var isRecord12 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-var reserved3 = new Set(["__proto__", "prototype", "constructor"]);
-var validId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reserved3.has(value);
-var recordKinds = new Set(RECORD_KINDS.map((item) => item.id));
-var sourceKinds = new Set(SOURCE_KINDS.map((item) => item.id));
-var channels = new Set(CHANNELS.map((item) => item.id));
-var credibleSources = new Set(["witness", "evidence", "official"]);
-var certainties = new Set(["confirmed", "unverified", "disputed", "debunked"]);
-var impacts = new Set(["positive", "negative", "mixed", "neutral"]);
-var weights = Object.freeze({ minor: 4, notable: 12, major: 25 });
-var significances = new Set(Object.keys(weights));
-function reject3(message, strict) {
-  if (strict)
-    throw new TypeError(message);
-  return null;
-}
-function text9(value, max, path, strict, required = false) {
-  if (typeof value !== "string")
-    return reject3(`${path} must be text.`, strict);
-  const cleaned = value.trim();
-  if (required && !cleaned)
-    return reject3(`${path} cannot be empty.`, strict);
-  if (cleaned.length > max)
-    return reject3(`${path} is limited to ${max} characters.`, strict);
-  return cleaned;
-}
-function list6(value, limit, path, strict) {
-  if (!Array.isArray(value)) {
-    reject3(`${path} must be a list.`, strict);
+function normalizeStoryApprovals(value, { strict = false } = {}) {
+  if (!Array.isArray(value) || value.length > limit) {
+    if (strict)
+      throw new TypeError("Invalid number of approved reply changes.");
     return [];
   }
-  if (value.length > limit)
-    reject3(`${path} is limited to ${limit} entries.`, strict);
-  return value.slice(0, limit);
-}
-function id(value, path, strict) {
-  return validId2(value) ? value : reject3(`${path} needs a safe, nonempty identifier.`, strict);
-}
-function enumValue(value, choices, path, strict) {
-  return choices.has(value) ? value : reject3(`${path} needs one of the supported options.`, strict);
-}
-function normalizeReputationAudiences(value, { strict = false } = {}) {
-  const result = [], ids = new Set;
-  for (const [index, item] of list6(value, REPUTATION_LIMITS.audiences, "Reputation audiences", strict).entries()) {
-    const path = `Audience ${index + 1}`;
-    if (!isRecord12(item)) {
-      reject3(`${path} must be a record.`, strict);
+  const result = [];
+  for (const item of value) {
+    if (!id(item?.sourceId) || !revision(item.revision) || !["quest", "body"].includes(item.kind) || !["field", "value", "baseline"].every((name) => typeof item[name] === "string" && item[name].length > 0 && item[name].length <= 1000)) {
+      if (strict)
+        throw new TypeError("Invalid approved reply change.");
       continue;
     }
-    const recordId = id(item.id, `${path} ID`, strict);
-    if (recordId && ids.has(recordId)) {
-      reject3("Each reputation audience needs a unique ID.", strict);
+    if (result.some((a) => same4(a, item)))
       continue;
+    const approval = Object.fromEntries(properties.map((name) => [name, item[name]]));
+    if (Object.prototype.hasOwnProperty.call(item, "applied")) {
+      if (item.kind === "quest" && parseApplied(item.applied))
+        approval.applied = item.applied;
+      else if (strict)
+        throw new TypeError("Invalid saved reply progress.");
     }
-    const name = text9(item.name, REPUTATION_LIMITS.name, `${path} name`, strict, true);
-    const kind = enumValue(item.kind, new Set(["place", "faction", "circle"]), `${path} kind`, strict);
-    const description = text9(own5(item, "description") ? item.description : "", REPUTATION_LIMITS.description, `${path} description`, strict);
-    if (!recordId || name === null || !kind || description === null)
-      continue;
-    result.push(withAlso({ id: recordId, name, kind, description }, item.also, REPUTATION_LIMITS.name));
-    ids.add(recordId);
+    result.push(approval);
   }
   return result;
 }
-function normalizeSource(source, strict) {
-  if (!isRecord12(source))
-    return reject3("Add a public source before saving this update.", strict);
-  const kind = enumValue(source.kind, sourceKinds, "Source type", strict);
-  const name = text9(source.name, REPUTATION_LIMITS.name, "Source name", strict, true);
-  const detail = text9(source.detail, REPUTATION_LIMITS.sourceDetail, "Source account or evidence", strict, true);
-  const channel = enumValue(source.channel, channels, "How the information spread", strict);
-  if (!kind || name === null || detail === null || !channel)
-    return null;
-  return { kind, name, detail, channel };
-}
-function normalizeBounty(value, strict) {
-  if (!isRecord12(value))
-    return reject3("Add the bounty notice details.", strict);
-  const amount = value.amount;
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > REPUTATION_LIMITS.bountyAmount)
-    return reject3("Bounty amount must be a finite number from 0 to 1,000,000,000.", strict);
-  const currency = text9(value.currency, REPUTATION_LIMITS.currency, "Bounty currency", strict, true);
-  const issuer = text9(value.issuer, REPUTATION_LIMITS.issuer, "Bounty issuer", strict, true);
-  const jurisdiction = text9(value.jurisdiction, REPUTATION_LIMITS.jurisdiction, "Bounty jurisdiction", strict, true);
-  const terms = text9(value.terms, REPUTATION_LIMITS.terms, "Bounty terms", strict, true);
-  const status = enumValue(value.status, new Set(["active", "paid", "withdrawn", "expired"]), "Bounty status", strict);
-  if ([currency, issuer, jurisdiction, terms, status].some((item) => item === null))
-    return null;
-  return { amount, currency, issuer, jurisdiction, terms, status };
-}
-function normalizeProfile2(value, strict) {
-  if (!isRecord12(value))
-    return reject3("Add the public occupation, family or connection details.", strict);
-  const type = enumValue(value.type, new Set(["occupation", "family", "connection"]), "Public connection type", strict);
-  const name = text9(value.name, REPUTATION_LIMITS.name, "Public connection name", strict, true);
-  const relation = text9(value.relation, 240, "Public connection or role", strict, true);
-  if (!type || name === null || relation === null)
-    return null;
-  return { type, name, relation };
-}
-function normalizeRecord(item, audiences, strict) {
-  if (!isRecord12(item))
-    return reject3("Each reputation update must be a record.", strict);
-  const recordId = id(item.id, "Reputation update ID", strict);
-  const eventId = id(own5(item, "eventId") ? item.eventId : item.id, "Underlying event ID", strict);
-  const kind = enumValue(item.kind, recordKinds, "Update type", strict);
-  if (!recordId || !eventId || !kind)
-    return null;
-  if (item.reported !== true)
-    return reject3("Unshared events cannot appear in public reputation. Add an established reporting path first.", strict);
-  const recipientIds = [], recipients = new Set;
-  for (const value of list6(item.audienceIds, REPUTATION_LIMITS.audiences, "Who received this information", strict)) {
-    const audienceId = id(value, "Recipient audience ID", strict);
-    if (!audienceId || !audiences.has(audienceId)) {
-      reject3("Every recipient must be an existing audience.", strict);
-      return null;
-    }
-    if (!recipients.has(audienceId)) {
-      recipients.add(audienceId);
-      recipientIds.push(audienceId);
-    }
-  }
-  if (!recipientIds.length)
-    return reject3("Choose at least one audience that actually received this information.", strict);
-  const source = normalizeSource(item.source, strict);
-  const attribution = enumValue(item.attribution, new Set(["identified", "alleged"]), "Player attribution", strict);
-  const certainty = enumValue(item.certainty, certainties, "Knowledge certainty", strict);
-  if (!source || !attribution || !certainty)
-    return null;
-  if (certainty === "confirmed" && (attribution !== "identified" || !credibleSources.has(source.kind)))
-    return reject3("Confirmed knowledge needs identified attribution and a witness, evidence or official source. Keep hearsay and self-claims unverified.", strict);
-  if (kind === "deed" && (certainty !== "confirmed" || attribution !== "identified"))
-    return reject3("Known deeds need confirmed public attribution. Record uncertain allegations as rumors or news.", strict);
-  if (kind === "rumor" && certainty === "confirmed")
-    return reject3("Rumors remain unverified, disputed or debunked. Record verified developments as a public deed or news update.", strict);
-  if (kind === "profile" && (certainty !== "confirmed" || attribution !== "identified"))
-    return reject3("Public occupation, family and connections need confirmed attribution. Unverified ties belong in rumors.", strict);
-  if (kind === "bounty" && certainty === "confirmed" && source.kind !== "official")
-    return reject3("A confirmed bounty notice needs an official source. This confirms the notice, not guilt.", strict);
-  const title = text9(item.title, REPUTATION_LIMITS.title, "Update title", strict, true);
-  const summary = text9(own5(item, "summary") ? item.summary : "", REPUTATION_LIMITS.summary, "Update summary", strict);
-  const storyDate = text9(own5(item, "storyDate") ? item.storyDate : "", REPUTATION_LIMITS.storyDate, "Story date", strict);
-  const impact = enumValue(item.impact, impacts, "Audience reaction", strict);
-  const significance = enumValue(item.significance, significances, "Update significance", strict);
-  if ([title, summary, storyDate, impact, significance].some((value) => value === null))
-    return null;
-  const result = { id: recordId, eventId, kind, title, summary, storyDate, audienceIds: recipientIds, reported: true, attribution, certainty, impact, significance, source };
-  if (kind === "bounty") {
-    const bounty = normalizeBounty(item.bounty, strict);
-    if (!bounty)
-      return null;
-    result.bounty = bounty;
-  }
-  if (kind === "profile") {
-    const profile = normalizeProfile2(item.profile, strict);
-    if (!profile)
-      return null;
-    result.profile = profile;
-  }
-  if (item.by === "story")
-    result.by = "story";
-  if (isPlace(item.at) && item.at !== 0)
-    result.at = item.at;
-  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord12(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...isPlace(entry.at) && entry.at !== 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
-  if (log.length)
-    result.log = log;
-  return result;
-}
-var identityText = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
-function recordLabel(item, index) {
-  const title = isRecord12(item) && typeof item.title === "string" ? item.title.trim().slice(0, 60) : "";
-  return `Fame & Infamy update ${index + 1}${title ? ` (${title})` : ""}`;
-}
-function normalizeReputationRecords(value, audiences, { strict = false, labelErrors = false } = {}) {
-  const knownAudiences = new Set(normalizeReputationAudiences(audiences, { strict }).map((item) => item.id));
-  const result = [], ids = new Set, publicEvents = new Set;
-  let totalChars = 2;
-  for (const [index, item] of list6(value, REPUTATION_LIMITS.records, "Public reputation updates", strict).entries()) {
-    let record;
-    try {
-      record = normalizeRecord(item, knownAudiences, strict);
-    } catch (error) {
-      if (labelErrors)
-        throw new TypeError(`${recordLabel(item, index)}: ${error.message}`);
-      throw error;
-    }
-    if (!record)
-      continue;
-    const fail = (message) => reject3(labelErrors ? `${recordLabel(item, index)}: ${message}` : message, strict);
-    if (ids.has(record.id)) {
-      fail("Each public update needs a unique ID.");
-      continue;
-    }
-    const eventKeys = record.kind === "deed" ? record.audienceIds.map((audience) => JSON.stringify(["deed", record.eventId, audience])) : record.kind === "bounty" ? record.audienceIds.map((audience) => JSON.stringify(["bounty", record.eventId, identityText(record.bounty.issuer), identityText(record.bounty.jurisdiction), identityText(record.bounty.currency), audience])) : [];
-    if (eventKeys.some((key) => publicEvents.has(key))) {
-      fail(record.kind === "bounty" ? "This audience already has that bounty notice. Edit its existing notice instead of counting a repeated report twice." : "This audience already has a deed from that event. Edit its existing update instead of counting it twice.");
-      continue;
-    }
-    const size = JSON.stringify(record).length + (result.length ? 1 : 0);
-    if (totalChars + size > REPUTATION_LIMITS.totalChars) {
-      fail("The reputation collection is too large. Export a copy before reducing older records.");
-      break;
-    }
-    result.push(record);
-    ids.add(record.id);
-    eventKeys.forEach((key) => publicEvents.add(key));
-    totalChars += size;
-  }
-  return result;
-}
-function getReputationAudiences(state) {
-  return normalizeReputationAudiences(isRecord12(state?.values) && own5(state.values, "reputation.audiences") ? state.values["reputation.audiences"] : []);
-}
-function getActiveReputationAudience(state) {
-  const audiences = getReputationAudiences(state), selected = state?.values?.["reputation.activeAudienceId"];
-  return audiences.find((item) => item.id === selected) || audiences[0] || null;
-}
-var recognitionLabel = (score) => score >= 70 ? "Famous here" : score >= 40 ? "Well known" : score >= 15 ? "Known locally" : score > 0 ? "Known to a few" : "Unknown here";
-var fameLabel = (score) => score >= 70 ? "Renowned" : score >= 40 ? "Celebrated" : score >= 15 ? "Respected" : score > 0 ? "Appreciated" : "No acclaim recorded";
-var infamyLabel = (score) => score >= 70 ? "Widely condemned" : score >= 40 ? "Notorious" : score >= 15 ? "Distrusted" : score > 0 ? "Questioned" : "No notoriety recorded";
-function reputationView(state, audienceId = "") {
-  const audiences = getReputationAudiences(state);
-  const audience = audienceId ? audiences.find((item) => item.id === audienceId) || null : getActiveReputationAudience(state);
-  const raw = state?.values?.["reputation.records"];
-  const reached = audience && Array.isArray(raw) ? raw.filter((item) => isRecord12(item) && item.reported === true && Array.isArray(item.audienceIds) && item.audienceIds.includes(audience.id)) : [];
-  const records = normalizeReputationRecords(reached, audiences);
-  const byKind = Object.fromEntries(RECORD_KINDS.map((item) => [item.id, records.filter((record) => record.kind === item.id)]));
-  let fameScore = 0, infamyScore = 0, fameDeeds = 0, infamyDeeds = 0;
-  for (const record of byKind.deed) {
-    const weight = weights[record.significance];
-    fameScore += record.impact === "positive" ? weight : record.impact === "mixed" ? weight / 2 : 0;
-    infamyScore += record.impact === "negative" ? weight : record.impact === "mixed" ? weight / 2 : 0;
-    if (["positive", "mixed"].includes(record.impact))
-      fameDeeds++;
-    if (["negative", "mixed"].includes(record.impact))
-      infamyDeeds++;
-  }
-  fameScore = Math.min(100, fameScore);
-  infamyScore = Math.min(100, infamyScore);
-  const eventWeights = new Map;
-  for (const record of records.filter((item) => item.certainty === "confirmed" && item.attribution === "identified"))
-    eventWeights.set(record.eventId, Math.max(eventWeights.get(record.eventId) || 0, weights[record.significance]));
-  const recognitionScore = Math.min(100, [...eventWeights.values()].reduce((sum, weight) => sum + weight, 0));
-  const hasUnconfirmedReports = records.some((item) => ["unverified", "disputed"].includes(item.certainty));
-  const activeBounties = byKind.bounty.filter((item) => item.bounty.status === "active" && item.certainty === "confirmed" && item.attribution === "identified");
-  const currencies = new Map;
-  for (const item of activeBounties) {
-    const key = identityText(item.bounty.currency), existing = currencies.get(key);
-    if (existing)
-      existing.amount += item.bounty.amount;
-    else
-      currencies.set(key, { currency: item.bounty.currency, amount: item.bounty.amount });
-  }
-  return {
-    audience,
-    records,
-    byKind,
-    fameScore,
-    infamyScore,
-    recognitionScore,
-    recognitionLabel: recognitionScore === 0 && hasUnconfirmedReports ? "Only unconfirmed reports" : recognitionLabel(recognitionScore),
-    fameLabel: fameLabel(fameScore),
-    infamyLabel: infamyLabel(infamyScore),
-    fameDeeds,
-    infamyDeeds,
-    recognitionEvents: eventWeights.size,
-    activeBounties,
-    bountyTotals: [...currencies.values()],
-    publicProfile: byKind.profile,
-    knownFeats: byKind.deed.slice().reverse().sort((a, b) => weights[b.significance] - weights[a.significance]),
-    buzzCount: [...byKind.rumor, ...byKind.news].filter((item) => ["unverified", "disputed"].includes(item.certainty)).length
-  };
-}
-var sampleAudiences = [
-  { id: "northbridge", name: "Northbridge residents", kind: "place", description: "People reached by local conversation, public notices and the town bulletin." },
-  { id: "watch", name: "Northbridge Town Watch", kind: "faction", description: "The watch has its own reports and priorities. Its view need not match the town." },
-  { id: "ashfen", name: "Ashfen travelers", kind: "circle", description: "A distant circle with no established route for these local stories yet." }
-];
-var publicRecord = (id, kind, title, summary, audienceIds, source, extra = {}) => ({
-  id,
-  eventId: id,
-  kind,
-  title,
-  summary,
-  storyDate: "Early autumn \xB7 local example",
-  audienceIds,
-  reported: true,
-  attribution: "identified",
-  certainty: "confirmed",
-  impact: "neutral",
-  significance: "minor",
-  source,
-  ...extra
-});
-var publicSource = (kind, name, detail, channel) => ({ kind, name, detail, channel });
-var sampleRecords = [
-  publicRecord("bridge_rescue", "deed", "The bridge rescue", "Pulled two stranded travelers clear when the footbridge gave way.", ["northbridge", "watch"], publicSource("witness", "Maera Dunn, rescued traveler", "Maera recognized the rescuer and gave her account to residents and the watch at the town meeting.", "word_of_mouth"), { impact: "positive", significance: "notable" }),
-  publicRecord("caravan_escort", "deed", "Brought the caravan home", "Guided a delayed supply caravan safely into Northbridge.", ["northbridge"], publicSource("official", "Northbridge Caravanners", "The signed escort report credits the player by name. The guild shared the account with local customers.", "organization"), { eventId: "caravan_return", impact: "positive" }),
-  publicRecord("watch_gate", "deed", "The broken inspection gate", "The watch condemns the damage caused while forcing passage through a closed inspection gate.", ["watch"], publicSource("official", "Captain Voss", "Two watch officers identified the player. Their damage report was read at the watch briefing.", "organization"), { impact: "negative", significance: "notable" }),
-  publicRecord("gray_fox_rumor", "rumor", "A friend among the Gray Foxes?", "Market gossip links the player to a discreet trading circle. No reliable confirmation has surfaced.", ["northbridge"], publicSource("hearsay", "Bram, market vendor", "Bram repeated a second-hand claim to nearby stallholders; none could establish the supposed meeting.", "word_of_mouth"), { certainty: "unverified", attribution: "alleged", impact: "mixed" }),
-  publicRecord("patron_rumor", "rumor", "A wealthy patron behind the journey", "A gossip column suggests a noble household funds the player. Its source has been challenged.", ["northbridge"], publicSource("hearsay", "The Northbridge Ledger gossip column", "Readers saw the column, but the named household disputes its account and no contract has been produced.", "press"), { certainty: "disputed", attribution: "alleged" }),
-  publicRecord("cargo_notice", "bounty", "Wanted for questioning", "A public notice seeks information locating the player for a missing-cargo inquiry. The notice is not proof of guilt.", ["northbridge", "watch"], publicSource("official", "Office of the Harbor Magistrate", "The signed notice names the player and is posted at the harbor gate and watch office.", "notice"), { bounty: { amount: 250, currency: "silver", issuer: "Harbor Magistrate", jurisdiction: "Northbridge harbor district", terms: "Information leading to the player being interviewed by the watch. No finding of guilt is recorded.", status: "active" } }),
-  publicRecord("caravan_bulletin", "news", "Supply caravan reaches Northbridge", "The town bulletin repeats the guild account of the safe arrival and names the player as escort.", ["northbridge"], publicSource("official", "Northbridge town bulletin", "The bulletin cites the guild escort report already known to local customers; this is the same caravan event.", "press"), { eventId: "caravan_return", impact: "positive" }),
-  publicRecord("public_occupation", "profile", "Caravan guide", "Listed publicly as an available guide for local trade routes.", ["northbridge"], publicSource("official", "Caravanners service register", "The public service board lists the player by name with the guide role.", "organization"), { profile: { type: "occupation", name: "Caravan guide", relation: "Available through the Northbridge Caravanners" } }),
-  publicRecord("public_family", "profile", "Rowan", "A partnership acknowledged in the town\u2019s public register.", ["northbridge"], publicSource("official", "Northbridge public register", "The player and Rowan publicly registered the partnership; residents can consult the entry.", "organization"), { profile: { type: "family", name: "Rowan", relation: "Partner \xB7 publicly acknowledged" } }),
-  publicRecord("public_connection", "profile", "Northbridge Caravanners", "A professional connection established by public escort work.", ["northbridge"], publicSource("official", "Caravanners contract board", "The guild named the player as an occasional escort on its public contracting board.", "notice"), { profile: { type: "connection", name: "Northbridge Caravanners", relation: "Occasional escort and professional contact" } })
-];
-var reputationDefaults = {
-  "reputation.subjectName": "{user}",
-  "reputation.activeAudienceId": "northbridge",
-  "reputation.audiences": normalizeReputationAudiences(sampleAudiences, { strict: true }),
-  "reputation.records": normalizeReputationRecords(sampleRecords, sampleAudiences, { strict: true })
-};
 
-// upstream/ui/reputation-tracking.js
-var FAME_KEY = /^f[0-9a-f]{16}$/;
-var FAME_ABSORBED_MAX = 20000;
-var FAME_LIMITS = Object.freeze({ ops: 24, perLine: 6, prompt: 6000, perGroup: 6, about: 180, log: 8, reason: 200, line: 12000 });
-var fameDefaults = Object.freeze({
-  "reputation.enabled": true,
-  "reputation.tracking": true,
-  "reputation.filled": true,
-  "reputation.absorbed": Object.freeze([]),
-  "reputation.tailIndex": -1,
-  "reputation.tailKeys": Object.freeze([])
-});
-var squash13 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
-var clip9 = (text, max) => {
-  const clean = squash13(text);
-  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
-};
-var fold12 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-var words6 = (text) => fold12(text).split(" ").filter(Boolean);
-var stem2 = (word) => word.length > 3 ? word.replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "") : word;
-var GENERIC2 = new Set([
-  "the",
-  "a",
-  "an",
-  "of",
-  "in",
-  "at",
-  "from",
-  "and",
-  "all",
-  "whole",
-  "village",
-  "villager",
-  "resident",
-  "people",
-  "folk",
-  "townsfolk",
-  "townspeople",
-  "town",
-  "city",
-  "citizen",
-  "inhabitant",
-  "local",
-  "community",
-  "member",
-  "staff",
-  "household",
-  "servant",
-  "general",
-  "every",
-  "everyone",
-  "public",
-  "crowd",
-  "market",
-  "square",
-  "onlooker",
-  "bystander",
-  "passerby",
-  "passersby",
-  "witness",
-  "witnesse",
-  "shopper"
-]);
-var core2 = (name) => words6(name).map(stem2).filter((word) => !GENERIC2.has(word));
-var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:whole )?world|(?:all )?people|strangers)$/i;
-var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?)\b/i;
-var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b/i;
-var groupKind = (name) => FACTION.test(name) ? "faction" : PLACE.test(name) ? "place" : "circle";
-function sameGroup(a, b) {
-  if (fold12(a) === fold12(b))
-    return true;
-  const x = core2(a), y = core2(b);
-  return x.length > 0 && y.length > 0 && x.join(" ") === y.join(" ");
+// upstream/story-runtime-witness.js
+var framing = /\b(?:ooc|out.of.character|hypothetic\w*|example\w*|tutorial\w*|imagin\w*|dream\w*|suppos\w*|pretend\w*|photo\w*|picture\w*|paint\w*|mural\w*|image\w*|video\w*|screen\w*|drawing\w*|illustrat\w*|recording\w*|page\w*|book\w*|document\w*|caption\w*|depict\w*|quote\w*|rumou?r\w*|recollect\w*|recall\w*|flashback\w*|remember\w*|apparently|perhaps|suspect\w*|if|might|may|would|could|unless|secret\w*|private\w*)\b/i;
+var markup = /[<>{}\[\]\u0060"\u201C\u201D\u00AB\u00BB]|(?:^|\s)['\u2018]|['\u2019](?:\s|$)|^\s*>|~{3}/m;
+function explicitFrame(text) {
+  return typeof text !== "string" || text.length > 1e5 || framing.test(text) || markup.test(text) || /\b(?:belie\w*|assum\w*|think\w*|thought\w*|guess\w*|vision\w*|hallucina\w*|memory|memories)\b/i.test(text);
 }
-function isOneOf(name, people) {
-  const said = words6(name);
-  if (!said.length)
+function directSentence(prose, quote) {
+  if (explicitFrame(prose) || explicitFrame(quote))
     return false;
-  if (people.some((other) => fold12(other) === said.join(" ")))
+  const sentence = prose.trim().replace(/^\*([^*]+)\*$/u, "$1");
+  return sentence === quote;
+}
+function groupSource(context, message, matchRecipient = false) {
+  if (context.groupId == null)
     return true;
-  if (FACTION.test(name) || PLACE.test(name))
+  const avatar = message?.original_avatar;
+  const group = context.groups?.find((g) => String(g.id) === String(context.groupId));
+  if (typeof avatar !== "string" || !avatar || !Array.isArray(group?.members) || !group.members.includes(avatar) || context.characters?.filter((c) => c?.avatar === avatar).length !== 1)
     return false;
-  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash13(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
-  return people.some((other) => {
-    const theirs = words6(other);
-    return said.every((word) => word.length > 2 && theirs.includes(word)) || proper && theirs.length === 1 && said.includes(theirs[0]);
-  });
-}
-var isGroup = (item, name) => namesOf(item).some((own) => sameGroup(own, name));
-function findGroup(audiences, name) {
-  const exact = audiences.find((item) => fold12(item.name) === fold12(name)) ?? audiences.find((item) => namesOf(item).some((own) => fold12(own) === fold12(name))) ?? audiences.find((item) => sameGroup(item.name, name)) ?? audiences.find((item) => isGroup(item, name));
-  if (exact)
-    return exact;
-  const said = core2(name);
-  if (said.length) {
-    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && said.every((word) => core2(own).includes(word))));
-    return fuller.length === 1 ? fuller[0] : null;
-  }
-  const roots = words6(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
-  const near = audiences.filter((item) => namesOf(item).some((own) => words6(own).some((word) => roots.includes(word.slice(0, 6)))));
-  return near.length === 1 ? near[0] : null;
-}
-var SMALL2 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
-var marks = (title) => new Set(words6(title).filter((word) => !SMALL2.has(word)).map(stem2));
-function likeness(a, b) {
-  const x = marks(a), y = marks(b);
-  if (!x.size || !y.size)
-    return 0;
-  let shared = 0;
-  for (const word of x)
-    if (y.has(word))
-      shared++;
-  return shared / (x.size + y.size - shared);
-}
-function findRecord(records, title, { least = 0.34, kinds = null } = {}) {
-  const pool = kinds ? records.filter((record) => kinds.includes(record.kind)) : records;
-  const exact = pool.findLast((record) => fold12(record.title) === fold12(title));
-  if (exact)
-    return exact;
-  const ranked = pool.map((record) => ({ record, score: likeness(record.title, title) })).filter((item) => item.score >= least).sort((a, b) => b.score - a.score);
-  return ranked.length && (ranked.length === 1 || ranked[0].score > ranked[1].score || ranked[0].record.eventId === ranked[1].record.eventId) ? ranked[0].record : null;
-}
-var LABELS6 = [
-  ["audience", /^(?:(?:known |heard |now )?among|audiences?|groups?|(?:the )?groups? that heard|known (?:to|by)|heard by|who knows|who heard|reached|reaches|spread to)$/],
-  ["impact", /^(?:(?:now )?seen as|seen|(?:viewed|regarded|perceived) as|impact|reactions?|reception|reputation|opinion|tone|view)$/],
-  ["weight", /^(?:weight|significance|size|scale|importance)$/],
-  ["source", /^(?:sources?|told by|witness(?:es)?|reported by|from)$/],
-  ["channel", /^(?:spread|channel|through|via|how it spread|by way of)$/],
-  ["about", /^(?:about|summary|details?|what happened|description)$/],
-  ["why", /^(?:why|reason|because|how)$/],
-  ["doer", /^(?:doer|identity|recogni[sz]ed|attribution)$/],
-  ["certainty", /^(?:certainty|truth|belief|believed)$/],
-  ["amount", /^(?:amount|reward|price|sum)$/],
-  ["issuer", /^(?:issuer|issued by|posted by|placed by)$/],
-  ["jurisdiction", /^(?:jurisdiction|area|valid in|region|where)$/],
-  ["terms", /^(?:terms|wanted for|conditions?|wants)$/],
-  ["status", /^status$/],
-  ["type", /^(?:type|kind)$/],
-  ["relation", /^(?:relation|role|tie)$/],
-  ["event", /^(?:event|same event as|part of)$/]
-];
-var labelOf6 = (raw) => {
-  const key = squash13(raw).toLowerCase();
-  return LABELS6.find(([, pattern]) => pattern.test(key))?.[0] || "";
-};
-var VERBS6 = {
-  deed: "deed",
-  deeds: "deed",
-  feat: "deed",
-  "known for": "deed",
-  fame: "deed",
-  infamy: "deed",
-  rumor: "rumor",
-  rumour: "rumor",
-  rumors: "rumor",
-  rumours: "rumor",
-  gossip: "rumor",
-  news: "news",
-  bounty: "bounty",
-  wanted: "bounty",
-  "known as": "profile",
-  title: "profile",
-  occupation: "profile",
-  connection: "profile",
-  spread: "spread",
-  confirmed: "confirmed",
-  proven: "confirmed",
-  disputed: "disputed",
-  denied: "disputed",
-  doubted: "disputed",
-  debunked: "debunked",
-  disproven: "debunked",
-  disproved: "debunked",
-  closed: "closed",
-  lifted: "closed",
-  cleared: "closed",
-  withdrawn: "closed",
-  paid: "closed",
-  claimed: "closed",
-  expired: "closed",
-  changed: "changed",
-  updated: "changed"
-};
-var VERB_ALT5 = Object.keys(VERBS6).sort((a, b) => b.length - a.length).join("|");
-var VERB4 = new RegExp(`^\\s*(?:[-\u2022]\\s*)?(?:(.{1,80}?)\\.)?(${VERB_ALT5})\\s*:\\s*(.+)$`, "i");
-var REPORT = "deed|feat|rumou?r|news|bounty|known as|spread|confirmed|disputed|debunked|closed|changed";
-var LEAD3 = new RegExp(`^(?:(?:new|another|latest|also)\\s+)?(${REPORT})s?\\s*(?:\\(([^()|:]{1,60})\\)\\s*[:|]|[:|=\u2192]|-+>|[-\u2013\u2014]\\s)\\s*(.*)$`, "i");
-var OF_GROUP = new RegExp(`^([^:|]{1,80}?)\\s*\\|\\s*(${REPORT})s?\\s*[|:]\\s*(.*)$`, "i");
-var GROUP_FIRST = new RegExp(`^((?:among|groups?|audience|heard by)\\s*:[^|]*)\\|\\s*((?:${REPORT})s?\\s*:.*)$`, "i");
-var ALONE2 = new RegExp(`^(?:new\\s+)?(${REPORT})s?\\s*:?\\s*$`, "i");
-var TABLE_HEAD3 = /^(?:type|kind|report|group)\s*\|[^:]*$/i;
-var FIELD_AHEAD2 = /(?:\s*[,;/]\s*|(?<=[.!?"\u201D)])\s+)(?=(?:Among|Seen as|Weight|Source|About|Type|Amount|Issuer|Terms|Status|Why|Certainty|Doer)\s*:)/g;
-var REPORT_AHEAD3 = /(?:(?:\s*\|\s*|;\s*)(?:\d{1,2}[.)]\s+)?|\s+\d{1,2}[.)]\s+|(?<=[.!?)])\s+)(?=(?:Deed|Rumou?r|News|Bounty|Known as|Confirmed|Disputed|Debunked|Closed|Changed)\s*:)|(?:\s*\|\s*|;\s*|(?<=[.!?)])\s+)(?:\d{1,2}[.)]\s+)?(?=Spread\s*:(?!\s*to\b)[^|]*(?:\u2192|->|\bto\b))/g;
-function canon2(row) {
-  const text = row.replace(FIELD_AHEAD2, " | "), first = GROUP_FIRST.exec(text), own = first ? null : OF_GROUP.exec(text), lead = LEAD3.exec(first ? first[2] : text);
-  if (own && !new RegExp(`^(?:${REPORT})$`, "i").test(own[1]))
-    return `${own[1]}.${own[2]}: ${own[3]}`;
-  if (!lead || /^spread$/i.test(lead[1]) && !first && /^spread\s*:/i.test(text))
-    return text;
-  return `${lead[1]}: ${lead[3]}${lead[2] ? lead[2].split(",").map((part) => impactOf(part) ? ` | Seen as: ${part.trim()}` : weightOf(part) ? ` | Weight: ${part.trim()}` : "").join("") : ""}${first ? ` | ${first[1].trim()}` : ""}`;
-}
-var NONE2 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
-var HAS_NONE2 = /^[^\p{L}]*(?:unknown|none|nothing(?! changed)|nobody|no (?:reputation|fame|one|group))/iu;
-var EMPTY_LINE5 = /^["'\u201C\u201D\u2018\u2019]*(?:unknown|none|nothing(?: (?:yet|changed|new))?|no changes?|unchanged|no (?:reputation|fame|infamy)(?: yet)?|no (?:one|group) (?:knows|has heard)\b.{0,60}|nobody (?:knows|has heard)\b.{0,60}|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
-var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|who|name)$/i;
-var TEMPLATE2 = /^(?:admired, condemned, divisive or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
-var IMPACT = [
-  ["mixed", /\b(?:divisive|divided|mixed|split|both)\b/i],
-  ["negative", /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*)\b/i],
-  ["positive", /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*)\b/i],
-  ["neutral", /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]
-];
-var later = (value, read) => {
-  const text = squash13(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(\S+)\s+to\s+(.+)$/i.exec(text) : null);
-  return change && read(change[2]) || text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || "";
-};
-var impactOf = (value) => later(value, (part) => {
-  const text = part.replace(/\b(?:not|no longer|never|hardly|barely|isn['\u2019]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, " "), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
-  return found.includes("negative") && found.includes("positive") ? "mixed" : found[0] ?? "";
-});
-var weightOf = (value) => later(value, weightIn);
-var weightIn = (value) => /\b(?:major|big|huge|great|legendary|high)\b/i.test(value) ? "major" : /\b(?:notable|medium|moderate|significant)\b/i.test(value) ? "notable" : /\b(?:minor|small|little|low|slight)\b/i.test(value) ? "minor" : "";
-var certaintyOf = (value) => /\b(?:debunk\w*|disprov\w*|false|untrue)\b/i.test(value) ? "debunked" : /\b(?:disput\w*|contested|denied|doubt\w*)\b/i.test(value) ? "disputed" : /\b(?:unverified|unconfirmed|uncertain|rumou?r)\b/i.test(value) ? "unverified" : /\b(?:confirmed|verified|true|proven|certain)\b/i.test(value) ? "confirmed" : "";
-var sourceKind = (value) => /\b(?:rumou?r\w*|gossip\w*|hearsay|whisper\w*|unknown|unnamed|anonymous|second[- ]hand)\b/i.test(value) ? "hearsay" : /\b(?:evidence|proof|documents?|photo\w*|footage|recording)\b/i.test(value) ? "evidence" : /\b(?:official\w*|notice|decree|proclamation|regist\w+|records?|magistrate|announce\w*|herald|court|bulletin)\b/i.test(value) ? "official" : "witness";
-var channelOf = (value) => /\b(?:notice|poster|board|sign|decree|posted)\b/i.test(value) ? "notice" : /\b(?:news\w*|paper|press|bulletin|gazette)\b/i.test(value) ? "press" : /\b(?:broadcast|radio|tv|television|stream\w*|online|internet|social media|video)\b/i.test(value) ? "broadcast" : /\b(?:guild|report\w*|records?|orders?|briefing|official\w*|register)\b/i.test(value) ? "organization" : "word_of_mouth";
-var statusOf = (value) => /\b(?:paid|claimed|collected|fulfilled)\b/i.test(value) ? "paid" : /\b(?:expired?|lapsed)\b/i.test(value) ? "expired" : /\b(?:withdrawn|lifted|cleared|cancell?ed|dropped|closed|over)\b/i.test(value) ? "withdrawn" : /\bactive\b/i.test(value) ? "active" : "";
-var typeOf = (value) => /\b(?:family|partner|wife|husband|child|son|daughter|sibling|brother|sister|parent|spouse|engaged|married)\b/i.test(value) ? "family" : /\b(?:connection|friend|ally|contact|associate|patron|guest|companion)\b/i.test(value) ? "connection" : "occupation";
-var trailingReason3 = (value) => {
-  const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
-  return match && match[1] ? [squash13(match[1]), squash13(match[2])] : [squash13(value), ""];
-};
-var quotes2 = (value) => value.replace(/^["\u201C\u201D'\u2018\u2019]+(.*?)["\u201C\u201D'\u2018\u2019]+$/, "$1").replace(/\.$/, "");
-var NO_GROUP = /^(?:who|whom|that|which|as|they|he|she|it|his|her|because|since|after|when|while|but|not|soon|maybe|perhaps|possibly|probably|later|via|through|by|via|same|unchanged|(?:the )?group (?:that|who) heard|(?:the )?others?|etc)\b/i;
-var groupsOf = (value) => joinedNames(squash13(value).replace(/^(?:only|just)\s+/i, "").replace(/\s+(?:but not|except|though not|not yet)\b.*$/i, "")).map((part) => squash13(part.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s+[-\u2013\u2014]\s+(?!\p{Lu}).*$/u, "")).replace(/^(?:including|especially|mostly|mainly|now)\s+/i, "").replace(/^(?:some|most|many|several|half|a few|all)\s+of\s+(?:the\s+)?|^(?:some|most|many|several|a few)\s+/i, "").replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE2.test(part) && !isNobody(part) && !NO_GROUP.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
-function joinedNames(value) {
-  const parts = value.split(/(\s*(?:[,;\uFF0C\u3001]|->|\u2192|\s\/\s|\band\b|&|\+)\s*)/i), names = [parts[0]];
-  for (let i = 1;i < parts.length; i += 2) {
-    const next = parts[i + 1];
-    if (/^\s*(?:and|&)\s*$/i.test(parts[i]) && /\bof(?: the)? \p{Lu}[\p{L}'\u2019-]*$/u.test(names.at(-1)) && FACTION.test(names.at(-1)) && /^\p{Lu}[\p{L}'\u2019-]*$/u.test(next) && !FACTION.test(next) && !PLACE.test(next))
-      names[names.length - 1] += parts[i] + next;
-    else
-      names.push(next);
-  }
-  return names;
-}
-var CROWD = /^(?:(?:every(?:one|body)|all|those|people|onlookers?|bystanders?|witness(?:es)?|passers-?by|(?:the )?(?:crowd|audience|spectators|onlookers|bystanders|witnesses))(?:\s+(?:(?:who|that)\s+)?(?:(?:was|were|is|are|had been)\s+)?(?:present|there|here|nearby|around|watching|in the (?:scene|room)|at the scene|who (?:saw|heard) it|(?:saw|heard) it)))$/i;
-function amountOf2(value, currencies = []) {
-  const said = spelledSum(squash13(value).replace(/^(?:[+\-\u2212\u2013]\s*|(?:now |raised |increased |up |lowered |reduced |cut |down )?(?:by|to) |now )/i, "").replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15))).replace(/(\d)\s*(?:-|\u2013|\u2014|\bto\b|\bor\b)\s*\d[\d,.]*/g, "$1"), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
-  if (!match)
-    return null;
-  const sum = wealthEntries(said)[0] ?? { amount: wealthEntries(`${match[1]} coins`)[0]?.amount, currency: match[2].replace(/\s*\([^()]*\)\s*$/, "").replace(/[.,;].*$/, "") };
-  const amount = Math.abs(sum.amount);
-  return amount <= REPUTATION_LIMITS.bountyAmount ? { amount, currency: clip9(chatCurrency(sum.currency, currencies), REPUTATION_LIMITS.currency) } : null;
-}
-function chatCurrency(name, currencies) {
-  const said = words6(name).map(stem2), own = currencies.map((item) => ({ item, parts: words6(item).map(stem2) })).filter((entry) => entry.parts.length);
-  if (!said.length)
-    return name;
-  const longer = own.filter((entry) => said.every((word) => entry.parts.includes(word)));
-  return (own.find((entry) => entry.parts.join(" ") === said.join(" ")) ?? own.find((entry) => entry.parts.every((word) => said.includes(word))) ?? (longer.length === 1 ? longer[0] : null))?.item ?? name;
-}
-var GROUP_ONLY = /^\s*(?:among|groups?|audience|heard by)\s*:[^|:]*$/i;
-var unmark3 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
-function reportRows3(body) {
-  const rows = [];
-  let alone = "";
-  for (const raw of plainWidth(body).replace(/\r\n?/g, `
-`).split(`
-`).flatMap((text) => unmark3(text.slice(0, FAME_LIMITS.line).replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, "")).replace(REPORT_AHEAD3, (gap, at, whole) => at && !GROUP_ONLY.test(whole.slice(0, at)) ? `
-` : gap).split(`
-`)).flatMap((text) => text.split(new RegExp(`;\\s*(?=(?:${VERB_ALT5})\\s*:)`, "i")))) {
-    let row = canon2(plainRow(raw));
-    if (ALONE2.test(row)) {
-      alone = ALONE2.exec(row)[1];
-      continue;
-    }
-    if (alone && row) {
-      if (!VERB4.test(row))
-        row = `${alone}: ${row}`;
-      alone = "";
-    }
-    const pair = /^(?:[-\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
-    const goesOn = pair && rows.length && VERB4.test(rows.at(-1)) && labelOf6(pair[1]) && (!VERB4.test(row) || /^spread$/i.test(pair[1]) && !/\u2192|[-=]>|\bto\b/.test(pair[2]));
-    if (goesOn)
-      rows[rows.length - 1] += ` | ${row.replace(/^[-\u2022]\s*/, "")}`;
-    else if (row)
-      rows.push(row);
-  }
-  return rows;
-}
-function fameOps(body, dropped) {
-  const ops = [];
-  for (const row of reportRows3(body)) {
-    if (EMPTY_LINE5.test(row)) {
-      if (HAS_NONE2.test(row))
-        ops.push({ op: "checked", title: "" });
-      continue;
-    }
-    const match = VERB4.exec(row);
-    if (!match && (saysNoNews(row) || /^(?:nothing|none|no|nobody|no one)\b[^:|]*$/i.test(row))) {
-      ops.push({ op: "checked", title: "" });
-      continue;
-    }
-    if (!match) {
-      if (!TABLE_HEAD3.test(row))
-        dropped.count++;
-      continue;
-    }
-    const verb = match[2].toLowerCase(), op = VERBS6[verb], fields = {}, groups = [];
-    const parts = match[3].split("|").map(squash13);
-    let head = parts.shift() || "";
-    for (const part of parts) {
-      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash13(pair[2]) : "";
-      if (!pair && part) {
-        const short = part.split(" ").length <= 3;
-        if (op === "bounty" && !fields.amount && /^\D{0,3}\d/.test(part)) {
-          fields.amount = part;
-          fields.placed = true;
-        } else if (op === "bounty" && fields.placed && !fields.issuer)
-          fields.issuer = part;
-        else if (op === "bounty" && fields.placed && !fields.terms)
-          fields.terms = part;
-        else if (op === "profile" && !fields.type && /^(?:occupation|family|connection)$/i.test(part)) {
-          fields.type = part;
-          fields.placed = true;
-        } else if (short && !fields.impact && impactOf(part)) {
-          fields.impact = part;
-          fields.placed = true;
-        } else if (short && !fields.weight && weightOf(part)) {
-          fields.weight = part;
-          fields.placed = true;
-        } else if (!fields.about)
-          fields.about = part;
-        else
-          (fields.cells ??= []).push(part);
-        continue;
-      }
-      if (key === "impact" && op === "deed" && isNobody(value)) {
-        fields.impact = "neutral";
-        continue;
-      }
-      if (!key || !value || TEMPLATE2.test(value) || saysNoNews(value) || (isNobody(value) && !(key === "source" || key === "doer") || /^(?:n\/?a|none|-+)$/i.test(value)))
-        continue;
-      if (key === "audience")
-        groups.push(...groupsOf(value));
-      else if (key === "about" && fields.about)
-        fields.about += ` ${value}`;
-      else
-        fields[key] = value;
-    }
-    if (match[1])
-      groups.push(...groupsOf(match[1]));
-    if (NONE2.test(head) || EMPTY_LINE5.test(head)) {
-      if (["deed", "rumor", "news", "profile"].includes(op))
-        ops.push({ op: "checked", title: "" });
-      continue;
-    }
-    if (/^(?:fame|infamy)$/.test(verb)) {
-      const where = /^([+-]?\s*\d+(?:\s*points?)?)\s+(?:among|with|in|to|for|from)\s+([^()]+?)\s*(\(.+)$/i.exec(head);
-      if (where) {
-        groups.push(...groupsOf(where[2]));
-        head = `${where[1]} ${where[3]}`;
-      }
-      const less = /^[-\u2212]/.test(head), change = /^[+-]?\s*(\d+)\s*(?:points?)?\s*(?:\((.+)\)|[-\u2013\u2014:]\s*(.+))?\.?$/.exec(head);
-      if (change) {
-        head = change[2] || change[3] || fields.about || fields.why || "";
-        fields.weight ??= Number(change[1]) >= 20 ? "major" : Number(change[1]) >= 8 ? "notable" : "minor";
-      }
-      fields.impact ??= verb === "fame" !== less ? "admired" : "condemned";
-    }
-    let [title, why] = trailingReason3(head);
-    if (op === "spread") {
-      const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title), to = arrow ?? /^(.+)\s+to\s+(.+?)$/i.exec(title);
-      if (to) {
-        title = squash13(to[1]);
-        groups.push(...groupsOf(to[2]));
-      } else if (/->|\u2192/.test(why)) {
-        groups.push(...groupsOf(why.split(/->|\u2192/).at(-1)));
-        why = "";
-      }
-    } else if (["deed", "rumor", "news", "bounty", "profile"].includes(op)) {
-      const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title);
-      if (arrow) {
-        title = squash13(arrow[1]);
-        groups.push(...groupsOf(arrow[2]));
-      }
-      if (why && !fields.about) {
-        fields.about = why;
-        (fields.cells ??= []).unshift(why);
-        why = "";
-      }
-    }
-    title = clip9(quotes2(title), REPUTATION_LIMITS.title);
-    if (!title || PLACEHOLDER6.test(title) || !/\p{L}/u.test(title)) {
-      dropped.count++;
-      continue;
-    }
-    if (op === "spread" && !groups.length) {
-      dropped.count++;
-      continue;
-    }
-    if (op === "closed" && !fields.status)
-      fields.status = /^(?:closed|cleared)$/.test(verb) ? why || "withdrawn" : verb;
-    ops.push({ op, title, groups: [...new Set(groups)].slice(0, FAME_LIMITS.perLine), fields, reason: clip9(fields.why || why, FAME_LIMITS.reason) });
-  }
-  return ops;
-}
-function parseFameReply(text) {
-  const located = locateHiddenBlocks(text);
-  const found = located?.found.filter((item) => item.name === "Fame_Update");
-  if (!found?.length)
-    return null;
-  const blocks = [];
-  for (const block of found) {
-    const dropped = { count: 0 };
-    const ops = fameOps(block.body, dropped).slice(0, FAME_LIMITS.ops);
-    if (ops.length || dropped.count)
-      blocks.push({ ops, dropped: dropped.count, raw: located.source.slice(block.start, block.end) });
-  }
-  return blocks.length ? { blocks, ops: blocks.flatMap((block) => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0) } : null;
-}
-function fameReplyEntries(message, parsed, index) {
-  const seen = new Map;
-  return (parsed?.blocks || []).map((block) => {
-    const n = seen.get(block.raw) || 0;
-    seen.set(block.raw, n + 1);
-    return { key: replyKey("f", message, n ? `${block.raw}#${n}` : block.raw), index, ops: block.ops, dropped: block.dropped };
-  });
-}
-var PERSON_LINE = /^\s*(\p{Lu}[\p{L}\p{M}'\u2019 -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
-var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE)].map((match) => squash13(match[1])))];
-var hash3 = (text) => {
-  let h = 2166136261;
-  for (let i = 0;i < text.length; i++)
-    h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
-  return h.toString(36);
-};
-function freeId3(prefix, seed, taken) {
-  const base = `${prefix}_${hash3(seed)}`;
-  let id = base;
-  for (let n = 2;taken.has(id); n++)
-    id = `${base}_${n}`;
-  return id;
-}
-var SEEN_AS = { positive: "admired", negative: "condemned", mixed: "divisive", neutral: "neutral" };
-var seenAs = (impact) => SEEN_AS[impact] || "neutral";
-var money2 = (bounty) => !(bounty.amount > 0) ? "no sum named" : `${Number(bounty.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${bounty.currency}`;
-function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null } = {}) {
-  const audiences = normalizeReputationAudiences(stored?.audiences ?? []);
-  const records = normalizeReputationRecords(stored?.records ?? [], audiences).map((record) => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...record.bounty ? { bounty: { ...record.bounty } } : {}, ...record.log ? { log: [...record.log] } : {} }));
-  const view = { audiences, records, events: [], lastUpdate: null, dropped: 0 };
-  const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list);
-  const names = (Array.isArray(playerNames) ? playerNames : []).filter((item) => typeof item === "string" && item.trim());
-  const persons = (Array.isArray(people) ? people : []).filter((item) => typeof item === "string" && item.trim());
-  const present = new Set(list.map((reply) => reply?.key));
-  const tailKeys = Array.isArray(tail?.keys) ? tail.keys.filter((key) => typeof key === "string") : [];
-  const replacedAt = Number.isSafeInteger(tail?.index) && tailKeys.length && !tailKeys.some((key) => present.has(key)) ? tail.index : -1;
-  const event = (kind, at, name = "") => view.events.push({ kind, at, name });
-  const taken = new Set([...audiences.map((item) => item.id), ...records.flatMap((record) => [record.id, record.eventId])]);
-  const dated = new Map;
-  view.started = filled === true || filled === null && (records.length > 0 || audiences.length > 0) || list.some((reply) => reply && !skip.has(reply.key) && Array.isArray(reply.ops) && reply.ops.length > 0);
-  const isPerson = (name) => isPlayerName(name, names) || /^(?:you|me|myself|\{\{user\}\})$/i.test(name) || isOneOf(name, names) || isOneOf(name, persons);
-  const nameOf = (id) => audiences.find((item) => item.id === id)?.name ?? "";
-  function reach(groups, at) {
-    const ids = [];
-    const heard = audiences.filter((item) => records.some((record) => record.audienceIds.includes(item.id)));
-    for (let raw of groups) {
-      if (heard.length && /^(?:both|all|every|each)(?: (?:of )?(?:(?:the|these|those) )?(?:(?:listed|known) )?(?:groups?|of them))?$/i.test(raw) && (heard.length === 2 || !/^both/i.test(raw))) {
-        ids.push(...heard.map((item) => item.id).filter((id) => !ids.includes(id)));
-        continue;
-      }
-      if (isPerson(raw))
-        continue;
-      if (CROWD.test(raw)) {
-        const place = typeof placeAt === "function" ? clip9(placeAt(at - 1) || "", 60) : "", here = place && audiences.find((item) => {
-          const own = core2(item.name), there = core2(place);
-          return own.length && own.every((word) => there.includes(word));
-        });
-        raw = here ? here.name : place ? `People at ${place}` : "People who were there";
-      } else
-        raw = raw.replace(/^(?:every(?:one|body)|all|those)(?: (?:who|that) (?:was|were|is|are))? (?=(?:in|at|on|aboard) )/i, "People ");
-      const name = PUBLIC.test(raw) ? "The public" : clip9(raw.charAt(0).toUpperCase() + raw.slice(1), REPUTATION_LIMITS.name);
-      let audience = findGroup(audiences, name);
-      if (!audience) {
-        if (audiences.length >= REPUTATION_LIMITS.audiences) {
-          event("groups", at, name);
-          continue;
-        }
-        audience = { id: freeId3("group", fold12(name), taken), name, kind: groupKind(name), description: "" };
-        taken.add(audience.id);
-        audiences.push(audience);
-      }
-      if (!ids.includes(audience.id))
-        ids.push(audience.id);
-    }
-    return ids;
-  }
-  const note = (record, at, text, reason = "") => {
-    record.log = [...record.log ?? [], { at, text: clip9(text, 160), ...reason ? { reason } : {} }].slice(-FAME_LIMITS.log);
-  };
-  const valid = (record) => normalizeReputationRecords([record], audiences)[0] ?? null;
-  const replace = (record, next) => {
-    const checked = valid(next);
-    if (!checked)
-      return false;
-    records[records.indexOf(record)] = checked;
-    if (dated.has(record.id))
-      dated.set(checked.id, dated.get(record.id));
-    return true;
-  };
-  const deedIn = (eventId, audienceId, but = null) => records.some((record) => record !== but && record.kind === "deed" && record.eventId === eventId && record.audienceIds.includes(audienceId));
-  function sourceFor(op, kind, playerSaid) {
-    const said = op.fields.source || (kind === "bounty" ? op.fields.issuer : "") || "";
-    const told = said && playerSaid(said) ? "self" : said ? sourceKind(`${said} ${op.fields.channel || ""}`) : kind === "rumor" ? "hearsay" : "witness";
-    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip9(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : kind === "bounty" ? "Someone unnamed" : "People who were there", REPUTATION_LIMITS.name);
-    return { kind: told, name, detail: clip9([said && fold12(said) !== fold12(name) ? said : "", op.fields.channel, op.reason].filter(Boolean).join(". ") || op.fields.about || op.title, REPUTATION_LIMITS.sourceDetail), channel: channelOf(op.fields.channel || said) };
-  }
-  const saidByPlayer = (said) => {
-    const first = squash13(said).replace(/[,(;].*$/, "").replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, "$1");
-    return isPlayerName(first, names) || isOneOf(first, names) || /^(?:himself|herself|themsel(?:f|ves)|\{\{user\}\}|own (?:words|claim))$/i.test(first);
-  };
-  const onSomebodyElse = (title) => {
-    const who = /^(?:wanted(?:,? dead or alive)?\s*[:\u2013\u2014-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1];
-    return !!who && isOneOf(who, persons) && !isOneOf(who, names) && !isPlayerName(who, names);
-  };
-  function add(op, reply, at) {
-    let kind = op.op;
-    if (kind === "bounty" && onSomebodyElse(op.title)) {
-      view.dropped++;
-      return false;
-    }
-    const personal = op.groups.length > 0 && op.groups.every(isPerson);
-    if (personal)
-      return false;
-    if (!op.groups.length) {
-      const listed = findRecord(records, op.title, { least: 0.67, kinds: [kind] }) ?? (certaintyOf(op.fields.about || "") ? findRecord(records, op.title, { least: 0.67 }) : null), cells = [op.fields.about, ...op.fields.cells ?? []].filter(Boolean);
-      const group = cells.find((cell) => audiences.some((item) => isGroup(item, cell))) ?? (op.fields.placed ? cells.find((cell) => words6(cell).length <= 6 && !/[.!?]$/.test(cell) && !/^(?:by|with|in|at|on|after|before|he|she|they|it|his|her|their|for|from|when|while|to|because|without)\b/i.test(cell)) : null);
-      const said = certaintyOf(op.fields.certainty || op.fields.about || "");
-      if (group) {
-        const rest = [...new Set(cells)].filter((cell) => cell !== group);
-        op = { ...op, groups: [group], fields: { ...op.fields, about: rest.at(-1) ?? "", ...rest.length > 1 && !op.fields.source ? { source: rest[0] } : {} } };
-      } else if (listed)
-        return ["confirmed", "disputed", "debunked"].includes(said) ? settle(listed, { ...op, op: said }, at) : change(listed, op, at);
-    }
-    const ids = reach(op.groups, at);
-    if (!ids.length) {
-      view.dropped++;
-      return false;
-    }
-    const source = sourceFor(op, kind, saidByPlayer);
-    const hidden = /\b(?:unknown|unrecogni[sz]ed|masked|alleged|no|not)\b/i.test(op.fields.doer || "");
-    if (["deed", "profile"].includes(kind) && (hidden || ["hearsay", "self"].includes(source.kind)))
-      kind = "rumor";
-    let certainty = certaintyOf(op.fields.certainty || "") || (kind === "rumor" ? "unverified" : "confirmed");
-    if (kind === "rumor" && certainty === "confirmed")
-      certainty = "unverified";
-    if (["deed", "profile"].includes(kind) && certainty !== "confirmed")
-      kind = "rumor";
-    if (kind === "news" && certainty === "confirmed" && (hidden || !["witness", "evidence", "official"].includes(source.kind)))
-      certainty = "unverified";
-    if (kind === "bounty") {
-      if (hidden)
-        certainty = "unverified";
-      else
-        source.kind = "official";
-    }
-    const impact = impactOf(op.fields.impact || "") || (kind === "deed" && !op.fields.impact ? "positive" : "neutral");
-    const same = findRecord(records, op.title, { least: 0.67, kinds: [kind] });
-    if (same) {
-      const fresh = ids.filter((id) => !same.audienceIds.includes(id) && !(kind === "deed" && deedIn(same.eventId, id)));
-      if (kind === "bounty") {
-        if (change(same, { ...op, fields: { ...op.fields, status: op.fields.status || "active" } }, at)) {
-          if (fresh.length)
-            spread(same, fresh, at, op.reason);
-          return true;
-        }
-      }
-      if (!fresh.length)
-        return false;
-      const alike = kind === "profile" ? !op.fields.about || likeness(op.fields.about, same.profile.relation) >= 0.5 : kind !== "deed" || impact === same.impact;
-      if (alike)
-        return spread(same, fresh, at, op.reason);
-      ids.splice(0, ids.length, ...fresh);
-    }
-    if (records.length >= REPUTATION_LIMITS.records) {
-      event("full", at, op.title);
-      return false;
-    }
-    const linked = same ?? (op.fields.event ? findRecord(records, op.fields.event) : null) ?? findRecord(records, op.title, { least: 0.6 });
-    const id = freeId3("story", `${reply.key}|${kind}|${fold12(op.title)}`, taken);
-    const audienceIds = kind === "deed" && linked ? ids.filter((item) => !deedIn(linked.eventId, item)) : ids;
-    if (!audienceIds.length)
-      return false;
-    const record = {
-      id,
-      eventId: linked?.eventId ?? id,
-      kind,
-      title: op.title,
-      summary: clip9(op.fields.about || "", REPUTATION_LIMITS.summary),
-      storyDate: "",
-      audienceIds,
-      reported: true,
-      attribution: hidden ? "alleged" : "identified",
-      certainty,
-      impact,
-      significance: weightOf(op.fields.weight || "") || (kind === "bounty" ? "notable" : "minor"),
-      source,
-      by: "story",
-      at
-    };
-    if (kind === "bounty") {
-      const sum = amountOf2(op.fields.amount || "", currencies) ?? { amount: 0, currency: "" };
-      if (!sum.amount && op.fields.amount)
-        op.fields.terms = `${op.fields.terms || op.fields.about || op.title}. Reward: ${op.fields.amount}`;
-      record.bounty = {
-        amount: sum.amount,
-        currency: sum.currency || currencies[0] || "coins",
-        issuer: clip9(op.fields.issuer || source.name, REPUTATION_LIMITS.issuer),
-        jurisdiction: clip9(op.fields.jurisdiction || nameOf(audienceIds[0]), REPUTATION_LIMITS.jurisdiction),
-        terms: clip9(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms),
-        status: statusOf(op.fields.status || "") || "active"
-      };
-    }
-    if (kind === "profile")
-      record.profile = { type: typeOf(`${op.fields.type || ""} ${op.fields.type ? "" : `${op.fields.relation || ""} ${op.title}`}`), name: clip9(op.title, REPUTATION_LIMITS.name), relation: clip9(op.fields.relation || op.fields.about || op.title, 240) };
-    const checked = valid(record);
-    if (!checked) {
-      view.dropped++;
-      return false;
-    }
-    records.push(checked);
-    taken.add(checked.id);
-    dated.set(checked.id, reply.index);
-    event("added", at, checked.title);
-    return true;
-  }
-  function spread(record, ids, at, reason) {
-    const fresh = ids.filter((id) => !record.audienceIds.includes(id) && !(record.kind === "deed" && deedIn(record.eventId, id, record)));
-    if (!fresh.length)
-      return false;
-    record.audienceIds.push(...fresh);
-    note(record, at, `Reached ${fresh.map(nameOf).join(", ")}`, reason);
-    return true;
-  }
-  function change(record, op, at) {
-    const next = structuredClone(record), said = [];
-    const impact = op.fields.impact ? impactOf(op.fields.impact) : "", weight = op.fields.weight ? weightOf(op.fields.weight) : "";
-    if (impact && impact !== record.impact) {
-      next.impact = impact;
-      said.push(`Now ${seenAs(impact)} (was ${seenAs(record.impact)})`);
-    }
-    if (weight && weight !== record.significance) {
-      next.significance = weight;
-      said.push(`Now ${weight} (was ${record.significance})`);
-    }
-    if (op.op === "changed" && op.fields.about && squash13(op.fields.about) !== squash13(record.summary)) {
-      next.summary = clip9(op.fields.about, REPUTATION_LIMITS.summary);
-      said.push("The account changed");
-    }
-    if (record.kind === "bounty") {
-      let sum = op.fields.amount ? amountOf2(op.fields.amount, currencies) : null;
-      const step = sum && /^(?:([+\-\u2212\u2013])|(?:raised|increased|up|lowered|reduced|cut|down)\s+by\b)/i.exec(op.fields.amount);
-      if (step && (!sum.currency || fold12(sum.currency) === fold12(record.bounty.currency)))
-        sum = { ...sum, amount: Math.max(0, record.bounty.amount + (/^(?:[-\u2212\u2013]|lowered|reduced|cut|down)/i.test(step[0]) ? -sum.amount : sum.amount)) };
-      const status = op.fields.status ? statusOf(op.fields.status) : "";
-      if (sum && (sum.amount !== record.bounty.amount || sum.currency && fold12(sum.currency) !== fold12(record.bounty.currency))) {
-        next.bounty.amount = sum.amount;
-        if (sum.currency)
-          next.bounty.currency = sum.currency;
-        said.push(`${money2(next.bounty)} (was ${money2(record.bounty)})`);
-      }
-      if (status && status !== record.bounty.status) {
-        next.bounty.status = status;
-        said.push(status === "active" ? "Active again" : status === "paid" ? "Paid out" : status === "expired" ? "Expired" : "Withdrawn");
-      }
-      if (op.op === "changed" && op.fields.terms && squash13(op.fields.terms) !== squash13(record.bounty.terms)) {
-        next.bounty.terms = clip9(op.fields.terms, REPUTATION_LIMITS.terms);
-        said.push("New terms");
-      }
-    }
-    if (!said.length)
-      return false;
-    note(next, at, said.join(", "), op.reason);
-    return replace(record, next);
-  }
-  function settle(record, op, at) {
-    const next = structuredClone(record);
-    if (op.op === "confirmed") {
-      if (record.certainty === "confirmed")
-        return false;
-      next.certainty = "confirmed";
-      next.attribution = "identified";
-      if (record.kind === "bounty")
-        next.source.kind = "official";
-      else {
-        if (!["witness", "evidence", "official"].includes(next.source.kind))
-          next.source = { ...next.source, kind: op.reason ? sourceKind(op.reason) === "hearsay" ? "witness" : sourceKind(op.reason) : "witness" };
-        if (record.kind !== "news" || record.impact !== "neutral")
-          next.kind = record.impact === "neutral" || next.audienceIds.some((id) => deedIn(record.eventId, id, record)) ? "news" : "deed";
-      }
-    } else {
-      if (record.certainty === op.op)
-        return false;
-      next.certainty = op.op;
-      if (["deed", "profile"].includes(record.kind)) {
-        next.kind = "news";
-        delete next.profile;
-      }
-    }
-    note(next, at, op.op === "confirmed" ? "Confirmed" : op.op === "disputed" ? "Disputed" : "Debunked", op.reason);
-    return replace(record, next);
-  }
-  for (const reply of list) {
-    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
-      continue;
-    const at = reply.index + 1;
-    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
-      view.dropped += reply.dropped;
-    if (reply.index === replacedAt) {
-      if (reply.ops.some((op) => op?.op !== "checked"))
-        event("replaced", at);
-      continue;
-    }
-    let changed = false;
-    for (const op of reply.ops) {
-      if (!op || typeof op.title !== "string" || op.op === "checked")
-        continue;
-      const input = { ...op, groups: Array.isArray(op.groups) ? op.groups : [], fields: op.fields && typeof op.fields === "object" ? op.fields : {} };
-      if (["deed", "rumor", "news", "bounty", "profile"].includes(op.op)) {
-        if (add(input, reply, at))
-          changed = true;
-        continue;
-      }
-      let record = findRecord(records, op.title, op.op === "closed" ? { kinds: ["bounty"] } : {});
-      if (!record) {
-        const cut = /^(.+?)(?:\s[-\u2013\u2014]\s|:\s)(.+)$/.exec(op.title);
-        record = cut && findRecord(records, cut[1], op.op === "closed" ? { kinds: ["bounty"] } : {});
-        if (record && !input.reason)
-          input.reason = cut[2];
-      }
-      if (!record && /\bbount(?:y|ies)\b/i.test(op.title)) {
-        const open = records.filter((item) => item.kind === "bounty" && item.bounty.status === "active"), rest = [...marks(op.title)].filter((word) => word !== "bounty"), about = open.filter((item) => rest.every((word) => marks(`${item.title} ${item.bounty.terms} ${item.bounty.issuer}`).has(word)));
-        record = about.length === 1 ? about[0] : null;
-      }
-      if (!record) {
-        view.dropped++;
-        event("unknown", at, op.title);
-        continue;
-      }
-      if (op.op === "spread") {
-        if (!input.groups.every(isPerson) && spread(record, reach(input.groups, at), at, input.reason))
-          changed = true;
-      } else if (op.op === "confirmed" || op.op === "disputed" || op.op === "debunked") {
-        if (settle(record, input, at))
-          changed = true;
-      } else if (change(record, input, at))
-        changed = true;
-      if (op.op === "changed" && input.groups.length) {
-        const now = records.find((item) => item.id === record.id);
-        if (now && spread(now, reach(input.groups, at), at, op.reason))
-          changed = true;
-      }
-    }
-    if (changed)
-      view.lastUpdate = at;
-  }
-  if (typeof timeAt === "function") {
-    for (const record of records)
-      if (dated.has(record.id) && !record.storyDate)
-        record.storyDate = clip9(timeAt(dated.get(record.id)) || "", REPUTATION_LIMITS.storyDate);
-  }
-  view.records = normalizeReputationRecords(records, audiences);
-  if (view.lastUpdate === null) {
-    for (const record of view.records)
-      for (const at of [record.at, ...(record.log ?? []).map((entry) => entry.at)])
-        if (Number.isSafeInteger(at) && at > (view.lastUpdate ?? 0))
-          view.lastUpdate = at;
-  }
-  return view;
-}
-var fameValues = (view) => ({ "reputation.audiences": view.audiences.map((item) => ({ ...item })), "reputation.records": structuredClone(view.records), "reputation.filled": view.started === true });
-var groupView = (view, id) => reputationView({ values: { "reputation.audiences": view.audiences, "reputation.records": view.records } }, id);
-var RANK = { major: 0, notable: 1, minor: 2 };
-function recordLine(record, view) {
-  const about = clip9(record.summary, FAME_LIMITS.about), date = record.storyDate ? `, ${record.storyDate}` : "";
-  if (record.kind === "bounty")
-    return `- Bounty, ${record.bounty.status}${record.certainty === "confirmed" ? "" : `, ${record.certainty}`}: ${record.title}. ${money2(record.bounty)} from ${record.bounty.issuer}${view.audiences.some((item) => item.name === record.bounty.jurisdiction) ? "" : `, valid in ${record.bounty.jurisdiction}`}. ${clip9(record.bounty.terms, FAME_LIMITS.about)}`;
-  if (record.kind === "profile")
-    return `- Known as: ${record.profile.name}${fold12(record.profile.relation) === fold12(record.profile.name) ? "" : `. ${record.profile.relation}`}`;
-  if (record.kind === "deed")
-    return `- Deed, ${seenAs(record.impact)}, ${record.significance}: ${record.title}${about ? `. ${about}` : ""} (from ${record.source.name}${date})`;
-  return `- ${record.kind === "rumor" ? "Rumor" : "News"}, ${record.certainty}${record.attribution === "alleged" ? ", the doer is not known for sure" : ""}: ${record.title}${about ? `. ${about}` : ""} (from ${record.source.name}${date})`;
-}
-function groupBlock(view, audience, full) {
-  const here = groupView(view, audience.id);
-  const standing = [here.recognitionLabel, here.fameScore > 0 ? `fame: ${here.fameLabel}` : "", here.infamyScore > 0 ? `infamy: ${here.infamyLabel}` : ""].filter(Boolean).join("; ");
-  const head = `${audience.name} (${audience.kind}): ${standing}`;
-  if (!full)
-    return head;
-  const open = here.records.filter((record) => !(record.kind === "bounty" && record.bounty.status !== "active") && record.certainty !== "debunked");
-  const order = (record) => record.kind === "bounty" ? -1 : record.kind === "profile" ? 0.5 : RANK[record.significance] + (record.kind === "deed" ? 0 : 0.6);
-  const sorted = open.map((record, index) => ({ record, index })).sort((a, b) => order(a.record) - order(b.record) || b.index - a.index).map((item) => item.record);
-  const shown = sorted.slice(0, FAME_LIMITS.perGroup), more = sorted.length - shown.length;
-  return [head, ...shown.map((record) => recordLine(record, view)), ...more > 0 ? [`- and ${more} smaller ${more === 1 ? "thing" : "things"}`] : []].join(`
-`);
-}
-function famePrompt(view, { user = "", tracking = true, bonds = false, quests = false, abilities = false, alias = "", currencies = [] } = {}) {
-  const who = squash13(user) || "{{user}}", groups = view?.audiences ?? [];
-  const known = groups.filter((audience) => view.records.some((record) => record.audienceIds.includes(audience.id)));
-  const template = [
-    `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
-    `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
-    `Known as: role or tie | Type: occupation, family or connection | Among: every group that heard | About: one sentence`,
-    `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || "coins"} | Issuer: who posted it | Terms: what it asks for`
-  ];
-  const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? " (how one person feels belongs in Bonds)" : ""}. Name the lasting group, such as the villagers, not the crowd of the moment.`;
-  const never = `A Bounty is a price on ${who}, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told.`;
-  if (!known.length) {
-    if (!tracking)
-      return "";
-    if (view.started === false)
-      return [
-        "<Player_Reputation>",
-        `Nothing is written down yet about what people have heard of ${who}. In this reply, ${BLOCK_PLACEMENT}, write down what groups already know or say about ${who}, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply:`,
-        "<!--<Fame_Update>",
-        ...template,
-        "</Fame_Update>-->",
-        `If no group has heard of ${who} yet, write only: Unknown. ${counts} ${never} Later replies report only what is new.`,
-        "</Player_Reputation>"
-      ].join(`
-`);
-    return [
-      "<Player_Reputation>",
-      `No group has heard of ${who} yet, so strangers know nothing about ${who}. Only if something ${who} did, or something said about ${who}, gets around to a group in this reply, report it ${BLOCK_PLACEMENT}, with the lines that apply:`,
-      "<!--<Fame_Update>",
-      ...template,
-      "</Fame_Update>-->",
-      `${counts} ${never} Otherwise leave the block out.`,
-      "</Player_Reputation>"
-    ].join(`
-`);
-  }
-  const out = ["<Player_Reputation>", `What groups of people have heard about ${who}, true or not. Strangers judge ${who} by this.${alias ? ` The public knows ${who} as ${alias}.` : ""}`, ""];
-  let used = out.join(`
-`).length;
-  const ranked = known.map((audience) => ({ audience, latest: Math.max(...view.records.map((record, index) => record.audienceIds.includes(audience.id) ? index : -1)) })).sort((a, b) => b.latest - a.latest);
-  let left = 0;
-  for (const { audience } of ranked) {
-    const full = groupBlock(view, audience, true);
-    const text = used + full.length < FAME_LIMITS.prompt ? full : groupBlock(view, audience, false);
-    if (used + text.length > FAME_LIMITS.prompt + 1200) {
-      left++;
-      continue;
-    }
-    out.push(text);
-    used += text.length + 1;
-  }
-  if (left)
-    out.push(`(${left} more ${left === 1 ? "group has" : "groups have"} heard of ${who}.)`);
-  const unaware = groups.filter((audience) => !known.includes(audience));
-  if (unaware.length)
-    out.push(`Have heard nothing yet: ${unaware.map((audience) => audience.name).join(", ")}`);
-  out.push("", "Rules:", `- A group knows only what is listed under it, and someone outside every group has heard nothing. Knowing the name is not knowing the face: a stranger connects them only when ${who} is named, described or recognized.`, `- Let it show in how members of a group greet, serve, trust, warn or avoid ${who}, more the better known it is, and without reciting it. Some believe a rumor and some doubt it. An active bounty tempts those who want the money.`);
-  if (tracking)
-    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what is new in this reply. Leave the block out when nothing got around. Every reply, check: did something ${who} did, or was said to have done, reach a group, spread to another one, turn out true or false, or did a bounty change?`, "<!--<Fame_Update>", ...template, "Spread: the headline as listed -> another group (who carried it)", "Confirmed: the headline as listed (how)", "Disputed: the headline as listed (why)", "Debunked: the headline as listed (why)", "Changed: the headline as listed | Seen as: the new view | Why: what changed it", "Closed: the bounty as listed | Status: paid, withdrawn or expired", "</Fame_Update>-->", `- ${counts} Word needs someone to carry it: people who were not there hear of it in a later reply, once somebody reaches them. A Deed is known to be true and known to be ${who}'s; anything less sure is a Rumor. ${never}`, `- Report each thing once: use a listed headline and group name exactly as written, and Spread when another group hears of it.${quests ? ` A finished quest is a Deed only when a group hears of it.` : ""}${abilities ? ` An ability shown to a crowd belongs in Abilities_Update as well.` : ""}`);
-  out.push("</Player_Reputation>");
-  return out.join(`
-`);
-}
-
-// upstream/native-reputation.js
-var SLOT3 = "radiance-within:reputation";
-function createFameReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [], people = new Set;
-    if (!Array.isArray(chat))
-      return { replies, people: [] };
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Fame_Update|Player_Reputation/i.test(message.mes) ? parseFameReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? fameReplyEntries(message, parsed, 0) : [], people: namesIn(message.mes) };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-      for (const name of cached.people)
-        people.add(name);
-    }
-    return { replies, people: [...people] };
-  };
-}
-var fameOn = (values) => !!values && typeof values === "object" && values["reputation.enabled"] !== false;
-var fameTracking = (values) => fameOn(values) && values["reputation.tracking"] !== false;
-var absorbedTail2 = (values) => ({ index: Number.isSafeInteger(values?.["reputation.tailIndex"]) ? values["reputation.tailIndex"] : -1, keys: Array.isArray(values?.["reputation.tailKeys"]) ? values["reputation.tailKeys"] : [] });
-var list7 = (value) => Array.isArray(value) ? value : [];
-var publicName = (values) => {
-  const name = typeof values?.["reputation.subjectName"] === "string" ? values["reputation.subjectName"].trim() : "";
-  return name && name !== "{user}" ? name.slice(0, 80) : "";
-};
-function attachReputation({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createFameReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const enabled = (scope) => fameOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  const peopleOf = (v, found) => [...new Set([...list7(v["world.cast"]), ...list7(v["bonds.people"])].flatMap((person) => person ? namesOf(person) : []).filter((name) => typeof name === "string").concat(rivalNames(v), found))];
-  function fameOf(values, chat, skip, user) {
-    const found = read(chat, { skip }), v = sinceLast(values, "reputation", fameTracking(values) ? found.replies : null);
-    const time = storyTime(v, chat, skip, user);
-    return projectFame({ audiences: v["reputation.audiences"], records: v["reputation.records"] }, fameTracking(v) ? found.replies : [], {
-      absorbed: v["reputation.absorbed"],
-      tail: absorbedTail2(v),
-      playerNames: [user, publicName(v)],
-      people: peopleOf(v, found.people),
-      currencies: list7(v["world.currencies"]),
-      filled: typeof v["reputation.filled"] === "boolean" ? v["reputation.filled"] : null,
-      timeAt: time.timeAt,
-      placeAt: time.placeAt
-    });
-  }
-  function promptFor(scope, type) {
-    const v = values(scope);
-    if (!fameOn(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName();
-    return famePrompt(fameOf(v, chat, skip, user), { user, tracking: fameTracking(v), bonds: bondsTracked(v), quests: questsTracked(v), abilities: abilitiesTracking(v), alias: publicName(v), currencies: list7(v["world.currencies"]) });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT3, isOn: enabled, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {}, places = {}, time = fameOn(v) && replies.length ? storyTime(v, chat, -1, userName()) : null;
-      if (time) {
-        for (const reply of replies)
-          if (!(reply.index in times)) {
-            times[reply.index] = time.timeAt(reply.index);
-            places[reply.index] = time.placeAt(reply.index);
-          }
-      }
-      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-rivals.js
-var SLOT4 = "radiance-within:rivals";
-var RECENT = 6;
-var UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-function createRivalsReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5 || !/Rivals_Update|Current_Rivals/i.test(message.mes) && !hasNamed(message.mes))
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = parseRivalsReply(message.mes);
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? rivalsReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-function nearRivals(chat, names, skip = -1) {
-  if (!Array.isArray(chat) || !names.length)
-    return [];
-  const words = new Set(chat.filter((message, index) => index !== skip && typeof message?.mes === "string").slice(-RECENT).flatMap((message) => rivalNameWords(message.mes.replace(/<!--[\s\S]*?-->/g, " "))));
-  const joined = [...words].filter((word) => UNSPACED.test(word)).join(" ");
-  return names.filter((name) => rivalNameWords(name).some((word) => words.has(word) || UNSPACED.test(word) && joined.includes(word)));
-}
-function attachRivals({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createRivalsReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const enabled = (scope) => rivalsOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function promptFor(scope, type) {
-    const saved = values(scope);
-    if (!rivalsOn(saved))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), v = withFamily(saved, chat, { skip, user }), time = storyTime(v, chat, skip, user);
-    const view = rivalsView(v, rivalsOf(v, read(chat, { skip }), { user, timeAt: time.timeAt, placeAt: time.placeAt }));
-    return rivalsPrompt(view, { user, tracking: rivalsTracking(v), bonds: bondsTracked(v), fame: fameTracking(v), quests: questsTracked(v), near: nearRivals(chat, view.established.map((rival) => rival.profile.name), skip) });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT4, isOn: enabled, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), v = withFamily(values(currentScope()), chat, { user: userName() }), times = {}, places = {};
-      const names = rivalsView(v ?? {}, rivalsOf(v, replies, { user: userName() })).established.map((rival) => rival.profile.name);
-      if (replies.length) {
-        const time = storyTime(v, chat, -1, userName());
-        for (const { index } of replies)
-          if (!(index in times)) {
-            times[index] = time.timeAt(index);
-            places[index] = time.placeAt(index);
-            for (const name of names) {
-              const place = time.placeAt(index, name);
-              if (place !== places[index])
-                places[`${index}|${name}`] = place;
-            }
-          }
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places, near: nearRivals(chat, names) };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-family.js
-var SLOT5 = "radiance-within:family";
-var familyReads = new WeakMap;
-function createFamilyReader() {
-  const cache = familyReads;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5 || !/Family_Update|Current_Family/i.test(message.mes) && !hasNamed(message.mes))
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = parseFamilyReply(message.mes);
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? familyReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-function personaNames(chat, user = "") {
-  const names = new Set;
-  if (Array.isArray(chat))
-    for (let index = chat.length - 1;index >= 0 && names.size < 8; index--) {
-      const message = chat[index];
-      if (message?.is_user === true && typeof message.name === "string" && message.name.trim() && message.name.trim() !== user)
-        names.add(message.name.trim().slice(0, 80));
-    }
-  return [...names];
-}
-var familyOf = (values, replies, { user = "", aliases = [], timeAt = null } = {}) => {
-  const v = familySince(values, replies);
-  return projectFamily(v?.["familyTree.bots"], v?.["familyTree.activeBotId"], familyTracking(v) ? replies : [], { absorbed: v?.["familyTree.absorbed"], user, aliases, timeAt });
-};
-var readForOthers = createFamilyReader();
-function withFamily(values, chat, { skip = -1, user = "" } = {}) {
-  if (!familyTracking(values))
-    return values;
-  const replies = readForOthers(chat, { skip });
-  return replies.length || values["familyTree.before"] ? { ...values, "familyTree.bots": familyOf(values, replies, { user, aliases: personaNames(chat, user) }).bots } : values;
-}
-function attachFamily({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createFamilyReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const enabled = (scope) => familyOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function promptFor(scope, type) {
-    const v = values(scope);
-    if (!familyOn(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), replies = read(chat, { skip }), time = replies.length ? storyTime(v, chat, skip, user) : null;
-    const view = familyOf(v, replies, { user, aliases: personaNames(chat, user), timeAt: time?.timeAt });
-    const names = view.active?.members.filter((member) => member.kind !== "user").map((member) => member.name) ?? [];
-    return familyPrompt(view, { user, tracking: familyTracking(v), near: nearRivals(chat, names, skip) });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT5, isOn: enabled, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), times = {};
-      if (replies.length) {
-        const time = storyTime(values(currentScope()), chat, -1, userName());
-        for (const { index } of replies)
-          if (!(index in times))
-            times[index] = time.timeAt(index);
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), aliases: personaNames(chat, userName()), times };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-world-history.js
-var SETTINGS = /^(?:world\.|demo\.world\.|inventory\.tracking)/;
-var RUNS = 4;
-var NONE3 = Object.freeze([]);
-function createWorldHistory({ readWorld, readCard, stampOf }) {
-  let marks = [], updates = [], stamps = [], runs = [];
-  function follow(chat, skip) {
-    const own = chat.map(() => NONE3);
-    for (const reply of readWorld(chat, { skip })) {
-      if (own[reply.index] === NONE3)
-        own[reply.index] = [];
-      own[reply.index].push(reply);
-    }
-    const seen = chat.map((message, index) => {
-      const stamp = index === skip ? NaN : stampOf(message);
-      return {
-        reply: index !== skip && isStoryReply(message),
-        text: message?.mes,
-        hidden: !!message?.is_system,
-        persona: message?.is_user === true && typeof message.name === "string" ? message.name.trim() : "",
-        dated: Number.isFinite(stamp),
-        keys: own[index].map((entry) => entry.key).join(),
-        stamp
-      };
-    });
-    const same = (a, b) => a.reply === b.reply && a.text === b.text && a.hidden === b.hidden && a.persona === b.persona && a.dated === b.dated && a.keys === b.keys;
-    let first = 0;
-    while (first < seen.length && first < marks.length && same(seen[first], marks[first]))
-      first++;
-    if (first === seen.length && first === marks.length)
-      return;
-    marks = seen;
-    updates = own;
-    stamps = seen.map((mark) => mark.stamp);
-    for (const run of runs)
-      cut(run, first);
-  }
-  function cut(run, first) {
-    if (run.people.length <= first)
-      return;
-    run.people.length = first;
-    run.found.length = Math.min(run.found.length, first);
-    run.spans = run.spans.filter((span, at) => at === 0 || span.start < first);
-    for (const span of run.spans)
-      if (span.worlds.length > first)
-        span.worlds.length = first;
-    const span = run.spans.at(-1);
-    span.open = span.open.filter((reply) => reply.index < first);
-  }
-  function runOf(values, user) {
-    const key = JSON.stringify([user, Object.entries(values).filter(([name]) => SETTINGS.test(name))]);
-    let run = runs.find((item) => item.key === key);
-    if (!run) {
-      run = { key, user, values, before: normalizeBefore(values["world.before"]), people: [], found: [], spans: [] };
-      run.spans.push(spanOf(run, 0, { before: run.before, names: [], skip: new Set(Array.isArray(values["world.absorbed"]) ? values["world.absorbed"] : []) }));
-    }
-    runs = [run, ...runs.filter((item) => item !== run)].slice(0, RUNS);
-    return run;
-  }
-  function spanOf(run, start, { before, names, skip }) {
-    const span = { start, before, names, skip, open: [], worlds: [], first: null };
-    span.first = project(run, span, storedWorld(before ? before.values : run.values), NONE3, { partWay: true });
-    return span;
-  }
-  function project(run, span, from, replies, more) {
-    const v = run.values, savedAt = Number.isSafeInteger(v["world.savedAt"]) ? v["world.savedAt"] : -1;
-    return projectWorld(from, replies, {
-      playerNames: [run.user, ...span.names],
-      currencies: v["world.currencies"],
-      off: v["world.off"],
-      savedAt,
-      savedCard: Array.isArray(v["world.savedCard"]) ? v["world.savedCard"] : null,
-      from: span.before ? span.before.index : null,
-      running: { runs: false, savedStamp: v["world.savedStamp"], savedAt: v["world.savedAt"], stamps },
-      ...more
-    });
-  }
-  const worldBefore = (span, index) => index > 0 ? span.worlds[index - 1] : span.first;
-  const counted = (run, span, index) => trackedReplies(run.values, updates[index]).filter((reply) => reply.part === "world" && !span.skip.has(reply.key));
-  function fill(run, span, from, to) {
-    for (let index = from;index <= to; index++) {
-      const replies = counted(run, span, index), before = worldBefore(span, index);
-      span.worlds[index] = replies.length ? project(run, span, null, replies, { resume: before, partWay: true }) : before;
-    }
-  }
-  const openUpTo = (run, span, index) => updates.slice(0, index + 1).flatMap((list) => trackedReplies(run.values, list)).filter((reply) => !span.skip.has(reply.key));
-  function step(run, index) {
-    const old = run.spans.at(-1), { persona } = marks[index], recent = run.people[index - 1] ?? NONE3;
-    const people = persona && persona !== run.user ? [persona.slice(0, 80), ...recent.filter((name) => name !== persona.slice(0, 80))] : recent;
-    const names = people.slice(0, 8).sort(), renamed = names.join(`
-`) !== old.names.join(`
-`);
-    const back = old.before && updates[index].some((reply) => old.before.keys.includes(reply.key));
-    const own = trackedReplies(run.values, updates[index]), taken = own.filter((reply) => old.skip.has(reply.key));
-    let skip = old.skip, redo = renamed || back ? 0 : index;
-    if (taken.length && old.open.some((reply) => reply.hidden || taken.some((other) => other.part === reply.part))) {
-      const list = updates.slice(0, index + 1).flatMap((replies) => trackedReplies(run.values, replies)), held = heldUpdates(run.values["world.absorbed"], list), changed = list.find((reply) => held.has(reply.key) !== old.skip.has(reply.key));
-      if (changed) {
-        skip = held;
-        redo = Math.min(redo, changed.index);
-      }
-    }
-    if (!renamed && !back && skip === old.skip) {
-      old.open.push(...own.filter((reply) => !skip.has(reply.key)));
-      fill(run, old, index, index);
-      return people;
-    }
-    const next = !renamed && !back ? { ...old, start: index, skip } : spanOf(run, index, { before: back ? null : old.before, names, skip });
-    next.worlds = redo ? old.worlds.slice(0, redo) : [];
-    next.open = openUpTo(run, next, index);
-    run.spans.push(next);
-    fill(run, next, redo, index);
-    return people;
-  }
-  return function past(values, chat, { skip = -1, user = "" } = {}) {
-    follow(chat, skip);
-    let run = runOf(values, user), seen = marks;
-    const again = () => {
-      if (marks !== seen) {
-        follow(chat, skip);
-        run = runOf(values, user);
-        seen = marks;
-      }
-    };
-    function at(index, whole) {
-      again();
-      for (let next = run.people.length;next <= index; next++)
-        run.people[next] = step(run, next);
-      const span = run.spans.findLast((item) => item.start <= index) ?? run.spans[0];
-      const card = readCard(chat.slice(0, index + 1), run.values["world.card"], { skip }).filter((entry) => entry.feeds);
-      const from = card.length ? Math.min(...card.map((entry) => entry.index)) : index;
-      let view = worldBefore(span, from + 1);
-      if (whole || card.length)
-        view = project(run, span, null, updates.slice(from + 1, index + 1).flatMap((list, offset) => counted(run, span, from + 1 + offset)), { resume: view, card, latest: index + 1, partWay: !whole });
-      const clock = storyClock(view, { runs: false });
-      return { ...view, scene: { ...view.scene, date: clock.date, clock: clock.clock } };
-    }
-    return {
-      scene(index) {
-        again();
-        if (index >= 0 && run.found[index] && run.people.length > index)
-          return run.found[index];
-        const view = at(index, false);
-        if (index >= 0)
-          run.found[index] = view;
-        return view;
-      },
-      view: (index) => at(index, true)
-    };
-  };
-}
-
-// upstream/native-world.js
-var SLOT6 = "radiance-within:world-state";
-var worldReads = new WeakMap;
-function createWorldReader() {
-  const cache = worldReads;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    let heard = [];
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /World_Update|World_State|Inventory_Update|Current_Inventory|<Scene>/i.test(message.mes) ? parseWorldReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? worldReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      const world = cached.entries.find((entry) => entry.part === "world");
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...entry === world && heard.length ? { heard } : {}, ...hiddenMark(message) });
-      if (world)
-        heard = [];
-      else
-        heard = [...heard.slice(-15), { at: index + 1, ...cached.heard ??= heardReply(message) }];
-    }
-    return replies;
-  };
-}
-var isReply = (message) => isStoryReply(message) && typeof message.mes === "string" && message.mes.length <= 1e5;
-var CARD_LOOKBACK = 60;
-var HAS_CLOCK = /\b\d{1,2}[:.]\d{2}\b/;
-function backfillWanted(item, value) {
-  if (!item.feeds || item.show === false)
-    return 0;
-  if (item.feeds === "present")
-    return 2;
-  if ((item.feeds === "time" || item.feeds === "clock") && !HAS_CLOCK.test(value))
-    return 1;
-  return 0;
-}
-var cardReads = new WeakMap;
-function createCardReader() {
-  const cache = cardReads;
-  return function read(chat, items, { skip = -1 } = {}) {
-    const listed = normalizeCard(items);
-    if (!Array.isArray(chat) || !listed.length)
-      return [];
-    const signature = listed.map((item) => (item.path ? "\u2192" : "") + item.label).join(`
-`);
-    const wants = listed.map((item, order) => ({ item, order, found: [], more: 0, done: false }));
-    for (let index = chat.length - 1, seen = 0;index >= 0 && seen < CARD_LOOKBACK && wants.some((want) => !want.done); index--) {
-      const message = chat[index];
-      if (index === skip || !isReply(message))
-        continue;
-      seen++;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.signature !== signature) {
-        cached = { text: message.mes, signature, values: readStatusValues(message.mes, listed) };
-        cache.set(message, cached);
-      }
-      for (const want of wants) {
-        if (want.done)
-          continue;
-        const reading = cached.values.find((entry) => entry.label === want.item.label && entry.path === (want.item.path === true));
-        if (!reading)
-          continue;
-        if (!want.found.length) {
-          want.found.push({ value: reading.value, index });
-          want.more = backfillWanted(want.item, reading.value);
-        } else {
-          const ok = want.item.feeds === "present" ? reading.value !== want.found.at(-1).value : HAS_CLOCK.test(reading.value);
-          if (!ok)
-            continue;
-          want.found.push({ value: reading.value, index, backfill: true });
-          want.more--;
-        }
-        if (want.more <= 0)
-          want.done = true;
-      }
-    }
-    const result = [];
-    for (const { item, found } of wants) {
-      for (const reading of found) {
-        const base = { label: item.label, path: item.path === true, index: reading.index, sig: cardSignature({ label: item.label, path: item.path === true, value: reading.value }), ...reading.backfill ? { backfill: true } : {} };
-        if (item.feeds && item.show !== false)
-          result.push({ feeds: item.feeds, value: cardValue(item, reading.value), ...base });
-        else if (!reading.backfill)
-          result.push({ feeds: "", value: reading.value, ...base });
-      }
-    }
-    return result;
-  };
-}
-function findCardStatus(chat, { lookback = 5 } = {}) {
-  if (!Array.isArray(chat))
-    return null;
-  for (let index = chat.length - 1, seen = 0;index >= 0 && seen < lookback; index--) {
-    if (!isReply(chat[index]))
-      continue;
-    seen++;
-    const found = findStatusBlock(chat[index].mes);
-    if (found)
-      return { index, ...found };
-  }
-  return null;
-}
-var firstSeen = new WeakMap;
-function stableStamp(message) {
-  const text = typeof message?.mes === "string" ? message.mes : "", known = firstSeen.get(message);
-  if (known && known.sent === message.send_date && known.swipe === message.swipe_id && known.text === text)
-    return known.stamp;
-  const stamp = messageStamp(message);
-  if (!message || typeof message !== "object" || !Number.isFinite(stamp))
-    return stamp;
-  if (known && known.swipe === message.swipe_id && known.stamp <= stamp && text.startsWith(known.text))
-    return known.stamp;
-  firstSeen.set(message, { swipe: message.swipe_id, text, stamp, sent: message.send_date });
-  return stamp;
-}
-var messageStamps = (chat, skip = -1) => Array.isArray(chat) ? chat.map((message, index) => index === skip ? NaN : stableStamp(message)) : [];
-function worldProjection(values, chat, { skip = -1, user = "", readWorld, readCard, now = Date.now() } = {}) {
-  const v = values && typeof values === "object" ? values : {};
-  const latest = Array.isArray(chat) ? chat.length : 0;
-  const card = readCard ? readCard(chat, v["world.card"], { skip }) : [];
-  const running = { runs: false, savedStamp: v["world.savedStamp"], savedAt: v["world.savedAt"], stamps: messageStamps(chat, skip) };
-  const replies = readWorld(chat, { skip }), { stored, from } = startingWorld(v, replies);
-  const view = projectWorld(stored, trackedReplies(v, replies), {
-    from,
-    absorbed: v["world.absorbed"],
-    playerNames: [user, ...personaNames(chat, user)],
-    currencies: v["world.currencies"],
-    tail: absorbedTail3(v),
-    latest,
-    off: v["world.off"],
-    card: card.filter((entry) => entry.feeds),
-    savedAt: Number.isSafeInteger(v["world.savedAt"]) ? v["world.savedAt"] : -1,
-    savedCard: Array.isArray(v["world.savedCard"]) ? v["world.savedCard"] : null,
-    running
-  });
-  const clock = storyClock(view, { ...running, now });
-  view.told = { date: view.scene.date, clock: view.scene.clock };
-  view.scene = { ...view.scene, date: clock.date, clock: clock.clock };
-  view.clock = clock;
-  return view;
-}
-var worldPast = createWorldHistory({ readWorld: createWorldReader(), readCard: createCardReader(), stampOf: stableStamp });
-function trackedParts(values) {
-  if (!values || typeof values !== "object")
-    return { world: false, inventory: false };
-  const order = Array.isArray(values["blockStack.order"]) ? values["blockStack.order"] : [];
-  const inventory = order.includes("inventory") || !Object.hasOwn(values, "inventory.items") && order.includes("world");
-  return { world: partTracked(values, "world") && order.includes("world"), inventory: partTracked(values, "inventory") && inventory };
-}
-var absorbedTail3 = (values) => ({ index: Number.isSafeInteger(values?.["world.tailIndex"]) ? values["world.tailIndex"] : -1, keys: Array.isArray(values?.["world.tailKeys"]) ? values["world.tailKeys"] : [] });
-function attachWorld({ getContext, currentScope, storage, isReleaseSelected, known = () => [] }) {
-  const read = createWorldReader(), readCard = createCardReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const tracking = (scope) => {
-    const parts = trackedParts(values(scope));
-    return parts.world || parts.inventory;
-  };
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  const others = () => {
-    try {
-      return known() ?? [];
-    } catch {
-      return [];
-    }
-  };
-  function promptFor(scope, type) {
-    const v = values(scope);
-    const parts = trackedParts(v);
-    if (!parts.world && !parts.inventory)
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName();
-    const view = worldProjection(v, chat, { skip, user, readWorld: read, readCard });
-    return worldPrompt(view, { user, ...parts, off: v["world.off"], card: v["world.card"], cardTitle: v["world.cardTitle"], clockRunning: view.clock.running, clockRuns: false, known: others(), body: systemOn(v, "body"), quests: systemOn(v, "quests") });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT6, isOn: tracking, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, v = values(currentScope()) || {};
-      return {
-        replies: read(chat),
-        latest: Array.isArray(chat) ? chat.length : 0,
-        user: userName(),
-        aliases: personaNames(chat, userName()),
-        stamps: messageStamps(chat).map((ms) => Number.isFinite(ms) ? ms : 0),
-        card: readCard(chat, v["world.card"]),
-        status: findCardStatus(chat)
-      };
-    },
-    view() {
-      const scope = currentScope(), v = values(scope);
-      if (!scope || !v)
-        return null;
-      const parts = trackedParts(v), chat = getContext().chat, user = userName(), off = Array.isArray(v["world.off"]) ? v["world.off"] : [];
-      const view = worldProjection(v, chat, { user, readWorld: read, readCard });
-      const last = latestReply(chat);
-      const changes = last >= 0 ? worldChanges(worldProjection(v, chat, { skip: last, user, readWorld: read, readCard }), view, { at: last + 1, off, world: parts.world, inventory: parts.inventory }) : null;
-      return { tracking: parts.world || parts.inventory, parts, off, currencies: Array.isArray(v["world.currencies"]) ? v["world.currencies"] : [], user, view, changes };
-    },
-    at(index) {
-      const scope = currentScope(), v = values(scope), chat = getContext().chat;
-      if (!scope || !v || !Array.isArray(chat))
-        return null;
-      const parts = trackedParts(v), off = Array.isArray(v["world.off"]) ? v["world.off"] : [], facts = { tracking: parts.world || parts.inventory, parts, off };
-      if (!parts.world)
-        return facts;
-      const replies = read(chat), taken = new Set(Array.isArray(v["world.absorbed"]) ? v["world.absorbed"] : []), before = v["world.before"];
-      const saved = taken.size ? Math.max(-1, ...replies.filter((reply) => taken.has(reply.key)).map((reply) => reply.index)) : -1;
-      const kept = index >= saved || before?.index === saved && !replies.some((reply) => reply.index > index && reply.index < saved);
-      const start = kept ? v : { ...v, ...worldValues(storedWorld({})), "world.absorbed": [], "world.before": null, "world.tailIndex": -1, "world.tailKeys": [], "world.savedAt": -1, "world.savedCard": null };
-      const view = worldPast(start, chat, { user: userName() }).view(index);
-      return kept || view.cast.length ? { ...facts, view } : { ...facts, off: [...off, "cast"], view };
-    },
-    met() {
-      const v = values(currentScope());
-      if (!trackedParts(v).world || Array.isArray(v["world.off"]) && v["world.off"].includes("cast"))
-        return Infinity;
-      if (storedWorld(v).cast.length || normalizeCard(v["world.card"]).some((item) => item.feeds === "present" && item.show !== false))
-        return 0;
-      const chat = getContext().chat, own = [userName(), ...personaNames(chat, userName())];
-      return read(chat).find((reply) => reply.part === "world" && reply.ops.some((op) => op.op === "set" && op.who && !isPlayerName(op.who, own)))?.index ?? Infinity;
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-story-time.js
-function storyTime(v, chat, skip, user) {
-  const readWorld = createWorldReader();
-  const updates = readWorld(chat, { skip });
-  if (!trackedParts(v).world || !Array.isArray(chat)) {
-    const taken = v?.["systems.left"]?.includes?.("world") ? new Set(v["world.absorbed"] ?? []) : null;
-    const kept = taken ? updates.filter((update) => taken.has(update.key)) : updates;
-    const last = kept.reduce((at, update) => Math.max(at, update.index), -1), timeAt = storyTimeline(kept);
-    return { now: "", timeAt: (index) => index <= last ? timeAt(index) : "", placeAt: () => "", castAt: () => [] };
-  }
-  const savedAt = Number.isSafeInteger(v?.["world.savedAt"]) ? v["world.savedAt"] : -1;
-  const past = (values) => {
-    let made = null;
-    return (index) => (made ??= worldPast(values(), chat, { skip, user })).scene(index);
-  };
-  const story = past(() => ({ ...v, "world.absorbed": [], "world.before": null, "world.tailIndex": -1, "world.tailKeys": [], "world.savedAt": -1, "world.savedCard": null, "world.savedStamp": 0, "demo.world.date": "", "demo.world.clock": "" })), saved = past(() => v);
-  let timeline = null;
-  const fallback = (index) => (timeline ??= storyTimeline(updates))(index);
-  const read = ({ scene, cast }) => ({ time: sceneTime(scene), place: typeof scene.location === "string" ? scene.location.trim() : "", cast: cast.filter((person) => person.present).map((person) => person.name) });
-  const at = (index) => {
-    if (!Number.isSafeInteger(index) || index < 0 || index >= chat.length || !chat[index])
-      return { time: fallback(index), place: "", cast: [] };
-    const found = read((index < savedAt ? story : saved)(index));
-    return { ...found, time: found.time || fallback(index) };
-  };
-  const isIn = (scene, name) => scene.cast.some((person) => findRivalByName([{ profile: { name } }], person));
-  const placeAt = (index, name = "") => {
-    const here = at(index), before = name && index > 0 && !isIn(here, name) ? at(index - 1) : null;
-    return before && isIn(before, name) && before.place || here.place;
-  };
-  return { get now() {
-    return read(saved(chat.length - 1)).time;
-  }, timeAt: (index) => at(index).time, placeAt, castAt: (index) => at(index).cast };
-}
-
-// upstream/native-abilities.js
-var SLOT7 = "radiance-within:abilities";
-function createAbilitiesReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Abilities_Update|Player_Abilities/i.test(message.mes) || hasNamed(message.mes) ? parseAbilitiesReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? abilitiesReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-var abilitiesOn = (values) => !!values && typeof values === "object" && values["abilities.enabled"] !== false;
-var abilitiesTracking = (values) => abilitiesOn(values) && values["abilities.tracking"] !== false;
-var absorbedTail4 = (values) => ({ index: Number.isSafeInteger(values?.["abilities.tailIndex"]) ? values["abilities.tailIndex"] : -1, keys: Array.isArray(values?.["abilities.tailKeys"]) ? values["abilities.tailKeys"] : [] });
-function attachAbilities({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createAbilitiesReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const enabled = (scope) => abilitiesOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  const abilitiesOf = (values, chat, skip, user) => {
-    const told = abilitiesTracking(values) ? read(chat, { skip }) : null, v = sinceLast(values, "abilities", told);
-    return projectAbilities(v["abilities.items"] ?? [], told ?? [], {
-      absorbed: v["abilities.absorbed"],
-      playerNames: [user],
-      tail: absorbedTail4(v),
-      filled: typeof v["abilities.filled"] === "boolean" ? v["abilities.filled"] : null,
-      timeAt: (index) => storyTime(v, chat, skip, user).timeAt(index),
-      presentAt: (index) => storyTime(v, chat, skip, user).castAt(index)
-    });
-  };
-  function promptFor(scope, type) {
-    const v = values(scope);
-    if (!abilitiesOn(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName();
-    return abilitiesPrompt(abilitiesOf(v, chat, skip, user), { user, tracking: abilitiesTracking(v), body: bodyTracking(v), latest: skip < 0 ? last + 1 : last });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT7, isOn: enabled, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {}, present = {};
-      if (abilitiesOn(v))
-        for (const reply of replies) {
-          if (!(reply.index in times) && reply.ops.some((op) => op.op === "used"))
-            times[reply.index] = storyTime(v, chat, -1, userName()).timeAt(reply.index);
-          if (!(reply.index in present) && reply.ops.some((op) => op.there))
-            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
-        }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, present };
-    },
-    view() {
-      const v = values(currentScope()), chat = getContext().chat;
-      if (!abilitiesOn(v) || !Array.isArray(chat))
-        return null;
-      const last = latestReply(chat);
-      return { view: abilitiesOf(v, chat, -1, userName()), tracking: abilitiesTracking(v), latest: Number.isSafeInteger(last) && last >= 0 ? last + 1 : null, user: userName() };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-bonds.js
-var SLOT8 = "radiance-within:bonds";
-var bondsReads = new WeakMap;
-function createBondsReader() {
-  const cache = bondsReads;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Bonds_Update|Current_Bonds/i.test(message.mes) || hasNamed(message.mes) ? parseBondsReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? bondsReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-var lastReply = (chat) => Array.isArray(chat) ? chat.findLastIndex(isWrittenReply) : -1;
-var absorbedTail5 = (values) => ({ index: Number.isSafeInteger(values?.["bonds.tailIndex"]) ? values["bonds.tailIndex"] : -1, keys: Array.isArray(values?.["bonds.tailKeys"]) ? values["bonds.tailKeys"] : [] });
-function attachBonds({ getContext, currentScope, storage, isReleaseSelected, askers = () => [] }) {
-  const read = createBondsReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const tracking = (scope) => bondsTracked(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function presentNames(v, chat, skip, user) {
-    if (!trackedParts(v).world || !keepsCast(v))
-      return [];
-    return worldPast(v, Array.isArray(chat) ? chat : [], { skip, user }).scene((chat?.length ?? 0) - 1).cast.filter((person) => person.present).map((person) => person.name);
-  }
-  function promptFor(scope, type) {
-    let v = values(scope);
-    if (!bondsTracked(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), told = read(chat, { skip });
-    v = sinceLast(v, "bonds", told);
-    const view = projectBonds(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [user], tail: absorbedTail5(v) });
-    return bondsPrompt(view, {
-      user,
-      present: presentNames(v, chat, skip, user),
-      naming: !trackedParts(v).world || !keepsCast(v),
-      at: lastReply(skip < 0 ? chat : chat.slice(0, skip)) + 1,
-      askers: () => askers(skip < 0 ? Infinity : skip - 1)
-    });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT8, isOn: tracking, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat;
-      return { replies: read(chat), latest: Array.isArray(chat) ? chat.length : 0, reply: lastReply(chat) + 1, user: userName() };
-    },
-    history() {
-      let v = values(currentScope());
-      if (!bondsTracked(v))
-        return null;
-      const chat = getContext().chat, told = read(chat);
-      v = sinceLast(v, "bonds", told);
-      const { fields, at } = bondsHistory(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [userName()], tail: absorbedTail5(v), last: lastReply(chat) });
-      return { fields, at, askers };
-    },
-    names() {
-      const told = read(getContext().chat), v = sinceLast(values(currentScope()), "bonds", told);
-      if (!bondsTracked(v))
-        return [];
-      const view = projectBonds(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [userName()], tail: absorbedTail5(v) });
-      return [...view.people].sort((a, b) => (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0)).map((person) => person.name);
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
+  return !matchRecipient || context.characters?.[context.characterId]?.avatar === avatar;
 }
 
 // upstream/ui/notebook-model.js
@@ -17752,23 +15169,23 @@ function nextTruthId(truths, floor = 0) {
     number++;
   return { id: formatId(number), number };
 }
-var squash14 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
-var clip10 = (text, size) => {
-  const clean = squash14(text);
+var squash13 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var clip8 = (text, size) => {
+  const clean = squash13(text);
   return clean.length > size ? clean.slice(0, size - 1).trimEnd() + "\u2026" : clean;
 };
-var fold13 = (text) => squash14(text).toLowerCase().replace(/^the\s+/, "");
-var sameText = (a, b) => fold13(a) === fold13(b);
+var fold11 = (text) => squash13(text).toLowerCase().replace(/^the\s+/, "");
+var sameText = (a, b) => fold11(a) === fold11(b);
 var REASON_START = /^(?:who|which|that|because|since|as|until|while|unless|though|although|after|before|when|except|but)\b/i;
 var REASON_TAIL = /\s+(?:who|which|because|since|until|while|unless|though|although|except|but)\b.*$|\s+[-\u2013\u2014:]\s+.*$/i;
 var NAME_SPLIT = /\s*[,;/&+\u3001\uFF0C\uFF1B\u060C]\s*|\s+(?:and|und|et|y|e|\u0438)\s+|\.\s+(?=\p{Lu}|the reader)/iu;
-var QUOTES2 = /^["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+|["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+$/g;
+var QUOTES = /^["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+|["'\u201C\u201D\u201E\u00AB\u00BB\u2018\u2019]+$/g;
 var READER = "(?:(?:the|der|die|le|la|el|il) )?(?:readers?|audience|leser(?:in)?|lecteur|lectrice|lector|lettore|leitor|czytelnik|\u0447\u0438\u0442\u0430\u0442\u0435\u043B\u044C|\u8BFB\u8005|\u8B80\u8005|\u8AAD\u8005|\uB3C5\uC790)";
 var BUT2 = "(?:except(?:ing)?(?: for)?|but(?: not)?|save(?: for)?|apart from|aside from|other than|besides)";
 var ALL_BUT = new RegExp(`(?:^|[,;\uFF0C\uFF1B]|\\band\\b)\\s*((?:(?:every|any)(?:one|body)|all|the (?:whole|entire|rest))\\b[^,;\uFF0C\uFF1B]{0,60}?),?\\s+${BUT2}\\s+(\\S.*)$`, "iu");
 var BUT_NOTE = new RegExp(`\\(\\s*(${BUT2}\\s[^()]*)\\)`, "gi");
 var READER_TOO = new RegExp(`\\s*[,\uFF0C]\\s*(?:and\\s+)?${READER}[\\s.]*$`, "iu");
-var isGroup2 = (name) => /^(?:(?:every|any)(?:one|body)|all|the (?:whole|entire|rest))\b/i.test(name);
+var isGroup = (name) => /^(?:(?:every|any)(?:one|body)|all|the (?:whole|entire|rest))\b/i.test(name);
 var allBut = (who, names) => names.length ? `${who} except ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)}` : who;
 function exceptions(entry) {
   const match = ALL_BUT.exec(entry);
@@ -17776,7 +15193,7 @@ function exceptions(entry) {
 }
 function hiddenNames(text) {
   const result = [], seen = new Set;
-  const plain = squash14(text).replace(/\{\{user\}\}/gi, "\uE000").replace(BUT_NOTE, " $1 ;").replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ");
+  const plain = squash13(text).replace(/\{\{user\}\}/gi, "\uE000").replace(BUT_NOTE, " $1 ;").replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ");
   const group = ALL_BUT.exec(plain);
   if (group) {
     const [but, ...after] = group[2].split(";"), names = hiddenNames(but.replace(READER_TOO, ""));
@@ -17784,22 +15201,22 @@ function hiddenNames(text) {
     return [...others, allBut(group[1].trim(), names).slice(0, 300)].map((name) => name.replace(/\uE000/g, "{{user}}"));
   }
   for (const part of plain.split(NAME_SPLIT)) {
-    const name = part.trim().replace(/^(?:and|or)\s+/i, "").replace(REASON_TAIL, "").replace(/[.!?:]+$/, "").trim().replace(QUOTES2, "").trim().replace("\uE000", "{{user}}");
-    if (!name || REASON_START.test(name) || /^(?:no one|nobody|none|-)$/i.test(name) || seen.has(fold13(name)))
+    const name = part.trim().replace(/^(?:and|or)\s+/i, "").replace(REASON_TAIL, "").replace(/[.!?:]+$/, "").trim().replace(QUOTES, "").trim().replace("\uE000", "{{user}}");
+    if (!name || REASON_START.test(name) || /^(?:no one|nobody|none|-)$/i.test(name) || seen.has(fold11(name)))
       continue;
-    seen.add(fold13(name));
+    seen.add(fold11(name));
     result.push(name.slice(0, 120));
   }
   return result.slice(0, 20);
 }
 var READER_ONLY = new RegExp(`^${READER}$`, "iu");
 var READER_INSIDE = new RegExp(`(?:^|\\s)${READER}(?:\\s|$)`, "iu");
-var isReader = (name) => READER_ONLY.test(fold13(name));
+var isReader = (name) => READER_ONLY.test(fold11(name));
 var possessive = (name) => /['\u2019]s\s+\p{L}/u.test(name);
 var isPlayer2 = (name, players) => isPlayerName(name, players) || !possessive(name) && players.some((player) => findRivalByName([{ profile: { name: player } }], name));
 function matchName(names, said, players = []) {
-  const exact = names.filter((name) => fold13(name) === fold13(said));
-  names = names.filter((name) => !isGroup2(name));
+  const exact = names.filter((name) => fold11(name) === fold11(said));
+  names = names.filter((name) => !isGroup(name));
   if (exact.length)
     return exact.length === 1 ? exact[0] : null;
   if (isReader(said))
@@ -17808,32 +15225,32 @@ function matchName(names, said, players = []) {
     return names.find((name) => isPlayer2(name, players)) || null;
   if (possessive(said))
     return null;
-  const others = names.filter((name) => !READER_INSIDE.test(fold13(name)) && !possessive(name)), parts = rivalNameWords(said);
+  const others = names.filter((name) => !READER_INSIDE.test(fold11(name)) && !possessive(name)), parts = rivalNameWords(said);
   const found = findRivalByName(others.map((name) => ({ profile: { name } })), said);
   if (found)
     return found.profile.name;
   const led = parts.length > 1 ? others.filter((name) => rivalNameWords(name).includes(parts[0])) : [];
   return led.length === 1 ? led[0] : null;
 }
-var SMALL3 = new Set("the and for are was were has had his her hers its him she they them their this that these those with from into onto who whom which what when where but because been being have will would could than then".split(" "));
+var SMALL2 = new Set("the and for are was were has had his her hers its him she they them their this that these those with from into onto who whom which what when where but because been being have will would could than then".split(" "));
 var DENIES = /\b(?:not|never|no|nobody|nothing|without)\b|n['\u2019]t\b/gi;
-var known = new Map;
+var known2 = new Map;
 function wordsOf(text) {
-  let found = known.get(text);
+  let found = known2.get(text);
   if (!found) {
-    const words = new Set((fold13(text).match(/[\p{L}\p{N}]{3,}/gu) || []).filter((word) => !SMALL3.has(word)));
-    const names = [...new Set((squash14(text).match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]{2,}/gu) || []).map((word) => word.toLowerCase()))].filter((word) => words.has(word));
-    found = { words, names, denies: (squash14(text).match(DENIES) || []).length };
-    if (known.size >= 2000)
-      known.clear();
-    known.set(text, found);
+    const words = new Set((fold11(text).match(/[\p{L}\p{N}]{3,}/gu) || []).filter((word) => !SMALL2.has(word)));
+    const names = [...new Set((squash13(text).match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]{2,}/gu) || []).map((word) => word.toLowerCase()))].filter((word) => words.has(word));
+    found = { words, names, denies: (squash13(text).match(DENIES) || []).length };
+    if (known2.size >= 2000)
+      known2.clear();
+    known2.set(text, found);
   }
   return found;
 }
 function sameWords(a, b) {
   if (sameText(a, b))
     return true;
-  const [short, long] = fold13(a).length < fold13(b).length ? [fold13(a), fold13(b)] : [fold13(b), fold13(a)];
+  const [short, long] = fold11(a).length < fold11(b).length ? [fold11(a), fold11(b)] : [fold11(b), fold11(a)];
   return short.endsWith("\u2026") && short.length > 40 && long.startsWith(short.slice(0, -1).trimEnd());
 }
 function alike(a, b, share) {
@@ -17893,7 +15310,7 @@ function locate(text) {
   return found?.length ? { source: located.source, found } : null;
 }
 var withoutNotebookTail = withoutHiddenBlocks;
-var LABELS7 = [
+var LABELS5 = [
   ["truth", /^(?:the )?truth$/],
   ["hiddenFrom", /^(?:hidden|kept|secret) (?:from|to)$|^hidden$|^unknown to$|^who (?:does not|doesn['\u2019]t) know(?: it)?$/],
   ["when", /^(?:it )?comes? out(?: when| if| once)?$|^when it comes out$|^reveal(?:s|ed)?(?: when| if| once| condition)?$/],
@@ -17907,11 +15324,11 @@ var ID_AT_START = new RegExp(`^(?:truth\\s+)?[#[(]*\\s*${ID}${ID_END}`, "iu");
 var IDS_AT_START = new RegExp(`^[#[(]*\\s*${ID}(?:\\s*(?:,|;|&|/|and)\\s*#?\\s*${ID})+${ID_END}`, "iu");
 var DASH = "[-\u2212\u2010\u2011\u2013\u2014\uFF0D]";
 var PLUS = "[+\uFF0B]";
-var KIND3 = `(?:new |planted )?clues?(?: planted)?|hints?|(?:learn(?:ed|t)|found out|discovered|revealed)(?: (?:by|to))?|known (?:to|by)|truth\\s*${DASH}|(?:truth )?(?:resolved|closed)|truth\\s*${PLUS}|new truth|truth(?=\\s+T\\s*\\d)`;
-var CHANGE = new RegExp(`^(${KIND3})(?=\\s*:|\\s*(?:truth\\s+)?[#[(]*\\s*T\\s*\\d)\\s*:?\\s*(.*)$`, "iu");
-var CHANGE_AFTER_ID = new RegExp(`^[#[(]*\\s*(T\\s*0*\\d{1,6})\\s*[\\])]?\\s*[.:|\\-\u2013\u2014]?\\s*(${KIND3})\\s*:\\s*(.*)$`, "iu");
+var KIND2 = `(?:new |planted )?clues?(?: planted)?|hints?|(?:learn(?:ed|t)|found out|discovered|revealed)(?: (?:by|to))?|known (?:to|by)|truth\\s*${DASH}|(?:truth )?(?:resolved|closed)|truth\\s*${PLUS}|new truth|truth(?=\\s+T\\s*\\d)`;
+var CHANGE = new RegExp(`^(${KIND2})(?=\\s*:|\\s*(?:truth\\s+)?[#[(]*\\s*T\\s*\\d)\\s*:?\\s*(.*)$`, "iu");
+var CHANGE_AFTER_ID = new RegExp(`^[#[(]*\\s*(T\\s*0*\\d{1,6})\\s*[\\])]?\\s*[.:|\\-\u2013\u2014]?\\s*(${KIND2})\\s*:\\s*(.*)$`, "iu");
 var NOTHING2 = /^(?:no|none|nothing|n\/a|no (?:new )?(?:changes?|updates?|clues?|truths?)|nothing (?:new|changed)|unchanged|-+)(?: (?:yet|so far|(?:this|in this) (?:turn|reply|scene)))?$/i;
-var isEmpty = (text) => /^\[[^\]]*\]$/.test(text) || NOTHING2.test(squash14(text).replace(/^\((.*)\)$/, "$1").replace(/[.!]+$/, "").trim());
+var isEmpty = (text) => /^\[[^\]]*\]$/.test(text) || NOTHING2.test(squash13(text).replace(/^\((.*)\)$/, "$1").replace(/[.!]+$/, "").trim());
 var NOT_OUT = /^\(?(?:(?:only |just )?(?:part(?:ly|ially)?|half|almost|nearly|hinted|suspected|rumou?red)\b.*|no|none|not (?:yet|out|now)|nothing|still (?:hidden|live|secret)|remains? (?:hidden|secret)|unchanged|n\/a)(?:\s*[.,;:()\u2013\u2014-].*| yet\b.*)?$/i;
 var EXAMPLE2 = /^\(?(?:\[|<|the small thing this reply showed|who on its hidden from list|everyone on its hidden from list who|who does not know it, only|everyone in the story who does not know it, each|what is actually true, in|what has to happen for it to|who acts differently once|two or three small things that point|player\s*[,/|]\s*off-?screen|how it came out\)?$)/i;
 var readId = (rest) => {
@@ -17926,10 +15343,10 @@ var idAtEnd = (rest) => {
   return match ? { id: `T${Number(match[2])}`, ids: [`T${Number(match[2])}`], rest: match[1] } : null;
 };
 var BULLET2 = /^\s*(?:[-*\u2022\u2013\u2014]|\d{1,2}[.)])\s+/;
-var unmark4 = (text) => text.replace(/\*+|`+|__+/g, "").replace(/^\s*(?:>\s*)+/, "").replace(/^\s*#+\s+/, "").replace(/^\s*_+(?=\S)|(?<=\S)_+\s*$/g, "");
+var unmark2 = (text) => text.replace(/\*+|`+|__+/g, "").replace(/^\s*(?:>\s*)+/, "").replace(/^\s*#+\s+/, "").replace(/^\s*_+(?=\S)|(?<=\S)_+\s*$/g, "");
 function labelled2(line) {
   const match = /^([A-Za-z][A-Za-z'\u2019 ]{1,34}?)\s*:\s*(.*)$/.exec(line);
-  const key = match && squash14(match[1]).toLowerCase(), found = match && LABELS7.find(([, pattern]) => pattern.test(key));
+  const key = match && squash13(match[1]).toLowerCase(), found = match && LABELS5.find(([, pattern]) => pattern.test(key));
   return found && !(found[0] === "skip" && ID_AT_START.test(match[2])) ? [found[0], match[2]] : null;
 }
 var isLine = (text) => !!(labelled2(text) || CHANGE.test(text) || CHANGE_AFTER_ID.test(text));
@@ -17943,13 +15360,13 @@ function linesOf2(body) {
       text = text.replace(BULLET2, "");
       bullet = true;
     }
-    text = unmark4(text);
+    text = unmark2(text);
     while (BULLET2.test(text)) {
       text = text.replace(BULLET2, "");
       bullet = true;
     }
     const pieces = [];
-    for (const piece of text.split("|").map(squash14)) {
+    for (const piece of text.split("|").map(squash13)) {
       if (!piece)
         continue;
       if (!pieces.length || isLine(piece))
@@ -17961,14 +15378,14 @@ function linesOf2(body) {
   }
   return lines;
 }
-var plain3 = (text) => squash14(text).replace(/\s*\|\s*/g, "; ");
+var plain3 = (text) => squash13(text).replace(/\s*\|\s*/g, "; ");
 var RESOLVED_WORDS = [
   ["player", /^(?:(?:resolved |solved |found out |worked out )?by (?:the )?player(?:['\u2019]s character)?|(?:the )?player(?:['\u2019]s character)?|pc)\b/i],
   ["offscreen", /^(?:(?:resolved |settled )?off[\s-]?screen|out of sight)\b/i],
   ["out", /^(?:(?:it )?came out|out|story|in (?:the )?story|revealed)\b/i]
 ];
 function resolveOp(id, rest) {
-  let how = "out", note = squash14(rest);
+  let how = "out", note = squash13(rest);
   for (const [name, pattern] of RESOLVED_WORDS) {
     const match = pattern.exec(note);
     if (match) {
@@ -17978,7 +15395,7 @@ function resolveOp(id, rest) {
     }
   }
   note = note.replace(/^[\s|:,.\-\u2013\u2014]+/, "").replace(/^\((.*)\)\.?$/, "$1");
-  return { op: "resolve", id, how, note: clip10(plain3(note), LIMIT.note) };
+  return { op: "resolve", id, how, note: clip8(plain3(note), LIMIT.note) };
 }
 var UNSURE3 = /\b(?:not|never|suspects?|suspected|suspicious|guess(?:es|ed)?|wonders?|almost|nearly|might|may|maybe|perhaps|possibly|un(?:aware|known|confirmed|certain|clear)|doubts?)\b|n['\u2019]t\b/i;
 var learners = (text) => hiddenNames(withoutMissed(text).split(/\s*[,;\u3001\uFF0C\uFF1B]\s*|\s+(?:and|&)\s+/i).filter((part) => !UNSURE3.test(part)).map((part) => part.replace(/^(?:(?:only|just|both|then|also|to|by)\s+)+/i, "").replace(/:\s.*$/, "")).join(", "));
@@ -17993,7 +15410,7 @@ function readOps(body, setup) {
   const flush = () => {
     if (!entry)
       return;
-    const item = entry, truth = clip10(plain3(item.truth ?? "").replace(/^truth\s*:\s*/i, ""), LIMIT.truth);
+    const item = entry, truth = clip8(plain3(item.truth ?? "").replace(/^truth\s*:\s*/i, ""), LIMIT.truth);
     entry = null;
     if (EXAMPLE2.test(truth) || truth && isEmpty(truth))
       return;
@@ -18007,7 +15424,7 @@ function readOps(body, setup) {
       return;
     }
     const text = (key, max) => {
-      const value = clip10(plain3(item[key] ?? ""), max);
+      const value = clip8(plain3(item[key] ?? ""), max);
       return EXAMPLE2.test(value) ? "" : value;
     };
     ops.push({ op: "add", id: item.id || null, truth, hiddenFrom: text("hiddenFrom", LIMIT.names), when: text("when", LIMIT.field), changes: text("changes", LIMIT.field), clueIdeas: text("clueIdeas", LIMIT.field) });
@@ -18029,10 +15446,10 @@ function readOps(body, setup) {
       return;
     for (const id of ids) {
       if (kind === "clue")
-        ops.push({ op: "clue", id, text: clip10(plain3(rest).replace(/^planted\s*:\s*/i, ""), LIMIT.clue) });
+        ops.push({ op: "clue", id, text: clip8(plain3(rest).replace(/^planted\s*:\s*/i, ""), LIMIT.clue) });
       else {
-        const said = rest.split("|").filter((part, index) => !index || NAMES_ONLY.test(squash14(part))).join(", "), all = /^(?:every(?:one|body)|all(?: of them)?)\b/i.test(said), left = all && EXCEPT.exec(said);
-        const names = all ? [ALL_THERE.test(squash14(said.slice(0, left?.index))) ? THERE2 : "everyone"] : learners(said).map((name) => ALL_THERE.test(name) ? THERE2 : name);
+        const said = rest.split("|").filter((part, index) => !index || NAMES_ONLY.test(squash13(part))).join(", "), all = /^(?:every(?:one|body)|all(?: of them)?)\b/i.test(said), left = all && EXCEPT.exec(said);
+        const names = all ? [ALL_THERE.test(squash13(said.slice(0, left?.index))) ? THERE2 : "everyone"] : learners(said).map((name) => ALL_THERE.test(name) ? THERE2 : name);
         if (names.length)
           ops.push({ op: "learned", id, names, ...names.includes(THERE2) ? { there: true } : {}, ...left ? { except: hiddenNames(said.slice(left.index + left[0].length)) } : {} });
       }
@@ -18100,7 +15517,7 @@ function readOps(body, setup) {
     if (open && typeof open === "object") {
       const last = ops.at(-1);
       if (open.kind === "clue" && open.rest && !bullet && last?.op === "clue")
-        last.text = clip10(`${last.text} ${plain3(text)}`, LIMIT.clue);
+        last.text = clip8(`${last.text} ${plain3(text)}`, LIMIT.clue);
       else if (open.kind === "clue" || open.list || bullet) {
         change(open.kind, open.ids, text);
         open.rest = true;
@@ -18187,7 +15604,7 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
         if (isReader(name) && !spared.has(name))
           gone.add(name);
     }
-    const group = names.find(isGroup2);
+    const group = names.find(isGroup);
     let known = false;
     if (group && !gone.has(group)) {
       const { who, names: knows } = exceptions(group);
@@ -18217,7 +15634,7 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
     for (const truth of truths) {
       const names = truth.past ? [] : hiddenNames(truth.hiddenFrom), called = (item) => {
         const { who, names: but } = exceptions(item);
-        return but.some((one) => fold13(one) === fold13(name)) ? allBut(who, but.map((one) => fold13(one) === fold13(name) ? to : one)) : fold13(item) === fold13(name) ? to : item;
+        return but.some((one) => fold11(one) === fold11(name)) ? allBut(who, but.map((one) => fold11(one) === fold11(name) ? to : one)) : fold11(item) === fold11(name) ? to : item;
       };
       const at = names.findIndex((item) => called(item) !== item);
       if (at < 0)
@@ -18318,7 +15735,7 @@ function projectNotebook(stored, replies, { cap, absorbed = [], nextId = 0, play
           justLearned.add(truth);
       } else {
         const note = typeof op.note === "string" ? op.note : "", how = RESOLUTION_IDS.has(op.how) ? op.how : "out";
-        const byPlayer = how === "out" && players.some((name) => fold13(note).startsWith(fold13(name) + " ") && FOUND.test(fold13(note).slice(fold13(name).length + 1)));
+        const byPlayer = how === "out" && players.some((name) => fold11(note).startsWith(fold11(name) + " ") && FOUND.test(fold11(note).slice(fold11(name).length + 1)));
         truth.past = true;
         truth.resolved = { how: byPlayer ? "player" : how, note, at };
       }
@@ -18354,17 +15771,17 @@ function notebookTakeIn(values, replies, view, { user = "", presentAt = null } =
 var AMOUNT3 = (limit) => limit === 1 ? "one truth" : limit === 2 ? "one or two truths" : limit === 3 ? "two or three truths" : `two to ${limit} truths`;
 var ENDED = { player: "worked out by", offscreen: "settled off screen, unseen so far", out: "came out in the story", learned: "everyone it was hidden from knows now" };
 function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, seeds = false } = {}) {
-  const who = squash14(user) || "{{user}}", limit = notebookCap(cap), all = sanitizeTruths(truths);
+  const who = squash13(user) || "{{user}}", limit = notebookCap(cap), all = sanitizeTruths(truths);
   const live = all.filter((item) => !item.past), room = limit - live.length;
   const next = nextTruthId(all, Number.isSafeInteger(nextId) ? nextId : 0), sample = live[0]?.id;
   const entry = (item, size) => [
     item.id,
-    "Truth: " + clip10(item.truth, size.truth),
+    "Truth: " + clip8(item.truth, size.truth),
     "Hidden from: " + (hiddenNames(item.hiddenFrom).map((name) => name === "{{user}}" ? who : name).join(", ") || "no one"),
-    item.when.trim() && "Comes out when: " + clip10(item.when, size.field),
-    item.changes.trim() && "What it changes: " + clip10(item.changes, size.field),
-    item.clueIdeas.trim() && "Clue ideas: " + clip10(item.clueIdeas, size.field),
-    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- ${clue.turn < 1 ? "earlier" : `reply ${clue.turn}`}: ${clip10(clue.text, size.clue)}`)] : []
+    item.when.trim() && "Comes out when: " + clip8(item.when, size.field),
+    item.changes.trim() && "What it changes: " + clip8(item.changes, size.field),
+    item.clueIdeas.trim() && "Clue ideas: " + clip8(item.clueIdeas, size.field),
+    ...item.clues.length ? ["Clues planted:", ...item.clues.slice(-size.clues).map((clue) => `- ${clue.turn < 1 ? "earlier" : `reply ${clue.turn}`}: ${clip8(clue.text, size.clue)}`)] : []
   ].filter(Boolean).join(`
 `);
   const form = (id) => [
@@ -18385,7 +15802,7 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
     out.push(`Live truths: ${live.length} of ${limit}. Next id: ${next.id}.`, "");
   const ended = all.filter((item) => item.past && item.resolved && item.resolved.how !== "user" && (!Number.isSafeInteger(latest) || latest - (item.resolved.at ?? 0) <= PROMPT3.recent)).sort((a, b) => (b.resolved.at ?? 0) - (a.resolved.at ?? 0)).slice(0, PROMPT3.ended);
   if (ended.length)
-    out.push("Out already (play out what they change; never hide them again or write them as new truths):", ...ended.map((item) => `- ${item.id}${item.resolved.at > 0 ? `, reply ${item.resolved.at}` : ""}, ${ENDED[item.resolved.how]}${item.resolved.how === "player" ? ` ${who}` : ""}: ${clip10(item.truth, 200)}${item.resolved.note ? ` (${clip10(item.resolved.note, 120)})` : ""}`), "");
+    out.push("Out already (play out what they change; never hide them again or write them as new truths):", ...ended.map((item) => `- ${item.id}${item.resolved.at > 0 ? `, reply ${item.resolved.at}` : ""}, ${ENDED[item.resolved.how]}${item.resolved.how === "player" ? ` ${who}` : ""}: ${clip8(item.truth, 200)}${item.resolved.note ? ` (${clip8(item.resolved.note, 120)})` : ""}`), "");
   if (!live.length)
     out.push(`${ended.length ? "No truth is live now" : "It is empty"}, so write ${AMOUNT3(limit)} in this reply, built from the setting, the characters and their lore, and the story so far. If this story follows a known canon, draw on what that canon keeps hidden, where the story has not changed it. A good truth has not been given away on the page yet, and once it is out, earlier scenes read differently.`, `Write each one like this, from ${next.id} on, one below the other, ${BLOCK_PLACEMENT}:`, "<!--<Notebook_Update>", ...form(next.id), "</Notebook_Update>-->", "");
   out.push("Rules:", `- A truth is about the world and the other characters, and it is true now: a deed, a past, a tie, a hidden motive. ${seeds ? "Something still to come belongs in Seeds_Update, not here." : "Something still to come is not one."} ${who}'s own past, thoughts and secrets belong to the player, and nothing ${who} already knows is a hidden truth.`, "- Keep the story consistent with every truth. Whoever knows one guards it, avoids it or acts on it; whoever it is hidden from, or never had a way to hear of it, does not know, suspect or hint at it without a cause in the story.", "- Plant a clue now and then: small, really there in the scene, and able to mean something else. Most replies carry none, and nobody points it out.", `- When ${who} goes where a truth is kept, asks someone who would tell, or puts the clues together, ${who} finds it. A truth is safe through where it is and who guards it, never by refusing an answer the scene gives. When one comes out, play out what it changes.`, "- The player can read the Character thoughts, the World State lines, the quests and the reasons in the other update blocks. While a truth is hidden from the reader, none of them gives it away; a thought may circle around it at most.");
@@ -18397,519 +15814,6 @@ function notebookPrompt(truths, { cap, nextId = 0, user = "", latest = null, see
 }
 function notebookReplyKey(message, raw) {
   return replyKey("n", message, raw);
-}
-
-// upstream/native-seeds.js
-var SLOT9 = "radiance-within:seeds";
-function createSeedsReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Seeds_Update|Planted_Seeds/i.test(message.mes) ? parseSeedsReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? seedsReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-var seedsOn = (values) => !!values && typeof values === "object" && values["seeds.enabled"] !== false;
-var seedsPlanting = (values) => seedsOn(values) && values["seeds.planting"] !== false;
-var absorbedTail6 = (values) => ({ index: Number.isSafeInteger(values?.["seeds.tailIndex"]) ? values["seeds.tailIndex"] : -1, keys: Array.isArray(values?.["seeds.tailKeys"]) ? values["seeds.tailKeys"] : [] });
-var seedsPauseKeys = (values) => Array.isArray(values?.["seeds.pauseKeys"]) ? values["seeds.pauseKeys"] : [];
-var seedsFloor = (values) => Number.isSafeInteger(values?.["seeds.floor"]) && values["seeds.floor"] > 0 ? values["seeds.floor"] : 1;
-var seedsNext = (values) => Number.isSafeInteger(values?.["seeds.next"]) && values["seeds.next"] > 0 ? values["seeds.next"] : 1;
-function attachSeeds({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createSeedsReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const enabled = (scope) => seedsOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function promptFor(scope, type) {
-    let v = values(scope);
-    if (!seedsOn(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), told = read(chat, { skip });
-    v = sinceLast(v, "seeds", told);
-    const time = storyTime(v, chat, skip, user);
-    const view = projectSeeds(v["seeds.items"] ?? [], told, { absorbed: v["seeds.absorbed"], tail: absorbedTail6(v), next: seedsNext(v), floor: seedsFloor(v), planting: seedsPlanting(v), pauseKeys: seedsPauseKeys(v), timeAt: time.timeAt, swiping: skip });
-    const latest = Array.isArray(chat) ? skip >= 0 ? skip : chat.length : null;
-    return seedsPrompt(view, { user, now: time.now, latest, planting: seedsPlanting(v) });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT9, isOn: enabled, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {};
-      if (seedsOn(v)) {
-        const timeAt = storyTime(v, chat, -1, userName()).timeAt;
-        for (const reply of replies)
-          if (Number.isSafeInteger(reply?.index) && !(reply.index in times))
-            times[reply.index] = timeAt(reply.index);
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-notebook.js
-var SLOT10 = "radiance-within:author-notebook";
-function createNotebookReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Notebook/i.test(message.mes) || hasNamed(message.mes) ? parseNotebookReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? notebookReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-function attachNotebook({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createNotebookReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const tracking = (scope) => notebookOn(values(scope));
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function promptFor(scope, type) {
-    const v = values(scope);
-    if (!notebookOn(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), view = notebookOf(v, read(chat, { skip }), { user, presentAt: (index) => storyTime(v, chat, skip, user).castAt(index) });
-    return notebookPrompt(view.truths, { cap: v["notebook.maxTruths"], nextId: view.nextId, user, latest: last + 1, seeds: seedsPlanting(v) });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT10, isOn: tracking, write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), present = {};
-      if (notebookOn(v)) {
-        for (const reply of replies)
-          if (!(reply.index in present) && reply.ops.some((op) => op.there))
-            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), present };
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/native-quests.js
-var SLOT11 = "radiance-within:quests";
-function createQuestsReader() {
-  const cache = new WeakMap;
-  return function read(chat, { skip = -1 } = {}) {
-    const replies = [];
-    if (!Array.isArray(chat))
-      return replies;
-    for (let index = 0;index < chat.length; index++) {
-      const message = chat[index];
-      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
-        continue;
-      let cached = cache.get(message);
-      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
-        const parsed = /Quests_Update|Current_Quests/i.test(message.mes) || hasNamed(message.mes) ? parseQuestsReply(message.mes) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? questsReplyEntries(message, parsed, 0) : [] };
-        cache.set(message, cached);
-      }
-      for (const entry of cached.entries)
-        replies.push({ ...entry, index, ...hiddenMark(message) });
-    }
-    return replies;
-  };
-}
-var absorbedTail7 = (values) => ({ index: Number.isSafeInteger(values?.["questState.tailIndex"]) ? values["questState.tailIndex"] : -1, keys: Array.isArray(values?.["questState.tailKeys"]) ? values["questState.tailKeys"] : [] });
-var questsOf = (values, replies, user = "", timeAt = null) => {
-  const v = sinceLast(values, "questState", questsTracked(values) ? replies : null);
-  return projectQuests(v?.["questState.records"], replies, { absorbed: v?.["questState.absorbed"], tail: absorbedTail7(v), playerNames: user ? [user] : [], timeAt });
-};
-function attachQuests({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createQuestsReader();
-  function values(scope) {
-    if (!scope || currentScope() !== scope)
-      return null;
-    try {
-      const v = JSON.parse(storage.getItem(scope))?.values;
-      return v && typeof v === "object" ? v : null;
-    } catch {
-      return null;
-    }
-  }
-  const userName = () => {
-    const name = getContext().name1;
-    return typeof name === "string" ? name.trim().slice(0, 80) : "";
-  };
-  function journal(v, chat, skip, user) {
-    let time = null;
-    const at = () => time ??= storyTime(v, chat, skip, user), view = questsOf(v, read(chat, { skip }), user, (index) => at().timeAt(index));
-    return { view, now: view.records.some((quest) => quest.deadline && ["offered", "active", "ready"].includes(quest.status)) ? at().now : "" };
-  }
-  function promptFor(scope, type) {
-    const v = values(scope);
-    if (!questsTracked(v))
-      return null;
-    const chat = getContext().chat;
-    const last = Array.isArray(chat) ? chat.length - 1 : -1;
-    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
-    const user = userName(), { view, now } = journal(v, chat, skip, user);
-    return questsPrompt(view, { user, bonds: bondsTracked(v), now });
-  }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT11, isOn: (scope) => questsTracked(values(scope)), write: promptFor });
-  return {
-    read() {
-      const chat = getContext().chat, replies = read(chat), user = userName(), times = {}, v = values(currentScope());
-      if (questsTracked(v)) {
-        for (const { index, ops } of replies)
-          if (!(index in times) && ops.some((op) => op.deadline))
-            times[index] = storyTime(v, chat, -1, user).timeAt(index);
-      }
-      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user, times };
-    },
-    view() {
-      const scope = currentScope(), v = values(scope);
-      if (!questsTracked(v))
-        return null;
-      const { view, now } = journal(v, getContext().chat, -1, userName());
-      return { "questState.records": view.records, questUpdate: view.lastUpdate, questNow: now };
-    },
-    askers(last = Infinity) {
-      const v = values(currentScope());
-      return questsTracked(v) ? openAskers(questsOf(v, read(getContext().chat).filter((reply) => reply.index <= last), userName()).records) : [];
-    },
-    refresh: slot.refresh,
-    dispose: slot.dispose
-  };
-}
-
-// upstream/chat-branch.js
-var ALWAYS = [
-  "dialogueColors.assignments",
-  "familyTree.bots",
-  "familyTree.activeBotId",
-  "familyTree.absorbed",
-  "familyTree.before",
-  "npcRelations.data",
-  "npcRelations.absorbed",
-  "npcRelations.before",
-  "buildingLayout.locations",
-  "buildingLayout.scene",
-  "blockStack.oldTags",
-  "writing.ignore",
-  "world.currencies",
-  "bonds.base",
-  "bonds.standing"
-];
-var PARTS4 = [
-  ["world", createWorldReader, ["world.", "inventory.", "demo.world."]],
-  ["bonds", createBondsReader, ["bonds."]],
-  ["questState", createQuestsReader, ["questState."]],
-  ["bodyState", createBodyReader, ["bodyState."]],
-  ["abilities", createAbilitiesReader, ["abilities."]],
-  ["reputation", createFameReader, ["reputation."]],
-  ["rivalState", createRivalsReader, ["rivalState."]],
-  ["notebook", createNotebookReader, ["notebook.", "demo.notebook"]],
-  ["seeds", createSeedsReader, ["seeds."]]
-];
-var list8 = (value) => Array.isArray(value) ? value : [];
-function versions(chat) {
-  const out = [];
-  for (const message of list8(chat)) {
-    if (!message || message.is_user)
-      continue;
-    out.push(message);
-    if (Array.isArray(message.swipes) && message.swipes.length > 1)
-      message.swipes.forEach((mes, i) => {
-        if (i !== message.swipe_id && typeof mes === "string")
-          out.push({ ...message, mes, swipe_id: i, extra: message.swipe_info?.[i]?.extra ?? message.extra });
-      });
-  }
-  return out;
-}
-function settled(values, name, read, chat, told) {
-  const taken = list8(values[`${name}.absorbed`]);
-  if (!taken.length)
-    return true;
-  const found = read(told), here = new Set((Array.isArray(found) ? found : list8(found?.replies)).map((reply) => reply.key));
-  let from = taken.length;
-  while (from > 0 && !here.has(taken[from - 1]))
-    from--;
-  const rest = taken.slice(from);
-  if (rest.every((key) => list8(values[`${name}.before`]?.keys).includes(key)))
-    return true;
-  const tail = list8(values[`${name}.tailKeys`]), at = values[`${name}.tailIndex`];
-  return !rest.length || Number.isSafeInteger(at) && at >= 0 && at < chat.length && rest.every((key) => tail.includes(key));
-}
-function branchValues(values, chat) {
-  if (!values || typeof values !== "object")
-    return [];
-  const told = versions(chat), names = Object.keys(values);
-  return [...ALWAYS.map((name) => [name]), ...PARTS4.filter(([name, reader]) => {
-    try {
-      return settled(values, name, reader(), list8(chat), told);
-    } catch {
-      return false;
-    }
-  }).map(([, , prefixes]) => names.filter((key) => prefixes.some((prefix) => key.startsWith(prefix))))];
-}
-
-// upstream/ui/speaker-colors.js
-var SPEAKER_LIMITS = Object.freeze({ prompt: 24, name: 100, free: 4 });
-var isHex = (value) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
-var squash15 = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
-var foldSpeaker = (name) => squash15(name).toLowerCase().replace(/^the\s+/, "");
-var ROLES2 = new Set(`man men woman women boy girl child children kid person people stranger traveler traveller passerby figure voice crowd someone somebody everyone male female lad youth beggar
-guard guards guardsman watchman sentry soldier soldiers warrior fighter knight squire archer mage wizard witch sorcerer cleric healer nurse medic assassin thief thug thugs robber bandit bandits pirate raider brute mercenary hunter adventurer rogue ranger cultist acolyte monk nun
-leader boss chief captain commander general king queen prince princess lord lady master mistress elder noble nobleman noblewoman officer official clerk agent detective policeman cop driver pilot
-merchant trader shopkeeper vendor seller peddler innkeeper barkeep bartender barmaid tavernkeeper waiter waitress cook chef baker butcher smith blacksmith farmer fisherman miner carpenter servant maid butler steward messenger courier coachman stablehand gardener customer patron host hostess receptionist secretary student teacher professor doctor scholar librarian apprentice assistant villager townsman peasant slave prisoner
-goblin orc ogre troll elf dwarf demon devil angel spirit ghost skeleton zombie vampire dragon golem slime beast monster creature wolf dog cat bird robot android machine system narrator computer clone twin sister brother mother father son daughter wife husband
-m\u0119\u017Cczyzna kobieta ch\u0142opiec dziewczyna dziecko stra\u017Cnik \u017Co\u0142nierz kupiec bandyta karczmarz kowal wie\u015Bniak nieznajomy g\u0142os rycerz s\u0142u\u017C\u0105ca kapitan przyw\xF3dca`.split(/\s+/).map((word) => nameParts(word).core[0]));
-var FOREIGN_ROLES = new Set(`mann frau junge m\xE4dchen kind fremder fremde stimme menge wache w\xE4chter wachmann soldat ritter r\xE4uber dieb h\xE4ndler kaufmann wirt wirtin gastwirt schmied diener dienerin magd dienstm\xE4dchen knecht bote botin hauptmann kapit\xE4n anf\xFChrer priester priesterin heiler heilerin arzt \xE4rztin alte greis k\xF6nig k\xF6nigin prinz prinzessin erz\xE4hler
-homme femme gar\xE7on fille enfant \xE9tranger \xE9trang\xE8re voix foule garde gardien soldat chevalier bandit voleur marchand marchande aubergiste tavernier forgeron serviteur servante domestique capitaine chef pr\xEAtre pr\xEAtresse gu\xE9risseur gu\xE9risseuse m\xE9decin vieillard vieille roi reine narrateur
-hombre mujer ni\xF1o ni\xF1a chico chica muchacho muchacha extra\xF1o extra\xF1a desconocido desconocida multitud guardia soldado caballero bandido ladr\xF3n ladrona mercader comerciante posadero posadera tabernero herrero criado criada sirviente sirvienta capit\xE1n sacerdote sacerdotisa curandero curandera m\xE9dico m\xE9dica anciano anciana princesa narrador narradora
-uomo donna ragazzo ragazza bambino bambina straniero straniera sconosciuto sconosciuta folla soldato cavaliere ladro mercante oste ostessa locandiere fabbro servo serva cameriera cameriere capitano capo prete guaritore guaritrice medico vecchio vecchia principe principessa narratore
-homem mulher menino menina rapaz mo\xE7a garoto garota estranho estranha guarda soldado cavaleiro ladr\xE3o mercador comerciante taverneiro estalajadeiro ferreiro criada empregada capit\xE3o l\xEDder curandeira velho velha rainha
-vrouw jongen meisje vreemdeling stem menigte wachter bewaker soldaat ridder rover dief koopman handelaar herbergier waard smid bediende dienaar meid kapitein hoofdman priesteres genezer oude koning koningin prinses verteller
-kvinna kvinde kvinne pojke flicka barn dreng pige gutt jente fr\xE4mling fremmed r\xF6st stemme vakt vagt soldat riddare ridder r\xF6vare r\xF8ver tjuv tyv handlare k\xF6pman k\xF8bmand kj\xF8pmann v\xE4rd krov\xE6rt smed tj\xE4nare tjener piga tjenestepige kapten kaptajn kaptein pr\xE4st prest l\xE4kare l\xE6ge lege gammal gammel gamle drottning dronning dronningen ber\xE4ttare fort\xE6ller forteller
-mies nainen poika tytt\xF6 lapsi muukalainen \xE4\xE4ni vartija sotilas ritari rosvo varas kauppias sepp\xE4 palvelija kapteeni p\xE4\xE4llikk\xF6 pappi parantaja l\xE4\xE4k\xE4ri vanha kuningas kuningatar kertoja
-f\xE9rfi n\u0151 fi\xFA l\xE1ny gyerek idegen hang \u0151r katona lovag rabl\xF3 tolvaj keresked\u0151 fogad\xF3s szolga szolg\xE1l\xF3 orvos gy\xF3gy\xEDt\xF3 \xF6reg kir\xE1ly kir\xE1lyn\u0151
-\u03AC\u03BD\u03C4\u03C1\u03B1\u03C2 \u03B3\u03C5\u03BD\u03B1\u03AF\u03BA\u03B1 \u03B1\u03B3\u03CC\u03C1\u03B9 \u03BA\u03BF\u03C1\u03AF\u03C4\u03C3\u03B9 \u03C0\u03B1\u03B9\u03B4\u03AF \u03BE\u03AD\u03BD\u03BF\u03C2 \u03BE\u03AD\u03BD\u03B7 \u03C6\u03C9\u03BD\u03AE \u03C6\u03C1\u03BF\u03C5\u03C1\u03CC\u03C2 \u03C3\u03C4\u03C1\u03B1\u03C4\u03B9\u03CE\u03C4\u03B7\u03C2 \u03B9\u03C0\u03C0\u03CC\u03C4\u03B7\u03C2 \u03BB\u03B7\u03C3\u03C4\u03AE\u03C2 \u03BA\u03BB\u03AD\u03C6\u03C4\u03B7\u03C2 \u03AD\u03BC\u03C0\u03BF\u03C1\u03BF\u03C2 \u03C0\u03B1\u03BD\u03B4\u03BF\u03C7\u03AD\u03B1\u03C2 \u03C3\u03B9\u03B4\u03B5\u03C1\u03AC\u03C2 \u03C5\u03C0\u03B7\u03C1\u03AD\u03C4\u03B7\u03C2 \u03C5\u03C0\u03B7\u03C1\u03AD\u03C4\u03C1\u03B9\u03B1 \u03BA\u03B1\u03C0\u03B5\u03C4\u03AC\u03BD\u03B9\u03BF\u03C2 \u03B9\u03B5\u03C1\u03AD\u03B1\u03C2 \u03B3\u03B9\u03B1\u03C4\u03C1\u03CC\u03C2 \u03B3\u03AD\u03C1\u03BF\u03C2 \u03B3\u03C1\u03B9\u03AC \u03B2\u03B1\u03C3\u03B9\u03BB\u03B9\u03AC\u03C2 \u03B2\u03B1\u03C3\u03AF\u03BB\u03B9\u03C3\u03C3\u03B1 \u03B1\u03C6\u03B7\u03B3\u03B7\u03C4\u03AE\u03C2
-mu\u017E \u017Eena chlapec d\xEDvka d\xEDt\u011B cizinec hlas str\xE1\u017En\xFD str\xE1\u017E voj\xE1k ryt\xED\u0159 lupi\u010D zlod\u011Bj obchodn\xEDk kupec hostinsk\xFD hostinsk\xE1 kov\xE1\u0159 sluha slu\u017Eka kapit\xE1n velitel kn\u011Bz l\xE9\u010Ditel l\xE9ka\u0159 sta\u0159ec sta\u0159ena kr\xE1l kr\xE1lovna princezna vyprav\u011B\u010D
-\u017Cebrak kupcowa stra\u017Cniczka karczmarka s\u0142u\u017C\u0105cy pokoj\xF3wka dow\xF3dca kap\u0142an kap\u0142anka uzdrowiciel uzdrowicielka lekarz lekarka medyk starzec staruszka staruszek stary stara kr\xF3l kr\xF3lowa ksi\u0105\u017C\u0119 ksi\u0119\u017Cniczka z\u0142odziej zb\xF3j pos\u0142aniec narrator g\u0142osy t\u0142um ch\u0142op ch\u0142opka m\u0142odzieniec dziewczynka nieznajoma obcy go\u015B\u0107
-\u043C\u0443\u0436\u0447\u0438\u043D\u0430 \u0436\u0435\u043D\u0449\u0438\u043D\u0430 \u043C\u0430\u043B\u044C\u0447\u0438\u043A \u0434\u0435\u0432\u043E\u0447\u043A\u0430 \u0434\u0435\u0432\u0443\u0448\u043A\u0430 \u043F\u0430\u0440\u0435\u043D\u044C \u0440\u0435\u0431\u0451\u043D\u043E\u043A \u0440\u0435\u0431\u0435\u043D\u043E\u043A \u043D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u0435\u0446 \u043D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u043A\u0430 \u0433\u043E\u043B\u043E\u0441 \u0442\u043E\u043B\u043F\u0430 \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u043A \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u0446\u0430 \u0441\u0442\u0440\u0430\u0436\u0430 \u043E\u0445\u0440\u0430\u043D\u043D\u0438\u043A \u0441\u0442\u0440\u0430\u0436 \u0441\u043E\u043B\u0434\u0430\u0442 \u0432\u043E\u0438\u043D \u0440\u044B\u0446\u0430\u0440\u044C \u0440\u0430\u0437\u0431\u043E\u0439\u043D\u0438\u043A \u0431\u0430\u043D\u0434\u0438\u0442 \u0432\u043E\u0440 \u043A\u0443\u043F\u0435\u0446 \u0442\u043E\u0440\u0433\u043E\u0432\u0435\u0446 \u0442\u043E\u0440\u0433\u043E\u0432\u043A\u0430 \u0442\u0440\u0430\u043A\u0442\u0438\u0440\u0449\u0438\u043A \u0442\u0440\u0430\u043A\u0442\u0438\u0440\u0449\u0438\u0446\u0430 \u043A\u0443\u0437\u043D\u0435\u0446 \u0441\u043B\u0443\u0433\u0430 \u0441\u043B\u0443\u0436\u0430\u043D\u043A\u0430 \u0433\u043E\u0440\u043D\u0438\u0447\u043D\u0430\u044F \u043A\u0430\u043F\u0438\u0442\u0430\u043D \u043A\u043E\u043C\u0430\u043D\u0434\u0438\u0440 \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u0438\u043A \u0436\u0440\u0435\u0446 \u0436\u0440\u0438\u0446\u0430 \u043B\u0435\u043A\u0430\u0440\u044C \u0432\u0440\u0430\u0447 \u0446\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0446\u0435\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u0438\u0446\u0430 \u0441\u0442\u0430\u0440\u0438\u043A \u0441\u0442\u0430\u0440\u0443\u0445\u0430 \u0441\u0442\u0430\u0440\u0443\u0448\u043A\u0430 \u043A\u043E\u0440\u043E\u043B\u044C \u043A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u043F\u0440\u0438\u043D\u0446 \u043F\u0440\u0438\u043D\u0446\u0435\u0441\u0441\u0430 \u0440\u0430\u0441\u0441\u043A\u0430\u0437\u0447\u0438\u043A
-\u0447\u043E\u043B\u043E\u0432\u0456\u043A \u0436\u0456\u043D\u043A\u0430 \u0445\u043B\u043E\u043F\u0447\u0438\u043A \u0445\u043B\u043E\u043F\u0435\u0446\u044C \u0434\u0456\u0432\u0447\u0438\u043D\u043A\u0430 \u0434\u0456\u0432\u0447\u0438\u043D\u0430 \u0434\u0438\u0442\u0438\u043D\u0430 \u043D\u0435\u0437\u043D\u0430\u0439\u043E\u043C\u0435\u0446\u044C \u043D\u0435\u0437\u043D\u0430\u0439\u043E\u043C\u043A\u0430 \u043D\u0430\u0442\u043E\u0432\u043F \u0432\u0430\u0440\u0442\u043E\u0432\u0438\u0439 \u043E\u0445\u043E\u0440\u043E\u043D\u0435\u0446\u044C \u0441\u043E\u043B\u0434\u0430\u0442 \u043B\u0438\u0446\u0430\u0440 \u0440\u043E\u0437\u0431\u0456\u0439\u043D\u0438\u043A \u0437\u043B\u043E\u0434\u0456\u0439 \u043A\u0443\u043F\u0435\u0446\u044C \u0442\u043E\u0440\u0433\u043E\u0432\u0435\u0446\u044C \u043A\u043E\u0440\u0447\u043C\u0430\u0440 \u0448\u0438\u043D\u043A\u0430\u0440 \u0441\u043B\u0443\u0433\u0430 \u0441\u043B\u0443\u0436\u043D\u0438\u0446\u044F \u043A\u0430\u043F\u0456\u0442\u0430\u043D \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u0438\u043A \u043B\u0456\u043A\u0430\u0440 \u0446\u0456\u043B\u0438\u0442\u0435\u043B\u044C \u0441\u0442\u0430\u0440\u0438\u0439 \u0441\u0442\u0430\u0440\u0430 \u0434\u0456\u0434 \u043A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u043F\u0440\u0438\u043D\u0446\u0435\u0441\u0430 \u043E\u043F\u043E\u0432\u0456\u0434\u0430\u0447
-kad\u0131n \xE7ocuk k\u0131z yabanc\u0131 ses kalabal\u0131k bek\xE7i muhaf\u0131z n\xF6bet\xE7i asker \u015F\xF6valye haydut h\u0131rs\u0131z t\xFCccar hanc\u0131 demirci hizmet\xE7i kaptan rahip \u015Fifac\u0131 ya\u015Fl\u0131 ihtiyar kral krali\xE7e anlat\u0131c\u0131
-b\u0103rbat femeie b\u0103iat fat\u0103 copil str\u0103in str\u0103in\u0103 voce mul\u021Bime gardian paznic soldat cavaler bandit ho\u021B negustor hangiu fierar servitor servitoare c\u0103pitan preot vindec\u0103tor b\u0103tr\xE2n b\u0103tr\xE2n\u0103 rege regin\u0103
-pria wanita perempuan orang asing suara penjaga pengawal prajurit ksatria perampok pencuri pedagang pelayan kapten pendeta tabib kakek nenek
-l\xEDnh canh th\u01B0\u01A1ng nh\xE2n
-\u0631\u062C\u0644 \u0627\u0645\u0631\u0623\u0629 \u0648\u0644\u062F \u0628\u0646\u062A \u0641\u062A\u0627\u0629 \u0637\u0641\u0644 \u063A\u0631\u064A\u0628 \u0635\u0648\u062A \u062D\u0627\u0631\u0633 \u062C\u0646\u062F\u064A \u0644\u0635 \u062A\u0627\u062C\u0631 \u062D\u062F\u0627\u062F \u062E\u0627\u062F\u0645 \u062E\u0627\u062F\u0645\u0629 \u0642\u0627\u0626\u062F \u0643\u0627\u0647\u0646 \u0637\u0628\u064A\u0628 \u0639\u062C\u0648\u0632 \u0645\u0644\u0643\u0629 \u0627\u0644\u0631\u062C\u0644 \u0627\u0644\u0645\u0631\u0623\u0629 \u0627\u0644\u0641\u062A\u0627\u0629 \u0627\u0644\u062D\u0627\u0631\u0633 \u0627\u0644\u062C\u0646\u062F\u064A \u0627\u0644\u0641\u0627\u0631\u0633 \u0627\u0644\u0644\u0635 \u0627\u0644\u062A\u0627\u062C\u0631 \u0627\u0644\u062D\u062F\u0627\u062F \u0627\u0644\u062E\u0627\u062F\u0645 \u0627\u0644\u062E\u0627\u062F\u0645\u0629 \u0627\u0644\u0642\u0627\u0626\u062F \u0627\u0644\u0637\u0628\u064A\u0628 \u0627\u0644\u0639\u062C\u0648\u0632 \u0627\u0644\u0645\u0644\u0643
-\u05D0\u05D9\u05E9 \u05D0\u05D9\u05E9\u05D4 \u05D9\u05DC\u05D3 \u05D9\u05DC\u05D3\u05D4 \u05E0\u05E2\u05E8 \u05E0\u05E2\u05E8\u05D4 \u05D6\u05E8 \u05D6\u05E8\u05D4 \u05E7\u05D5\u05DC \u05E9\u05D5\u05DE\u05E8 \u05D7\u05D9\u05D9\u05DC \u05D2\u05E0\u05D1 \u05E1\u05D5\u05D7\u05E8 \u05E0\u05E4\u05D7 \u05DE\u05E9\u05E8\u05EA \u05DE\u05E9\u05E8\u05EA\u05EA \u05DE\u05E4\u05E7\u05D3 \u05DB\u05D5\u05DE\u05E8 \u05E8\u05D5\u05E4\u05D0 \u05D6\u05E7\u05DF \u05D6\u05E7\u05E0\u05D4 \u05DE\u05DC\u05DA \u05DE\u05DC\u05DB\u05D4 \u05D4\u05E9\u05D5\u05DE\u05E8 \u05D4\u05D7\u05D9\u05D9\u05DC \u05D4\u05E1\u05D5\u05D7\u05E8
-\u0906\u0926\u092E\u0940 \u0914\u0930\u0924 \u0932\u0921\u093C\u0915\u093E \u0932\u0921\u093C\u0915\u0940 \u092C\u091A\u094D\u091A\u093E \u0905\u091C\u0928\u092C\u0940 \u0906\u0935\u093E\u091C\u093C \u092A\u0939\u0930\u0947\u0926\u093E\u0930 \u0938\u0948\u0928\u093F\u0915 \u0921\u093E\u0915\u0942 \u091A\u094B\u0930 \u0935\u094D\u092F\u093E\u092A\u093E\u0930\u0940 \u0932\u094B\u0939\u093E\u0930 \u0928\u094C\u0915\u0930 \u0928\u094C\u0915\u0930\u093E\u0928\u0940 \u0915\u092A\u094D\u0924\u093E\u0928 \u092A\u0941\u091C\u093E\u0930\u0940 \u0935\u0948\u0926\u094D\u092F \u092C\u0942\u0922\u093C\u093E \u092C\u0942\u0922\u093C\u0940
-\u7537 \u5973 \u7537\u6027 \u5973\u6027 \u5C11\u5E74 \u5C11\u5973 \u5B50\u4F9B \u8001\u4EBA \u8001\u5A46 \u58F0 \u5175\u58EB \u885B\u5175 \u756A\u5175 \u9580\u756A \u9A0E\u58EB \u5C71\u8CCA \u76D7\u8CCA \u5546\u4EBA \u5E97\u4E3B \u5BBF\u5C4B \u935B\u51B6\u5C4B \u53EC\u4F7F\u3044 \u30E1\u30A4\u30C9 \u4F8D\u5973 \u968A\u9577 \u8239\u9577 \u53F8\u796D \u795E\u5B98 \u533B\u8005 \u5973\u738B \u738B\u5B50 \u738B\u5973 \u30CA\u30EC\u30FC\u30BF\u30FC
-\u7537\u4EBA \u5973\u4EBA \u7537\u5B69 \u5973\u5B69 \u5B69\u5B50 \u964C\u751F\u4EBA \u58F0\u97F3 \u5B88\u536B \u885B\u5175 \u5B88\u885B \u58EB\u5175 \u9A91\u58EB \u5C71\u8D3C \u5F3A\u76D7 \u5C0F\u5077 \u8001\u677F \u8001\u677F\u5A18 \u638C\u67DC \u94C1\u5320 \u4EC6\u4EBA \u5973\u4EC6 \u961F\u957F \u8239\u957F \u7267\u5E08 \u533B\u751F \u8001\u5934 \u56FD\u738B \u65C1\u767D
-\uB0A8\uC790 \uC5EC\uC790 \uC18C\uB144 \uC18C\uB140 \uC544\uC774 \uB178\uC778 \uBAA9\uC18C\uB9AC \uACBD\uBE44\uBCD1 \uBB38\uC9C0\uAE30 \uBCD1\uC0AC \uAE30\uC0AC \uC0B0\uC801 \uB3C4\uC801 \uB3C4\uB451 \uC0C1\uC778 \uC8FC\uC778 \uB300\uC7A5\uC7A5\uC774 \uD558\uC778 \uD558\uB140 \uB300\uC7A5 \uC120\uC7A5 \uC0AC\uC81C \uC758\uC0AC \uC5EC\uC655 \uC655\uC790 \uACF5\uC8FC
-\u0E1C\u0E39\u0E49\u0E0A\u0E32\u0E22 \u0E1C\u0E39\u0E49\u0E2B\u0E0D\u0E34\u0E07 \u0E40\u0E14\u0E47\u0E01 \u0E17\u0E2B\u0E32\u0E23 \u0E17\u0E2B\u0E32\u0E23\u0E22\u0E32\u0E21 \u0E22\u0E32\u0E21 \u0E2D\u0E31\u0E28\u0E27\u0E34\u0E19 \u0E42\u0E08\u0E23 \u0E1E\u0E48\u0E2D\u0E04\u0E49\u0E32 \u0E41\u0E21\u0E48\u0E04\u0E49\u0E32 \u0E0A\u0E48\u0E32\u0E07\u0E15\u0E35\u0E40\u0E2B\u0E25\u0E47\u0E01 \u0E04\u0E19\u0E23\u0E31\u0E1A\u0E43\u0E0A\u0E49 \u0E2B\u0E31\u0E27\u0E2B\u0E19\u0E49\u0E32 \u0E19\u0E31\u0E01\u0E1A\u0E27\u0E0A \u0E2B\u0E21\u0E2D \u0E04\u0E19\u0E41\u0E1B\u0E25\u0E01\u0E2B\u0E19\u0E49\u0E32`.split(/\s+/).map((word) => nameParts(word).core[0]));
-var JOINED2 = /\s(?:and|oraz|und|et)\s|[&/+,\u3001\uFF0C\u30FB]/iu;
-var JOINED_SMALL = /\s(?:i|y|e|a|en|og|och|ja|es|\u00E9s|ve|\u0219i|\u015Fi|dan|v\u00E0|\u0438|\u0439|\u0456|\u0442\u0430|\u03BA\u03B1\u03B9|\u03BA\u03B9|\u0914\u0930|\u0E41\u0E25\u0E30)\s|\s\u0648(?:\s|(?!\u0644\u064A\u062F|\u0627\u0626\u0644|\u0633\u0627\u0645|\u0633\u064A\u0645|\u0641\u0627\u0621|\u0631\u062F|\u062C\u062F\u064A|\u0647\u064A\u0628|\u0647\u0628\u0629|\u0639\u062F)\p{L}{2})|\s\u05D5(?!\u05D9\u05E7\u05D8\u05D5\u05E8|\u05D9\u05E0\u05E8|\u05D9\u05D9\u05E1|\u05D9\u05E1|\u05D5\u05DC\u05E3)\p{L}{2}/u;
-var together = (name) => JOINED2.test(name) || JOINED_SMALL.test(name);
-var unnamed = (name) => /^(?:the|an?|some|one|another)\s/i.test(name) || !/\p{Lu}|\p{Lo}/u.test(name);
-function sameSpeaker(a, b) {
-  if (foldSpeaker(a) === foldSpeaker(b))
-    return true;
-  if (together(squash15(a)) || together(squash15(b)))
-    return false;
-  const { how, weak, marked } = compareNames(a, b);
-  if (!how || weak || marked || unnamed(squash15(a)) || unnamed(squash15(b)))
-    return false;
-  const [short, long] = [a, b].map((name) => nameParts(name).core).sort((x, y) => x.length - y.length);
-  if (how === "same")
-    return !short.every((word) => ROLES2.has(word));
-  return !short.some((word) => ROLES2.has(word)) && !short.every((word) => FOREIGN_ROLES.has(word)) && !long.some((word) => !short.includes(word) && ROLES2.has(word)) && !(short.length === 1 && long.at(-1) === short[0]);
-}
-function findSpeaker(name, rows) {
-  const said = foldSpeaker(name);
-  if (!said)
-    return null;
-  const exact = rows.find((row) => foldSpeaker(row.name) === said);
-  if (exact)
-    return exact;
-  const close = rows.filter((row) => sameSpeaker(name, row.name));
-  return close.length === 1 ? close[0] : null;
-}
-var nameOf2 = (row) => squash15(row.name).slice(0, SPEAKER_LIMITS.name);
-function paletteRows(values, story = []) {
-  const picks = Array.isArray(story) ? story : [];
-  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf2(row) && isHex(row.color)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: squash15(row.avoid).slice(0, 120), story: false })).map((row) => {
-    const now = picks.find((item) => item?.was?.some((name) => foldSpeaker(name) === foldSpeaker(row.name)));
-    return now ? { ...row, name: nameOf2(now) } : row;
-  });
-  const picked = picks.filter((row) => row && nameOf2(row) && isHex(row.color) && !findSpeaker(row.name, chosen)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: "", story: true, index: row.index, last: row.last ?? row.index }));
-  return [...chosen, ...picked];
-}
-function speakerColors(values, story = []) {
-  if (!systemOn(values, "colors"))
-    return () => "";
-  const rows = paletteRows(values, story), known = new Map;
-  const renamed = (Array.isArray(story) ? story : []).filter((item) => item && Array.isArray(item.was));
-  const find = (name) => {
-    const said = foldSpeaker(name), exact = rows.find((row) => foldSpeaker(row.name) === said);
-    if (!said || exact)
-      return exact?.color ?? "";
-    const now = renamed.filter((item) => item.was.some((old) => foldSpeaker(old) === said));
-    if (now.length)
-      return now.length === 1 ? findSpeaker(now[0].name, rows)?.color ?? "" : "";
-    return findSpeaker(name, rows)?.color ?? "";
-  };
-  return (name) => {
-    if (!known.has(name))
-      known.set(name, find(name));
-    return known.get(name);
-  };
-}
-var rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-function colorDistance(a, b) {
-  const [r1, g1, b1] = rgb(a), [r2, g2, b2] = rgb(b), mean = (r1 + r2) / 2;
-  return Math.sqrt((2 + mean / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - mean) / 256) * (b1 - b2) ** 2);
-}
-function hsl(h, s, l) {
-  const a = s * Math.min(l, 1 - l), part = (n) => {
-    const k = (n + h / 30) % 12;
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
-  };
-  return `#${part(0)}${part(8)}${part(4)}`.toUpperCase();
-}
-var shades = (light) => (light ? [[0.62, 0.34], [0.45, 0.42]] : [[0.78, 0.74], [0.55, 0.66]]).flatMap(([s, l]) => Array.from({ length: 24 }, (_, n) => hsl(n * 15, s, l)));
-var DARK = shades(false);
-var LIGHT = shades(true);
-function freeColors(used, { light = false, count = SPEAKER_LIMITS.free } = {}) {
-  const near = used.filter(isHex), picked = [];
-  if (!near.length)
-    return [];
-  const pool = light ? LIGHT : DARK;
-  while (picked.length < count) {
-    let best = null, most = -1;
-    for (const color of pool) {
-      const gap = Math.min(...[...near, ...picked].map((other) => colorDistance(color, other)));
-      if (gap > most) {
-        most = gap;
-        best = color;
-      }
-    }
-    if (!best || most < 40)
-      break;
-    picked.push(best);
-  }
-  return picked;
-}
-var tellingWords = (name) => nameParts(name).core.filter((word) => word.length > 2 || /[^\x00-\x7f]/.test(word));
-
-// upstream/ui/dialogue-colors.js
-var dialogueColorDefaults = {
-  "dialogueColors.assignments": [
-    { id: "traveler", name: "The traveler", traits: "Curious, warm, and hopeful. A gentle gold feels right.", color: "#F2D08C", avoid: "Harsh neon colors" },
-    { id: "keeper", name: "The archive keeper", traits: "Reserved and thoughtful. A calm blue suits their voice.", color: "#9CC5FF", avoid: "Bright red and orange" }
-  ]
-};
-
-// upstream/story-runtime-approvals.js
-var limit = 128;
-var id2 = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
-var revision = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-var recordId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !["__proto__", "prototype", "constructor"].includes(value);
-var amount = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 1e6;
-var position = (value) => value === null || Number.isSafeInteger(value) && value >= 0;
-var same4 = (a, b) => a.sourceId === b.sourceId && a.field === b.field;
-var properties = ["sourceId", "revision", "kind", "field", "value", "baseline"];
-var ongoing2 = new Set(["active", "ready"]);
-function parseApplied(text) {
-  if (typeof text !== "string" || text.length > 1000)
-    return null;
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(data) || data.length !== 6 || !recordId2(data[0]) || !recordId2(data[1]) || !amount(data[2]) || !amount(data[3]) || data[2] > data[3] || !position(data[4]) || !position(data[5]))
-    return null;
-  return { quest: data[0], objective: data[1], from: data[2], to: data[3], index: data[4], swipe: data[5] };
-}
-function normalizeStoryApprovals(value, { strict = false } = {}) {
-  if (!Array.isArray(value) || value.length > limit) {
-    if (strict)
-      throw new TypeError("Invalid number of approved reply changes.");
-    return [];
-  }
-  const result = [];
-  for (const item of value) {
-    if (!id2(item?.sourceId) || !revision(item.revision) || !["quest", "body"].includes(item.kind) || !["field", "value", "baseline"].every((name) => typeof item[name] === "string" && item[name].length > 0 && item[name].length <= 1000)) {
-      if (strict)
-        throw new TypeError("Invalid approved reply change.");
-      continue;
-    }
-    if (result.some((a) => same4(a, item)))
-      continue;
-    const approval = Object.fromEntries(properties.map((name) => [name, item[name]]));
-    if (Object.prototype.hasOwnProperty.call(item, "applied")) {
-      if (item.kind === "quest" && parseApplied(item.applied))
-        approval.applied = item.applied;
-      else if (strict)
-        throw new TypeError("Invalid saved reply progress.");
-    }
-    result.push(approval);
-  }
-  return result;
-}
-
-// upstream/story-runtime-witness.js
-var framing = /\b(?:ooc|out.of.character|hypothetic\w*|example\w*|tutorial\w*|imagin\w*|dream\w*|suppos\w*|pretend\w*|photo\w*|picture\w*|paint\w*|mural\w*|image\w*|video\w*|screen\w*|drawing\w*|illustrat\w*|recording\w*|page\w*|book\w*|document\w*|caption\w*|depict\w*|quote\w*|rumou?r\w*|recollect\w*|recall\w*|flashback\w*|remember\w*|apparently|perhaps|suspect\w*|if|might|may|would|could|unless|secret\w*|private\w*)\b/i;
-var markup = /[<>{}\[\]\u0060"\u201C\u201D\u00AB\u00BB]|(?:^|\s)['\u2018]|['\u2019](?:\s|$)|^\s*>|~{3}/m;
-function explicitFrame(text) {
-  return typeof text !== "string" || text.length > 1e5 || framing.test(text) || markup.test(text) || /\b(?:belie\w*|assum\w*|think\w*|thought\w*|guess\w*|vision\w*|hallucina\w*|memory|memories)\b/i.test(text);
-}
-function directSentence(prose, quote) {
-  if (explicitFrame(prose) || explicitFrame(quote))
-    return false;
-  const sentence = prose.trim().replace(/^\*([^*]+)\*$/u, "$1");
-  return sentence === quote;
-}
-function groupSource(context, message, matchRecipient = false) {
-  if (context.groupId == null)
-    return true;
-  const avatar = message?.original_avatar;
-  const group = context.groups?.find((g) => String(g.id) === String(context.groupId));
-  if (typeof avatar !== "string" || !avatar || !Array.isArray(group?.members) || !group.members.includes(avatar) || context.characters?.filter((c) => c?.avatar === avatar).length !== 1)
-    return false;
-  return !matchRecipient || context.characters?.[context.characterId]?.avatar === avatar;
 }
 
 // upstream/story-runtime-context.js
@@ -19264,18 +16168,1012 @@ var BUILTIN_ID = BUILTIN2.id;
 var expanded = new Set;
 var versionsById = new Map;
 
+// upstream/ui/quest-tracking.js
+var QUESTS_KEY = /^q[0-9a-f]{16}$/;
+var QUESTS_ABSORBED_MAX = 20000;
+var QUEST_TRACK_LIMITS = Object.freeze({ ops: 24, reason: 240, full: 14, closed: 6, prompt: 7000 });
+var OWN_GOAL = "Your own goal";
+var squash14 = (value) => cleanQuestText(value).replace(/\s+/g, " ").trim();
+var clip9 = (value, max) => {
+  const text = squash14(value);
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text;
+};
+var unmark3 = (value) => String(value ?? "").replace(/<[^<>]*>/g, "").replace(/\*\*+|__+|`+/g, "");
+var QUOTES2 = { '"': '"', "\u201C": "\u201D\u201C", "\u201D": "\u201D", "\u201E": "\u201C\u201D", "\xAB": "\xBB", "\xBB": "\xAB", "\u300C": "\u300D", "\u300E": "\u300F", "\u300A": "\u300B" };
+var QUOTE2 = /["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]/g;
+function unquote(value) {
+  const text = squash14(value);
+  if (/^[\u201A\u2018][^\u201A\u2018]+[\u2018\u2019]$/.test(text))
+    return text.slice(1, -1).trim();
+  if (text.match(QUOTE2)?.length === 1)
+    return text.replace(/^["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]$/, "").trim();
+  if (text.length < 3 || !QUOTES2[text[0]]?.includes(text.at(-1)))
+    return text;
+  const inside = text.slice(1, -1).trim(), next = inside.search(QUOTE2);
+  return next <= 0 || /[\s(\[]/.test(inside[next - 1]) || "\u201E\u300C\u300E\u300A".includes(inside[next]) ? inside : text;
+}
+var fold12 = remembered((value) => plainWidth(value).replace(QUOTE2, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[\u2019`]/g, "'").replace(/^(?:the|a|an)\s+/, "").replace(/[.!]+$/, ""));
+var STOP = new Set(["the", "a", "an", "to", "for", "of", "with", "in", "on", "at", "from", "by", "and", "his", "her", "their", "your", "my", "some", "is", "are"]);
+var keyWords = (value) => [...new Set(fold12(value).split(/[^\p{L}\p{N}']+/u).map((word) => word.replace(/'s$|'+$/, "")).filter((word) => word && !STOP.has(word)))];
+var overlap = (a, b) => {
+  const shared = a.filter((word) => b.includes(word)).length;
+  return shared ? shared / (a.length + b.length - shared) : 0;
+};
+var holds2 = (all, some) => some.length > 0 && some.every((word) => all.includes(word));
+var onlyOne = (list) => list.length === 1 ? list[0] : null;
+var isOpen2 = (quest) => quest.status === "offered" || quest.status === "active" || quest.status === "ready";
+var VERBS5 = {
+  offered: "offered",
+  offer: "offered",
+  new: "offered",
+  posted: "offered",
+  requested: "offered",
+  request: "offered",
+  accepted: "accepted",
+  accept: "accepted",
+  started: "accepted",
+  taken: "accepted",
+  agreed: "accepted",
+  begun: "accepted",
+  resumed: "accepted",
+  "taken on": "accepted",
+  "taken up": "accepted",
+  undertaken: "accepted",
+  began: "accepted",
+  progress: "progress",
+  "in progress": "progress",
+  progressed: "progress",
+  advanced: "progress",
+  step: "progress",
+  ongoing: "progress",
+  continued: "progress",
+  continuing: "progress",
+  active: "progress",
+  underway: "progress",
+  "under way": "progress",
+  ready: "ready",
+  "ready to turn in": "ready",
+  "ready to hand in": "ready",
+  "ready to report": "ready",
+  "goals met": "ready",
+  "all goals met": "ready",
+  updated: "updated",
+  update: "updated",
+  changed: "updated",
+  renamed: "updated",
+  postponed: "held",
+  paused: "held",
+  "on hold": "held",
+  delayed: "held",
+  completed: "completed",
+  complete: "completed",
+  done: "completed",
+  finished: "completed",
+  "handed in": "completed",
+  "turned in": "completed",
+  fulfilled: "completed",
+  accomplished: "completed",
+  achieved: "completed",
+  solved: "completed",
+  resolved: "completed",
+  succeeded: "completed",
+  success: "completed",
+  successful: "completed",
+  "successfully completed": "completed",
+  concluded: "completed",
+  rewarded: "rewarded",
+  "reward received": "rewarded",
+  paid: "rewarded",
+  failed: "failed",
+  expired: "failed",
+  withdrawn: "failed",
+  failure: "failed",
+  unsuccessful: "failed",
+  lapsed: "failed",
+  "timed out": "failed",
+  lost: "failed",
+  abandoned: "abandoned",
+  dropped: "abandoned",
+  cancelled: "abandoned",
+  canceled: "abandoned",
+  "given up": "abandoned",
+  declined: "declined",
+  "turned down": "declined",
+  refused: "declined",
+  rejected: "declined"
+};
+var WORDS2 = Object.keys(VERBS5).filter((word) => word !== "lost").sort((a, b) => b.length - a.length).join("|");
+var KIND3 = "(?:(?:main|side|new|personal)\\s+)?(quest|task|chore|errand|job|goal|promise|favou?r|bounty|mission)";
+var VERB3 = new RegExp(`^[[(]?(${WORDS2}|lost)(?:\\s*\\(?(quest|task|chore|errand|job|goal|promise)\\)?)?\\s*(?:[\\])]\\s*:?|:|\\||\\s[\u2013\u2014-]\\s|\u2192|->)\\s*(.+)$`, "i");
+var KIND_VERB = new RegExp(`^\\[?${KIND3}\\s+(${WORDS2}|lost)\\s*(?:\\]\\s*:?|:)\\s*(.+)$`, "i");
+var KIND_ONLY = new RegExp(`^${KIND3}\\s*:\\s*(.+)$`, "i");
+var LISTED = new RegExp(`^([^|[\\]]{2,140}?)\\s*(?:\\[\\s*(${WORDS2})\\b[^\\]]*\\]|\\(\\s*(${WORDS2})\\s*\\))(?:\\s+from\\s+([^|]{1,80}?))?\\s*(?:[|:]\\s*(.*))?$`, "i");
+var LABELS6 = [
+  ["kind", /^(?:type|kind)$/],
+  ["giver", /^(?:from|giver|given by|quest giver|client|asked by|for)$/],
+  ["to", /^(?:title|name|new (?:title|name)|now called|renamed(?: to)?)$/],
+  ["ungoal", /^(?:goals?|objectives?|steps?)\s+(?:removed|dropped|cancell?ed|struck|no longer needed)$/],
+  ["goal", /^(?:goals?|objectives?|steps?|to do)(?:\s*\d{1,2})?$/],
+  ["reward", /^(?:rewards?|payment|pay|promised)$/],
+  ["location", /^(?:where|location|place|at)$/],
+  ["deadline", /^(?:due|deadline|when|by when|until|before)$/],
+  ["description", /^(?:about|description|details?|summary)$/],
+  ["info", /^(?:notes?|info|information|additional information|hint)$/],
+  ["why", /^(?:why|reason|because|how)$/],
+  ["status", /^status$/]
+];
+var labelOf5 = (raw) => {
+  const key = squash14(raw).toLowerCase();
+  return LABELS6.find(([, pattern]) => pattern.test(key))?.[0] || "";
+};
+var EMPTY_LINE4 = /^(?:(?:none|nothing|n\/a)(?: (?:new|yet|changed|here|so far|for now|this (?:reply|time|turn|scene)|to (?:report|add|change)))*|no (?:new |open |active |quest |other )*(?:changes?|updates?|quests?|tasks?|chores?|requests?|entries)(?: (?:this|here|in this|to report|yet|accepted|completed|failed)\b.{0,20})?|unchanged|(?:the )?same(?: as before)?|as before|-+|\.+)\.?$/i;
+var latest = (value) => {
+  const last = value.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>)\s*/).filter(Boolean).at(-1);
+  return last ?? value;
+};
+var LIFTED = /^(?:lifted|removed|cancell?ed|gone|no longer\b.*|no deadline(?: (?:any ?more|now))?|none (?:any ?more|now))\.?$/i;
+var UNSAID = /^(?:unknown|unspecified|not (?:said|stated|specified|given|mentioned|known|set)|unclear|n\/a|na|tbd|\?+|-+|none (?:given|stated|mentioned|specified))\.?$/i;
+var NO_REWARD = /^(?:none|no|nothing|no reward|none offered|no reward offered|free|unpaid)\.?$/i;
+var FEELING = "(?:gratitude|thanks|a thank you|trust|good ?will|respect|affection|approval|appreciation|friendship|reputation)";
+var GOODWILL = new RegExp(`^(?:(?:just|only|simply)\\s+)?(?:(?:his|her|their|my|the|[\\p{L}-]+['\u2019]s?)\\s+)?(?:(?:sincere|heartfelt|deep|quiet|honest|warm|increased|more)\\s+)?${FEELING}(?:\\s*(?:,|and|&)\\s*(?:(?:his|her|their|some|more)\\s+)?${FEELING})*\\.?$`, "iu");
+var PLACEHOLDER5 = /^(?:title|quest title|\[[^\]]*\]|name|who asks|what to do|what was promised|place|when|the request in one sentence)$/i;
+var RECEIVED = /^(.*?)[\s,;:(\u2013\u2014-]*\b(?<!\b(?:half|part|partly|partially)\s)(?:received|collected|paid(?: out)?|handed over|given)\b(?:\s+(?:in (?:advance|full)|already|up ?front|on the spot|(?:by|from)\s[^()|]{1,60}))?\)?\.?$/i;
+var NOT_RECEIVED = /\b(?:not|never|un|isn't|wasn't|yet to be|to be)\s*(?:yet\s+)?(?:been\s+)?(?:received|collected|paid|handed over|given)\b|\bunpaid\b/i;
+var COUNTED2 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+var NUMBER_WORD = `(?:${Object.keys(COUNTED2).join("|")})`;
+var OF = new RegExp(`\\b(${NUMBER_WORD}|\\d[\\d,]*)\\s+(of|out of)\\s+(?:the\\s+)?(${NUMBER_WORD}|\\d[\\d,]*)\\b`, "gi");
+var digits = (word) => COUNTED2[word.toLowerCase()] ?? word;
+var whole = (value) => {
+  const n = Number(String(value).replace(/,/g, ""));
+  return Number.isSafeInteger(n) && n >= 0 && n <= QUEST_LIMITS.count ? n : null;
+};
+function parseGoal(raw, moving = false) {
+  let value = squash14(raw).replace(/^(?:[-*\u2022]|\d{1,2}[.)])\s+/, "").replace(OF, (_, a, of, b) => `${digits(a)} ${of} ${digits(b)}`);
+  const box = /^(?:\[\s*([xX\u2713\u2714]?)\s*\]|([\u2611\u2705\u2713\u2714])|[\u2610\u2B1C])\uFE0F?\s*(?=\S)/u.exec(value);
+  if (box)
+    value = value.slice(box[0].length) + (/\d\s*\/\s*\d|\(done\)$/.test(value) ? "" : box[1] || box[2] ? " (done)" : " (open)");
+  value = value.replace(/(\d\s*(?:\/|\bof\b|\bout of\b)\s*\d[\d,]*)(?:\s*\([^()]*\)|\s+[\u2013\u2014-]\s+[^()]*)$/i, "$1");
+  if (!value || EMPTY_LINE4.test(value))
+    return null;
+  const text = (part) => clip9(squash14(part).replace(/[\s:;,(\[\u2013\u2014-]+$/, ""), QUEST_LIMITS.objectiveText);
+  const count = /^(.*?)[\s:(\[\u2013\u2014-]*(\d[\d,]*)\s*(?:\/|\bof\b|\bout of\b)\s*(\d[\d,]*)\s*[)\]]?\.?$/i.exec(value);
+  if (count) {
+    const current = whole(count[2]), target = whole(count[3]);
+    if (current !== null && target)
+      return { text: text(count[1]), current: Math.min(current, target), target };
+  }
+  const plus = /^(.*?)[\s:(\u2013\u2014-]*\+\s*(\d[\d,]*)\s*\)?$/.exec(value);
+  if (plus && whole(plus[2]))
+    return { text: text(plus[1]), add: whole(plus[2]) };
+  const share = moving && /^(.*?)[\s:(\u2013\u2014-]*(\d{1,3})\s*%\s*\)?\.?$/.exec(value);
+  if (share)
+    return { text: text(share[1]), share: Math.min(100, Number(share[2])), said: value };
+  const still = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(?:(?:still )?(?:open|pending|ongoing|in progress|under way|underway|to do|unchanged|remaining|waiting)|not (?:yet )?started|started|begun)\s*[)\]]?\.?$/iu.exec(value);
+  if (still && moving)
+    return { text: text(still[1]), open: true };
+  const so = moving && /^(.*?)\s*:\s*(?:(\d[\d,]*)|all(?: (?:of them|\p{L}+|\d+))?(?: (?:done|met))?)\.?$/iu.exec(value);
+  if (so && squash14(so[1]))
+    return { text: text(so[1]), ...so[2] ? { count: whole(so[2]) } : { done: true }, said: value };
+  const done = /^(.*?)(?:\s*[:(\[\u2013\u2014]\s*|\s+-\s+)(not (?:yet )?(?:done|met|finished)|not yet|done|met|completed?|finished|yes|\u2713|\u2714)\s*[)\]]?\.?$/iu.exec(value) ?? (moving ? /^(.*?)(?:\s+(?![\u2713\u2714\u2705])|\s*(?=[\u2713\u2714\u2705]))(not (?:yet )?(?:done|met|finished)|done|met|completed?|finished|\u2713|\u2714|\u2705)\uFE0F?\.?$/iu : /^(.*?)\s*(\u2713|\u2714)$/u).exec(value);
+  if (done && squash14(done[1]))
+    return { text: text(done[1]), .../^not/i.test(done[2]) ? { current: 0 } : { done: true } };
+  if (/^(?:done|met|completed?|finished|all|\u2713|\u2714)\.?$/iu.test(value))
+    return { text: "", done: true };
+  const said = moving && new RegExp(`^(?:(${NUMBER_WORD}|\\d{1,6})\\s+(\\S.*)|(\\S.*?)\\s+(${NUMBER_WORD}|\\d{1,6}))$`, "i").exec(value);
+  if (said)
+    return { text: text(value), count: whole(digits(said[1] ?? said[4])), rest: text(said[2] ?? said[3]) };
+  return { text: text(value) };
+}
+function rewardOf(raw) {
+  const value = squash14(raw);
+  if (!value || UNSAID.test(value) || PLACEHOLDER5.test(value))
+    return null;
+  if (NO_REWARD.test(value) || GOODWILL.test(value))
+    return { mode: "none" };
+  const got = NOT_RECEIVED.test(value) ? null : RECEIVED.exec(value);
+  if (!got && !NOT_RECEIVED.test(value) && /^(?:received|collected|paid(?: out)?|handed over)\b(?!.*\b(?:later|soon|tomorrow|tonight|after|when|once|on)\b)/i.test(value))
+    return { received: true, text: "" };
+  if (got || /^(?:yes|y)$/i.test(value))
+    return { received: true, text: clip9(got?.[1] ?? "", QUEST_LIMITS.rewardText), .../\b(?:in advance|up ?front)\b/i.test(value) ? { early: true } : {} };
+  return { text: clip9(value.replace(/[\s,;(]*\b(?:not (?:yet )?(?:received|paid)|unpaid)\b\)?\.?$/i, ""), QUEST_LIMITS.rewardText) };
+}
+function kindOf4(raw) {
+  const value = fold12(raw);
+  if (/\b(?:chores?|housework|household)\b/.test(value))
+    return "chore";
+  if (/\b(?:quest|bounty|mission|contract|commission)\b/.test(value))
+    return "quest";
+  return /\b(?:task|errand|favou?r|promise|goal|job|request|plan)\b/.test(value) ? "task" : "";
+}
+var FIELD_MAX = { giver: QUEST_LIMITS.giverName, location: QUEST_LIMITS.location, deadline: QUEST_LIMITS.deadline, description: 600, info: 600, status: 40 };
+var DUE_NOTE = /\s*\((?:said on|its time has passed|due (?:by|today|now)|\d+ days? left)\b.*\)\.?$/i;
+var moves = (op) => op.op === "progress" || op.op === "completed";
+function goalsIn(value) {
+  const parts = value.split(/\s*;\s*/).flatMap((part) => /^1[.)]\s/.test(part) ? part.split(/\s*,?\s+(?=\d{1,2}[.)]\s)/) : [part]);
+  return parts.flatMap((part) => {
+    const listed = part.split(/\s*,\s+(?:and\s+)?/);
+    return listed.length > 1 && listed.every((item) => /\d\s*(?:\/|\bof\b|\bout of\b)\s*\d|(?:\(\s*done\s*\)|[\u2713\u2714\u2705]\uFE0F?)$/i.test(item)) ? listed : [part];
+  });
+}
+function readField(op, key, raw) {
+  const value = key === "goal" || key === "why" ? squash14(raw) : latest(squash14(raw));
+  if (!value || key !== "why" && EMPTY_LINE4.test(value) && key !== "reward" || key === "reward" && /^(?:(?:the )?same|unchanged|no changes?|as before)\b.{0,20}$/i.test(value))
+    return;
+  if (key === "to") {
+    op.to = clip9(unquote(value), QUEST_LIMITS.title);
+    return;
+  }
+  if (key === "ungoal") {
+    (op.ungoals ??= []).push(...value.split(/\s*;\s*/).filter(Boolean).slice(0, QUEST_LIMITS.objectives).map((part) => clip9(part.replace(/\s*\d+\s*\/\s*\d+$/, ""), QUEST_LIMITS.objectiveText)));
+    return;
+  }
+  if (key === "deadline" && LIFTED.test(value)) {
+    op.lifted = true;
+    return;
+  }
+  if (key === "goal") {
+    for (const part of goalsIn(value)) {
+      const goal = parseGoal(part, moves(op));
+      if (goal && !PLACEHOLDER5.test(goal.text) && op.goals.length < QUEST_LIMITS.objectives)
+        op.goals.push(goal);
+    }
+  } else if (key === "reward") {
+    const reward = rewardOf(value);
+    if (reward)
+      op.reward = reward;
+  } else if (key === "kind") {
+    const kind = kindOf4(value);
+    if (kind)
+      op.kind = kind;
+  } else if (key === "why")
+    op.reason = clip9(value, QUEST_TRACK_LIMITS.reason);
+  else if (!UNSAID.test(value) && !/^none\.?$/i.test(value) && !PLACEHOLDER5.test(value))
+    op[key] = clip9(key === "deadline" ? value.replace(DUE_NOTE, "") || value : value, FIELD_MAX[key]);
+}
+function readPart(op, raw) {
+  const part = squash14(raw);
+  if (!part)
+    return;
+  const pair = /^([^:]{1,30}?)\s*:\s*(.*)$/.exec(part), key = pair ? labelOf5(pair[1]) : "";
+  if (key) {
+    readField(op, key, pair[2]);
+    return;
+  }
+  const goal = parseGoal(part, moves(op));
+  if (goal && (("current" in goal) || ("add" in goal) || ("share" in goal) || goal.done || goal.open || ("count" in goal) && !("rest" in goal))) {
+    if (op.goals.length < QUEST_LIMITS.objectives)
+      op.goals.push(goal);
+  } else if (op.op === "offered" || op.op === "accepted")
+    op.description ||= clip9(part, FIELD_MAX.description);
+  else
+    op.reason ||= clip9(part, QUEST_TRACK_LIMITS.reason);
+}
+var PART2 = /^(?:(?!(?:day|night|reply|message|turn|at|by|on|in|around|about)\b)[\p{L}.]{1,14}\s*)?(?:#|n[\u00B0\u00BAo]\.?)?\s*(?:\d{1,3}|[ivx]{1,5})$|^(?:part|act|chapter|book|volume|phase|stage|round)\s+[\p{L}\d]+$|^\u7B2C?[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\d]{1,3}[\u90E8\u7AE0\u8A71\u8BDD\u56DE\u5377\u5E55]$/iu;
+var named4 = (op, note) => PART2.test(note) || op === "offered" && !kindOf4(note) && !/[.!?,;]/.test(note) && note.split(/\s+/).length <= 4;
+var PARTLY = "(?!\\s+(?:the |a )?(?:first|second|third|next|one|half|part|\\d+\\s*(?:/|%|of\\b)))";
+var STATUS_AFTER = new RegExp(`^([^|]{2,140}?)\\s*(?::|\\||\u2013|\u2014|\\s-\\s|\u2192|->)\\s*(accepted|completed|failed|abandoned|declined|in progress|progress|updated)\\b${PARTLY}\\s*[:.]?\\s*(.*)$`, "i");
+var STATUS_LAST = new RegExp(`^([^|]{2,140}?)\\s*(?::|\\||\u2013|\u2014|\\s-\\s|\u2192|->)\\s*(${WORDS2})[.!]?\\s*(?=$|[(|])(.*)$`, "i");
+var HEADING3 = new RegExp(`^[[(]?(?:(?:quest|task|chore)s?\\s+)?(${WORDS2})(?:\\s+(?:quest|task|chore)s?)?[\\])]?\\s*:?$`, "i");
+var WORD2 = new RegExp(`^(?:${WORDS2})$`, "i");
+var GOAL_WORD = /^(?:done|complete|finished|started|begun)$/i;
+var UNDER_WAY = /^(?:(?:now|already) )?(?:accepted|active|in progress|started|ongoing|under ?way)\b/i;
+var ENDED_AS = new RegExp(`^(?:(?:now|already) )?(?:(completed|failed|abandoned|declined)\\b${PARTLY}|(${WORDS2})(?=\\s*(?:$|[(.,;!\u2013\u2014-])))`, "i");
+function settle(op) {
+  const said = op.status ?? "", word = ENDED_AS.exec(said), end = VERBS5[(word?.[1] ?? word?.[2] ?? "").toLowerCase()];
+  if ((op.loose || ["updated", "progress"].includes(op.op)) && ["completed", "failed", "abandoned", "declined"].includes(end))
+    op.op = end;
+  else if (UNDER_WAY.test(said)) {
+    if (op.op === "offered")
+      op.op = "accepted";
+    else if (op.op === "progress" || op.op === "updated")
+      op.taken = true;
+  }
+  delete op.status;
+  return op;
+}
+var FIELD_NAMES3 = "(?:from|giver|given by|goals?|objectives?|rewards?|where|location|due|deadline|type|about|why|reason|status)";
+function withVerb(line) {
+  if (VERB3.test(line))
+    return { line };
+  const kind = KIND_VERB.exec(line);
+  if (kind)
+    return { line: `${kind[2]} ${/^(?:bounty|mission)$/i.test(kind[1]) ? "quest" : /^favou?r$/i.test(kind[1]) ? "task" : kind[1]}: ${kind[3]}` };
+  const listed = LISTED.exec(line);
+  if (listed)
+    return { line: `${listed[2] ?? listed[3]}: ${listed[1]}${listed[4] ? ` | From: ${listed[4]}` : ""}${listed[5] ? ` | ${listed[5]}` : ""}` };
+  const cells = line.split(/\s*\|\s*/), state = cells.length > 2 ? cells.findIndex((cell, n) => n > 1 && WORD2.test(cell)) : -1;
+  const title = state > 1 ? cells.find((cell) => /\p{L}/u.test(cell) && !/^(?:(?:main|side) )?(?:quest|task|chore)$/i.test(cell)) : "";
+  if (title && !title.includes(":"))
+    return { line: [`${cells[state]}: ${title}`, ...cells.filter((cell) => cell.includes(":"))].join(" | ") };
+  const only = KIND_ONLY.exec(line);
+  const told = only && STATUS_LAST.exec(only[2]);
+  if (told && !labelOf5(told[1]))
+    return { line: `${told[2]}: ${told[1]}${told[3]}`, kind: kindOf4(only[1]) };
+  if (only && (only[2].includes("|") || !/\d\s*\/\s*\d+\s*$/.test(only[2])) && !labelOf5(line.split(":")[0]))
+    return { line: `offered: ${only[2]}`, kind: kindOf4(only[1]), loose: true };
+  if (/^[^:|]{2,140}\|\s*[^:|]{1,30}:/.test(line) && !labelOf5(line.split("|")[0]))
+    return { line: `offered: ${line}`, loose: true };
+  if (/^[^:|]{2,140}:\s*[^:|]*\d\s*\/\s*\d+/.test(line) && !labelOf5(line.split(":")[0]))
+    return { line: `progress: ${line}` };
+  return { line };
+}
+function questOps(body, dropped, echo = false) {
+  const ops = [];
+  let list = null, entry = false;
+  for (const raw of plainWidth(unmark3(body)).replace(/\r\n?/g, `
+`).split(/\n|;\s*(?=(?:accepted|completed|failed|declined|abandoned)\s*:)/i)) {
+    let plain = squash14(plainRow(raw)).replace(new RegExp(`\\s+[\u2013\u2014-]\\s+(?=${FIELD_NAMES3}\\s*:)`, "gi"), " | ").replace(/^\[([^[\]]*:[^[\]]*)\]$/, "$1");
+    const bare = plain.replace(/^[^\p{L}\p{N}[(]+/u, "");
+    if (VERB3.test(bare) || KIND_VERB.test(bare))
+      plain = bare;
+    if (!plain || EMPTY_LINE4.test(plain))
+      continue;
+    const heading = HEADING3.exec(plain), depth = raw.search(/\S/);
+    if (heading || VERB3.test(plain) || KIND_VERB.test(plain))
+      list = null;
+    if (heading && (!GOAL_WORD.test(heading[1]) || /:\s*$|^\s*[#[]/.test(raw)) && ["accepted", "completed", "failed"].includes(VERBS5[heading[1].toLowerCase()])) {
+      list = { verb: heading[1], depth: Infinity };
+      continue;
+    }
+    if (list && depth <= list.depth && !LISTED.test(plain) && !labelOf5(plain.split(":")[0])) {
+      list.depth = depth;
+      plain = `${list.verb}: ${plain}`;
+    }
+    const { line, kind: lineKind, loose } = echo ? { line: plain } : withVerb(plain);
+    const last = echo ? null : STATUS_LAST.exec(line), said = last && !(entry && GOAL_WORD.test(last[2])) ? last : STATUS_AFTER.exec(line);
+    const after = VERB3.test(line) ? null : said, match = VERB3.exec(after && !labelOf5(after[1]) ? `${after[2]}: ${after[1]} ${after[3]}` : line);
+    if (!match) {
+      const pair = /^([^:|]{1,30}?)\s*:\s*(.*)$/.exec(line);
+      if (ops.length && pair && labelOf5(pair[1])) {
+        for (const part of line.split("|"))
+          readPart(ops.at(-1), part);
+        continue;
+      }
+      const goal = ops.length && /^(?:\[\s*[xX\u2713\u2714]?\s*\]|[\u2611\u2705\u2713\u2714\u2610\u2B1C])/u.test(line) ? parseGoal(line, moves(ops.at(-1))) : null;
+      if (goal && ops.at(-1).goals.length < QUEST_LIMITS.objectives) {
+        ops.at(-1).goals.push(goal);
+        continue;
+      }
+      dropped.count++;
+      continue;
+    }
+    const op = { op: VERBS5[match[1].toLowerCase()], title: "", goals: [], reason: "" };
+    if (match[2])
+      op.kind = kindOf4(match[2]) || undefined;
+    if (lineKind)
+      op.kind = lineKind;
+    if (loose)
+      op.loose = true;
+    const parts = match[3].split("|");
+    let head = squash14(parts.shift());
+    if (EMPTY_LINE4.test(head))
+      continue;
+    const within = KIND_ONLY.exec(head);
+    if (within) {
+      op.kind ??= kindOf4(within[1]) || undefined;
+      head = squash14(within[2]);
+    }
+    if (op.op === "updated") {
+      const steps = head.split(/\s*(?:\u2192|\u2794|\u279C|[-=]>|\brenamed (?:to|as)\b)\s*/i).filter(Boolean);
+      if (steps.length === 2) {
+        head = steps[0];
+        if (WORD2.test(steps[1]))
+          op.status = steps[1];
+        else
+          op.to = clip9(unquote(steps[1]), QUEST_LIMITS.title);
+      }
+    }
+    const reason = /^(.+?)\s*\(([^()]*)\)\s*\.?$/.exec(head);
+    if (reason && !/^\d[\d,]*\s*\/\s*\d/.test(reason[2]) && !named4(op.op, squash14(reason[2]))) {
+      head = squash14(reason[1]);
+      op.reason = clip9(reason[2], QUEST_TRACK_LIMITS.reason);
+    }
+    if (op.op === "progress" || op.op === "updated" || loose) {
+      const counted = /^(.{2,140}?)(?:\s*[:\u2013\u2014]\s*(.*?))?[\s(]+(\d[\d,]*\s*\/\s*\d[\d,]*)\)?$/.exec(head);
+      if (counted) {
+        const goal = parseGoal(`${counted[2] ?? ""} ${counted[3]}`);
+        if (goal) {
+          op.goals.push(goal);
+          head = squash14(counted[1]);
+        }
+      }
+    }
+    if (op.op === "updated" && WORD2.test(op.reason))
+      op.status = op.reason;
+    if (/^\[[^[\]]+\]$/.test(head) && !/\b(?:title|name|quest)\b/i.test(head))
+      head = squash14(head.slice(1, -1));
+    op.title = clip9(unquote(head), QUEST_LIMITS.title);
+    if (EMPTY_LINE4.test(op.title) || /^(?:yes|no|unknown)$/i.test(op.title))
+      continue;
+    for (const part of parts)
+      readPart(op, part);
+    if (!op.title || PLACEHOLDER5.test(op.title) || !/\p{L}/u.test(op.title)) {
+      dropped.count++;
+      continue;
+    }
+    entry = !after;
+    if (/^(?:in progress|active|ongoing|under ?way)$/i.test(match[1]))
+      op.taken = true;
+    ops.push(op);
+  }
+  return ops.map(settle);
+}
+function parseQuestsReply(text) {
+  const located = locateHiddenBlocks(text);
+  const found = located?.found.filter((item) => item.name === "Quests_Update") ?? [];
+  const blocks = namedBlocks(text);
+  if (!found.length && !blocks.length)
+    return null;
+  for (const block of found) {
+    const dropped = { count: 0 };
+    const raw = located.source.slice(block.start, block.end);
+    const ops = questOps(block.body, dropped, /^\W*Current/i.test(raw)).slice(0, QUEST_TRACK_LIMITS.ops);
+    if (ops.length || dropped.count)
+      blocks.push({ ops, dropped: dropped.count, raw });
+  }
+  return blocks.length ? { blocks, ops: blocks.flatMap((block) => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0) } : null;
+}
+var questsReplyKey = (message, raw) => replyKey("q", message, raw);
+function questsReplyEntries(message, parsed, index) {
+  const seen = new Map;
+  return (parsed?.blocks || []).map((block) => {
+    const n = seen.get(block.raw) || 0;
+    seen.set(block.raw, n + 1);
+    return { key: questsReplyKey(message, n ? `${block.raw}#${n}` : block.raw), index, ops: block.ops, dropped: block.dropped };
+  });
+}
+function storyQuestId(seed, taken) {
+  const hash = (start) => {
+    let h = start >>> 0;
+    for (let i = 0;i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  const base = `q_s${hash(2166136261)}${hash(2538058380)}`;
+  let id = base;
+  for (let n = 2;taken.some((quest) => quest.id === id); n++)
+    id = `${base}_${n}`;
+  return id;
+}
+var sameGiver = (quest, giver) => !giver || fold12(quest.giver.name) === fold12(giver) || overlap(keyWords(quest.giver.name), keyWords(giver)) >= 0.5;
+var COUNTING = /^(?:\d+|[ivx]+|first|second|third|fourth|fifth|sixth|next|another|again|final|last)$/;
+var numbersIn2 = (value) => keyWords(value).filter((word) => COUNTING.test(word)).sort().join(" ");
+var goalsFit = (quest, goals) => !goals.length || goals.some((goal) => {
+  const said = stems(goal.text || quest.title);
+  return [quest.title, ...quest.objectives.map((item) => item.text)].some((text) => {
+    const words = stems(text);
+    return fold12(text) === fold12(goal.text) || holds2(words, said) || holds2(said, words) || overlap(words, said) >= 0.5;
+  });
+});
+var coreOf = (title) => stems(title).filter((word) => !/^(?:quest|task|job|mission|contract|bounty|errand)$/.test(word)).sort().join(" ");
+function findQuest(records, title, { define = false, taking = false, giver = "", goals = [] } = {}) {
+  const exact = records.filter((quest) => fold12(quest.title) === fold12(title));
+  if (exact.length)
+    return exact.find(isOpen2) ?? exact[0];
+  const core = coreOf(title), alike = records.filter((quest) => core && coreOf(quest.title) === core && (!define || sameGiver(quest, giver)));
+  if (alike.length)
+    return alike.find(isOpen2) ?? alike[0];
+  const said = keyWords(title);
+  if (!said.length)
+    return null;
+  const open = records.filter(isOpen2), holding = (quest) => {
+    const words = keyWords(quest.title);
+    return holds2(words, said) || holds2(said, words);
+  };
+  if (define)
+    return onlyOne(open.filter((quest) => sameGiver(quest, giver) && holding(quest) && numbersIn2(quest.title) === numbersIn2(title) && goalsFit(quest, goals)));
+  const number = numbersIn2(title), sameNumber = (quest) => {
+    const own = numbersIn2(quest.title);
+    return !number || own === number || !own && !taking;
+  };
+  for (const pool of [open, records.filter((quest) => !isOpen2(quest))]) {
+    const like = pool.filter(sameNumber);
+    const found = onlyOne(like.filter(holding)) ?? onlyOne(like.filter((quest) => (!taking || quest.status === "offered") && overlap(keyWords(quest.title), said) >= 0.5));
+    if (found)
+      return found;
+  }
+  return null;
+}
+function findObjective(objectives, goal) {
+  const unmet = objectives.filter((item) => item.current < item.target);
+  if (!goal.text)
+    return objectives.length === 1 ? objectives[0] : (goal.target ? onlyOne(objectives.filter((item) => item.target === goal.target)) : null) ?? onlyOne(unmet);
+  const numbered = /^(?:goal|objective|step)?\s*#?(\d{1,2})$/i.exec(goal.text);
+  if (numbered && objectives[Number(numbered[1]) - 1])
+    return objectives[Number(numbered[1]) - 1];
+  const exact = objectives.find((item) => fold12(item.text) === fold12(goal.text));
+  if (exact)
+    return exact;
+  const said = keyWords(goal.text);
+  const part = onlyOne(objectives.filter((item) => {
+    const words = keyWords(item.text);
+    return holds2(words, said) || holds2(said, words);
+  }));
+  if (part)
+    return part;
+  const scored = objectives.map((item) => ({ item, score: overlap(keyWords(item.text), said) })).sort((a, b) => b.score - a.score);
+  if (scored[0]?.score >= 0.4 && scored[0].score > (scored[1]?.score ?? 0))
+    return scored[0].item;
+  return goal.target > 1 ? onlyOne(unmet.filter((item) => item.target === goal.target)) : null;
+}
+function shareOf(objectives, { text, share, said }) {
+  if (objectives.some((item) => fold12(item.text) === fold12(said)))
+    return { text: said };
+  const listed = findObjective(objectives, { text }), target = listed && listed.target > 1 ? listed.target : 100;
+  return share === 100 ? { text, done: true } : { text, current: Math.floor(target * share / 100), target };
+}
+var goalText = (item) => item.target === 1 ? item.text : `${item.text} ${item.current}/${item.target}`;
+var TURNS = { "Taken on": "accepted", "Taken up again": "accepted", Completed: "completed", Failed: "failed", "Given up": "", "Turned down": "" };
+var shortLog = (log) => {
+  let over = log.length - QUEST_LIMITS.log;
+  return log.filter((entry) => entry.reply || over-- <= 0).slice(-QUEST_LIMITS.log);
+};
+function projectQuests(records, replies, { absorbed = [], tail = null, playerNames = [], timeAt = null } = {}) {
+  const view = { records: normalizeQuests(Array.isArray(records) ? records : []), events: [], turns: [], lastUpdate: null, dropped: 0 };
+  const list = Array.isArray(replies) ? replies : [];
+  const skip = takenIn(absorbed, list);
+  const names = (Array.isArray(playerNames) ? playerNames : []).filter((item) => typeof item === "string" && item.trim());
+  const playerWords = names.flatMap(keyWords);
+  const present = new Set(list.map((reply) => reply?.key));
+  const tailKeys = Array.isArray(tail?.keys) ? tail.keys.filter((key) => typeof key === "string") : [];
+  const replacedAt = Number.isSafeInteger(tail?.index) && tailKeys.length && !tailKeys.some((key) => present.has(key)) ? tail.index : -1;
+  const event = (kind, at, name = "") => view.events.push({ kind, at, name });
+  const dueFrom = (index) => {
+    try {
+      return typeof timeAt === "function" ? clip9(timeAt(index) || "", QUEST_LIMITS.dueFrom) : "";
+    } catch {
+      return "";
+    }
+  };
+  const giverOf = (raw) => {
+    const name = clip9(squash14(raw).replace(/\s*\((?:npc|guild|other)\)\s*$/i, ""), QUEST_LIMITS.giverName);
+    if (!name)
+      return { kind: "other", name: "Not said" };
+    if (isPlayerName(name, names) || holds2(playerWords, keyWords(name)) || /^(?:you|me|myself|self|yourself|(?:her|him|them)sel(?:f|ves)|self[- ](?:imposed|set|given|assigned)|own (?:goal|idea|initiative|choice)|your own goal|\{\{user\}\}|the player)$/i.test(name) || /\(own goal\)$/i.test(name))
+      return { kind: "other", name: OWN_GOAL };
+    if (/\(guild\)\s*$/i.test(squash14(raw)) || /\b(?:guild|company|order|association|union|syndicate|council|consortium)\b/i.test(name))
+      return { kind: "guild", name };
+    return { kind: /\b(?:board|notice|poster|letter|sign|rumou?r)\b/i.test(name) ? "other" : "npc", name };
+  };
+  const objectivesOf = (goals, title) => {
+    const made = [];
+    for (const goal of goals.length ? goals : [{ text: title }]) {
+      const text = clip9(goal.text || title, QUEST_LIMITS.objectiveText), target = goal.target || 1;
+      if (!text || made.some((item) => fold12(item.text) === fold12(text)))
+        continue;
+      made.push({ id: `g${made.length + 1}`, text, target, current: goal.done ? target : Math.min(target, goal.current ?? 0) });
+    }
+    return made;
+  };
+  const rewardFor = (reward, before, { settle = false } = {}) => {
+    if (!reward)
+      return before;
+    if (reward.mode === "none")
+      return before.mode === "specified" && before.received ? before : { mode: "none", text: "", received: false };
+    const text = reward.text || (before.mode === "specified" ? before.text : "");
+    if (!text)
+      return reward.received && settle ? { mode: "specified", text: "Reward received", received: true } : before;
+    return { mode: "specified", text: settle && before.mode === "specified" ? before.text : text, received: settle && reward.received ? true : before.mode === "specified" && before.received };
+  };
+  const eachQuest = (op) => {
+    if (typeof op?.title !== "string" || !/[;,&+]| \/ |\band\b/i.test(op.title) || view.records.some((quest) => fold12(quest.title) === fold12(op.title)))
+      return [op];
+    for (const text of new Set([op.title, op.title.replace(/\s*\([^()]*\)/g, "")])) {
+      const parts = text.split(/\s*(?:[;,&+]| \/ |\band\b)\s*/i).filter(Boolean);
+      if (parts.length > 1 && parts.every((part) => view.records.some((quest) => fold12(quest.title) === fold12(part))))
+        return parts.map((title, n) => ({ ...op, title, reason: text === op.title || n === parts.length - 1 ? op.reason : "" }));
+    }
+    return [op];
+  };
+  const turned = (quest, at, lines, held) => {
+    const line = lines.findLast((line) => line in TURNS), way = line === "Failed" && !held ? "" : TURNS[line];
+    if (!line)
+      return;
+    view.turns = view.turns.filter((turn) => turn.at !== at || turn.id !== quest.id);
+    if (way)
+      view.turns.push({ at, id: quest.id, title: quest.title, kind: quest.kind, way });
+  };
+  const told = list.filter((reply) => skip.has(reply?.key)), places = new Map(told.map((reply) => [reply.key, reply.index + 1])), numbers = new Set(places.values());
+  for (const quest of [...view.records].reverse()) {
+    let held = true;
+    for (const entry of quest.log ?? []) {
+      const lines = entry.text.split(". "), at = entry.reply ? places.get(entry.reply) : numbers.has(entry.at) && entry.at;
+      if (lines[0] === "Offered")
+        held = false;
+      if (lines.some((line) => TURNS[line] === "accepted"))
+        held = true;
+      if (at)
+        turned(quest, at, lines, held);
+    }
+  }
+  const nth = (turn) => told.flatMap((reply) => reply.index + 1 === turn.at && Array.isArray(reply.ops) ? reply.ops : []).findIndex((op) => op.op === turn.way && fold12(op.title) === fold12(turn.title));
+  view.turns.sort((a, b) => a.at - b.at || nth(a) - nth(b));
+  const FACTS = [["location", "location", "place"], ["deadline", "deadline", "deadline"], ["description", "description", ""], ["info", "additionalInfo", ""]];
+  for (const reply of list) {
+    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
+      continue;
+    const at = reply.index + 1;
+    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
+      view.dropped += reply.dropped;
+    let changed = false;
+    for (let op of reply.ops.flatMap(eachQuest)) {
+      if (op?.op === "named") {
+        if (typeof op.to !== "string" || isPlayerName(op.name, names) || isPlayerName(op.to, names))
+          continue;
+        for (const [n, quest] of view.records.entries())
+          if (quest.giver.kind === "npc" && fold12(quest.giver.name) === fold12(op.name))
+            view.records[n] = { ...quest, giver: { ...quest.giver, name: clip9(op.to, QUEST_LIMITS.giverName) } };
+        continue;
+      }
+      if (!op || typeof op.title !== "string" || !op.title)
+        continue;
+      if (reply.index === replacedAt && (op.op === "progress" || op.op === "ready")) {
+        event("replaced", at);
+        continue;
+      }
+      let goals = Array.isArray(op.goals) ? op.goals : [];
+      const known = op.loose ? findQuest(view.records, op.title, { giver: op.giver }) : null;
+      if (known && isOpen2(known) && op.op === "offered") {
+        goals = goals.filter((goal) => goal.current > 0 || goal.add || goal.done || "share" in goal || "count" in goal);
+        if (!goals.length)
+          continue;
+        op = { ...op, op: "progress" };
+      }
+      if (op.op === "ready") {
+        goals = [{ all: true }];
+        op = { ...op, op: "progress" };
+      }
+      const defines = op.op === "offered" || op.op === "accepted";
+      const complete = goals.length > 0 || !!op.giver, request = complete || !!(op.description || op.reward || op.location || op.deadline);
+      const whole = op.reason && view.records.find((quest) => fold12(quest.title) === fold12(`${op.title} (${op.reason})`))?.title;
+      if (whole)
+        op = { ...op, title: whole, reason: "" };
+      let quest = findQuest(view.records, op.title, { define: op.op === "offered" || op.op === "accepted" && request, taking: op.op === "accepted", giver: op.giver, goals });
+      if (quest && !isOpen2(quest) && defines) {
+        if (complete)
+          quest = null;
+        else if (quest.status === "completed") {
+          view.dropped++;
+          continue;
+        }
+      }
+      const lines = [];
+      let next = null, reworded = false;
+      if (!quest) {
+        if (!defines) {
+          view.dropped++;
+          event("unknown", at, op.title);
+          continue;
+        }
+        if (view.records.length >= QUEST_LIMITS.records) {
+          const ended = (quest) => quest.log.reduce((last, entry) => Math.max(last, entry.at ?? 0), 0);
+          const oldest = view.records.filter((quest) => quest.id.startsWith("q_s") && ["completed", "failed", "abandoned"].includes(quest.status)).sort((a, b) => ended(a) - ended(b))[0];
+          if (!oldest) {
+            event("full", at, op.title);
+            continue;
+          }
+          view.records.splice(view.records.indexOf(oldest), 1);
+        }
+        const giver = giverOf(op.giver);
+        const kind = op.kind || (giver.kind === "guild" ? "quest" : "task");
+        next = {
+          id: storyQuestId(`${reply.key}|${fold12(op.title)}`, view.records),
+          kind,
+          title: op.title,
+          description: op.description || "",
+          additionalInfo: op.info || "",
+          giver,
+          location: op.location || "",
+          deadline: op.deadline || "",
+          dueFrom: op.deadline ? dueFrom(reply.index) : "",
+          status: op.op === "accepted" ? "active" : "offered",
+          objectives: objectivesOf(goals, op.title),
+          reward: rewardFor(op.reward, { mode: kind === "chore" ? "none" : "unspecified", text: "", received: false }, { settle: !!op.reward?.early }),
+          notes: "",
+          log: []
+        };
+        lines.push(op.op === "accepted" ? "Taken on" : "Offered");
+      } else {
+        const before = quest;
+        next = { ...quest, giver: { ...quest.giver }, reward: { ...quest.reward }, objectives: quest.objectives.map((item) => ({ ...item })), log: [...quest.log ?? []] };
+        const closed = !isOpen2(before), overwrite = op.op === "updated";
+        if (closed && ["progress", "updated", "offered", "failed", "abandoned", "declined", "held"].includes(op.op)) {
+          view.dropped++;
+          continue;
+        }
+        if (defines || overwrite) {
+          const filled = [];
+          for (const [key, name, said] of FACTS)
+            if (op[key] && (overwrite ? fold12(next[name]) !== fold12(op[key]) : !next[name])) {
+              next[name] = op[key];
+              if (key === "deadline")
+                next.dueFrom = dueFrom(reply.index);
+              if (said)
+                filled.push(said);
+              else
+                reworded = true;
+            }
+          if (overwrite && op.kind && op.kind !== before.kind) {
+            next.kind = op.kind;
+            filled.push("type");
+            if (op.kind === "chore" && before.reward.mode === "unspecified")
+              next.reward = { mode: "none", text: "", received: false };
+          }
+          if (op.reward && (overwrite || before.reward.mode === "unspecified" || before.kind === "chore" && before.reward.mode === "none")) {
+            const reward = rewardFor(op.reward, before.reward, { settle: op.reward.received === true });
+            if (JSON.stringify(reward) !== JSON.stringify(before.reward)) {
+              next.reward = reward;
+              filled.push("reward");
+            }
+          }
+          if (op.giver && (overwrite || before.giver.name === "Not said") && !sameGiver(before, op.giver)) {
+            next.giver = giverOf(op.giver);
+            filled.push("giver");
+          }
+          if (filled.length && overwrite)
+            lines.push(`Changed: ${filled.join(", ")}`);
+          else if (filled.length && before.status === "offered" && op.op === "offered")
+            lines.push(`Added: ${filled.join(", ")}`);
+        }
+        if (op.op === "accepted" && (before.status === "offered" || closed)) {
+          next.status = "active";
+          lines.unshift(closed ? "Taken up again" : "Taken on");
+        }
+        if (["progress", "updated", "accepted", "completed"].includes(op.op)) {
+          if (goals.some((goal) => goal.all)) {
+            for (const item of next.objectives)
+              if (item.current < item.target) {
+                item.current = item.target;
+                lines.push(item.target === 1 ? `Done: ${item.text}` : goalText(item));
+              }
+          }
+          for (let goal of goals) {
+            if (goal.all || goal.open)
+              continue;
+            if ("share" in goal)
+              goal = shareOf(next.objectives, goal);
+            let item = findObjective(next.objectives, goal);
+            if ("count" in goal) {
+              const listed = item ?? findObjective(next.objectives, { text: goal.rest ?? goal.text });
+              if (listed && listed.target > 1) {
+                item = listed;
+                goal = { text: item.text, current: goal.count };
+              } else if (!item && !("rest" in goal))
+                goal = { text: goal.said };
+            }
+            const renamed = overwrite && item && goal.text && fold12(goal.text) !== fold12(item.text) && !holds2(keyWords(item.text), keyWords(goal.text)) && !/^(?:goal|objective|step)?\s*#?\d{1,2}$/i.test(goal.text);
+            if (renamed && goals.some((other) => other !== goal && fold12(other.text ?? "") === fold12(item.text)))
+              item = null;
+            else if (renamed)
+              item.text = goal.text;
+            if (!item) {
+              if (goal.text && next.objectives.length < QUEST_LIMITS.objectives && op.op !== "completed") {
+                let n = next.objectives.length + 1;
+                while (next.objectives.some((other) => other.id === `g${n}`))
+                  n++;
+                const added = { id: `g${n}`, text: goal.text, target: goal.target || 1, current: 0 };
+                added.current = goal.done ? added.target : Math.min(added.target, goal.current ?? 0);
+                next.objectives.push(added);
+                lines.push(`New goal: ${goalText(added)}`);
+              } else if (op.op !== "completed")
+                view.dropped++;
+              continue;
+            }
+            const was = item.current, target = item.target;
+            if (goal.target && goal.target !== item.target && (overwrite || item.target === 1))
+              item.target = goal.target;
+            const plain = op.op === "progress" && goal.current === undefined && !goal.add && item.target === 1;
+            const to = goal.done || plain ? item.target : goal.add ? item.current + goal.add : goal.current ?? item.current;
+            const least = overwrite || op.op === "progress" && op.reason ? 0 : was;
+            item.current = Math.max(Math.min(least, item.target), Math.min(item.target, to));
+            if (renamed)
+              lines.push(`Goal now: ${goalText(item)}`);
+            else if (item.current !== was || item.target !== target)
+              lines.push(item.target === 1 ? `${item.current ? "Done" : "Not done after all"}: ${item.text}` : goalText(item));
+          }
+        }
+        const moved = next.objectives.some((item, n) => item.current > (before.objectives[n]?.current ?? 0));
+        if (before.status === "offered" && (op.taken || op.op === "progress" && (moved || !goals.length && before.log?.at(-1)?.at !== at))) {
+          next.status = "active";
+          lines.unshift("Taken on");
+        }
+        if (overwrite && op.to && fold12(op.to) !== fold12(next.title) && !view.records.some((quest) => quest.id !== next.id && fold12(quest.title) === fold12(op.to))) {
+          lines.push(`Now called: ${op.to}`);
+          next.title = op.to;
+        }
+        if (overwrite && op.lifted && next.deadline) {
+          next.deadline = "";
+          next.dueFrom = "";
+          lines.push("No deadline any more");
+        }
+        for (const text of overwrite ? op.ungoals ?? [] : []) {
+          const item = next.objectives.length > 1 ? findObjective(next.objectives, { text }) : null;
+          if (item) {
+            next.objectives = next.objectives.filter((other) => other !== item);
+            lines.push(`Goal dropped: ${item.text}`);
+          }
+        }
+        const latestLog = (before.log ?? []).slice(-3);
+        if (op.op === "held") {
+          if (latestLog.at(-1)?.text !== "On hold")
+            lines.push("On hold");
+        } else if (!lines.length && !goals.length && op.reason && op.op === "progress" && next.status !== "offered" && !latestLog.some((entry) => entry.reason === op.reason))
+          lines.push("In progress");
+        if (op.op === "completed") {
+          next.objectives = next.objectives.map((item) => ({ ...item, current: item.target }));
+          if (before.status !== "completed") {
+            next.status = "completed";
+            lines.length = 0;
+            lines.push("Completed");
+          }
+          const reward = rewardFor(op.reward, before.reward, { settle: true });
+          if (reward.received && !before.reward.received)
+            lines.push("Reward received");
+          next.reward = reward;
+        } else if (op.op === "rewarded") {
+          const reward = rewardFor({ text: op.reward?.text || "", received: true }, before.reward, { settle: true });
+          if (reward.received && !before.reward.received) {
+            next.reward = reward;
+            lines.push("Reward received");
+          }
+        } else if (op.op === "failed") {
+          next.status = "failed";
+          lines.push("Failed");
+        } else if (op.op === "abandoned" || op.op === "declined") {
+          next.status = "abandoned";
+          lines.push(op.op === "declined" || before.status === "offered" ? "Turned down" : "Given up");
+        }
+        if (!lines.length) {
+          const [clean] = reworded ? normalizeQuests([next]) : [];
+          if (clean)
+            view.records = view.records.map((item) => item.id === clean.id ? clean : item);
+          continue;
+        }
+      }
+      const same = next.log.at(-1)?.at === at ? next.log.at(-1) : null;
+      const said = [same?.reason, op.reason].filter(Boolean).map(squash14), reason = said.join(/[.!?\u2026]$/.test(said[0] ?? "") ? " " : "; ");
+      const news = lines.join(". "), room = QUEST_LIMITS.logText - news.length - 2;
+      const entry = { at, text: clip9([same && room > 0 ? clip9(same.text, room) : same?.text, news].filter(Boolean).join(". "), QUEST_LIMITS.logText), ...reason ? { reason: clip9(reason, QUEST_LIMITS.logText) } : {}, ...lines.some((line) => line in TURNS) ? { reply: reply.key } : same?.reply ? { reply: same.reply } : {} };
+      next.log = shortLog([...same ? next.log.slice(0, -1) : next.log, entry]);
+      const [clean] = normalizeQuests([next]);
+      if (!clean) {
+        view.dropped++;
+        continue;
+      }
+      view.records = [clean, ...view.records.filter((item) => item.id !== clean.id)];
+      turned(clean, at, lines, !quest || quest.status !== "offered");
+      changed = true;
+    }
+    if (changed)
+      view.lastUpdate = at;
+  }
+  for (const turn of view.turns) {
+    const now = view.records.find((quest) => quest.id === turn.id);
+    if (now) {
+      turn.title = now.title;
+      turn.kind = now.kind;
+    }
+  }
+  if (view.lastUpdate === null)
+    view.lastUpdate = view.records.flatMap((quest) => quest.log ?? []).reduce((last, entry) => Math.max(last, entry.at), 0) || null;
+  return view;
+}
+var stems = (value) => [...new Set(keyWords(value).map((word) => word.replace(/(?<=\p{L}{3})(?:ing|ed|es|s|e)$/u, "")))];
+function dueOf(quest, now) {
+  const due = quest.deadline && now && isOpen2(quest) ? seedDue({ when: quest.deadline, plantedTime: quest.dueFrom }) : null, stands = dueStands(due, due && pointOf(now));
+  return stands.left === null ? null : { ...stands, exact: due.exact, day: dayName(due.from, due.days), clock: due.minutes === null ? "" : formatClock(due.minutes) };
+}
+var daysText = (count) => `${count} ${count === 1 ? "day" : "days"}`;
+function dueNote(quest, now) {
+  const due = dueOf(quest, now), notes = [quest.dueFrom ? `said on ${quest.dueFrom}` : ""], at = due?.clock && `, ${due.clock}`;
+  if (due?.passed)
+    notes.push(`its time has passed: it was due by ${due.day || "then"}${at}${due.left < 0 ? `, ${daysText(-due.left)} ago` : ""}`);
+  else if (due?.night)
+    notes.push("due now, in this night");
+  else if (due?.left === 0)
+    notes.push(`due today${due.clock && `${due.exact ? " at" : " by"} ${due.clock}`}${due.minutes === null ? "" : `, in ${spanText(due.minutes)}`}`);
+  else if (due)
+    notes.push(`${due.day ? `due by ${due.day}${at}, ` : ""}${daysText(due.left)} left`);
+  const said = notes.filter(Boolean).join("; ");
+  return `Due: ${squash14(quest.deadline)}${said ? ` (${said})` : ""}`;
+}
+var STATUS_TEXT = { offered: "offered, not accepted yet", active: "in progress", ready: "goals met, not reported or handed in yet" };
+function questLines(quest, who, now) {
+  const own = quest.giver.name === OWN_GOAL;
+  const facts = [
+    quest.reward.mode === "specified" ? `Reward: ${squash14(quest.reward.text)}${quest.reward.received ? " (received)" : ""}` : quest.reward.mode === "none" ? "Reward: none" : "",
+    quest.location ? `Where: ${squash14(quest.location)}` : "",
+    quest.deadline ? dueNote(quest, now) : ""
+  ].filter(Boolean);
+  const about = clip9([quest.description, quest.additionalInfo].filter(Boolean).join(" "), 260);
+  return [
+    `- ${squash14(quest.title)} [${STATUS_TEXT[quest.status]}${quest.kind === "chore" ? ", chore" : ""}]${own ? ` ${who}'s own goal` : ` from ${squash14(quest.giver.name)}`}`,
+    `  Goals: ${quest.objectives.map((item) => `${squash14(item.text)} ${item.current}/${item.target}`).join("; ")}`,
+    facts.length ? `  ${facts.join(" | ")}` : "",
+    about ? `  About: ${about}` : ""
+  ].filter(Boolean).join(`
+`);
+}
+function questsPrompt(view, { user = "", bonds = false, now = "" } = {}) {
+  const who = squash14(user) || "{{user}}", records = view?.records || [];
+  const open = records.filter(isOpen2).sort((a, b) => Number(a.status === "offered") - Number(b.status === "offered")), closed = records.filter((quest) => !isOpen2(quest));
+  const out = [`Quest journal: what ${who} has been asked to do, has taken on or has promised, carried between replies.`, "<Current_Quests>"];
+  let used = 0, short = 0;
+  for (const [index, quest] of open.entries()) {
+    const full = questLines(quest, who, now);
+    if (index < QUEST_TRACK_LIMITS.full && used + full.length < QUEST_TRACK_LIMITS.prompt) {
+      out.push(full);
+      used += full.length;
+    } else if (short < 40) {
+      out.push(`- ${squash14(quest.title)} [${STATUS_TEXT[quest.status]}]`);
+      short++;
+    }
+  }
+  if (!open.length)
+    out.push(`(Nothing open.${records.length ? "" : ` If ${who} already has an open request, promise or goal from earlier in the story, record it now, with its progress so far.`})`);
+  if (closed.length)
+    out.push(`Closed: ${closed.slice(0, QUEST_TRACK_LIMITS.closed).map((quest) => `${squash14(quest.title)} (${quest.status})`).join("; ")}`);
+  out.push("</Current_Quests>", "How the journal works:", `- Every reply, check: did someone ask ${who} for something, did ${who} agree to it or turn it down, and did anything move, finish or fail? If so, report it.`, `- An entry is anything ${who} is asked to do, promises or sets out to do that takes more than this one reply: a guild job, a favour, an errand, a search, a plan. Not a passing remark, and not something already over within this reply.`, `- Offered: someone asks, or a job is posted, and ${who} has not agreed yet. Accepted: ${who}'s own words or actions took it on. Never accept anything for ${who}.`, "- Type: Quest for a real job or mission, Task for an errand, favour, promise or goal, Chore for everyday help such as cleaning, laundry, cooking or carrying. Chores, and many tasks, come with no reward: leave Reward out then, and never write thanks, trust or goodwill as one.", '- Goals are short and can be checked off, each with a count: "Goblins defeated 0/5", or 0/1 for a single thing. Progress gives the new total, only as far as the story showed.', "- Updated: only when the terms themselves change, not when they are repeated.", "- Write only what was said: never invent a reward, a deadline or a place. One entry per request: use a listed title exactly as written, and never list the same request twice.", `- When every goal is met but someone still has to hear of it, only report the goals. Completed: it is over and nothing is left to report. Failed: it can no longer be done, or its time ran out and that ends it. Abandoned: ${who} gives it up or turns it down.`, ...bonds ? [`- What ${who} does for someone, or lets slide, can change how that person feels. When something asked for is completed, failed or dropped, consider the person who asked and report what moved in Bonds_Update as well, naming what was done in the reason. A chore done properly is worth about +1, more only for real effort, risk or a kept promise that mattered; letting someone down costs. A polite no usually costs nothing.`] : [], "- The people in the story remember what they asked for. Let an open quest come up when one of them would naturally mention it, never as a reminder to the player.", `When the journal changes in this reply, report it ${BLOCK_PLACEMENT}, one line for each change:`, "<!--", "<Quests_Update>", "Offered: Title | Type: Quest, Task or Chore | From: who asks | Goal: what to do 0/1 | Reward: what was promised | Where: place | Due: when | About: the request in one sentence", `Accepted: Title (how ${who} agreed)`, "Progress: Title | Goal: the goal as listed 3/5 | Why: what happened", "Updated: Title | Reward: the new terms | Why: what changed it", "Completed: Title | Reward: received | Why: how it ended", "Failed: Title (why)", "Abandoned: Title (why)", "</Quests_Update>", "-->", `Something ${who} takes on right away starts with Accepted and carries the same fields as Offered. About says what was asked, never how far it got. Leave out fields nobody mentioned, and leave Quests_Update out when the journal did not change.`);
+  return out.join(`
+`);
+}
+var questsTracked = (values) => !!values && Array.isArray(values["blockStack.order"]) && values["blockStack.order"].includes("quests") && values["questState.tracking"] !== false;
+var fetched2 = null;
+var memo2 = null;
+function questsHost(state) {
+  if (!state?.nativeMode || !state.host)
+    return { replies: [], user: "", times: {} };
+  if (fetched2?.host !== state.host) {
+    let read = null;
+    try {
+      read = state.host.quests ?? null;
+    } catch {
+      read = null;
+    }
+    fetched2 = { host: state.host, known: Array.isArray(read?.replies), replies: Array.isArray(read?.replies) ? read.replies : [], user: typeof read?.user === "string" ? read.user.trim() : "", times: read?.times && typeof read.times === "object" ? read.times : {} };
+    queueMicrotask(() => {
+      fetched2 = null;
+    });
+  }
+  return fetched2;
+}
+var openAskers = (records) => records.filter((quest) => ["offered", "active", "ready"].includes(quest.status)).map((quest) => quest.giver.name);
+var questsTold = (state, replies) => questsTracked(state?.values) && questsHost(state).known ? replies : null;
+function countQuests(values, replies, told, user, times) {
+  const v = sinceLast(values, "questState", told);
+  return projectQuests(v["questState.records"], replies, { absorbed: v["questState.absorbed"], playerNames: user ? [user] : [], tail: { index: v["questState.tailIndex"], keys: v["questState.tailKeys"] }, timeAt: (index) => times[index] });
+}
+function questsProjection(state) {
+  const v = state?.values || {}, { replies, user, times } = questsHost(state), used = questsTracked(state?.values) ? replies : [];
+  const parts = [v["questState.before"], v["questState.records"], v["questState.absorbed"], v["questState.tailIndex"], v["questState.tailKeys"], used.length ? used : null, user];
+  if (memo2 && memo2.parts.every((part, index) => part === parts[index]))
+    return memo2.view;
+  const view = countQuests(v, used, questsTold(state, used), user, times);
+  memo2 = { parts, view };
+  return view;
+}
+function takeIn(state) {
+  const { replies, user, times } = questsHost(state), v = state?.values;
+  if (!questsTracked(v))
+    return;
+  Object.assign(v, takeReplies(v, "questState", questsTold(state, replies), (list) => ({ "questState.records": countQuests(v, list, list, user, times).records }), QUESTS_ABSORBED_MAX));
+}
+setQuestProjector({ read: (state) => questsHost(state).replies.length || state?.values?.["questState.before"] ? questsProjection(state).records : null, takeIn });
+
 // upstream/ui/bonds-panels.js
 var icon2 = (name) => icon({ edit: "pen", x: "close" }[name] || name);
 var btn = (label, action, extra = "", className = "btn") => `<button type="button" class="${esc(className)}" data-action="${esc(action)}" ${extra}>${label}</button>`;
-var enabled = (state) => systemOn(state.values, "bonds");
+var enabled2 = (state) => systemOn(state.values, "bonds");
 var noChat = (state) => state.host?.hasChat === false;
 function bondsReplies(state) {
-  if (!state.nativeMode || !enabled(state) || noChat(state))
+  if (!state.nativeMode || !enabled2(state) || noChat(state))
     return [];
   const replies = state.host?.bonds?.replies;
   return Array.isArray(replies) ? replies : [];
 }
-var told2 = (state, replies) => state.nativeMode && enabled(state) && Array.isArray(state.host?.bonds?.replies) ? replies : null;
+var told2 = (state, replies) => state.nativeMode && enabled2(state) && Array.isArray(state.host?.bonds?.replies) ? replies : null;
 var userName = (state) => {
   const name = state.host?.bonds?.user ?? state.host?.worldState?.user;
   return typeof name === "string" && name.trim() ? name.trim() : "";
@@ -19312,15 +17210,15 @@ function storyPeople(state, user = "") {
 }
 
 // upstream/ui/seeds.js
-var enabled2 = (state) => systemOn(state.values, "seeds");
+var enabled3 = (state) => systemOn(state.values, "seeds");
 var planting = (state) => get(state, "seeds.planting", true) !== false;
 function seedReplies(state) {
-  if (!state.nativeMode || !enabled2(state))
+  if (!state.nativeMode || !enabled3(state))
     return [];
   const replies = state.host?.seeds?.replies;
   return Array.isArray(replies) ? replies : [];
 }
-var told3 = (state, replies) => state.nativeMode && enabled2(state) && Array.isArray(state.host?.seeds?.replies) ? replies : null;
+var told3 = (state, replies) => state.nativeMode && enabled3(state) && Array.isArray(state.host?.seeds?.replies) ? replies : null;
 function timeline(state) {
   const replies = state.host?.worldState?.replies, times = state.host?.seeds?.times;
   const fallback = storyTimeline(Array.isArray(replies) && systemOn(state.values, "world") ? replies : []);
@@ -19353,8 +17251,8 @@ function absorb(api, { keepLast = false } = {}) {
 var CURRENCY_LIMITS = Object.freeze({ items: 12, name: 40, suggestions: 8 });
 var CURRENCY_KEY = "world.currencies";
 var currencyDefaults = Object.freeze({ [CURRENCY_KEY]: Object.freeze(["silver", "gold"]) });
-var fold14 = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
-var stem3 = (value) => fold14(value).replace(/(?:ies)$/, "y").replace(/(?<=[a-z]{3})s$/, "");
+var fold13 = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
+var stem2 = (value) => fold13(value).replace(/(?:ies)$/, "y").replace(/(?<=[a-z]{3})s$/, "");
 function normalizeCurrencies(value, { strict = false } = {}) {
   const fail = (message) => {
     if (strict)
@@ -19377,9 +17275,9 @@ function normalizeCurrencies(value, { strict = false } = {}) {
       fail(`Each story currency needs 1 to ${CURRENCY_LIMITS.name} characters.`);
       continue;
     }
-    if (seen.has(stem3(name)))
+    if (seen.has(stem2(name)))
       continue;
-    seen.add(stem3(name));
+    seen.add(stem2(name));
     result.push(name);
   }
   return result;
@@ -19497,7 +17395,7 @@ var BONE_ART = {
 var MIDLINE = new Set(["head", "thorax", "stomach", "brain", "intestines"]);
 
 // upstream/ui/body-state.js
-var tracking = (state) => get(state, "bodyState.tracking", true) !== false;
+var tracking2 = (state) => get(state, "bodyState.tracking", true) !== false;
 var fetched3 = { at: 0, host: null, replies: [], user: "" };
 function hostReplies(state) {
   if (!state?.nativeMode)
@@ -19513,8 +17411,8 @@ function hostReplies(state) {
   }
   return fetched3.replies;
 }
-var bodyReplies = (state) => tracking(state) && get(state, "bodyState.enabled", true) !== false ? hostReplies(state) : [];
-var told4 = (state, replies) => tracking(state) && get(state, "bodyState.enabled", true) !== false && state?.nativeMode && (hostReplies(state), fetched3.known) ? replies : null;
+var bodyReplies = (state) => tracking2(state) && get(state, "bodyState.enabled", true) !== false ? hostReplies(state) : [];
+var told4 = (state, replies) => tracking2(state) && get(state, "bodyState.enabled", true) !== false && state?.nativeMode && (hostReplies(state), fetched3.known) ? replies : null;
 var memo3 = { key: "", view: null };
 function bodyView(state, replies = bodyReplies(state)) {
   const v = sinceLast(state.values || {}, "bodyState", told4(state, replies));
@@ -19534,7 +17432,7 @@ function absorb2(api) {
   Object.assign(v, takeReplies(v, "bodyState", told4(api.state, replies), values, BODY_ABSORBED_MAX), bodyValues(view));
 }
 function switchBodyTracking(state, on) {
-  if (on === tracking(state))
+  if (on === tracking2(state))
     return;
   const v = state.values;
   if (!on)
@@ -19563,8 +17461,8 @@ var held = new Map;
 var takeInQuests = (state) => setQuests(state, getQuests(state));
 
 // upstream/ui/building-model.js
-var metadata5 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
-var FURNITURE_TYPES = metadata5([
+var metadata4 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
+var FURNITURE_TYPES = metadata4([
   { id: "sofa", label: "Sofa" },
   { id: "bed", label: "Bed" },
   { id: "table", label: "Table" },
@@ -19589,8 +17487,8 @@ var FURNITURE_TYPES = metadata5([
   { id: "crate", label: "Crate" }
 ]);
 var WALKABLE_FURNITURE = Object.freeze(new Set(["rug"]));
-var ROOM_KINDS = metadata5([{ id: "room", label: "Room" }, { id: "hall", label: "Hallway" }]);
-var FLOOR_TYPES = metadata5([
+var ROOM_KINDS = metadata4([{ id: "room", label: "Room" }, { id: "hall", label: "Hallway" }]);
+var FLOOR_TYPES = metadata4([
   { id: "wood", label: "Wood" },
   { id: "carpet", label: "Carpet" },
   { id: "tile", label: "Tile" },
@@ -19621,10 +17519,10 @@ var BUILDING_LIMITS = Object.freeze({
   minObjectDimension: 0.2,
   totalChars: 2000000
 });
-var own6 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var isRecord13 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-var reserved4 = new Set(["__proto__", "prototype", "constructor"]);
-var safeId4 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reserved4.has(value);
+var own5 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+var isRecord12 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var reserved3 = new Set(["__proto__", "prototype", "constructor"]);
+var safeId4 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reserved3.has(value);
 var furnitureTypes = new Set(FURNITURE_TYPES.map((item) => item.id));
 var floorTypes = new Set(FLOOR_TYPES.map((item) => item.id));
 var walls = new Set(["north", "east", "south", "west"]);
@@ -19653,7 +17551,7 @@ function string(value, fallback, label, strict, max = 80) {
   return value.slice(0, max).trim();
 }
 function textField(record, key, fallback, at, strict, max = 80) {
-  return own6(record, key) ? string(record[key], fallback, the(at, key), strict, max) : fallback;
+  return own5(record, key) ? string(record[key], fallback, the(at, key), strict, max) : fallback;
 }
 function requiredName(record, at, strict) {
   const result = textField(record, "name", "", at, strict);
@@ -19684,9 +17582,9 @@ function records(value, maximum, label, noun, plural, strict, clean, nameOf = (i
     invalid3(`${label} can hold at most ${maximum} ${plural}.`, strict);
   const result = [], ids = new Set;
   value.slice(0, maximum).forEach((item, index) => {
-    const name = isRecord13(item) ? shortName2(nameOf(item)) : "";
+    const name = isRecord12(item) ? shortName2(nameOf(item)) : "";
     const at = `${label}, ${noun} ${index + 1}${name ? ` (${name})` : ""}`;
-    if (!isRecord13(item)) {
+    if (!isRecord12(item)) {
       invalid3(`${at}: this entry can't be read.`, strict);
       return;
     }
@@ -19721,7 +17619,7 @@ function normalizeLocation(item, at, strict) {
   const id = item.id, name = requiredName(item, at, strict), place = name || at;
   const width = number2(item.width, BUILDING_LIMITS.minBuildingDimension, BUILDING_LIMITS.dimension, the(at, "width"), strict);
   const height = number2(item.height, BUILDING_LIMITS.minBuildingDimension, BUILDING_LIMITS.dimension, the(at, "height"), strict);
-  let revision = own6(item, "revision") ? number2(item.revision, 1, 1e6, the(at, "revision"), strict) : 1;
+  let revision = own5(item, "revision") ? number2(item.revision, 1, 1e6, the(at, "revision"), strict) : 1;
   if (!Number.isInteger(revision)) {
     invalid3(`${the(at, "revision")} must be a whole number.`, strict);
     revision = 1;
@@ -19740,25 +17638,25 @@ function normalizeLocation(item, at, strict) {
     };
     if (!roomName || !finite3(result.x, result.y, result.width, result.height))
       return null;
-    if (own6(room, "kind") && room.kind !== "room") {
+    if (own5(room, "kind") && room.kind !== "room") {
       if (room.kind === "hall")
         result.kind = "hall";
       else
         invalid3(`${roomAt}: choose a room or a hallway.`, strict);
     }
-    if (own6(room, "floor") && room.floor !== "" && room.floor !== "auto") {
+    if (own5(room, "floor") && room.floor !== "" && room.floor !== "auto") {
       if (floorTypes.has(room.floor))
         result.floor = room.floor;
       else
         invalid3(`${roomAt}: choose a supported floor.`, strict);
     }
-    if (own6(room, "level") && room.level !== 1 && room.level !== null) {
+    if (own5(room, "level") && room.level !== 1 && room.level !== null) {
       if (Number.isInteger(room.level) && room.level !== 0 && room.level >= LEVEL_RANGE.lowest && room.level <= LEVEL_RANGE.highest)
         result.level = room.level;
       else
         invalid3(`${roomAt}: choose a floor from ${levelName(LEVEL_RANGE.lowest)} to the ${levelName(LEVEL_RANGE.highest)}.`, strict);
     }
-    if (own6(room, "unexplored") && room.unexplored !== false) {
+    if (own5(room, "unexplored") && room.unexplored !== false) {
       if (room.unexplored === true)
         result.unexplored = true;
       else
@@ -19822,7 +17720,7 @@ function normalizeLocation(item, at, strict) {
       invalid3(`${entryAt}: choose a supported furniture type.`, strict);
       return null;
     }
-    const entryName = requiredName(entry, entryAt, strict), rotation = own6(entry, "rotation") ? entry.rotation : 0;
+    const entryName = requiredName(entry, entryAt, strict), rotation = own5(entry, "rotation") ? entry.rotation : 0;
     if (!rotations.has(rotation)) {
       invalid3(`${entryAt}: the facing must be 0, 90, 180 or 270 degrees.`, strict);
       return null;
@@ -19872,7 +17770,7 @@ function coordinate(value, maximum, label, roomName, strict, fallback) {
   return Math.max(0, Math.min(maximum, value));
 }
 function normalizeBuildingScene(value, locations, { strict = false } = {}) {
-  if (!isRecord13(value)) {
+  if (!isRecord12(value)) {
     invalid3("The building scene can't be read.", strict);
     return outside();
   }
@@ -20042,36 +17940,36 @@ var FLOOR2 = "(?:floor|storey|story|level)";
 var NAMED5 = new RegExp(`\\b(${Object.keys(NUMBERS3).join("|")})[\\s-]+${FLOOR2}\\b`);
 var NTH2 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)[\\s-]+${FLOOR2}\\b`);
 var AFTER3 = new RegExp(`\\b${FLOOR2}\\s*:?\\s+(\\d{1,2}|${Object.keys(NUMBERS3).slice(-10).join("|")})\\b`);
-var list9 = (text) => text.split(" ");
-var GRAND = { 1: list9("living entrance kitchen dining great study storage bath"), 2: list9("bedroom bedroom library study bedroom bath bedroom bedroom"), "-1": list9("storage storage room storage") };
-var SMALL4 = { 1: list9("living kitchen bedroom bath") };
+var list7 = (text) => text.split(" ");
+var GRAND = { 1: list7("living entrance kitchen dining great study storage bath"), 2: list7("bedroom bedroom library study bedroom bath bedroom bedroom"), "-1": list7("storage storage room storage") };
+var SMALL3 = { 1: list7("living kitchen bedroom bath") };
 var ONE_ROOM = /\b(?:huts?|shacks?|hovels?|outhouse|boathouse|(?:wood|tool|cow)?sheds?)$/;
 var BLUEPRINTS = [
-  [/\b(castles?|palaces?|fortress|citadel|stronghold|bastion|keep)\b/, { 1: list9("throne entrance dining kitchen great training chapel storage"), 2: list9("bedroom library study bedroom living bath bedroom bedroom"), 3: list9("bedroom study bedroom room"), "-1": list9("storage storage room storage room room") }],
+  [/\b(castles?|palaces?|fortress|citadel|stronghold|bastion|keep)\b/, { 1: list7("throne entrance dining kitchen great training chapel storage"), 2: list7("bedroom library study bedroom living bath bedroom bedroom"), 3: list7("bedroom study bedroom room"), "-1": list7("storage storage room storage room room") }],
   [/\b(mansion|manor|manse|manorhouse|estate|villa|residence|chateau|embassy)\b/, GRAND],
-  [/\b(inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/, { 1: list9("tavern kitchen storage dining bath"), 2: list9("bedroom bedroom bedroom bedroom bedroom bedroom"), "-1": list9("storage") }],
-  [/\b(academy|school|university|college|dojo)\b/, { 1: list9("great study study library dining infirmary training storage"), 2: list9("study study study study bedroom bath") }],
-  [/\b(dormitory|dorm|barracks|orphanage|convent)\b/, { 1: list9("dining kitchen living bath storage study"), 2: list9("bedroom bedroom bedroom bedroom bedroom bath") }],
-  [/\b(hospital|clinic|infirmary|sanatorium|asylum)\b/, { 1: list9("infirmary entrance study storage infirmary bath"), 2: list9("infirmary infirmary infirmary study") }],
-  [/\b(guild|guildhall|headquarters|hq|bank|town hall|city hall|office|guard ?house|outpost)\b/, { 1: list9("great entrance study storage study bath"), 2: list9("study study study bedroom") }],
-  [/\b(cathedral|church|temple|abbey|monastery|priory|shrine|chapel)\b/, { 1: list9("chapel study storage bedroom"), "-1": list9("storage") }],
-  [/\b(prison|jail|gaol|dungeon)\b/, { 1: list9("study entrance room storage"), "-1": list9("bedroom bedroom bedroom bedroom") }],
-  [/\b(tower|lighthouse|observatory)\b/, { 1: list9("storage entrance"), 2: list9("study living"), 3: list9("library bedroom") }],
-  [/\b(museum|gallery|library|theat(er|re)|opera)\b/, { 1: list9("great entrance library study storage bath"), 2: list9("library study room room") }],
-  [/\b(shop|store|boutique|bakery|smithy|forge|cafe|restaurant|teahouse|diner|studio|bar)\b/, { 1: list9("room storage kitchen study"), 2: list9("living bedroom bath") }],
-  [/\b(warehouse|barn|stables?|mill|arena|hall)\b/, { 1: list9("storage great storage study") }],
-  [ONE_ROOM, { 1: list9("room") }],
-  [/\b(cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|bunker|chalet)\b/, SMALL4],
-  [/\b(house|home|townhouse|farmhouse|homestead|longhouse|parsonage|rectory|vicarage)\b/, { 1: list9("living kitchen dining storage"), 2: list9("bedroom bedroom study bath") }]
+  [/\b(inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/, { 1: list7("tavern kitchen storage dining bath"), 2: list7("bedroom bedroom bedroom bedroom bedroom bedroom"), "-1": list7("storage") }],
+  [/\b(academy|school|university|college|dojo)\b/, { 1: list7("great study study library dining infirmary training storage"), 2: list7("study study study study bedroom bath") }],
+  [/\b(dormitory|dorm|barracks|orphanage|convent)\b/, { 1: list7("dining kitchen living bath storage study"), 2: list7("bedroom bedroom bedroom bedroom bedroom bath") }],
+  [/\b(hospital|clinic|infirmary|sanatorium|asylum)\b/, { 1: list7("infirmary entrance study storage infirmary bath"), 2: list7("infirmary infirmary infirmary study") }],
+  [/\b(guild|guildhall|headquarters|hq|bank|town hall|city hall|office|guard ?house|outpost)\b/, { 1: list7("great entrance study storage study bath"), 2: list7("study study study bedroom") }],
+  [/\b(cathedral|church|temple|abbey|monastery|priory|shrine|chapel)\b/, { 1: list7("chapel study storage bedroom"), "-1": list7("storage") }],
+  [/\b(prison|jail|gaol|dungeon)\b/, { 1: list7("study entrance room storage"), "-1": list7("bedroom bedroom bedroom bedroom") }],
+  [/\b(tower|lighthouse|observatory)\b/, { 1: list7("storage entrance"), 2: list7("study living"), 3: list7("library bedroom") }],
+  [/\b(museum|gallery|library|theat(er|re)|opera)\b/, { 1: list7("great entrance library study storage bath"), 2: list7("library study room room") }],
+  [/\b(shop|store|boutique|bakery|smithy|forge|cafe|restaurant|teahouse|diner|studio|bar)\b/, { 1: list7("room storage kitchen study"), 2: list7("living bedroom bath") }],
+  [/\b(warehouse|barn|stables?|mill|arena|hall)\b/, { 1: list7("storage great storage study") }],
+  [ONE_ROOM, { 1: list7("room") }],
+  [/\b(cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|bunker|chalet)\b/, SMALL3],
+  [/\b(house|home|townhouse|farmhouse|homestead|longhouse|parsonage|rectory|vicarage)\b/, { 1: list7("living kitchen dining storage"), 2: list7("bedroom bedroom study bath") }]
 ];
-var PLAIN2 = { 1: list9("room room room room") };
-var UPPER = list9("bedroom bedroom study bedroom");
-var LOWER = list9("storage storage");
-var GENERIC3 = list9("room room room room");
+var PLAIN2 = { 1: list7("room room room room") };
+var UPPER = list7("bedroom bedroom study bedroom");
+var LOWER = list7("storage storage");
+var GENERIC2 = list7("room room room room");
 
 // upstream/ui/building-track.js
-var words7 = (list) => list.trim().split(/\s*\|\s*/u);
-var BUILDINGS = new Set(words7(`house | home | inn | tavern | castle | keep | museum | temple | tower | lodge | palace | manor | mansion
+var words6 = (list) => list.trim().split(/\s*\|\s*/u);
+var BUILDINGS = new Set(words6(`house | home | inn | tavern | castle | keep | museum | temple | tower | lodge | palace | manor | mansion
   | estate | villa | residence | manse | chateau | ch\xE2teau | hotel | motel | hostel | hospital | clinic | school | academy | university
   | college | shop | store | boutique | bakery | smithy | forge | cottage | hut | shack | warehouse | barn | stable | stables
   | cathedral | church | shrine | monastery | abbey | convent | priory | guildhall | guild | headquarters | hq | fortress | fort
@@ -20082,8 +17980,8 @@ var BUILDINGS = new Set(words7(`house | home | inn | tavern | castle | keep | mu
   | longhouse | townhouse | penthouse | dormitory | dorm | manorhouse | chalet | bungalow | hall | library | chapel | gallery
   | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | shed | woodshed | toolshed | cowshed | hovel | brewery | winery | distillery | tannery | granary
   | factory | station`));
-var EITHER = new Set(words7("hall | library | chapel | gallery | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | dormitory | dorm"));
-var ROOM = new Set(words7(`room | rooms | bedroom | bedchamber | guestroom | kitchen | hallway | corridor | foyer | lobby | entrance
+var EITHER = new Set(words6("hall | library | chapel | gallery | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | dormitory | dorm"));
+var ROOM = new Set(words6(`room | rooms | bedroom | bedchamber | guestroom | kitchen | hallway | corridor | foyer | lobby | entrance
   | entryway | vestibule | antechamber | study | cellar | attic | workshop | chamber | chambers | quarters | office | bathroom | bath
   | baths | washroom | restroom | toilet | lavatory | basement | parlor | parlour | pantry | lounge | laboratory | lab | nursery
   | closet | wardrobe | storeroom | storage | vault | cell | sanctum | suite | den | loft | landing | stairwell | staircase | stairs
@@ -20093,16 +17991,19 @@ var ROOM = new Set(words7(`room | rooms | bedroom | bedchamber | guestroom | kit
   | laundry | kennel | cloister | refectory | dining | throne | cafeteria | canteen | gym | gymnasium | auditorium | garage | battlements
   | treasury | sunroom | playroom | tearoom | cloakroom | strongroom | showroom | reception | atrium | passage | passageway | patio
   | dungeons | kitchens | undercroft | catacombs`));
-var DETACHED = new Set(words7("shed | woodshed | toolshed | cowshed | hut | shack | hovel | barn | cottage | outhouse | boathouse"));
-var OUTDOOR = new Set(words7(`outside | outdoors | garden | gardens | courtyard | yard | backyard | grounds | lawn | street | streets
+var DETACHED = new Set(words6("shed | woodshed | toolshed | cowshed | hut | shack | hovel | barn | cottage | outhouse | boathouse"));
+var OUTDOOR = new Set(words6(`outside | outdoors | garden | gardens | courtyard | yard | backyard | grounds | lawn | street | streets
   | road | path | trail | forest | woods | wood | field | fields | meadow | plaza | square | market | marketplace | park | rooftop
   | roof | gate | gates | lake | river | beach | shore | bridge | alley | alleyway | orchard | cemetery | graveyard | hill | hills
   | mountain | mountains | cliff | cliffs | cave | caves | wilderness | plains | road | highway | docks | dock | harbor | harbour
   | pier | village | town | city | capital | camp | campsite | clearing | ruins | sea | ocean | desert | swamp`));
-var TOWN = new Set(words7("village | town | city | capital"));
-var LAND = new Set(words7(`forest | woods | wood | meadow | lake | river | hill | hills | mountain
+var TOWN = new Set(words6("village | town | city | capital"));
+var LAND = new Set(words6(`forest | woods | wood | meadow | lake | river | hill | hills | mountain
   | mountains | cliff | cliffs | wilderness | plains | harbor | harbour | docks | camp | campsite | ruins | sea | ocean | desert | swamp`));
-var ROADS = new Set(words7("street | streets | road | highway | plaza | square | market | marketplace | park | bridge | alley | pier | dock | beach | shore"));
+var ROADS = new Set(words6("street | streets | road | highway | plaza | square | market | marketplace | park | bridge | alley | pier | dock | beach | shore"));
+var KIND_FIRST = new Set(words6(`castle | chateau | ch\xE2teau | fort | fortress | citadel | palace | villa | manor | mansion | hotel | motel
+  | inn | tavern | temple | tower | abbey | monastery | church | cathedral | shrine | academy | school | university | college | hospital | museum | cafe | caf\xE9 | restaurant | orphanage | prison`));
+var NO_NAME2 = new Set(words6("wall | walls | rampart | ramparts | step | steps | bus | van | car | lot | campus | post | block | row | top | moat | drawbridge | driveway | pool | pews | altar | guard | guards | staff | ward | festival | fair | council | club | trip | colony"));
 var FLOOR_WORDS = "(?:\\d{1,2}/?F\\b|(?:\\d{1,2}(?:st|nd|rd|th)|ground|main|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|top|upper|lower)[\\s-]+(?:floor|storey|story|level)|upstairs|downstairs)";
 var NAME_THEN_FLOOR = new RegExp(`^(.+?)\\s+(?:the\\s+)?${FLOOR_WORDS}(?:\\s+(.+))?$`, "iu");
 var ON_FLOOR = new RegExp(`^(?:the\\s+)?${FLOOR_WORDS}\\s+(.+)$`, "iu");
@@ -20148,7 +18049,7 @@ var WORDS3 = [
 var ROOMS = 11;
 var IN = "(?:in|im|en|em|dans|nella|nel|nello|no|na|w|we|\u0432|\u0432\u043E|\u043D\u0430|op|\xE0|au)(?: (?:der|dem|den|la|le|el|il|lo|de|het|una?|une|seiner|ihrer|su|sa|son))? $";
 var before = new RegExp(L + IN, "iu");
-var list10 = WORDS3.map(([word, spaced, joined = ""], index) => ({
+var list8 = WORDS3.map(([word, spaced, joined = ""], index) => ({
   word,
   place: index < ROOMS,
   test: new RegExp([`${L}(?:${spaced})${R}`, joined && `(\u5728?)(?:${joined})(\u306B(?!\u5411)|\u3067|\u306E\u4E2D|\u5185|\u91CC|\u88E1|\uC5D0\uC11C?)?`].filter(Boolean).join("|"), "giu")
@@ -20157,7 +18058,7 @@ var list10 = WORDS3.map(([word, spaced, joined = ""], index) => ({
 // upstream/ui/building-people.js
 var spoken3 = new Map;
 var SEATS = new Set(["bed", "sofa", "armchair", "chair", "bench", "bath"]);
-var GENERIC4 = new Set(["room", "rooms", "chamber", "chambers", "place", "quarters", "suite", "building", "area"]);
+var GENERIC3 = new Set(["room", "rooms", "chamber", "chambers", "place", "quarters", "suite", "building", "area"]);
 var NOT_A_PLACE = new Set(["bedside", "dining", "throne", "rooms", "alcove", "nook", "solar"]);
 var KIND_WORDS = new Set("room rooms bedroom bed bedchamber chamber chambers sleeping kitchen dining banquet library reading living sitting drawing parlor parlour lounge salon bathroom bath washroom restroom toilet lavatory powder hall hallway corridor passage passageway entrance entry entryway foyer lobby vestibule common taproom tap bar tavern pub saloon throne chapel infirmary sickroom sick nursery stairs staircase stairwell study office".split(" "));
 var LOOSE_KIND = new Set(["hallway", "bath", "kitchen", "dining", "library", "throne", "tavern", "entrance", "stairs", "living", "bedroom", "chapel", "infirmary", "nursery", "study"]);
@@ -20185,7 +18086,7 @@ var footer = (label, action, extra = "") => btn2("Cancel", "close-modal", "", "b
 var dialogOf = (el) => el.closest("dialog") || document.querySelector("dialog[open]") || el.closest('[role="dialog"]') || document;
 var read = (root, name) => (root.querySelector(`[name="${esc(name)}"]`)?.value?.trim() || "").slice(0, 65536);
 var oneLine2 = (root, name) => read(root, name).replace(/\s+/g, " ");
-var fold15 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+var fold14 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 function modalField(name, label, value = "", type = "text", hint = "", extra = "", max = type === "textarea" ? 4000 : 400) {
   return `<label class="s-modal-field"><span>${esc(label)}</span>${type === "textarea" ? `<textarea name="${esc(name)}" rows="${max < 400 ? 2 : 3}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>${esc(value)}</textarea>` : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>`}</label>`;
 }
@@ -20201,7 +18102,7 @@ function settleFocus(keys) {
     return;
   const quote = (value) => globalThis.CSS?.escape ? CSS.escape(value) : value.replace(/["\\]/g, "\\$&");
   for (const key of keys) {
-    const node = doc.querySelector(`#app [data-focus-key="${quote(["world", ...key].map((part) => fold15(part)).join(":"))}"]`);
+    const node = doc.querySelector(`#app [data-focus-key="${quote(["world", ...key].map((part) => fold14(part)).join(":"))}"]`);
     if (node && !node.disabled && node.getClientRects?.().length) {
       node.focus();
       return;
@@ -20217,10 +18118,10 @@ function changed(api, message, focus = []) {
     api.toast(message);
 }
 var order = (state) => get(state, "blockStack.order", []);
-var tracking2 = (state, part = "world") => partTracked(state.values, part);
+var tracking3 = (state, part = "world") => partTracked(state.values, part);
 function worldParts(state) {
   const list = order(state);
-  return { world: tracking2(state) && list.includes("world"), inventory: tracking2(state, "inventory") && list.includes("inventory") };
+  return { world: tracking3(state) && list.includes("world"), inventory: tracking3(state, "inventory") && list.includes("inventory") };
 }
 function worldReplies(state) {
   return state.nativeMode ? trackedReplies(state.values, state.host?.worldState?.replies) : [];
@@ -20243,10 +18144,10 @@ var chatReplies = (state) => {
   const replies = hostWorld(state)?.replies;
   return Array.isArray(replies) ? replies : null;
 };
-function worldView(state, replies = worldReplies(state), now = Date.now(), all = chatReplies(state)) {
+function worldView(state, replies = worldReplies(state), now = Date.now(), all = chatReplies(state), latest = latestOf2(state)) {
   const user = userName2(state), host = hostWorld(state);
   const listed = normalizeCard(get(state, "world.card", []));
-  const card = tracking2(state) ? cardReadings(state).map((entry) => {
+  const card = tracking3(state) ? cardReadings(state).map((entry) => {
     const item = listed.find((line) => sameLabel(line.label, entry.label) && line.path === true === (entry.path === true));
     return item?.feeds && item.show ? { feeds: item.feeds, value: cardValue(item, entry.value), index: entry.index, sig: entry.sig ?? cardSignature(entry), ...entry.backfill ? { backfill: true } : {} } : null;
   }).filter(Boolean) : [];
@@ -20259,7 +18160,7 @@ function worldView(state, replies = worldReplies(state), now = Date.now(), all =
     playerNames: [user, ...aliases].filter(Boolean),
     currencies: get(state, "world.currencies", []),
     tail: { index: get(state, "world.tailIndex", -1), keys: get(state, "world.tailKeys", []) },
-    latest: latestOf2(state),
+    latest,
     off: get(state, "world.off", []),
     card,
     savedAt: get(state, "world.savedAt", -1),
@@ -20279,21 +18180,27 @@ function markSaved(api) {
 }
 function keepCurrent(api) {
   const view = absorbWorld(api);
-  store(api, view);
+  store2(api, view);
   return view;
 }
 var undo = null;
-function store(api, view, change) {
+function store2(api, view, change) {
   const v = api.state.values;
   Object.assign(v, worldValues(view));
-  v["world.before"] = undo && { index: undo.index, keys: undo.keys, values: worldValues(rebaseWorld(undo.before, undo.full, view, change)) };
+  v["world.before"] = undo && packedBefore(undo.levels.map(({ index, keys, before }) => ({ index, keys, values: worldValues(rebaseWorld(before, undo.full, view, change)) })));
   undo = null;
   markSaved(api);
 }
 function absorbWorld(api) {
   const replies = worldReplies(api.state), view = worldView(api.state, replies), v = api.state.values, all = chatReplies(api.state) ?? [];
-  const newest = Math.max(-1, ...all.map((reply) => reply.index)), earlier = (reply) => reply.index !== newest;
-  undo = newest < 0 ? null : { index: newest, keys: all.filter((reply) => !earlier(reply)).map((reply) => reply.key), full: structuredClone(view), before: worldView(api.state, replies.filter(earlier), Date.now(), all.filter(earlier)) };
+  const held = new Set(get(api.state, "world.absorbed", [])), known = new Set(worldsBefore(v["world.before"]).flatMap((level) => level.keys)), levels = [];
+  for (const index of [...new Set(all.map((reply) => reply.index))].sort((a, b) => b - a).slice(0, TAKE_BACK_MAX)) {
+    const keys = all.filter((reply) => reply.index === index).map((reply) => reply.key), earlier = (reply) => reply.index < index;
+    if (levels.length && keys.some((key) => held.has(key)) && !keys.some((key) => known.has(key)))
+      break;
+    levels.push({ index, keys, before: worldView(api.state, replies.filter(earlier), Date.now(), all.filter(earlier), index) });
+  }
+  undo = levels.length ? { full: structuredClone(view), levels } : null;
   if (!replies.length)
     return view;
   const { gone } = startingWorld(v, all);
@@ -20306,14 +18213,14 @@ function absorbWorld(api) {
   return view;
 }
 function save(api, view, message, focus, change) {
-  store(api, view, change);
+  store2(api, view, change);
   api.closeModal();
   changed(api, message, focus);
 }
 var nameAttr = (name) => `data-name="${esc(name)}"`;
 var FEED_LABEL = Object.fromEntries(CARD_FEEDS.map((feed) => [feed.id, feed.label]));
 var lineName = (item) => item.path ? `${item.label} (the \u2192 line)` : item.label;
-var findByName = (list, name) => list.find((entry) => fold15(entry.name) === fold15(name)) || list.find((entry) => ("qty" in entry ? sameItem : sameName)(entry.name, name));
+var findByName = (list, name) => list.find((entry) => fold14(entry.name) === fold14(name)) || list.find((entry) => ("qty" in entry ? sameItem : sameName)(entry.name, name));
 var DETAIL_HINTS = {
   outfit: "Everything worn, from head to foot, with colors and materials",
   position: "Where exactly, and doing what",
@@ -20391,8 +18298,8 @@ function handleWorldAction(action, el, api) {
     return false;
   const a = action.slice(6), name = el.dataset.name;
   if (a === "tracking") {
-    const part = el.dataset?.part === "inventory" ? "inventory" : "world", on = tracking2(api.state, part), v = api.state.values;
-    const other = part === "world" ? "inventory" : "world", otherOn = tracking2(api.state, other);
+    const part = el.dataset?.part === "inventory" ? "inventory" : "world", on = tracking3(api.state, part), v = api.state.values;
+    const other = part === "world" ? "inventory" : "world", otherOn = tracking3(api.state, other);
     if (on)
       keepCurrent(api);
     else {
@@ -20824,15 +18731,15 @@ function handleWorldAction(action, el, api) {
 }
 
 // upstream/ui/abilities.js
-var enabled3 = (state) => systemOn(state.values, "abilities");
-var tracking3 = (state) => get(state, "abilities.tracking", true) !== false;
+var enabled4 = (state) => systemOn(state.values, "abilities");
+var tracking4 = (state) => get(state, "abilities.tracking", true) !== false;
 function abilityReplies(state) {
-  if (!state.nativeMode || !enabled3(state) || !tracking3(state))
+  if (!state.nativeMode || !enabled4(state) || !tracking4(state))
     return [];
   const replies = state.host?.abilities?.replies;
   return Array.isArray(replies) ? replies : [];
 }
-var told5 = (state, replies) => state.nativeMode && enabled3(state) && tracking3(state) && Array.isArray(state.host?.abilities?.replies) ? replies : null;
+var told5 = (state, replies) => state.nativeMode && enabled4(state) && tracking4(state) && Array.isArray(state.host?.abilities?.replies) ? replies : null;
 var userName3 = (state) => {
   const name = state.host?.abilities?.user ?? state.host?.bonds?.user;
   return typeof name === "string" && name.trim() ? name.trim() : "";
@@ -20857,24 +18764,1463 @@ function absorb3(api) {
 }
 var pictureUploads = new Map;
 
+// upstream/ui/reputation-model.js
+var metadata5 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
+var RECORD_KINDS = metadata5([
+  { id: "deed", label: "Known deed" },
+  { id: "rumor", label: "Rumor" },
+  { id: "news", label: "News" },
+  { id: "bounty", label: "Bounty notice" },
+  { id: "profile", label: "Public connection" }
+]);
+var SOURCE_KINDS = metadata5([
+  { id: "witness", label: "Identified witness" },
+  { id: "evidence", label: "Verified evidence" },
+  { id: "official", label: "Official record" },
+  { id: "hearsay", label: "Hearsay" },
+  { id: "self", label: "Player claim" }
+]);
+var CHANNELS = metadata5([
+  { id: "word_of_mouth", label: "Word of mouth" },
+  { id: "notice", label: "Public notice" },
+  { id: "press", label: "News report" },
+  { id: "broadcast", label: "Broadcast" },
+  { id: "organization", label: "Organization record" }
+]);
+var REPUTATION_LIMITS = Object.freeze({
+  audiences: 24,
+  records: 240,
+  id: 80,
+  name: 80,
+  title: 140,
+  summary: 1600,
+  storyDate: 80,
+  description: 400,
+  sourceDetail: 1200,
+  currency: 40,
+  issuer: 120,
+  jurisdiction: 120,
+  terms: 600,
+  bountyAmount: 1e9,
+  totalChars: 1e6,
+  log: 8
+});
+var own6 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+var isRecord13 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var reserved4 = new Set(["__proto__", "prototype", "constructor"]);
+var validId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reserved4.has(value);
+var recordKinds = new Set(RECORD_KINDS.map((item) => item.id));
+var sourceKinds = new Set(SOURCE_KINDS.map((item) => item.id));
+var channels = new Set(CHANNELS.map((item) => item.id));
+var credibleSources = new Set(["witness", "evidence", "official"]);
+var certainties = new Set(["confirmed", "unverified", "disputed", "debunked"]);
+var impacts = new Set(["positive", "negative", "mixed", "neutral"]);
+var weights = Object.freeze({ minor: 4, notable: 12, major: 25 });
+var significances = new Set(Object.keys(weights));
+function reject3(message, strict) {
+  if (strict)
+    throw new TypeError(message);
+  return null;
+}
+function text9(value, max, path, strict, required = false) {
+  if (typeof value !== "string")
+    return reject3(`${path} must be text.`, strict);
+  const cleaned = value.trim();
+  if (required && !cleaned)
+    return reject3(`${path} cannot be empty.`, strict);
+  if (cleaned.length > max)
+    return reject3(`${path} is limited to ${max} characters.`, strict);
+  return cleaned;
+}
+function list9(value, limit, path, strict) {
+  if (!Array.isArray(value)) {
+    reject3(`${path} must be a list.`, strict);
+    return [];
+  }
+  if (value.length > limit)
+    reject3(`${path} is limited to ${limit} entries.`, strict);
+  return value.slice(0, limit);
+}
+function id2(value, path, strict) {
+  return validId2(value) ? value : reject3(`${path} needs a safe, nonempty identifier.`, strict);
+}
+function enumValue(value, choices, path, strict) {
+  return choices.has(value) ? value : reject3(`${path} needs one of the supported options.`, strict);
+}
+function normalizeReputationAudiences(value, { strict = false } = {}) {
+  const result = [], ids = new Set;
+  for (const [index, item] of list9(value, REPUTATION_LIMITS.audiences, "Reputation audiences", strict).entries()) {
+    const path = `Audience ${index + 1}`;
+    if (!isRecord13(item)) {
+      reject3(`${path} must be a record.`, strict);
+      continue;
+    }
+    const recordId = id2(item.id, `${path} ID`, strict);
+    if (recordId && ids.has(recordId)) {
+      reject3("Each reputation audience needs a unique ID.", strict);
+      continue;
+    }
+    const name = text9(item.name, REPUTATION_LIMITS.name, `${path} name`, strict, true);
+    const kind = enumValue(item.kind, new Set(["place", "faction", "circle"]), `${path} kind`, strict);
+    const description = text9(own6(item, "description") ? item.description : "", REPUTATION_LIMITS.description, `${path} description`, strict);
+    if (!recordId || name === null || !kind || description === null)
+      continue;
+    result.push(withAlso({ id: recordId, name, kind, description }, item.also, REPUTATION_LIMITS.name));
+    ids.add(recordId);
+  }
+  return result;
+}
+function normalizeSource(source, strict) {
+  if (!isRecord13(source))
+    return reject3("Add a public source before saving this update.", strict);
+  const kind = enumValue(source.kind, sourceKinds, "Source type", strict);
+  const name = text9(source.name, REPUTATION_LIMITS.name, "Source name", strict, true);
+  const detail = text9(source.detail, REPUTATION_LIMITS.sourceDetail, "Source account or evidence", strict, true);
+  const channel = enumValue(source.channel, channels, "How the information spread", strict);
+  if (!kind || name === null || detail === null || !channel)
+    return null;
+  return { kind, name, detail, channel };
+}
+function normalizeBounty(value, strict) {
+  if (!isRecord13(value))
+    return reject3("Add the bounty notice details.", strict);
+  const amount = value.amount;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > REPUTATION_LIMITS.bountyAmount)
+    return reject3("Bounty amount must be a finite number from 0 to 1,000,000,000.", strict);
+  const currency = text9(value.currency, REPUTATION_LIMITS.currency, "Bounty currency", strict, true);
+  const issuer = text9(value.issuer, REPUTATION_LIMITS.issuer, "Bounty issuer", strict, true);
+  const jurisdiction = text9(value.jurisdiction, REPUTATION_LIMITS.jurisdiction, "Bounty jurisdiction", strict, true);
+  const terms = text9(value.terms, REPUTATION_LIMITS.terms, "Bounty terms", strict, true);
+  const status = enumValue(value.status, new Set(["active", "paid", "withdrawn", "expired"]), "Bounty status", strict);
+  if ([currency, issuer, jurisdiction, terms, status].some((item) => item === null))
+    return null;
+  return { amount, currency, issuer, jurisdiction, terms, status, ...["lawful", "enemies"].includes(value.side) ? { side: value.side } : {} };
+}
+function normalizeProfile2(value, strict) {
+  if (!isRecord13(value))
+    return reject3("Add the public occupation, family or connection details.", strict);
+  const type = enumValue(value.type, new Set(["occupation", "family", "connection"]), "Public connection type", strict);
+  const name = text9(value.name, REPUTATION_LIMITS.name, "Public connection name", strict, true);
+  const relation = text9(value.relation, 240, "Public connection or role", strict, true);
+  const organization = text9(own6(value, "organization") ? value.organization : "", REPUTATION_LIMITS.name, "Organization", strict);
+  if (!type || name === null || relation === null || organization === null)
+    return null;
+  return { type, name, relation, ...organization ? { organization } : {} };
+}
+function normalizeRecord(item, audiences, strict) {
+  if (!isRecord13(item))
+    return reject3("Each reputation update must be a record.", strict);
+  const recordId = id2(item.id, "Reputation update ID", strict);
+  const eventId = id2(own6(item, "eventId") ? item.eventId : item.id, "Underlying event ID", strict);
+  const kind = enumValue(item.kind, recordKinds, "Update type", strict);
+  if (!recordId || !eventId || !kind)
+    return null;
+  if (item.reported !== true)
+    return reject3("Unshared events cannot appear in public reputation. Add an established reporting path first.", strict);
+  const recipientIds = [], recipients = new Set;
+  for (const value of list9(item.audienceIds, REPUTATION_LIMITS.audiences, "Who received this information", strict)) {
+    const audienceId = id2(value, "Recipient audience ID", strict);
+    if (!audienceId || !audiences.has(audienceId)) {
+      reject3("Every recipient must be an existing audience.", strict);
+      return null;
+    }
+    if (!recipients.has(audienceId)) {
+      recipients.add(audienceId);
+      recipientIds.push(audienceId);
+    }
+  }
+  if (!recipientIds.length)
+    return reject3("Choose at least one audience that actually received this information.", strict);
+  const source = normalizeSource(item.source, strict);
+  const attribution = enumValue(item.attribution, new Set(["identified", "alleged"]), "Player attribution", strict);
+  const certainty = enumValue(item.certainty, certainties, "Knowledge certainty", strict);
+  if (!source || !attribution || !certainty)
+    return null;
+  if (certainty === "confirmed" && (attribution !== "identified" || !credibleSources.has(source.kind)))
+    return reject3("Confirmed knowledge needs identified attribution and a witness, evidence or official source. Keep hearsay and self-claims unverified.", strict);
+  if (kind === "deed" && (certainty !== "confirmed" || attribution !== "identified"))
+    return reject3("Known deeds need confirmed public attribution. Record uncertain allegations as rumors or news.", strict);
+  if (kind === "rumor" && certainty === "confirmed")
+    return reject3("Rumors remain unverified, disputed or debunked. Record verified developments as a public deed or news update.", strict);
+  if (kind === "profile" && (certainty !== "confirmed" || attribution !== "identified"))
+    return reject3("Public occupation, family and connections need confirmed attribution. Unverified ties belong in rumors.", strict);
+  if (kind === "bounty" && certainty === "confirmed" && source.kind !== "official")
+    return reject3("A confirmed bounty notice needs an official source. This confirms the notice, not guilt.", strict);
+  const title = text9(item.title, REPUTATION_LIMITS.title, "Update title", strict, true);
+  const summary = text9(own6(item, "summary") ? item.summary : "", REPUTATION_LIMITS.summary, "Update summary", strict);
+  const storyDate = text9(own6(item, "storyDate") ? item.storyDate : "", REPUTATION_LIMITS.storyDate, "Story date", strict);
+  const impact = enumValue(item.impact, impacts, "Audience reaction", strict);
+  const significance = enumValue(item.significance, significances, "Update significance", strict);
+  if ([title, summary, storyDate, impact, significance].some((value) => value === null))
+    return null;
+  const result = { id: recordId, eventId, kind, title, summary, storyDate, audienceIds: recipientIds, reported: true, attribution, certainty, impact, significance, source };
+  if (kind === "bounty") {
+    const bounty = normalizeBounty(item.bounty, strict);
+    if (!bounty)
+      return null;
+    result.bounty = bounty;
+  }
+  if (kind === "profile") {
+    const profile = normalizeProfile2(item.profile, strict);
+    if (!profile)
+      return null;
+    result.profile = profile;
+  }
+  if (item.by === "story")
+    result.by = "story";
+  if (isPlace(item.at) && item.at !== 0)
+    result.at = item.at;
+  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord13(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...isPlace(entry.at) && entry.at !== 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
+  if (log.length)
+    result.log = log;
+  return result;
+}
+var identityText = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
+function recordLabel(item, index) {
+  const title = isRecord13(item) && typeof item.title === "string" ? item.title.trim().slice(0, 60) : "";
+  return `Fame & Infamy update ${index + 1}${title ? ` (${title})` : ""}`;
+}
+function normalizeReputationRecords(value, audiences, { strict = false, labelErrors = false } = {}) {
+  const knownAudiences = new Set(normalizeReputationAudiences(audiences, { strict }).map((item) => item.id));
+  const result = [], ids = new Set, publicEvents = new Set;
+  let totalChars = 2;
+  for (const [index, item] of list9(value, REPUTATION_LIMITS.records, "Public reputation updates", strict).entries()) {
+    let record;
+    try {
+      record = normalizeRecord(item, knownAudiences, strict);
+    } catch (error) {
+      if (labelErrors)
+        throw new TypeError(`${recordLabel(item, index)}: ${error.message}`);
+      throw error;
+    }
+    if (!record)
+      continue;
+    const fail = (message) => reject3(labelErrors ? `${recordLabel(item, index)}: ${message}` : message, strict);
+    if (ids.has(record.id)) {
+      fail("Each public update needs a unique ID.");
+      continue;
+    }
+    const eventKeys = record.kind === "deed" ? record.audienceIds.map((audience) => JSON.stringify(["deed", record.eventId, audience])) : record.kind === "bounty" ? record.audienceIds.map((audience) => JSON.stringify(["bounty", record.eventId, identityText(record.bounty.issuer), identityText(record.bounty.jurisdiction), identityText(record.bounty.currency), audience])) : [];
+    if (eventKeys.some((key) => publicEvents.has(key))) {
+      fail(record.kind === "bounty" ? "This audience already has that bounty notice. Edit its existing notice instead of counting a repeated report twice." : "This audience already has a deed from that event. Edit its existing update instead of counting it twice.");
+      continue;
+    }
+    const size = JSON.stringify(record).length + (result.length ? 1 : 0);
+    if (totalChars + size > REPUTATION_LIMITS.totalChars) {
+      fail("The reputation collection is too large. Export a copy before reducing older records.");
+      break;
+    }
+    result.push(record);
+    ids.add(record.id);
+    eventKeys.forEach((key) => publicEvents.add(key));
+    totalChars += size;
+  }
+  return result;
+}
+function getReputationAudiences(state) {
+  return normalizeReputationAudiences(isRecord13(state?.values) && own6(state.values, "reputation.audiences") ? state.values["reputation.audiences"] : []);
+}
+function getActiveReputationAudience(state) {
+  const audiences = getReputationAudiences(state), selected = state?.values?.["reputation.activeAudienceId"];
+  return audiences.find((item) => item.id === selected) || audiences[0] || null;
+}
+var recognitionLabel = (score) => score >= 70 ? "Famous here" : score >= 40 ? "Well known" : score >= 15 ? "Known locally" : score > 0 ? "Known to a few" : "Unknown here";
+var FAME_TITLES = Object.freeze(["No acclaim recorded", "Appreciated", "Respected", "Celebrated", "Renowned"]);
+var INFAMY_TITLES = Object.freeze(["No notoriety recorded", "Questioned", "Distrusted", "Notorious", "Widely condemned"]);
+var titleRank = (score) => score >= 70 ? 4 : score >= 40 ? 3 : score >= 15 ? 2 : score > 0 ? 1 : 0;
+var fameLabel = (score) => FAME_TITLES[titleRank(score)];
+var infamyLabel = (score) => INFAMY_TITLES[titleRank(score)];
+var deedWeight = (record, impact) => record.kind !== "deed" ? 0 : record.impact === impact ? weights[record.significance] : record.impact === "mixed" ? weights[record.significance] / 2 : 0;
+var deedFame = (record) => deedWeight(record, "positive");
+var deedInfamy = (record) => deedWeight(record, "negative");
+function reputationView(state, audienceId = "") {
+  const audiences = getReputationAudiences(state);
+  const audience = audienceId ? audiences.find((item) => item.id === audienceId) || null : getActiveReputationAudience(state);
+  const raw = state?.values?.["reputation.records"];
+  const reached = audience && Array.isArray(raw) ? raw.filter((item) => isRecord13(item) && item.reported === true && Array.isArray(item.audienceIds) && item.audienceIds.includes(audience.id)) : [];
+  const records = normalizeReputationRecords(reached, audiences);
+  const byKind = Object.fromEntries(RECORD_KINDS.map((item) => [item.id, records.filter((record) => record.kind === item.id)]));
+  let fameScore = 0, infamyScore = 0, fameDeeds = 0, infamyDeeds = 0;
+  for (const record of byKind.deed) {
+    fameScore += deedFame(record);
+    infamyScore += deedInfamy(record);
+    if (["positive", "mixed"].includes(record.impact))
+      fameDeeds++;
+    if (["negative", "mixed"].includes(record.impact))
+      infamyDeeds++;
+  }
+  fameScore = Math.min(100, fameScore);
+  infamyScore = Math.min(100, infamyScore);
+  const eventWeights = new Map;
+  for (const record of records.filter((item) => item.certainty === "confirmed" && item.attribution === "identified"))
+    eventWeights.set(record.eventId, Math.max(eventWeights.get(record.eventId) || 0, weights[record.significance]));
+  const recognitionScore = Math.min(100, [...eventWeights.values()].reduce((sum, weight) => sum + weight, 0));
+  const hasUnconfirmedReports = records.some((item) => ["unverified", "disputed"].includes(item.certainty));
+  const activeBounties = byKind.bounty.filter((item) => item.bounty.status === "active" && item.certainty === "confirmed" && item.attribution === "identified");
+  const currencies = new Map;
+  for (const item of activeBounties) {
+    const key = identityText(item.bounty.currency), existing = currencies.get(key);
+    if (existing)
+      existing.amount += item.bounty.amount;
+    else
+      currencies.set(key, { currency: item.bounty.currency, amount: item.bounty.amount });
+  }
+  return {
+    audience,
+    records,
+    byKind,
+    fameScore,
+    infamyScore,
+    recognitionScore,
+    recognitionLabel: recognitionScore === 0 && hasUnconfirmedReports ? "Only unconfirmed reports" : recognitionLabel(recognitionScore),
+    fameLabel: fameLabel(fameScore),
+    infamyLabel: infamyLabel(infamyScore),
+    fameDeeds,
+    infamyDeeds,
+    recognitionEvents: eventWeights.size,
+    activeBounties,
+    bountyTotals: [...currencies.values()],
+    publicProfile: byKind.profile,
+    knownFeats: byKind.deed.slice().reverse().sort((a, b) => weights[b.significance] - weights[a.significance]),
+    buzzCount: [...byKind.rumor, ...byKind.news].filter((item) => ["unverified", "disputed"].includes(item.certainty)).length
+  };
+}
+var sampleAudiences = [
+  { id: "northbridge", name: "Northbridge residents", kind: "place", description: "People reached by local conversation, public notices and the town bulletin." },
+  { id: "watch", name: "Northbridge Town Watch", kind: "faction", description: "The watch has its own reports and priorities. Its view need not match the town." },
+  { id: "ashfen", name: "Ashfen travelers", kind: "circle", description: "A distant circle with no established route for these local stories yet." }
+];
+var publicRecord = (id, kind, title, summary, audienceIds, source, extra = {}) => ({
+  id,
+  eventId: id,
+  kind,
+  title,
+  summary,
+  storyDate: "Early autumn \xB7 local example",
+  audienceIds,
+  reported: true,
+  attribution: "identified",
+  certainty: "confirmed",
+  impact: "neutral",
+  significance: "minor",
+  source,
+  ...extra
+});
+var publicSource = (kind, name, detail, channel) => ({ kind, name, detail, channel });
+var sampleRecords = [
+  publicRecord("bridge_rescue", "deed", "The bridge rescue", "Pulled two stranded travelers clear when the footbridge gave way.", ["northbridge", "watch"], publicSource("witness", "Maera Dunn, rescued traveler", "Maera recognized the rescuer and gave her account to residents and the watch at the town meeting.", "word_of_mouth"), { impact: "positive", significance: "notable" }),
+  publicRecord("caravan_escort", "deed", "Brought the caravan home", "Guided a delayed supply caravan safely into Northbridge.", ["northbridge"], publicSource("official", "Northbridge Caravanners", "The signed escort report credits the player by name. The guild shared the account with local customers.", "organization"), { eventId: "caravan_return", impact: "positive" }),
+  publicRecord("watch_gate", "deed", "The broken inspection gate", "The watch condemns the damage caused while forcing passage through a closed inspection gate.", ["watch"], publicSource("official", "Captain Voss", "Two watch officers identified the player. Their damage report was read at the watch briefing.", "organization"), { impact: "negative", significance: "notable" }),
+  publicRecord("gray_fox_rumor", "rumor", "A friend among the Gray Foxes?", "Market gossip links the player to a discreet trading circle. No reliable confirmation has surfaced.", ["northbridge"], publicSource("hearsay", "Bram, market vendor", "Bram repeated a second-hand claim to nearby stallholders; none could establish the supposed meeting.", "word_of_mouth"), { certainty: "unverified", attribution: "alleged", impact: "mixed" }),
+  publicRecord("patron_rumor", "rumor", "A wealthy patron behind the journey", "A gossip column suggests a noble household funds the player. Its source has been challenged.", ["northbridge"], publicSource("hearsay", "The Northbridge Ledger gossip column", "Readers saw the column, but the named household disputes its account and no contract has been produced.", "press"), { certainty: "disputed", attribution: "alleged" }),
+  publicRecord("cargo_notice", "bounty", "Wanted for questioning", "A public notice seeks information locating the player for a missing-cargo inquiry. The notice is not proof of guilt.", ["northbridge", "watch"], publicSource("official", "Office of the Harbor Magistrate", "The signed notice names the player and is posted at the harbor gate and watch office.", "notice"), { bounty: { amount: 250, currency: "silver", issuer: "Harbor Magistrate", jurisdiction: "Northbridge harbor district", terms: "Information leading to the player being interviewed by the watch. No finding of guilt is recorded.", status: "active" } }),
+  publicRecord("caravan_bulletin", "news", "Supply caravan reaches Northbridge", "The town bulletin repeats the guild account of the safe arrival and names the player as escort.", ["northbridge"], publicSource("official", "Northbridge town bulletin", "The bulletin cites the guild escort report already known to local customers; this is the same caravan event.", "press"), { eventId: "caravan_return", impact: "positive" }),
+  publicRecord("public_occupation", "profile", "Caravan guide", "Listed publicly as an available guide for local trade routes.", ["northbridge"], publicSource("official", "Caravanners service register", "The public service board lists the player by name with the guide role.", "organization"), { profile: { type: "occupation", name: "Caravan guide", relation: "Available through the Northbridge Caravanners" } }),
+  publicRecord("public_family", "profile", "Rowan", "A partnership acknowledged in the town\u2019s public register.", ["northbridge"], publicSource("official", "Northbridge public register", "The player and Rowan publicly registered the partnership; residents can consult the entry.", "organization"), { profile: { type: "family", name: "Rowan", relation: "Partner \xB7 publicly acknowledged" } }),
+  publicRecord("public_connection", "profile", "Northbridge Caravanners", "A professional connection established by public escort work.", ["northbridge"], publicSource("official", "Caravanners contract board", "The guild named the player as an occasional escort on its public contracting board.", "notice"), { profile: { type: "connection", name: "Northbridge Caravanners", relation: "Occasional escort and professional contact" } })
+];
+var reputationDefaults = {
+  "reputation.subjectName": "{user}",
+  "reputation.activeAudienceId": "northbridge",
+  "reputation.audiences": normalizeReputationAudiences(sampleAudiences, { strict: true }),
+  "reputation.records": normalizeReputationRecords(sampleRecords, sampleAudiences, { strict: true })
+};
+
+// upstream/ui/infamy.js
+var TURN_KINDS = Object.freeze(["title", "deeds", "rumors", "bounty", "tie"]);
+var FIRST_RANK = 2;
+var TURNS_MAX = 40;
+var LINES_MAX = 16;
+var NAME_MAX = 120;
+var SAYINGS = Object.freeze({
+  deeds: [["Word among the people spreads about the things you\u2019ve done."], ["News about your recent course of action has caught up with the people."], ["Conversations stop when you come near.", "here"], ["The world knows what you did.", "wide"]],
+  rumors: [["There are bad rumors circling around you."], ["{who} are looking away from you and whispering between each other.", "here"], ["There are bad rumors about you circling among {who}.", "away"]],
+  bounty: [["You have a strange feeling of being followed."], ["You feel people staring at you with odd intents.", "here"], ["You feel like you\u2019re being watched."], ["A stranger looks at your face a moment too long.", "here"]],
+  tie: [["{who} recognize you as a member of {org}.", "narrow"], ["The world now brands you as an associate of {org}.", "wide"]],
+  goodDeeds: [["The good things you\u2019ve done have caught up with the people."], ["Good news about you spreads like wildfire."], ["The world seems better today."]],
+  goodRumors: [["There is pleasant news surrounding you."], ["{who} offer you smiles and waves.", "here place"], ["Girls shyly avert their gaze from you.", "here place girls"], ["Men offer you winks and adore you.", "here place men"], ["Children run ahead of you, laughing in joy.", "here place"], ["There is pleasant news surrounding you among {who}.", "away"]],
+  goodBounty: [["You can feel hostile stares from the shadows."], ["Shady figures look at you before going about their business."], ["You feel like someone is watching your every move."]],
+  goodTie: [["{who} recognize you as an associate of {org} and exchange good words about you with one another.", "warm"], ["{who} invite you for tea.", "warm here place"], ["The world knows you work for {org}.", "wide"], ["{who} recognize you as an associate of {org}.", "known narrow"]]
+});
+var sayingsOf = ({ kind, good }) => SAYINGS[good ? `good${kind[0].toUpperCase()}${kind.slice(1)}` : kind] ?? null;
+function nextSaying(line, has, last) {
+  const all = sayingsOf(line), fits = all.map((_, index) => index).filter((index) => (all[index][1] ?? "").split(" ").every((need) => !need || has.has(need)));
+  return fits.find((index) => index > last) ?? fits[0];
+}
+var FOLK = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk)$/i;
+var NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press)$/i;
+var PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port)\s+of\s/i;
+var OWNED = /^(?:(?:\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hunter|lord|emperor|dragon|adventurer|sinner|god|devil|demon|captain|elder|mansion|manor|castle|village|town|city|capital|kingdom|guild|church|academy|school)['\u2019]s\b)\S+['\u2019]s|my|his|her|their|our)\s/i;
+var headOf = (name) => name.split(/\s+(?:of|at|in|on|from|near|around|who|that)\s/i)[0];
+var isPlain = (name) => /^(?:whole|entire|local|nearby|neighbou?ring|surrounding|rest)\s/i.test(name);
+var withThe = (name) => /^the\s/i.test(name) ? `the ${name.slice(4)}` : (NEEDS_THE.test(headOf(name)) || PLAIN_PLACE.test(name) || isPlain(name)) && !OWNED.test(name) && !/^house\s(?!of\s)/i.test(name) ? `the ${isPlain(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name}` : name;
+var nameOf3 = (name) => [name, headOf(name)].some((part) => FOLK.test(part.split(/\s+/).at(-1))) && !/^the\s/i.test(name) && !OWNED.test(name) ? `the ${name}` : withThe(name);
+function peopleOf(name) {
+  if (/^the public$/i.test(name))
+    return "people everywhere";
+  const plain = name.replace(/^the\s+/i, ""), head = headOf(plain), last = head.split(/\s+/).at(-1);
+  if (!FOLK.test(last))
+    return `the people of ${withThe(name)}`;
+  return OWNED.test(plain) ? plain : `the ${head === last || isPlain(plain) ? plain.charAt(0).toLowerCase() + plain.slice(1) : plain}`;
+}
+function newsOf(record) {
+  if (record.attribution !== "identified" || record.certainty === "debunked")
+    return null;
+  if (record.kind === "bounty")
+    return record.bounty.status === "active" && record.certainty === "confirmed" ? { kind: "bounty", good: record.bounty.side === "enemies" } : null;
+  const good = record.impact === "positive";
+  if (record.kind === "profile")
+    return record.impact === "mixed" || !record.profile.organization ? null : { kind: "tie", good: record.impact !== "negative", warm: good, organization: record.profile.organization };
+  return good || record.impact === "negative" ? { kind: record.certainty === "confirmed" ? "deeds" : "rumors", good } : null;
+}
+function namesNow(records) {
+  const fame = new Map, infamy = new Map, news = new Map;
+  for (const record of records) {
+    for (const [scores, score] of [[fame, deedFame(record)], [infamy, deedInfamy(record)]])
+      if (score)
+        for (const id of record.audienceIds)
+          scores.set(id, (scores.get(id) ?? 0) + score);
+    const said = newsOf(record);
+    if (said)
+      news.set(record.id, { ...said, reached: [...record.audienceIds] });
+  }
+  return { fame, infamy, news };
+}
+function turnLines(before, after, audiences, { isHere = () => false, admirers = "", turns = [] } = {}) {
+  const lines = [], groups = new Map(audiences.map((item) => [item.id, item]));
+  for (const [scores, titles, good] of [["infamy", INFAMY_TITLES, false], ["fame", FAME_TITLES, true]])
+    for (const [id, score] of after[scores]) {
+      const rank = titleRank(score);
+      if (rank >= FIRST_RANK && rank > titleRank(before[scores].get(id) ?? 0) && groups.has(id))
+        lines.push({ kind: "title", ...good ? { good } : {}, group: peopleOf(groups.get(id).name), title: titles[rank] });
+    }
+  const isWide = (ids) => ids.length > 2 || ids.some((id) => /^the public$/i.test(groups.get(id).name)), heard = new Map;
+  const say = (line, ids, more = []) => {
+    const near = ids.map((id) => groups.get(id)).filter(isHere), who = near.find((group) => group.kind === "place") ?? near[0], wide = isWide(ids);
+    const last = [...turns, { lines }].flatMap((turn) => turn.lines).findLast((item) => item.kind === line.kind && !!item.good === !!line.good)?.say ?? -1;
+    const saying = nextSaying(line, new Set([who ? "here" : "away", who?.kind === "place" && "place", wide ? "wide" : "narrow", admirers, ...more]), last);
+    if (saying !== undefined)
+      lines.push({ ...line, say: saying, group: peopleOf((who ?? groups.get(ids[0])).name) });
+  };
+  for (const [id, { kind, good, warm, organization, reached }] of after.news) {
+    const known = before.news.get(id);
+    if (kind === "rumors" && known?.kind === "deeds" && known.good === good)
+      continue;
+    const fresh = reached.filter((group) => groups.has(group) && !(known?.kind === kind && known.good === good && known.reached.includes(group)));
+    if (!fresh.length)
+      continue;
+    if (kind === "tie")
+      say({ kind, ...good ? { good } : {}, organization: nameOf3(organization) }, fresh, [warm ? "warm" : "known"]);
+    else
+      heard.set(`${good}${kind}`, { line: { kind, ...good ? { good } : {} }, ids: new Set([...heard.get(`${good}${kind}`)?.ids ?? [], ...fresh]) });
+  }
+  for (const { line, ids } of heard.values())
+    say(line, [...ids]);
+  return lines.sort((a, b) => !!a.good - !!b.good || TURN_KINDS.indexOf(a.kind) - TURN_KINDS.indexOf(b.kind)).slice(0, LINES_MAX);
+}
+function sexIn2(text) {
+  for (const label of ["gender", "pronouns?", "sex"]) {
+    const [, mark, value] = new RegExp(`\\b${label}\\b(["'*)\\]]*\\s*[:=(\\[>|]\\W*|\\W{1,8})([^\\n.;)\\]}<"]{0,60})`, "i").exec(text) ?? [], stated = /[:=([>|]/.test(mark ?? "");
+    const said = (stated ? /^(?:f|m)\b|\b(?:(?:fe)?male|man|boy|he|woman|girl|she|they|none|non-?binary|gender-?(?:fluid|queer|less)|agender)\b/i : /^(?:(?:fe)?male|man|boy|he|woman|girl|she)\b/i).exec(value ?? "")?.[0].toLowerCase();
+    if (said)
+      return /^(?:f|female|woman|girl|she)$/.test(said) ? "she" : /^(?:they|non|gender|agender)/.test(said) ? "" : "he";
+    if (stated && label !== "sex")
+      return "";
+  }
+  const male = /\b(?:male|man|boy)\b/i.test(text), female = /\b(?:female|woman|girl)\b/i.test(text), first = /\b(?:(he|him|his|himself)|she|hers?|herself)\b/i.exec(text);
+  return male === female || /\b(?:non-?binary|gender-?(?:fluid|queer)|agender|they\/them)\b/i.test(text) || first && !!first[1] !== male ? "" : male ? "he" : "she";
+}
+function mayBeMinor(said) {
+  const text = said.replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
+  const ages = [...text.matchAll(/\bage[ds]?\b(?:\W|\b(?:is|about|around|only|just|roughly|nearly|almost|looks?|appears?|seems?)\b){0,8}(\d{1,4})|\byears?\W{0,4}(\d{1,3})\b|\b(\d{1,4})\W{0,2}(?:years?\b|yrs?\b|y\W?o\b)|\b(?:is|am|i['\u2019]m|turn(?:s|ed|ing)|looks?|appears?|seems?)\s+(?:[a-z]+\s+){0,2}(\d{1,3})\b(?!\s?(?:['\u2019.]|f(?:ee|oo)?t))|[,(|]\s*(\d{1,2})\s*(?=[,)|]|$)/gi)].map((match) => Number(match.slice(1).find(Boolean)));
+  return ages.some((age) => age < 18) || !ages.length && /(?<![\d.,'\u2019])(?:[1-9]|1[0-7])(?![\d'\u2019]|[.,]\d)/.test(text) || /\b(?:(?:pre-?)?teen\w*|tween|underage|minor|child|kid|loli|(?:little|young) girl|school-?girl|(?:high|middle|elementary|primary)[ -]school(?:er|girl| student)|(?:thir|four|fif|six|seven)teen|(?:five|six|seven|eight|nine|ten|eleven|twelve)[ -]years?[ -](?:old|of age))\b/i.test(text);
+}
+function admirersOf(pronouns, persona = "") {
+  const text = String(persona ?? "").slice(0, 20000).normalize("NFKC"), sex = pronouns || sexIn2(text);
+  return sex === "he" ? "girls" : sex === "she" && !mayBeMinor(text) ? "men" : "";
+}
+var isRecord14 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var short = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, NAME_MAX) : "";
+function normalizeTurns(value, isKey = () => true) {
+  const turns = [];
+  for (const turn of Array.isArray(value) ? value : []) {
+    if (!isRecord14(turn) || typeof turn.key !== "string" || !isKey(turn.key) || !Array.isArray(turn.lines))
+      continue;
+    const lines = turn.lines.filter((line) => isRecord14(line) && TURN_KINDS.includes(line.kind) && short(line.group)).slice(0, LINES_MAX).map(({ kind, good, group, title, organization, say }) => ({
+      kind,
+      ...good === true ? { good } : {},
+      group: short(group),
+      ...(good === true ? FAME_TITLES : INFAMY_TITLES).includes(title) ? { title } : {},
+      ...short(organization) ? { organization: short(organization) } : {},
+      ...Number.isSafeInteger(say) ? { say } : {}
+    })).filter((line) => line.kind === "title" ? line.title : sayingsOf(line)[line.say] && (line.kind !== "tie" || line.organization));
+    if (lines.length)
+      turns.push({ key: turn.key, lines });
+  }
+  return turns.slice(-TURNS_MAX);
+}
+
+// upstream/ui/reputation-tracking.js
+var FAME_KEY = /^f[0-9a-f]{16}$/;
+var FAME_ABSORBED_MAX = 20000;
+var FAME_LIMITS = Object.freeze({ ops: 24, perLine: 6, prompt: 6000, perGroup: 6, about: 180, log: 8, reason: 200, line: 12000 });
+var fameDefaults = Object.freeze({
+  "reputation.enabled": true,
+  "reputation.tracking": true,
+  "reputation.filled": true,
+  "reputation.infamyNotices": true,
+  "reputation.fameNotices": true,
+  "reputation.turns": Object.freeze([]),
+  "reputation.absorbed": Object.freeze([]),
+  "reputation.tailIndex": -1,
+  "reputation.tailKeys": Object.freeze([])
+});
+var squash15 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var clip10 = (text, max) => {
+  const clean = squash15(text);
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
+};
+var fold15 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var words7 = (text) => fold15(text).split(" ").filter(Boolean);
+var stem3 = (word) => word.length > 3 ? word.replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "") : word;
+var GENERIC4 = new Set([
+  "the",
+  "a",
+  "an",
+  "of",
+  "in",
+  "at",
+  "from",
+  "and",
+  "all",
+  "whole",
+  "village",
+  "villager",
+  "resident",
+  "people",
+  "folk",
+  "townsfolk",
+  "townspeople",
+  "town",
+  "city",
+  "citizen",
+  "inhabitant",
+  "local",
+  "community",
+  "member",
+  "staff",
+  "household",
+  "servant",
+  "general",
+  "every",
+  "everyone",
+  "public",
+  "crowd",
+  "market",
+  "square",
+  "onlooker",
+  "bystander",
+  "passerby",
+  "passersby",
+  "witness",
+  "witnesse",
+  "shopper"
+]);
+var core2 = (name) => words7(name).map(stem3).filter((word) => !GENERIC4.has(word));
+var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:whole )?world|(?:all )?people|strangers)$/i;
+var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?)\b/i;
+var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b/i;
+var groupKind = (name) => FACTION.test(name) ? "faction" : PLACE.test(name) ? "place" : "circle";
+function sameGroup(a, b) {
+  if (fold15(a) === fold15(b))
+    return true;
+  const x = core2(a), y = core2(b);
+  return x.length > 0 && y.length > 0 && x.join(" ") === y.join(" ");
+}
+function isOneOf(name, people) {
+  const said = words7(name);
+  if (!said.length)
+    return false;
+  if (people.some((other) => fold15(other) === said.join(" ")))
+    return true;
+  if (FACTION.test(name) || PLACE.test(name))
+    return false;
+  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash15(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
+  return people.some((other) => {
+    const theirs = words7(other);
+    return said.every((word) => word.length > 2 && theirs.includes(word)) || proper && theirs.length === 1 && said.includes(theirs[0]);
+  });
+}
+var isGroup2 = (item, name) => namesOf(item).some((own) => sameGroup(own, name));
+function findGroup(audiences, name) {
+  const exact = audiences.find((item) => fold15(item.name) === fold15(name)) ?? audiences.find((item) => namesOf(item).some((own) => fold15(own) === fold15(name))) ?? audiences.find((item) => sameGroup(item.name, name)) ?? audiences.find((item) => isGroup2(item, name));
+  if (exact)
+    return exact;
+  const said = core2(name);
+  if (said.length) {
+    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && said.every((word) => core2(own).includes(word))));
+    return fuller.length === 1 ? fuller[0] : null;
+  }
+  const roots = words7(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
+  const near = audiences.filter((item) => namesOf(item).some((own) => words7(own).some((word) => roots.includes(word.slice(0, 6)))));
+  return near.length === 1 ? near[0] : null;
+}
+var SMALL4 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
+var headlines = new Map;
+function headline(title) {
+  const text = String(title ?? "");
+  let known = headlines.get(text);
+  if (!known) {
+    if (headlines.size > 4000)
+      headlines.clear();
+    headlines.set(text, known = { fold: fold15(text), marks: new Set(words7(text).filter((word) => !SMALL4.has(word)).map(stem3)) });
+  }
+  return known;
+}
+var marks = (title) => headline(title).marks;
+function likeness(a, b) {
+  const x = marks(a), y = marks(b);
+  if (!x.size || !y.size)
+    return 0;
+  let shared = 0;
+  for (const word of x)
+    if (y.has(word))
+      shared++;
+  return shared / (x.size + y.size - shared);
+}
+function findRecord(records, title, { least = 0.34, kinds = null } = {}) {
+  const pool = kinds ? records.filter((record) => kinds.includes(record.kind)) : records;
+  const name = headline(title).fold, exact = pool.findLast((record) => headline(record.title).fold === name);
+  if (exact)
+    return exact;
+  const ranked = pool.map((record) => ({ record, score: likeness(record.title, title) })).filter((item) => item.score >= least).sort((a, b) => b.score - a.score);
+  return ranked.length && (ranked.length === 1 || ranked[0].score > ranked[1].score || ranked[0].record.eventId === ranked[1].record.eventId) ? ranked[0].record : null;
+}
+var LABELS7 = [
+  ["audience", /^(?:(?:known |heard |now )?among|audiences?|groups?|(?:the )?groups? that heard|known (?:to|by)|heard by|who knows|who heard|reached|reaches|spread to)$/],
+  ["impact", /^(?:(?:now )?seen as|seen|(?:viewed|regarded|perceived) as|impact|reactions?|reception|reputation|opinion|tone|view)$/],
+  ["weight", /^(?:weight|significance|size|scale|importance)$/],
+  ["source", /^(?:sources?|told by|witness(?:es)?|reported by|from)$/],
+  ["channel", /^(?:spread|channel|through|via|how it spread|by way of)$/],
+  ["about", /^(?:about|summary|details?|what happened|description)$/],
+  ["why", /^(?:why|reason|because|how)$/],
+  ["doer", /^(?:doer|identity|recogni[sz]ed|attribution)$/],
+  ["certainty", /^(?:certainty|truth|belief|believed)$/],
+  ["amount", /^(?:amount|reward|price|sum)$/],
+  ["issuer", /^(?:issuer|issued by|posted by|placed by)$/],
+  ["jurisdiction", /^(?:jurisdiction|area|valid in|region|where)$/],
+  ["terms", /^(?:terms|wanted for|conditions?|wants)$/],
+  ["status", /^status$/],
+  ["type", /^(?:type|kind)$/],
+  ["relation", /^(?:relation|role|tie)$/],
+  ["organization", /^(?:organi[sz]ation|organi[sz]ation(?:'s)? name|belongs to|affiliation)$/],
+  ["event", /^(?:event|same event as|part of)$/],
+  ["fresh", /^(?:new|just (?:now|happened)|happened now)$/],
+  ["side", /^sides?$/]
+];
+var labelOf6 = (raw) => {
+  const key = squash15(raw).toLowerCase();
+  return LABELS7.find(([, pattern]) => pattern.test(key))?.[0] || "";
+};
+var VERBS6 = {
+  deed: "deed",
+  deeds: "deed",
+  feat: "deed",
+  "known for": "deed",
+  fame: "deed",
+  infamy: "deed",
+  rumor: "rumor",
+  rumour: "rumor",
+  rumors: "rumor",
+  rumours: "rumor",
+  gossip: "rumor",
+  news: "news",
+  bounty: "bounty",
+  wanted: "bounty",
+  "known as": "profile",
+  title: "profile",
+  occupation: "profile",
+  connection: "profile",
+  spread: "spread",
+  confirmed: "confirmed",
+  proven: "confirmed",
+  disputed: "disputed",
+  denied: "disputed",
+  doubted: "disputed",
+  debunked: "debunked",
+  disproven: "debunked",
+  disproved: "debunked",
+  closed: "closed",
+  lifted: "closed",
+  cleared: "closed",
+  withdrawn: "closed",
+  paid: "closed",
+  claimed: "closed",
+  expired: "closed",
+  changed: "changed",
+  updated: "changed"
+};
+var VERB_ALT5 = Object.keys(VERBS6).sort((a, b) => b.length - a.length).join("|");
+var VERB4 = new RegExp(`^\\s*(?:[-\u2022]\\s*)?(?:(.{1,80}?)\\.)?(${VERB_ALT5})\\s*:\\s*(.+)$`, "i");
+var REPORT = "deed|feat|rumou?r|news|bounty|known as|spread|confirmed|disputed|debunked|closed|changed";
+var LEAD3 = new RegExp(`^(?:(?:new|another|latest|also)\\s+)?(${REPORT})s?\\s*(?:\\(([^()|:]{1,60})\\)\\s*[:|]|[:|=\u2192]|-+>|[-\u2013\u2014]\\s)\\s*(.*)$`, "i");
+var OF_GROUP = new RegExp(`^([^:|]{1,80}?)\\s*\\|\\s*(${REPORT})s?\\s*[|:]\\s*(.*)$`, "i");
+var GROUP_FIRST = new RegExp(`^((?:among|groups?|audience|heard by)\\s*:[^|]*)\\|\\s*((?:${REPORT})s?\\s*:.*)$`, "i");
+var ALONE2 = new RegExp(`^(?:new\\s+)?(${REPORT})s?\\s*:?\\s*$`, "i");
+var TABLE_HEAD3 = /^(?:type|kind|report|group)\s*\|[^:]*$/i;
+var FIELD_AHEAD2 = /(?:\s*[,;/]\s*|(?<=[.!?"\u201D)])\s+)(?=(?:Among|Seen as|Weight|Source|About|Type|Amount|Issuer|Side|Terms|Status|Why|Certainty|Doer|Organi[sz]ation|New)\s*:)/g;
+var REPORT_AHEAD3 = /(?:(?:\s*\|\s*|;\s*)(?:\d{1,2}[.)]\s+)?|\s+\d{1,2}[.)]\s+|(?<=[.!?)])\s+)(?=(?:Deed|Rumou?r|News|Bounty|Known as|Confirmed|Disputed|Debunked|Closed|Changed)\s*:)|(?:\s*\|\s*|;\s*|(?<=[.!?)])\s+)(?:\d{1,2}[.)]\s+)?(?=Spread\s*:(?!\s*to\b)[^|]*(?:\u2192|->|\bto\b))/g;
+function canon2(row) {
+  const text = row.replace(FIELD_AHEAD2, " | "), first = GROUP_FIRST.exec(text), own = first ? null : OF_GROUP.exec(text), lead = LEAD3.exec(first ? first[2] : text);
+  if (own && !new RegExp(`^(?:${REPORT})$`, "i").test(own[1]))
+    return `${own[1]}.${own[2]}: ${own[3]}`;
+  if (!lead || /^spread$/i.test(lead[1]) && !first && /^spread\s*:/i.test(text))
+    return text;
+  return `${lead[1]}: ${lead[3]}${lead[2] ? lead[2].split(",").map((part) => impactOf(part) ? ` | Seen as: ${part.trim()}` : weightOf(part) ? ` | Weight: ${part.trim()}` : "").join("") : ""}${first ? ` | ${first[1].trim()}` : ""}`;
+}
+var NONE2 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
+var HAS_NONE2 = /^[^\p{L}]*(?:unknown|none|nothing(?! changed)|nobody|no (?:reputation|fame|one|group))/iu;
+var EMPTY_LINE5 = /^["'\u201C\u201D\u2018\u2019]*(?:unknown|none|nothing(?: (?:yet|changed|new))?|no changes?|unchanged|no (?:reputation|fame|infamy)(?: yet)?|no (?:one|group) (?:knows|has heard)\b.{0,60}|nobody (?:knows|has heard)\b.{0,60}|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
+var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|who|name)$/i;
+var TEMPLATE2 = /^(?:admired, condemned, divisive or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
+var IMPACT = [
+  ["mixed", /\b(?:divisive|divided|mixed|split|both)\b/i],
+  ["negative", /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*|revil\w*|loath\w*|abhor\w*|resent\w*|mistrust\w*|untrustworthy|disrespect\w*|disapprov\w*|disgust\w*|appall\w*|dishonou?r\w*|villain\w*|monst(?:er|rous)|ang(?:er\w*|ry)|furious|unpopular|unwelcome)\b/i],
+  ["positive", /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*|loved|ador(?:ed|ing|ation)|rever(?:ed|ence)|appreciat\w*|thank(?:s|ed|ful)|cheer(?:s|ed|ing)|applau\w*|acclaim\w*|worship\w*|esteem\w*|favou?rabl[ey]|positively|popular)\b/i],
+  ["neutral", /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]
+];
+var later = (value, read) => {
+  const text = squash15(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(\S+)\s+to\s+(.+)$/i.exec(text) : null);
+  return change && read(change[2]) || text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || "";
+};
+var REASON2 = /^(\W*(?:\p{L}+ly )?(?:admired|condemned|praised|respected|feared|hated))\s*(?:[([\u2014\u2013:;]|-\s|(?:for|because|after|despite)\b)(?!.*\b(?:but|yet|though|some|others?|by|admired|condemned|divi\w*|mixed)\b).*$/iu;
+var impactOf = (value) => later(value, (part) => {
+  const text = part.replace(REASON2, "$1").replace(/\b(?:not|no longer|never|hardly|barely|isn['\u2019]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, " "), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
+  return found.includes("negative") && found.includes("positive") ? "mixed" : found[0] ?? "";
+});
+var weightOf = (value) => later(value, weightIn);
+var weightIn = (value) => /\b(?:major|big|huge|great|legendary|high)\b/i.test(value) ? "major" : /\b(?:notable|medium|moderate|significant)\b/i.test(value) ? "notable" : /\b(?:minor|small|little|low|slight)\b/i.test(value) ? "minor" : "";
+var certaintyOf = (value) => /\b(?:debunk\w*|disprov\w*|false|untrue)\b/i.test(value) ? "debunked" : /\b(?:disput\w*|contested|denied|doubt\w*)\b/i.test(value) ? "disputed" : /\b(?:unverified|unconfirmed|uncertain|rumou?r)\b/i.test(value) ? "unverified" : /\b(?:confirmed|verified|true|proven|certain)\b/i.test(value) ? "confirmed" : "";
+var sourceKind = (value) => /\b(?:rumou?r\w*|gossip\w*|hearsay|whisper\w*|unknown|unnamed|anonymous|second[- ]hand)\b/i.test(value) ? "hearsay" : /\b(?:evidence|proof|documents?|photo\w*|footage|recording)\b/i.test(value) ? "evidence" : /\b(?:official\w*|notice|decree|proclamation|regist\w+|records?|magistrate|announce\w*|herald|court|bulletin)\b/i.test(value) ? "official" : "witness";
+var channelOf = (value) => /\b(?:notice|poster|board|sign|decree|posted)\b/i.test(value) ? "notice" : /\b(?:news\w*|paper|press|bulletin|gazette)\b/i.test(value) ? "press" : /\b(?:broadcast|radio|tv|television|stream\w*|online|internet|social media|video)\b/i.test(value) ? "broadcast" : /\b(?:guild|report\w*|records?|orders?|briefing|official\w*|register)\b/i.test(value) ? "organization" : "word_of_mouth";
+var statusOf = (value) => /\b(?:paid|claimed|collected|fulfilled)\b/i.test(value) ? "paid" : /\b(?:expired?|lapsed)\b/i.test(value) ? "expired" : /\b(?:withdrawn|lifted|cleared|cancell?ed|dropped|closed|over)\b/i.test(value) ? "withdrawn" : /\bactive\b/i.test(value) ? "active" : "";
+var typeOf = (value) => /\b(?:family|partner|wife|husband|child|son|daughter|sibling|brother|sister|parent|spouse|engaged|married)\b/i.test(value) ? "family" : /\b(?:connection|friend|ally|contact|associate|patron|guest|companion)\b/i.test(value) ? "connection" : "occupation";
+var trailingReason3 = (value) => {
+  const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
+  return match && match[1] ? [squash15(match[1]), squash15(match[2])] : [squash15(value), ""];
+};
+var quotes2 = (value) => value.replace(/^["\u201C\u201D'\u2018\u2019]+(.*?)["\u201C\u201D'\u2018\u2019]+$/, "$1").replace(/\.$/, "");
+var NO_GROUP = /^(?:who|whom|that|which|as|they|he|she|it|his|her|because|since|after|when|while|but|not|soon|maybe|perhaps|possibly|probably|later|via|through|by|via|same|unchanged|(?:the )?group (?:that|who) heard|(?:the )?others?|etc)\b/i;
+var groupsOf = (value) => joinedNames(squash15(value).replace(/^(?:only|just)\s+/i, "").replace(/\s+(?:but not|except|though not|not yet)\b.*$/i, "")).map((part) => squash15(part.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s+[-\u2013\u2014]\s+(?!\p{Lu}).*$/u, "")).replace(/^(?:including|especially|mostly|mainly|now)\s+/i, "").replace(/^(?:some|most|many|several|half|a few|all)\s+of\s+(?:the\s+)?|^(?:some|most|many|several|a few)\s+/i, "").replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE2.test(part) && !isNobody(part) && !NO_GROUP.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
+function joinedNames(value) {
+  const parts = value.split(/(\s*(?:[,;\uFF0C\u3001]|->|\u2192|\s\/\s|\band\b|&|\+)\s*)/i), names = [parts[0]];
+  for (let i = 1;i < parts.length; i += 2) {
+    const next = parts[i + 1];
+    if (/^\s*(?:and|&)\s*$/i.test(parts[i]) && /\bof(?: the)? \p{Lu}[\p{L}'\u2019-]*$/u.test(names.at(-1)) && FACTION.test(names.at(-1)) && /^\p{Lu}[\p{L}'\u2019-]*$/u.test(next) && !FACTION.test(next) && !PLACE.test(next))
+      names[names.length - 1] += parts[i] + next;
+    else
+      names.push(next);
+  }
+  return names;
+}
+var CROWD = /^(?:(?:every(?:one|body)|all|those|people|onlookers?|bystanders?|witness(?:es)?|passers-?by|(?:the )?(?:crowd|audience|spectators|onlookers|bystanders|witnesses))(?:\s+(?:(?:who|that)\s+)?(?:(?:was|were|is|are|had been)\s+)?(?:present|there|here|nearby|around|watching|in the (?:scene|room)|at the scene|who (?:saw|heard) it|(?:saw|heard) it)))$/i;
+function amountOf2(value, currencies = []) {
+  const said = spelledSum(squash15(value).replace(/^(?:[+\-\u2212\u2013]\s*|(?:now |raised |increased |up |lowered |reduced |cut |down )?(?:by|to) |now )/i, "").replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15))).replace(/(\d)\s*(?:-|\u2013|\u2014|\bto\b|\bor\b)\s*\d[\d,.]*/g, "$1"), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
+  if (!match)
+    return null;
+  const sum = wealthEntries(said)[0] ?? { amount: wealthEntries(`${match[1]} coins`)[0]?.amount, currency: match[2].replace(/\s*\([^()]*\)\s*$/, "").replace(/[.,;].*$/, "") };
+  const amount = Math.abs(sum.amount);
+  return amount <= REPUTATION_LIMITS.bountyAmount ? { amount, currency: clip10(chatCurrency(sum.currency, currencies), REPUTATION_LIMITS.currency) } : null;
+}
+function chatCurrency(name, currencies) {
+  const said = words7(name).map(stem3), own = currencies.map((item) => ({ item, parts: words7(item).map(stem3) })).filter((entry) => entry.parts.length);
+  if (!said.length)
+    return name;
+  const longer = own.filter((entry) => said.every((word) => entry.parts.includes(word)));
+  return (own.find((entry) => entry.parts.join(" ") === said.join(" ")) ?? own.find((entry) => entry.parts.every((word) => said.includes(word))) ?? (longer.length === 1 ? longer[0] : null))?.item ?? name;
+}
+var GROUP_ONLY = /^\s*(?:among|groups?|audience|heard by)\s*:[^|:]*$/i;
+var unmark4 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "");
+function reportRows3(body) {
+  const rows = [];
+  let alone = "";
+  for (const raw of plainWidth(body).replace(/\r\n?/g, `
+`).split(`
+`).flatMap((text) => unmark4(text.slice(0, FAME_LIMITS.line).replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, "")).replace(REPORT_AHEAD3, (gap, at, whole) => at && !GROUP_ONLY.test(whole.slice(0, at)) ? `
+` : gap).split(`
+`)).flatMap((text) => text.split(new RegExp(`;\\s*(?=(?:${VERB_ALT5})\\s*:)`, "i")))) {
+    let row = canon2(plainRow(raw));
+    if (ALONE2.test(row)) {
+      alone = ALONE2.exec(row)[1];
+      continue;
+    }
+    if (alone && row) {
+      if (!VERB4.test(row))
+        row = `${alone}: ${row}`;
+      alone = "";
+    }
+    const pair = /^(?:[-\u2022]\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.+)$/.exec(row);
+    const goesOn = pair && rows.length && VERB4.test(rows.at(-1)) && labelOf6(pair[1]) && (!VERB4.test(row) || /^spread$/i.test(pair[1]) && !/\u2192|[-=]>|\bto\b/.test(pair[2]));
+    if (goesOn)
+      rows[rows.length - 1] += ` | ${row.replace(/^[-\u2022]\s*/, "")}`;
+    else if (row)
+      rows.push(row);
+  }
+  return rows;
+}
+function fameOps(body, dropped) {
+  const ops = [];
+  for (const row of reportRows3(body)) {
+    if (EMPTY_LINE5.test(row)) {
+      if (HAS_NONE2.test(row))
+        ops.push({ op: "checked", title: "" });
+      continue;
+    }
+    const match = VERB4.exec(row);
+    if (!match && (saysNoNews(row) || /^(?:nothing|none|no|nobody|no one)\b[^:|]*$/i.test(row))) {
+      ops.push({ op: "checked", title: "" });
+      continue;
+    }
+    if (!match) {
+      if (!TABLE_HEAD3.test(row))
+        dropped.count++;
+      continue;
+    }
+    const verb = match[2].toLowerCase(), op = VERBS6[verb], fields = {}, groups = [];
+    const parts = match[3].split("|").map(squash15);
+    let head = parts.shift() || "";
+    for (const part of parts) {
+      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash15(pair[2]) : "";
+      if (!pair && part) {
+        const short = part.split(" ").length <= 3;
+        if (op === "bounty" && !fields.amount && /^\D{0,3}\d/.test(part)) {
+          fields.amount = part;
+          fields.placed = true;
+        } else if (op === "bounty" && fields.placed && !fields.issuer)
+          fields.issuer = part;
+        else if (op === "bounty" && fields.placed && !fields.terms)
+          fields.terms = part;
+        else if (op === "profile" && !fields.type && /^(?:occupation|family|connection)$/i.test(part)) {
+          fields.type = part;
+          fields.placed = true;
+        } else if (short && !fields.impact && impactOf(part)) {
+          fields.impact = part;
+          fields.placed = true;
+        } else if (short && !fields.weight && weightOf(part)) {
+          fields.weight = part;
+          fields.placed = true;
+        } else if (!fields.about)
+          fields.about = part;
+        else
+          (fields.cells ??= []).push(part);
+        continue;
+      }
+      if (key === "impact" && op === "deed" && isNobody(value)) {
+        fields.impact = "neutral";
+        continue;
+      }
+      if (!key || !value || TEMPLATE2.test(value) || saysNoNews(value) || (isNobody(value) && !(key === "source" || key === "doer") || /^(?:n\/?a|none|-+)$/i.test(value)))
+        continue;
+      if (key === "audience")
+        groups.push(...groupsOf(value));
+      else if (key === "about" && fields.about)
+        fields.about += ` ${value}`;
+      else
+        fields[key] = value;
+    }
+    if (match[1])
+      groups.push(...groupsOf(match[1]));
+    if (NONE2.test(head) || EMPTY_LINE5.test(head)) {
+      if (["deed", "rumor", "news", "profile"].includes(op))
+        ops.push({ op: "checked", title: "" });
+      continue;
+    }
+    if (/^(?:fame|infamy)$/.test(verb)) {
+      const where = /^([+-]?\s*\d+(?:\s*points?)?)\s+(?:among|with|in|to|for|from)\s+([^()]+?)\s*(\(.+)$/i.exec(head);
+      if (where) {
+        groups.push(...groupsOf(where[2]));
+        head = `${where[1]} ${where[3]}`;
+      }
+      const less = /^[-\u2212]/.test(head), change = /^[+-]?\s*(\d+)\s*(?:points?)?\s*(?:\((.+)\)|[-\u2013\u2014:]\s*(.+))?\.?$/.exec(head);
+      if (change) {
+        head = change[2] || change[3] || fields.about || fields.why || "";
+        fields.weight ??= Number(change[1]) >= 20 ? "major" : Number(change[1]) >= 8 ? "notable" : "minor";
+      }
+      fields.impact ??= verb === "fame" !== less ? "admired" : "condemned";
+    }
+    let [title, why] = trailingReason3(head);
+    if (op === "spread") {
+      const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title), to = arrow ?? /^(.+)\s+to\s+(.+?)$/i.exec(title);
+      if (to) {
+        title = squash15(to[1]);
+        groups.push(...groupsOf(to[2]));
+      } else if (/->|\u2192/.test(why)) {
+        groups.push(...groupsOf(why.split(/->|\u2192/).at(-1)));
+        why = "";
+      }
+    } else if (["deed", "rumor", "news", "bounty", "profile"].includes(op)) {
+      const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title);
+      if (arrow) {
+        title = squash15(arrow[1]);
+        groups.push(...groupsOf(arrow[2]));
+      }
+      if (why && !fields.about) {
+        fields.about = why;
+        (fields.cells ??= []).unshift(why);
+        why = "";
+      }
+    }
+    title = clip10(quotes2(title), REPUTATION_LIMITS.title);
+    if (!title || PLACEHOLDER6.test(title) || !/\p{L}/u.test(title)) {
+      dropped.count++;
+      continue;
+    }
+    if (op === "spread" && !groups.length) {
+      dropped.count++;
+      continue;
+    }
+    if (op === "closed" && !fields.status)
+      fields.status = /^(?:closed|cleared)$/.test(verb) ? why || "withdrawn" : verb;
+    ops.push({ op, title, groups: [...new Set(groups)].slice(0, FAME_LIMITS.perLine), fields, reason: clip10(fields.why || why, FAME_LIMITS.reason) });
+  }
+  return ops;
+}
+function parseFameReply(text) {
+  const located = locateHiddenBlocks(text);
+  const found = located?.found.filter((item) => item.name === "Fame_Update");
+  if (!found?.length)
+    return null;
+  const blocks = [];
+  for (const block of found) {
+    const dropped = { count: 0 };
+    const ops = fameOps(block.body, dropped).slice(0, FAME_LIMITS.ops);
+    if (ops.length || dropped.count)
+      blocks.push({ ops, dropped: dropped.count, raw: located.source.slice(block.start, block.end) });
+  }
+  return blocks.length ? { blocks, ops: blocks.flatMap((block) => block.ops), dropped: blocks.reduce((sum, block) => sum + block.dropped, 0) } : null;
+}
+function fameReplyEntries(message, parsed, index) {
+  const seen = new Map;
+  return (parsed?.blocks || []).map((block) => {
+    const n = seen.get(block.raw) || 0;
+    seen.set(block.raw, n + 1);
+    return { key: replyKey("f", message, n ? `${block.raw}#${n}` : block.raw), index, ops: block.ops, dropped: block.dropped };
+  });
+}
+var PERSON_LINE = /^\s*(\p{Lu}[\p{L}\p{M}'\u2019 -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Known|Standing|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
+var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE)].map((match) => squash15(match[1])))];
+var hash3 = (text) => {
+  let h = 2166136261;
+  for (let i = 0;i < text.length; i++)
+    h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h.toString(36);
+};
+function freeId3(prefix, seed, taken) {
+  const base = `${prefix}_${hash3(seed)}`;
+  let id = base;
+  for (let n = 2;taken.has(id); n++)
+    id = `${base}_${n}`;
+  return id;
+}
+var SEEN_AS = { positive: "admired", negative: "condemned", mixed: "divisive", neutral: "neutral" };
+var seenAs = (impact) => SEEN_AS[impact] || "neutral";
+var money2 = (bounty) => !(bounty.amount > 0) ? "no sum named" : `${Number(bounty.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${bounty.currency}`;
+var APART3 = /(?<!\b(?:for|of|against|to|with) (?:(?:the|an?) )?)\b(?:rival|enemy|foe|opponent|adversary|nemesis|challenger|prisoner|captive|hostage|detainee|suspect|fugitive|target|victim|traitor|deserter)(?=$|\s*[,;(]|\s(?:of|to|for|in|from|against|with|by)\b)|\b(?:wanted|hunted|arrested|detained|imprisoned|accused|expelled|banished|exiled) (?:by|from|in)\b|\b(?:former|ex)\b/i;
+function organizationOf({ title, fields }) {
+  if (APART3.test(title) || APART3.test(fields.relation || ""))
+    return "";
+  const bare = (text) => clip10(quotes2(squash15(text).replace(/(?<=\S)\s*(?:[,;(]|\s\/\s).*$/, "")), REPUTATION_LIMITS.name), said = bare(fields.organization);
+  if (said)
+    return isNobody(said) || /^(?:none|no|n\/?a|unknown|not (?:known|applicable|specified|stated|named)|independent|self-employed|freelance|unaffiliated|[-\u2013\u2014]+)(?:$|\s)/i.test(said) ? "" : said;
+  const named = /\b(?:members?|associates?|agents?|servants?|followers?|acolytes?|allies|ally|soldiers?|knights?) (?:of|with|in) (.+)$/i.exec(title)?.[1] ?? "";
+  return /^(?:[Tt]he\s|\p{Lu})/u.test(named) ? bare(named) : "";
+}
+var FOES = /\b(?:enem(?:y|ies)|foes?|crim(?:e|es|inals?|inality)|outlaws?|unlawful|illegal|lawless|not (?:lawful|legal)|villain\w*|evil|hostiles?|bandits?|brigands?|gang(?:s|sters?)?|cult(?:s|ists?)?|syndicate|thie(?:f|ves)|smugglers?|assassins?|slavers?|pirates?|underworld|cartel|mafia|yakuza|mob|demons?)\b/i;
+var LAW = /(?<!\bnot )\b(?:law(?:ful\w*|men)?|legal|legitimate|official\w*|authorit(?:y|ies)|police|watch|guards?|knights?|magistrate|court|crown)\b/i;
+var HUNTERS = /\b(?:bane|slayers?|hunters?|takers?|catchers?|against|anti|stop|victims?|investigat\w*|prevention|units?|division|office|ministry)\b/i;
+function sideOf({ side = "", issuer = "" }) {
+  const foes = side.search(FOES), law = side.search(LAW);
+  if (foes >= 0 || law >= 0)
+    return law >= 0 && (foes < 0 || law < foes) ? "lawful" : "enemies";
+  if (FOES.test(issuer) && !LAW.test(issuer) && !HUNTERS.test(issuer))
+    return "enemies";
+  return side && !isNobody(side) ? "lawful" : "";
+}
+function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null, admirers = "", turns = [] } = {}) {
+  const audiences = normalizeReputationAudiences(stored?.audiences ?? []);
+  const records = normalizeReputationRecords(stored?.records ?? [], audiences).map((record) => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...record.bounty ? { bounty: { ...record.bounty } } : {}, ...record.log ? { log: [...record.log] } : {} }));
+  const view = { audiences, records, events: [], lastUpdate: null, dropped: 0 };
+  const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list);
+  const names = (Array.isArray(playerNames) ? playerNames : []).filter((item) => typeof item === "string" && item.trim());
+  const persons = (Array.isArray(people) ? people : []).filter((item) => typeof item === "string" && item.trim());
+  const present = new Set(list.map((reply) => reply?.key));
+  const tailKeys = Array.isArray(tail?.keys) ? tail.keys.filter((key) => typeof key === "string") : [];
+  const replacedAt = Number.isSafeInteger(tail?.index) && tailKeys.length && !tailKeys.some((key) => present.has(key)) ? tail.index : -1;
+  const event = (kind, at, name = "") => view.events.push({ kind, at, name });
+  const taken = new Set([...audiences.map((item) => item.id), ...records.flatMap((record) => [record.id, record.eventId])]);
+  const dated = new Map;
+  view.started = filled === true || filled === null && (records.length > 0 || audiences.length > 0) || list.some((reply) => reply && !skip.has(reply.key) && Array.isArray(reply.ops) && reply.ops.length > 0);
+  const isPerson = (name) => isPlayerName(name, names) || /^(?:you|me|myself|\{\{user\}\})$/i.test(name) || isOneOf(name, names) || isOneOf(name, persons);
+  const nameOf = (id) => audiences.find((item) => item.id === id)?.name ?? "";
+  function reach(groups, at) {
+    const ids = [];
+    const heard = audiences.filter((item) => records.some((record) => record.audienceIds.includes(item.id)));
+    for (let raw of groups) {
+      if (heard.length && /^(?:both|all|every|each)(?: (?:of )?(?:(?:the|these|those) )?(?:(?:listed|known) )?(?:groups?|of them))?$/i.test(raw) && (heard.length === 2 || !/^both/i.test(raw))) {
+        ids.push(...heard.map((item) => item.id).filter((id) => !ids.includes(id)));
+        continue;
+      }
+      if (isPerson(raw))
+        continue;
+      if (CROWD.test(raw)) {
+        const place = typeof placeAt === "function" ? clip10(placeAt(at - 1) || "", 60) : "", here = place && audiences.find((item) => {
+          const own = core2(item.name), there = core2(place);
+          return own.length && own.every((word) => there.includes(word));
+        });
+        raw = here ? here.name : place ? `People at ${place}` : "People who were there";
+      } else
+        raw = raw.replace(/^(?:every(?:one|body)|all|those)(?: (?:who|that) (?:was|were|is|are))? (?=(?:in|at|on|aboard) )/i, "People ");
+      const name = PUBLIC.test(raw) ? "The public" : clip10(raw.charAt(0).toUpperCase() + raw.slice(1), REPUTATION_LIMITS.name);
+      let audience = findGroup(audiences, name);
+      if (!audience) {
+        if (audiences.length >= REPUTATION_LIMITS.audiences) {
+          event("groups", at, name);
+          continue;
+        }
+        audience = { id: freeId3("group", fold15(name), taken), name, kind: groupKind(name), description: "" };
+        taken.add(audience.id);
+        audiences.push(audience);
+      }
+      if (!ids.includes(audience.id))
+        ids.push(audience.id);
+    }
+    return ids;
+  }
+  const note = (record, at, text, reason = "") => {
+    record.log = [...record.log ?? [], { at, text: clip10(text, 160), ...reason ? { reason } : {} }].slice(-FAME_LIMITS.log);
+  };
+  const valid = (record) => normalizeReputationRecords([record], audiences)[0] ?? null;
+  const replace = (record, next) => {
+    const checked = valid(next);
+    if (!checked)
+      return false;
+    records[records.indexOf(record)] = checked;
+    if (dated.has(record.id))
+      dated.set(checked.id, dated.get(record.id));
+    return true;
+  };
+  const deedIn = (eventId, audienceId, but = null) => records.some((record) => record !== but && record.kind === "deed" && record.eventId === eventId && record.audienceIds.includes(audienceId));
+  function sourceFor(op, kind, playerSaid) {
+    const said = op.fields.source || (kind === "bounty" ? op.fields.issuer : "") || "";
+    const told = said && playerSaid(said) ? "self" : said ? sourceKind(`${said} ${op.fields.channel || ""}`) : kind === "rumor" ? "hearsay" : "witness";
+    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip10(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : kind === "bounty" ? "Someone unnamed" : "People who were there", REPUTATION_LIMITS.name);
+    return { kind: told, name, detail: clip10([said && fold15(said) !== fold15(name) ? said : "", op.fields.channel, op.reason].filter(Boolean).join(". ") || op.fields.about || op.title, REPUTATION_LIMITS.sourceDetail), channel: channelOf(op.fields.channel || said) };
+  }
+  const saidByPlayer = (said) => {
+    const first = squash15(said).replace(/[,(;].*$/, "").replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, "$1");
+    return isPlayerName(first, names) || isOneOf(first, names) || /^(?:himself|herself|themsel(?:f|ves)|\{\{user\}\}|own (?:words|claim))$/i.test(first);
+  };
+  const onSomebodyElse = (title) => {
+    const who = /^(?:wanted(?:,? dead or alive)?\s*[:\u2013\u2014-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1] ?? persons.find((name) => fold15(name) === fold15(title));
+    return !!who && isOneOf(who, persons) && !isOneOf(who, names) && !isPlayerName(who, names);
+  };
+  function add(op, reply, at) {
+    let kind = op.op;
+    if (kind === "bounty" && onSomebodyElse(op.title)) {
+      view.dropped++;
+      return false;
+    }
+    const personal = op.groups.length > 0 && op.groups.every(isPerson);
+    if (personal)
+      return false;
+    if (!op.groups.length) {
+      const listed = findRecord(records, op.title, { least: 0.67, kinds: [kind] }) ?? (certaintyOf(op.fields.about || "") ? findRecord(records, op.title, { least: 0.67 }) : null), cells = [op.fields.about, ...op.fields.cells ?? []].filter(Boolean);
+      const group = cells.find((cell) => audiences.some((item) => isGroup2(item, cell))) ?? (op.fields.placed ? cells.find((cell) => words7(cell).length <= 6 && !/[.!?]$/.test(cell) && !/^(?:by|with|in|at|on|after|before|he|she|they|it|his|her|their|for|from|when|while|to|because|without)\b/i.test(cell)) : null);
+      const said = certaintyOf(op.fields.certainty || op.fields.about || "");
+      if (group) {
+        const rest = [...new Set(cells)].filter((cell) => cell !== group);
+        op = { ...op, groups: [group], fields: { ...op.fields, about: rest.at(-1) ?? "", ...rest.length > 1 && !op.fields.source ? { source: rest[0] } : {} } };
+      } else if (listed)
+        return ["confirmed", "disputed", "debunked"].includes(said) ? settle(listed, { ...op, op: said }, at) : change(listed, op, at);
+    }
+    const ids = reach(op.groups, at);
+    if (!ids.length) {
+      view.dropped++;
+      return false;
+    }
+    const source = sourceFor(op, kind, saidByPlayer);
+    const hidden = /\b(?:unknown|unrecogni[sz]ed|masked|alleged|no|not)\b/i.test(op.fields.doer || "");
+    if (["deed", "profile"].includes(kind) && (hidden || ["hearsay", "self"].includes(source.kind)))
+      kind = "rumor";
+    let certainty = certaintyOf(op.fields.certainty || "") || (kind === "rumor" ? "unverified" : "confirmed");
+    if (kind === "rumor" && certainty === "confirmed")
+      certainty = "unverified";
+    if (["deed", "profile"].includes(kind) && certainty !== "confirmed")
+      kind = "rumor";
+    if (kind === "news" && certainty === "confirmed" && (hidden || !["witness", "evidence", "official"].includes(source.kind)))
+      certainty = "unverified";
+    if (kind === "bounty") {
+      if (hidden)
+        certainty = "unverified";
+      else
+        source.kind = "official";
+    }
+    const impact = impactOf(op.fields.impact || "") || "neutral";
+    const side = kind === "bounty" ? sideOf(op.fields) : "", isOther = ({ bounty }) => !!side && !!bounty?.side && bounty.side !== side && fold15(bounty.issuer) !== fold15(op.fields.issuer);
+    const same = findRecord(records.filter((item) => !isOther(item)), op.title, { least: 0.67, kinds: [kind] });
+    if (same) {
+      const fresh = ids.filter((id) => !same.audienceIds.includes(id) && !(kind === "deed" && deedIn(same.eventId, id)));
+      if (kind === "bounty") {
+        if (change(same, { ...op, fields: { ...op.fields, status: op.fields.status || "active" } }, at)) {
+          if (fresh.length)
+            spread(same, fresh, at, op.reason);
+          return true;
+        }
+      }
+      if (!fresh.length)
+        return false;
+      const alike = kind === "profile" ? !op.fields.about || likeness(op.fields.about, same.profile.relation) >= 0.5 : kind !== "deed" || impact === same.impact;
+      if (alike)
+        return spread(same, fresh, at, op.reason);
+      ids.splice(0, ids.length, ...fresh);
+    }
+    if (records.length >= REPUTATION_LIMITS.records) {
+      event("full", at, op.title);
+      return false;
+    }
+    const linked = same ?? (op.fields.event ? findRecord(records, op.fields.event) : null) ?? findRecord(records, op.title, { least: 0.6 });
+    const id = freeId3("story", `${reply.key}|${kind}|${fold15(op.title)}`, taken);
+    const audienceIds = kind === "deed" && linked ? ids.filter((item) => !deedIn(linked.eventId, item)) : ids;
+    if (!audienceIds.length)
+      return false;
+    const record = {
+      id,
+      eventId: linked?.eventId ?? id,
+      kind,
+      title: op.title,
+      summary: clip10(op.fields.about || "", REPUTATION_LIMITS.summary),
+      storyDate: "",
+      audienceIds,
+      reported: true,
+      attribution: hidden ? "alleged" : "identified",
+      certainty,
+      impact,
+      significance: weightOf(op.fields.weight || "") || (kind === "bounty" ? "notable" : "minor"),
+      source,
+      by: "story",
+      at
+    };
+    if (kind === "bounty") {
+      const sum = amountOf2(op.fields.amount || "", currencies) ?? { amount: 0, currency: "" };
+      if (!sum.amount && op.fields.amount)
+        op.fields.terms = `${op.fields.terms || op.fields.about || op.title}. Reward: ${op.fields.amount}`;
+      record.bounty = {
+        amount: sum.amount,
+        currency: sum.currency || currencies[0] || "coins",
+        issuer: clip10(op.fields.issuer || source.name, REPUTATION_LIMITS.issuer),
+        jurisdiction: clip10(op.fields.jurisdiction || nameOf(audienceIds[0]), REPUTATION_LIMITS.jurisdiction),
+        terms: clip10(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms),
+        status: statusOf(op.fields.status || "") || "active",
+        ...side ? { side } : {}
+      };
+    }
+    if (kind === "profile")
+      record.profile = { type: typeOf(`${op.fields.type || ""} ${op.fields.type ? "" : `${op.fields.relation || ""} ${op.title}`}`), name: clip10(op.title, REPUTATION_LIMITS.name), relation: clip10(op.fields.relation || op.fields.about || op.title, 240), ...organizationOf(op) ? { organization: organizationOf(op) } : {} };
+    const checked = valid(record);
+    if (!checked) {
+      view.dropped++;
+      return false;
+    }
+    records.push(checked);
+    taken.add(checked.id);
+    dated.set(checked.id, reply.index);
+    event("added", at, checked.title);
+    return true;
+  }
+  function spread(record, ids, at, reason) {
+    const fresh = ids.filter((id) => !record.audienceIds.includes(id) && !(record.kind === "deed" && deedIn(record.eventId, id, record)));
+    if (!fresh.length)
+      return false;
+    record.audienceIds.push(...fresh);
+    note(record, at, `Reached ${fresh.map(nameOf).join(", ")}`, reason);
+    return true;
+  }
+  function change(record, op, at) {
+    const next = structuredClone(record), said = [];
+    const impact = op.fields.impact ? impactOf(op.fields.impact) : "", weight = op.fields.weight ? weightOf(op.fields.weight) : "";
+    if (impact && impact !== record.impact) {
+      next.impact = impact;
+      said.push(`Now ${seenAs(impact)} (was ${seenAs(record.impact)})`);
+    }
+    if (weight && weight !== record.significance) {
+      next.significance = weight;
+      said.push(`Now ${weight} (was ${record.significance})`);
+    }
+    if (op.op === "changed" && op.fields.about && squash15(op.fields.about) !== squash15(record.summary)) {
+      next.summary = clip10(op.fields.about, REPUTATION_LIMITS.summary);
+      said.push("The account changed");
+    }
+    if (record.kind === "bounty") {
+      let sum = op.fields.amount ? amountOf2(op.fields.amount, currencies) : null;
+      const step = sum && /^(?:([+\-\u2212\u2013])|(?:raised|increased|up|lowered|reduced|cut|down)\s+by\b)/i.exec(op.fields.amount);
+      if (step && (!sum.currency || fold15(sum.currency) === fold15(record.bounty.currency)))
+        sum = { ...sum, amount: Math.max(0, record.bounty.amount + (/^(?:[-\u2212\u2013]|lowered|reduced|cut|down)/i.test(step[0]) ? -sum.amount : sum.amount)) };
+      const status = op.fields.status ? statusOf(op.fields.status) : "";
+      if (sum && (sum.amount !== record.bounty.amount || sum.currency && fold15(sum.currency) !== fold15(record.bounty.currency))) {
+        next.bounty.amount = sum.amount;
+        if (sum.currency)
+          next.bounty.currency = sum.currency;
+        said.push(`${money2(next.bounty)} (was ${money2(record.bounty)})`);
+      }
+      if (status && status !== record.bounty.status) {
+        next.bounty.status = status;
+        said.push(status === "active" ? "Active again" : status === "paid" ? "Paid out" : status === "expired" ? "Expired" : "Withdrawn");
+      }
+      if (op.op === "changed" && op.fields.terms && squash15(op.fields.terms) !== squash15(record.bounty.terms)) {
+        next.bounty.terms = clip10(op.fields.terms, REPUTATION_LIMITS.terms);
+        said.push("New terms");
+      }
+    }
+    if (!said.length)
+      return false;
+    note(next, at, said.join(", "), op.reason);
+    return replace(record, next);
+  }
+  function settle(record, op, at) {
+    const next = structuredClone(record);
+    if (op.op === "confirmed") {
+      if (record.certainty === "confirmed")
+        return false;
+      next.certainty = "confirmed";
+      next.attribution = "identified";
+      if (record.kind === "bounty")
+        next.source.kind = "official";
+      else {
+        if (!["witness", "evidence", "official"].includes(next.source.kind))
+          next.source = { ...next.source, kind: op.reason ? sourceKind(op.reason) === "hearsay" ? "witness" : sourceKind(op.reason) : "witness" };
+        if (record.kind !== "news" || record.impact !== "neutral")
+          next.kind = record.impact === "neutral" || next.audienceIds.some((id) => deedIn(record.eventId, id, record)) ? "news" : "deed";
+      }
+    } else {
+      if (record.certainty === op.op)
+        return false;
+      next.certainty = op.op;
+      if (["deed", "profile"].includes(record.kind)) {
+        next.kind = "news";
+        delete next.profile;
+      }
+    }
+    note(next, at, op.op === "confirmed" ? "Confirmed" : op.op === "disputed" ? "Disputed" : "Debunked", op.reason);
+    return replace(record, next);
+  }
+  view.turns = normalizeTurns(turns);
+  let known = namesNow(records), told = filled === true || filled === null && (records.length > 0 || audiences.length > 0), now = null;
+  const fresh = new Set;
+  const isHere = (audience) => {
+    if (PUBLIC.test(audience.name))
+      return true;
+    const place = core2(typeof placeAt === "function" && placeAt(now.index) || "");
+    return namesOf(audience).some((name) => {
+      const own = core2(name.replace(/^people (?:at|in|on|of|from) /i, ""));
+      return own.length > 0 && own.every((word) => place.includes(word));
+    });
+  };
+  function noteTurn() {
+    if (!now)
+      return;
+    const said = view.turns.filter((turn) => turn.key !== now.key && present.has(turn.key));
+    const after = namesNow(records), before = told ? known : namesNow(records.filter((record) => !fresh.has(record.id))), lines = turnLines(before, after, audiences, { isHere, admirers, turns: said });
+    if (lines.length)
+      view.turns = [...view.turns.filter((turn) => turn.key !== now.key), { key: now.key, lines }];
+    known = after;
+    told = true;
+    now = null;
+  }
+  for (const reply of list) {
+    if (now && now.index !== reply?.index)
+      noteTurn();
+    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
+      continue;
+    const at = reply.index + 1;
+    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
+      view.dropped += reply.dropped;
+    if (reply.index === replacedAt) {
+      if (reply.ops.some((op) => op?.op !== "checked"))
+        event("replaced", at);
+      continue;
+    }
+    if (reply.ops.length)
+      now ??= { index: reply.index, key: reply.key };
+    let changed = false;
+    for (const op of reply.ops) {
+      if (!op || typeof op.title !== "string" || op.op === "checked")
+        continue;
+      const input = { ...op, groups: Array.isArray(op.groups) ? op.groups : [], fields: op.fields && typeof op.fields === "object" ? op.fields : {} };
+      if (["deed", "rumor", "news", "bounty", "profile"].includes(op.op)) {
+        const known = told ? 0 : records.length;
+        if (add(input, reply, at))
+          changed = true;
+        if (!told && /^(?:yes|true|now|new|just now|this reply)\b/i.test(squash15(input.fields.fresh)))
+          for (const record of records.slice(known))
+            fresh.add(record.id);
+        continue;
+      }
+      let record = findRecord(records, op.title, op.op === "closed" ? { kinds: ["bounty"] } : {});
+      if (!record) {
+        const cut = /^(.+?)(?:\s[-\u2013\u2014]\s|:\s)(.+)$/.exec(op.title);
+        record = cut && findRecord(records, cut[1], op.op === "closed" ? { kinds: ["bounty"] } : {});
+        if (record && !input.reason)
+          input.reason = cut[2];
+      }
+      if (!record && /\bbount(?:y|ies)\b/i.test(op.title)) {
+        const open = records.filter((item) => item.kind === "bounty" && item.bounty.status === "active"), rest = [...marks(op.title)].filter((word) => word !== "bounty"), about = open.filter((item) => rest.every((word) => marks(`${item.title} ${item.bounty.terms} ${item.bounty.issuer}`).has(word)));
+        record = about.length === 1 ? about[0] : null;
+      }
+      if (!record) {
+        view.dropped++;
+        event("unknown", at, op.title);
+        continue;
+      }
+      if (op.op === "spread") {
+        if (!input.groups.every(isPerson) && spread(record, reach(input.groups, at), at, input.reason))
+          changed = true;
+      } else if (op.op === "confirmed" || op.op === "disputed" || op.op === "debunked") {
+        if (settle(record, input, at))
+          changed = true;
+      } else if (change(record, input, at))
+        changed = true;
+      if (op.op === "changed" && input.groups.length) {
+        const now = records.find((item) => item.id === record.id);
+        if (now && spread(now, reach(input.groups, at), at, op.reason))
+          changed = true;
+      }
+    }
+    if (changed)
+      view.lastUpdate = at;
+  }
+  noteTurn();
+  if (typeof timeAt === "function") {
+    for (const record of records)
+      if (dated.has(record.id) && !record.storyDate)
+        record.storyDate = clip10(timeAt(dated.get(record.id)) || "", REPUTATION_LIMITS.storyDate);
+  }
+  view.records = normalizeReputationRecords(records, audiences);
+  if (view.lastUpdate === null) {
+    for (const record of view.records)
+      for (const at of [record.at, ...(record.log ?? []).map((entry) => entry.at)])
+        if (Number.isSafeInteger(at) && at > (view.lastUpdate ?? 0))
+          view.lastUpdate = at;
+  }
+  return view;
+}
+var fameValues = (view) => ({ "reputation.audiences": view.audiences.map((item) => ({ ...item })), "reputation.records": structuredClone(view.records), "reputation.filled": view.started === true, "reputation.turns": normalizeTurns(view.turns) });
+var groupView = (view, id) => reputationView({ values: { "reputation.audiences": view.audiences, "reputation.records": view.records } }, id);
+var RANK = { major: 0, notable: 1, minor: 2 };
+function recordLine(record, view) {
+  const about = clip10(record.summary, FAME_LIMITS.about), date = record.storyDate ? `, ${record.storyDate}` : "";
+  if (record.kind === "bounty")
+    return `- Bounty, ${record.bounty.status}${record.certainty === "confirmed" ? "" : `, ${record.certainty}`}: ${record.title}. ${money2(record.bounty)} from ${record.bounty.issuer}${view.audiences.some((item) => item.name === record.bounty.jurisdiction) ? "" : `, valid in ${record.bounty.jurisdiction}`}. ${clip10(record.bounty.terms, FAME_LIMITS.about)}`;
+  if (record.kind === "profile")
+    return `- Known as: ${record.profile.name}${fold15(record.profile.relation) === fold15(record.profile.name) ? "" : `. ${record.profile.relation}`}`;
+  if (record.kind === "deed")
+    return `- Deed, ${seenAs(record.impact)}, ${record.significance}: ${record.title}${about ? `. ${about}` : ""} (from ${record.source.name}${date})`;
+  return `- ${record.kind === "rumor" ? "Rumor" : "News"}, ${record.certainty}${record.attribution === "alleged" ? ", the doer is not known for sure" : ""}: ${record.title}${about ? `. ${about}` : ""} (from ${record.source.name}${date})`;
+}
+function groupBlock(view, audience, full) {
+  const here = groupView(view, audience.id);
+  const standing = [here.recognitionLabel, here.fameScore > 0 ? `fame: ${here.fameLabel}` : "", here.infamyScore > 0 ? `infamy: ${here.infamyLabel}` : ""].filter(Boolean).join("; ");
+  const head = `${audience.name} (${audience.kind}): ${standing}`;
+  if (!full)
+    return head;
+  const open = here.records.filter((record) => !(record.kind === "bounty" && record.bounty.status !== "active") && record.certainty !== "debunked");
+  const order = (record) => record.kind === "bounty" ? -1 : record.kind === "profile" ? 0.5 : RANK[record.significance] + (record.kind === "deed" ? 0 : 0.6);
+  const sorted = open.map((record, index) => ({ record, index })).sort((a, b) => order(a.record) - order(b.record) || b.index - a.index).map((item) => item.record);
+  const shown = sorted.slice(0, FAME_LIMITS.perGroup), more = sorted.length - shown.length;
+  return [head, ...shown.map((record) => recordLine(record, view)), ...more > 0 ? [`- and ${more} smaller ${more === 1 ? "thing" : "things"}`] : []].join(`
+`);
+}
+function famePrompt(view, { user = "", tracking = true, bonds = false, quests = false, abilities = false, alias = "", currencies = [], notices = false } = {}) {
+  const who = squash15(user) || "{{user}}", groups = view?.audiences ?? [];
+  const known = groups.filter((audience) => view.records.some((record) => record.audienceIds.includes(audience.id)));
+  const template = [
+    `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
+    `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
+    `Known as: role or tie | Type: occupation, family or connection${notices ? ` | Organization: one ${who} belongs to or works with, if any` : ""} | Among: every group that heard${notices ? " | Seen as: admired, condemned, divisive or neutral" : ""} | About: one sentence`,
+    `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || "coins"} | Issuer: who posted it${notices ? " | Side: lawful, or criminals and enemies" : ""} | Terms: what it asks for`
+  ];
+  const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? " (how one person feels belongs in Bonds)" : ""}. Name the lasting group, such as the villagers, not the crowd of the moment.`;
+  const never = `A Bounty is a price on ${who}, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told.`;
+  if (!known.length) {
+    if (!tracking)
+      return "";
+    if (view.started === false)
+      return [
+        "<Player_Reputation>",
+        `Nothing is written down yet about what people have heard of ${who}. In this reply, ${BLOCK_PLACEMENT}, write down what groups already know or say about ${who}, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply${notices ? ", and with | New: yes at its end when it first happened or got around in this reply" : ""}:`,
+        "<!--<Fame_Update>",
+        ...template,
+        "</Fame_Update>-->",
+        `If no group has heard of ${who} yet, write only: Unknown. ${counts} ${never} Later replies report only what is new.`,
+        "</Player_Reputation>"
+      ].join(`
+`);
+    return [
+      "<Player_Reputation>",
+      `No group has heard of ${who} yet, so strangers know nothing about ${who}. Only if something ${who} did, or something said about ${who}, gets around to a group in this reply, report it ${BLOCK_PLACEMENT}, with the lines that apply:`,
+      "<!--<Fame_Update>",
+      ...template,
+      "</Fame_Update>-->",
+      `${counts} ${never} Otherwise leave the block out.`,
+      "</Player_Reputation>"
+    ].join(`
+`);
+  }
+  const out = ["<Player_Reputation>", `What groups of people have heard about ${who}, true or not. Strangers judge ${who} by this.${alias ? ` The public knows ${who} as ${alias}.` : ""}`, ""];
+  let used = out.join(`
+`).length;
+  const ranked = known.map((audience) => ({ audience, latest: Math.max(...view.records.map((record, index) => record.audienceIds.includes(audience.id) ? index : -1)) })).sort((a, b) => b.latest - a.latest);
+  let left = 0;
+  for (const { audience } of ranked) {
+    const full = groupBlock(view, audience, true);
+    const text = used + full.length < FAME_LIMITS.prompt ? full : groupBlock(view, audience, false);
+    if (used + text.length > FAME_LIMITS.prompt + 1200) {
+      left++;
+      continue;
+    }
+    out.push(text);
+    used += text.length + 1;
+  }
+  if (left)
+    out.push(`(${left} more ${left === 1 ? "group has" : "groups have"} heard of ${who}.)`);
+  const unaware = groups.filter((audience) => !known.includes(audience));
+  if (unaware.length)
+    out.push(`Have heard nothing yet: ${unaware.map((audience) => audience.name).join(", ")}`);
+  out.push("", "Rules:", `- A group knows only what is listed under it, and someone outside every group has heard nothing. Knowing the name is not knowing the face: a stranger connects them only when ${who} is named, described or recognized.`, `- Let it show in how members of a group greet, serve, trust, warn or avoid ${who}, more the better known it is, and without reciting it. Some believe a rumor and some doubt it. An active bounty tempts those who want the money.`);
+  if (tracking)
+    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what is new in this reply. Leave the block out when nothing got around. Every reply, check: did something ${who} did, or was said to have done, reach a group, spread to another one, turn out true or false, or did a bounty change?`, "<!--<Fame_Update>", ...template, "Spread: the headline as listed -> another group (who carried it)", "Confirmed: the headline as listed (how)", "Disputed: the headline as listed (why)", "Debunked: the headline as listed (why)", "Changed: the headline as listed | Seen as: the new view | Why: what changed it", "Closed: the bounty as listed | Status: paid, withdrawn or expired", "</Fame_Update>-->", `- ${counts} Word needs someone to carry it: people who were not there hear of it in a later reply, once somebody reaches them. A Deed is known to be true and known to be ${who}'s; anything less sure is a Rumor. ${never}`, `- Report each thing once: use a listed headline and group name exactly as written, and Spread when another group hears of it.${quests ? ` A finished quest is a Deed only when a group hears of it.` : ""}${abilities ? ` An ability shown to a crowd belongs in Abilities_Update as well.` : ""}`);
+  out.push("</Player_Reputation>");
+  return out.join(`
+`);
+}
+
 // upstream/ui/reputation.js
 var tabs = new Map;
 var drafts2 = new Map;
 var subject = (state) => typeof state?.values?.["reputation.subjectName"] === "string" ? state.values["reputation.subjectName"].trim().slice(0, 80) || "{user}" : "{user}";
-var enabled4 = (state) => systemOn(state.values, "reputation");
-var tracking4 = (state) => get(state, "reputation.tracking", true) !== false;
-var list11 = (value) => Array.isArray(value) ? value : [];
+var enabled5 = (state) => systemOn(state.values, "reputation");
+var tracking5 = (state) => get(state, "reputation.tracking", true) !== false;
+var list10 = (value) => Array.isArray(value) ? value : [];
 var userName4 = (state) => {
   const name = state.host?.reputation?.user;
   return typeof name === "string" ? name.trim() : "";
 };
 var alias = (state) => subject(state) === "{user}" ? "" : subject(state);
-var fameReplies = (state) => state.nativeMode && enabled4(state) && tracking4(state) ? list11(state.host?.reputation?.replies) : [];
-var told6 = (state, replies) => state.nativeMode && enabled4(state) && tracking4(state) && Array.isArray(state.host?.reputation?.replies) ? replies : null;
+var fameReplies = (state) => state.nativeMode && enabled5(state) && tracking5(state) ? list10(state.host?.reputation?.replies) : [];
+var told6 = (state, replies) => state.nativeMode && enabled5(state) && tracking5(state) && Array.isArray(state.host?.reputation?.replies) ? replies : null;
 function fameView(state, replies = fameReplies(state)) {
   state = { ...state, values: sinceLast(state.values, "reputation", told6(state, replies)) };
   const times = state.host?.reputation?.times, places = state.host?.reputation?.places;
-  const people = [...list11(get(state, "world.cast", [])), ...list11(get(state, "bonds.people", []))].flatMap((person) => person ? namesOf(person) : []).concat(rivalNames(state.values), list11(state.host?.reputation?.people)).filter((name) => typeof name === "string");
+  const people = [...list10(get(state, "world.cast", [])), ...list10(get(state, "bonds.people", []))].flatMap((person) => person ? namesOf(person) : []).concat(rivalNames(state.values), list10(state.host?.reputation?.people)).filter((name) => typeof name === "string");
   return projectFame({ audiences: get(state, "reputation.audiences", []), records: get(state, "reputation.records", []) }, replies, {
     absorbed: get(state, "reputation.absorbed", []),
     tail: { index: get(state, "reputation.tailIndex", -1), keys: get(state, "reputation.tailKeys", []) },
@@ -20882,11 +20228,13 @@ function fameView(state, replies = fameReplies(state)) {
     people,
     currencies: getCurrencies(state),
     filled: get(state, "reputation.filled", null),
+    turns: get(state, "reputation.turns", []),
+    admirers: state.host?.reputation?.admirers || "",
     timeAt: (index) => times && typeof times === "object" && typeof times[index] === "string" ? times[index] : "",
     placeAt: (index) => typeof places?.[index] === "string" ? places[index] : ""
   });
 }
-function takenIn2(state) {
+function takenIn3(state) {
   const replies = fameReplies(state), patch = fameValues(fameView(state, replies));
   return { ...takeReplies(state.values, "reputation", told6(state, replies), (list) => fameValues(fameView(state, list)), FAME_ABSORBED_MAX), ...patch };
 }
@@ -20957,7 +20305,7 @@ var RELATIONSHIP_KNOWLEDGE = metadata6([
   { id: "unknown", label: "Unknown to your character" }
 ]);
 var own7 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var isRecord14 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord15 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var reserved5 = new Set(["__proto__", "prototype", "constructor"]);
 var choices3 = (entries) => new Set(entries.map((entry) => entry.id));
 var bonds = choices3(RELATIONSHIP_BONDS);
@@ -21010,10 +20358,10 @@ var OLD_NOTES = {
 function noteOf(item, key, max, label, strict, old, fields) {
   if (own7(item, key))
     return field4(item, key, max, label, strict);
-  const said = isRecord14(old) ? fields.map(([name, title]) => typeof old[name] === "string" && old[name].trim() ? `${title ? `${title}: ` : ""}${old[name].trim()}` : "").filter(Boolean).join(" ") : "";
+  const said = isRecord15(old) ? fields.map(([name, title]) => typeof old[name] === "string" && old[name].trim() ? `${title ? `${title}: ` : ""}${old[name].trim()}` : "").filter(Boolean).join(" ") : "";
   return said.replace(HIDDEN_ALL2, "").slice(0, max).trim();
 }
-function list12(input, key, maximum, label, noun, strict) {
+function list11(input, key, maximum, label, noun, strict) {
   const value = own7(input, key) ? input[key] : [];
   if (!Array.isArray(value)) {
     reject4(`${label} must be a list.`, strict);
@@ -21024,7 +20372,7 @@ function list12(input, key, maximum, label, noun, strict) {
   return value;
 }
 function normalizeActor(item, strict) {
-  if (!isRecord14(item))
+  if (!isRecord15(item))
     return reject4("Each person must be a record.", strict);
   const id = identifier5(item.id, "Person ID", strict);
   const name = field4(item, "name", RELATIONSHIP_LIMITS.name, "Name", strict, true);
@@ -21033,11 +20381,11 @@ function normalizeActor(item, strict) {
   const origin = own7(item, "origin") ? option3(item.origin, origins2, "Person origin", strict) : item.sourceKind === "example" ? "example" : "manual";
   if ([id, name, origin].includes(null))
     return null;
-  const seen = isRecord14(item.seen) ? { name: optionalField(item.seen, "name", RELATIONSHIP_LIMITS.name, "Known name", strict) || name, role: optionalField(item.seen, "role", RELATIONSHIP_LIMITS.role, "Known role", strict) } : null;
+  const seen = isRecord15(item.seen) ? { name: optionalField(item.seen, "name", RELATIONSHIP_LIMITS.name, "Known name", strict) || name, role: optionalField(item.seen, "role", RELATIONSHIP_LIMITS.role, "Known role", strict) } : null;
   return { id, name, role, note, origin, ...seen && (seen.name !== name || seen.role !== role) ? { seen } : {} };
 }
 function normalizeStateSnapshot(item, strict) {
-  if (!isRecord14(item))
+  if (!isRecord15(item))
     return reject4("A relationship snapshot must be a record.", strict);
   const bond = option3(item.bond, bonds, "Relationship bond", strict);
   const tone = option3(item.tone, tones, "Relationship tone", strict);
@@ -21050,7 +20398,7 @@ function sourceOf(item, label, strict) {
   return place && !source.includes(place) ? (source ? `${source} \xB7 ${place}` : place).slice(0, RELATIONSHIP_LIMITS.source).trim() : source;
 }
 function normalizeBaseline(item, strict) {
-  if (!isRecord14(item))
+  if (!isRecord15(item))
     return reject4("Each connection needs a starting relationship.", strict);
   const visibility = option3(item.visibility, visibilities2, "Who knows about it", strict);
   const storyTime = optionalField(item, "storyTime", RELATIONSHIP_LIMITS.storyTime, "Story time", strict);
@@ -21058,7 +20406,7 @@ function normalizeBaseline(item, strict) {
   return [visibility, state].includes(null) ? null : { visibility, storyTime, source, state };
 }
 function normalizeEvent2(item, strict, { knownOnly = false } = {}) {
-  if (!isRecord14(item))
+  if (!isRecord15(item))
     return reject4("Each change must be a record.", strict);
   const id = identifier5(item.id, "Change ID", strict);
   const sequence = integer(item.sequence, 1, RELATIONSHIP_LIMITS.sequence, "Change sequence", strict);
@@ -21090,14 +20438,14 @@ function normalizeEvents2(input, strict, { knownOnly = false, labelErrors = fals
     return reject4(`Keep at most ${RELATIONSHIP_LIMITS.events} changes for a tie.`, strict);
   let candidates = input;
   if (!strict) {
-    const records = input.filter(isRecord14), known = records.filter((item) => item.visibility === "known");
+    const records = input.filter(isRecord15), known = records.filter((item) => item.visibility === "known");
     const referenced = new Set(known.filter((item) => item.kind === "discovery").map((item) => Number(item.asOf)));
     const newestFirst = records.filter((item) => item.visibility === "offscreen").sort((p, q) => (Number(q.sequence) || 0) - (Number(p.sequence) || 0));
     candidates = [...known, ...newestFirst.filter((item) => referenced.has(Number(item.sequence))), ...newestFirst.filter((item) => !referenced.has(Number(item.sequence)))];
   }
   const result = [], ids = new Set, sequences = new Set;
   for (const raw of candidates) {
-    if (knownOnly && (!isRecord14(raw) || raw.visibility !== "known"))
+    if (knownOnly && (!isRecord15(raw) || raw.visibility !== "known"))
       continue;
     if (result.length >= RELATIONSHIP_LIMITS.events)
       break;
@@ -21131,7 +20479,7 @@ function normalizeEvents2(input, strict, { knownOnly = false, labelErrors = fals
   });
 }
 function normalizeConnection(item, strict, labelErrors = false) {
-  if (!isRecord14(item))
+  if (!isRecord15(item))
     return reject4("Each connection must be a record.", strict);
   const id = identifier5(item.id, "Connection ID", strict);
   if (item.aId === "")
@@ -21167,12 +20515,12 @@ function labelled3(where, run) {
   }
 }
 function normalizeData(data, strict, labelErrors) {
-  if (!isRecord14(data)) {
+  if (!isRecord15(data)) {
     reject4("NPC relationship data must be a record.", strict);
     return empty();
   }
-  const actorInput = list12(data, "actors", RELATIONSHIP_LIMITS.actors, "People", "people", strict);
-  const connectionInput = list12(data, "connections", RELATIONSHIP_LIMITS.connections, "Ties", "ties", strict);
+  const actorInput = list11(data, "actors", RELATIONSHIP_LIMITS.actors, "People", "people", strict);
+  const connectionInput = list11(data, "connections", RELATIONSHIP_LIMITS.connections, "Ties", "ties", strict);
   const actors = [], actorIds = new Set;
   for (const [index, raw] of actorInput.entries()) {
     if (actors.length >= RELATIONSHIP_LIMITS.actors)
@@ -21209,7 +20557,7 @@ function normalizeData(data, strict, labelErrors) {
     pairs.add(pair);
     connections.push(connection);
   }
-  const removed = own7(data, "removed") ? list12(data, "removed", RELATIONSHIP_LIMITS.removed, "Removed records", "removed records", strict).map((mark) => text10(mark, 240, "A removed record", strict)).filter(Boolean).slice(-RELATIONSHIP_LIMITS.removed) : [];
+  const removed = own7(data, "removed") ? list11(data, "removed", RELATIONSHIP_LIMITS.removed, "Removed records", "removed records", strict).map((mark) => text10(mark, 240, "A removed record", strict)).filter(Boolean).slice(-RELATIONSHIP_LIMITS.removed) : [];
   const result = { actors, connections, ...removed.length ? { removed } : {} };
   if (JSON.stringify(result).length > RELATIONSHIP_LIMITS.totalChars) {
     reject4("The NPC relationship journal is too large. Export a copy before removing old records.", strict);
@@ -21252,17 +20600,17 @@ function trimOversized(result) {
     result.connections.pop();
 }
 function rawData2(state) {
-  return isRecord14(state) && isRecord14(state.values) && own7(state.values, "npcRelations.data") ? state.values["npcRelations.data"] : empty();
+  return isRecord15(state) && isRecord15(state.values) && own7(state.values, "npcRelations.data") ? state.values["npcRelations.data"] : empty();
 }
 var relationshipLabel = (state) => state?.tie || RELATIONSHIP_BONDS.find((item) => item.id === state?.bond)?.label || "Connected";
 var COMMITTED = new Set(["interest", "courting", "partners", "engaged", "married"]);
-var APART3 = new Set(["separated", "former_partners"]);
+var APART4 = new Set(["separated", "former_partners"]);
 var BAD = new Set(["strained", "conflict", "distant"]);
 function changeKind(before, after) {
   if (after.bond !== before.bond) {
     if (COMMITTED.has(after.bond))
       return "commitment";
-    if (APART3.has(after.bond))
+    if (APART4.has(after.bond))
       return "separation";
     if (["friends", "close_friends", "allies"].includes(after.bond))
       return "friendship";
@@ -21321,8 +20669,8 @@ function projectedConnection(connection, knownOnly = false) {
   };
 }
 function knownView(raw) {
-  const actors = [], ids = new Set, shown = new Set((Array.isArray(raw.connections) ? raw.connections : []).filter((item) => isRecord14(item) && (item.baseline?.visibility === "known" || Array.isArray(item.events) && item.events.some((event) => event?.visibility === "known"))).flatMap((item) => [item.aId, item.bId]));
-  const candidates = Array.isArray(raw.actors) ? raw.actors.filter((item) => isRecord14(item) && shown.has(item.id)) : [];
+  const actors = [], ids = new Set, shown = new Set((Array.isArray(raw.connections) ? raw.connections : []).filter((item) => isRecord15(item) && (item.baseline?.visibility === "known" || Array.isArray(item.events) && item.events.some((event) => event?.visibility === "known"))).flatMap((item) => [item.aId, item.bId]));
+  const candidates = Array.isArray(raw.actors) ? raw.actors.filter((item) => isRecord15(item) && shown.has(item.id)) : [];
   for (const candidate of candidates) {
     if (actors.length >= RELATIONSHIP_LIMITS.actors)
       break;
@@ -21335,10 +20683,10 @@ function knownView(raw) {
   }
   const connections = [], connectionIds = new Set, pairs = new Set;
   for (const item of Array.isArray(raw.connections) ? raw.connections : []) {
-    if (!isRecord14(item) || !ids.has(item.aId) || !ids.has(item.bId) || item.aId === item.bId)
+    if (!isRecord15(item) || !ids.has(item.aId) || !ids.has(item.bId) || item.aId === item.bId)
       continue;
-    const baseline = isRecord14(item.baseline) && item.baseline.visibility === "known" ? normalizeBaseline(item.baseline, false) : null;
-    const visibleEvents = Array.isArray(item.events) ? item.events.filter((event) => isRecord14(event) && event.visibility === "known") : [];
+    const baseline = isRecord15(item.baseline) && item.baseline.visibility === "known" ? normalizeBaseline(item.baseline, false) : null;
+    const visibleEvents = Array.isArray(item.events) ? item.events.filter((event) => isRecord15(event) && event.visibility === "known") : [];
     const events = normalizeEvents2(visibleEvents, false, { knownOnly: true });
     if (!baseline && !events.length)
       continue;
@@ -21371,7 +20719,7 @@ function knownView(raw) {
 }
 function relationshipView(state, mode = "overview") {
   const raw = rawData2(state);
-  if (!isRecord14(raw))
+  if (!isRecord15(raw))
     return { mode: mode === "overview" ? "overview" : "known", actors: [], connections: [] };
   if (mode !== "overview")
     return knownView(raw);
@@ -21508,7 +20856,7 @@ tr\u1EBB (?:em|con|nh\u1ECF)|\u0111\u1EE9a (?:tr\u1EBB|b\u00E9)|c\u1EADu b\u00E9
 var CHILD_INSIDE = inside("\u5C0F\u5B66\u751F|\u5C0F\u5B78\u751F|\u4E2D\u5B66\u751F|\u4E2D\u5B78\u751F|\u521D\u4E2D\u751F|\u9AD8\u4E2D\u751F|\u9AD8\u6821\u751F|\u56FD\u4E2D\u751F|\u570B\u4E2D\u751F|\u5973\u5B66\u751F|\u5973\u5B78\u751F|\u5973\u751F\u5F92|\u5973\u5B50\u751F\u5F92|\u7537\u5B50\u751F\u5F92|\u751F\u5F92(?!\u4F1A|\u6703)|\u5B66\u7AE5|\u5C0F\u5B69|\u5B69\u5B50|\u5B69\u7AE5|\u5152\u7AE5|\u513F\u7AE5|\u5E7C\u513F|\u5E7C\u5150|\u5A74\u513F|\u5B30\u5152|\u8D64\u3061\u3083\u3093|\u8D64\u3093\u574A|\u5973\u5B69|\u7537\u5B69|\u5C11\u5973|\u5C11\u5E74|\u9752\u5C11\u5E74|\u672A\u6210\u5E74|\u5C0F\u59D1\u5A18|\u5C0F\u4E2B\u5934|\u5973\u306E\u5B50|\u7537\u306E\u5B50|\u5B50\u4F9B|\u5B50\u3069\u3082|\u3053\u3069\u3082|\u5E7C\u5973|\u30C6\u30A3\u30FC\u30F3\u30A8\u30A4\u30B8\u30E3\u30FC|(?<!\u0E2A\u0E21\u0E31\u0E22|\u0E27\u0E31\u0E22|\u0E15\u0E2D\u0E19)\u0E40\u0E14\u0E47\u0E01(?!\u0E40\u0E2A\u0E34\u0E23\u0E4C\u0E1F|\u0E1D\u0E36\u0E01|\u0E1B\u0E31\u0E4A\u0E21|\u0E2A\u0E48\u0E07|\u0E25\u0E49\u0E32\u0E07|\u0E40\u0E01\u0E47\u0E1A|\u0E23\u0E31\u0E1A|\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E17\u0E49\u0E32\u0E22)|\u0E19\u0E31\u0E01\u0E40\u0E23\u0E35\u0E22\u0E19|\u0E27\u0E31\u0E22\u0E23\u0E38\u0E48\u0E19|\u0E40\u0E22\u0E32\u0E27\u0E0A\u0E19|\u0E1C\u0E39\u0E49\u0E40\u0E22\u0E32\u0E27\u0E4C|\u0E17\u0E32\u0E23\u0E01");
 var CHILD_ALONE = [/^(?:(?:ein|das|dieses|een|het|dit|noch ein|nog een) |(?:(?:ein|das|een|het) )?(?:kleines?|junges?|jonge?) )(?:\p{L}+es? )?kind(?: von \d+)?$/iu, /^(?:(?:ett?|det|litet|lite|lille|ungt|et lite|ett litet) )+barn$/iu, /^(?:(?:ein|der|dieser|kleiner|junger|halbw\u00FCchsiger|frecher) )*junge$/iu, /^(?:un[ea]? |le |la |joven |jeune |nueva? |nouvelle )*(?:alumn[oa]|ado|gamine)$/iu, /^(?:un[oa]? |la |el |joven )*alumn[oa] (?:de|del) /iu];
 var NOT_THEM = new RegExp(`(?:${START3}(?:wie|als|comme|como|come|jak|jako|\u043A\u0430\u043A|\u044F\u043A|som|kuin|gibi|mint|ca|\u03C3\u03B1\u03BD|\u03C9\u03C2|\u092E\u093E\u0928\u094B|seperti|nh\u01B0|\u0643\u0645\u0627|\u0645\u062B\u0644|\u05DB\u05DE\u05D5)|(?<=\\p{L}[^\\p{L}]+)(?:von|vom|der|des|dem|den|mit|f\xFCr|zu|zum|zur|bei|de|du|del|della|dello|di|do|da|dos|das|para|por|pour|par|con|com|avec|au|aux|dla|od|z|ze|\u0434\u043B\u044F|\u043E\u0442|\u0441|\u0441\u043E|\u0438\u0437|\u0443|\u0432\u0456\u0434|\u0434\u043E|\u0437|\u0456\u0437|pro|s|se|van|voor|met|bij|f\xF6r|till|med|av|fr\xE5n|hos|til|for|af|fra|cu|pentru|cel|\u03B3\u03B9\u03B1|\u03BC\u03B5|\u03C4\u03BF\u03C5|\u03C4\u03B7\u03C2|\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC|untuk|dengan|dari|c\u1EE7a|cho|v\u1EDBi|\u05E9\u05DC|\u05E2\u05DD|\u05D0\u05EA|\u0645\u0639|\u0645\u0646|\u0639\u0646|\u0639\u0646\u062F)|d['\u2019](?:une? ?)?)(?: (?!(?:und|en|et|y|e|i|\u0438|\u0456|\u0442\u0430|och|og|ja|ve|\u0219i|\xE9s|\u03BA\u03B1\u03B9|dan|v\xE0|\u05D0\u05D5|\u0914\u0930|sowie|oder|lub)${END2})\\p{L}+){0,2} ?$`.normalize("NFKC"), "iu");
-var NONE4 = new RegExp(`${START3}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
+var NONE3 = new RegExp(`${START3}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
 var HERE = /^ ?(?:\u0915\u093E|\u0915\u0940|\u0915\u0947|\u0915\u094B|\u0938\u0947|anyja|apja|tan\u00E1ra|orvosa|dad\u00E1ja|nevel\u0151je|annesi|babas\u0131|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|hekimi|kitaplar\u0131|\uC5C4\uB9C8|\uC544\uBE60|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC120\uC0DD|\uAD50\uC0AC|\uBCF4\uBAA8|\uC758\uC0AC|of )/iu;
 var FORMER = words8("ehemalig\\p{L}*|fr\xFCher\\p{L}*|ex|ancien(?:ne)?|antigu[oa]|anti[gc][oa]|by\u0142[ya]|dawn[ya]|\u0431\u044B\u0432\u0448\\p{L}*|\u043A\u043E\u043B\u0438\u0448\u043D\\p{L}*|b\xFDval\xE1?|b\xFDval\xFD|voormalige?|oud|tidigare|tidligere|entinen|eski|fost[\u0103a]?|egykori|volt|\u03C0\u03C1\u03CE\u03B7\u03BD|\u0633\u0627\u0628\u0642|\u0633\u0627\u0628\u0642\u0629|\u05DC\u05E9\u05E2\u05D1\u05E8|\u092A\u0942\u0930\u094D\u0935|mantan|c\u1EF1u|\uC804|\u043E\u0434\u0438\u043D\u043E\u0447\\p{L}*");
 var ONLY = words8("einzig\\p{L}*|\xE4lteste\\p{L}*|j\xFCngste\\p{L}*|jedyn[ey]|najstarsz\\p{L}*|najm\u0142odsz\\p{L}*|\u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\\p{L}*|\u0441\u0442\u0430\u0440\u0448\\p{L}*|\u043C\u043B\u0430\u0434\u0448\\p{L}*|\u0454\u0434\u0438\u043D\\p{L}*|unique|a\xEEn\xE9e?|cadette?|jedin\xE9|nejstar\u0161\xED|enige|oudste|jongste|enda|eneste|ainoa|singur\\p{L}*|egyetlen|legid\u0151sebb|\u03BC\u03BF\u03BD\u03B1\u03B4\u03B9\u03BA\\p{L}*|tunggal|sulung|bungsu|adoptiv\\p{L}*|uneheliche?s?|nie\u015Blubne|adoptowane|\u043D\u0435\u0437\u0430\u043A\u043E\u043D\u043D\\p{L}*|\u043F\u0440\u0438\u0435\u043C\u043D\\p{L}*|\u5916\uB3D9");
@@ -21565,7 +20913,7 @@ function childIn(part) {
     const before = part.slice(0, match.index), after = part.slice(match.index + match[0].length), far = before.match(PARENTS);
     if (ONLY.test(before) && /^(?:dziecko|kind|enfant|\u0440\u0435\u0431[\u0435\u0451]\u043D\u043E\u043A|\u0434\u0438\u0442\u0438\u043D\u0430|d\u00EDt\u011B|lapsi|gyerek|gyermek|\u03C0\u03B1\u03B9\u03B4\u03AF|copil|anak)/iu.test(match[0]))
       continue;
-    if (HERE.test(after) || NOT_THEM.test(before) || NONE4.test(before) || far && !SMALL5.test(before.slice(far.index + far[0].length)))
+    if (HERE.test(after) || NOT_THEM.test(before) || NONE3.test(before) || far && !SMALL5.test(before.slice(far.index + far[0].length)))
       continue;
     if (/^\u00E7ocuk$/iu.test(match[0]) && after.trim())
       continue;
@@ -21605,7 +20953,7 @@ var clip11 = (text, max) => {
 };
 var fold16 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var upper3 = (text) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
-var list13 = (value) => Array.isArray(value) ? value : [];
+var list12 = (value) => Array.isArray(value) ? value : [];
 var relationsOn = (values) => !!values && typeof values === "object" && values["npcRelations.enabled"] !== false;
 var relationsTracking = (values) => relationsOn(values) && values["npcRelations.tracking"] !== false;
 var relationsSince = (values, replies) => sinceLast(values, "npcRelations", relationsTracking(values) ? replies : null);
@@ -21824,7 +21172,7 @@ var selfKnows = (part, names) => {
   return new RegExp(`^${SELF} (?:now |already )?(?:knows|saw|heard|witnessed|overheard)\\b`).test(said) && !DENIED3.test(said);
 };
 function playerWords(user, aliases = []) {
-  const all = [user, ...list13(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash16(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
+  const all = [user, ...list12(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash16(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
   return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
 var unmark5 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "").replace(/(^|[\s([|])_+(?=\S)/g, "$1").replace(/(\S)_+(?=[\s:.,)\]|]|$)/g, "$1");
@@ -21833,7 +21181,7 @@ function personOf(text) {
   const match = /^(.+?)\s*\(([^()]*)\)\s*$/.exec(squash16(text)) ?? /^([^()]+?)\s*\((.+)\)\s*$/.exec(squash16(text)), name = cleanName3(match ? match[1] : text), role = match ? clip11(match[2], RELATIONS_LIMITS.role) : "";
   return { name, role: NO_VALUE2.test(role) || PLACEHOLDER7.test(role) || /^(?:role|who they are)$/i.test(role) ? "" : upper3(role) };
 }
-function peopleOf(said) {
+function peopleOf2(said) {
   const sides = squash16(said).split(/\s*(?:&|\u2194)\s*/);
   if (sides.length === 2)
     said = sides.map((side) => side.replace(/^(\p{Lu}[^,()\u2013\u2014]*?)(?:,|\s+[-\u2013\u2014])\s+(?=\p{Ll})(?!(?:and|und|et|y|e|i|och|og|\u0438|\u0442\u0430|with)\s)([^()]+)$/u, "$1 ($2)")).join(" & ");
@@ -21860,12 +21208,12 @@ function peopleOf(said) {
 var SOMEBODY = /^(?:some(?:one|body|\s(?:man|woman))(?: (?:new|else))?|(?:a |an )?(?:new|another|other|unknown|unnamed|undisclosed) (?:person|one|face|man|woman|character)|who (?:they|he|she) (?:are|is))$/i;
 var namesFit = (people) => people.length > 1 && people.length < 4 && people.every(({ name }) => /\p{L}/u.test(name) && !name.includes(":") && !isNobody(name) && !SOMEBODY.test(name) && name.length <= RELATIONS_LIMITS.name && !PLACEHOLDER7.test(name) && name.split(" ").length < 7);
 var looksPair = (text) => {
-  const people = peopleOf(text);
+  const people = peopleOf2(text);
   return namesFit(people) && !tieOf2(text).tone && !isLove(bondOf(text)) && people.every(({ name }) => /^[\p{Lu}\p{Lo}]/u.test(name) && name.split(" ").length < 5);
 };
 var alone = (row) => {
   const verb = verbIn(row), parts = (verb?.rest ?? "").split("|");
-  return !!verb && VERBS7[verb.verb] !== "person" && parts.length < 4 && namesFit(peopleOf(parts[0]));
+  return !!verb && VERBS7[verb.verb] !== "person" && parts.length < 4 && namesFit(peopleOf2(parts[0]));
 };
 function rowsOf2(body) {
   const rows = [];
@@ -21876,7 +21224,7 @@ function rowsOf2(body) {
     if (!row)
       continue;
     const label = /^(\p{L}[^:|]{0,60}?)\s*:/u.exec(row), verb = verbIn(row);
-    if (rows.length && label && (labelOf7(label[1]) || /^(?:likes?|loves|dislikes?|hates?|wants?|wishes|hopes?|goals?|values?|nature|personality|character)$/i.test(label[1]) && /^(?:persons?|people|about|profile)\b/i.test(rows.at(-1))) && !(verb && namesFit(peopleOf(verb.rest.split("|")[0])) && !(labelOf7(verb.verb) === "tie" && !/[&\u2194]/u.test(verb.rest) && tieOf2(verb.rest.split("|")[0]).tone + bondOf(verb.rest.split("|")[0]))) && !EMPTY2.test(row))
+    if (rows.length && label && (labelOf7(label[1]) || /^(?:likes?|loves|dislikes?|hates?|wants?|wishes|hopes?|goals?|values?|nature|personality|character)$/i.test(label[1]) && /^(?:persons?|people|about|profile)\b/i.test(rows.at(-1))) && !(verb && namesFit(peopleOf2(verb.rest.split("|")[0])) && !(labelOf7(verb.verb) === "tie" && !/[&\u2194]/u.test(verb.rest) && tieOf2(verb.rest.split("|")[0]).tone + bondOf(verb.rest.split("|")[0]))) && !EMPTY2.test(row))
       rows[rows.length - 1] += ` | ${row}`;
     else if (rows.length && !verb && !row.includes("|") && alone(rows.at(-1)) && !EMPTY2.test(row) && !saysNoNews(row) && !looksPair(row.split(/\s*:\s*/)[0]))
       rows[rows.length - 1] += ` | ${row}`;
@@ -21907,7 +21255,7 @@ function personOp(rest) {
     if (value && !NO_VALUE2.test(value) && !PLACEHOLDER7.test(value))
       traits[traitOf(mark[2] || mark[3])] ||= clip11(value, 90);
   });
-  const pair = lead.includes("&") ? peopleOf(lead) : [], role = pair.length ? null : /^([^,()]+),\s*(.+)$/.exec(lead), all = pair.length > 1 ? pair : [personOf(role ? `${role[1]} (${role[2]})` : lead)];
+  const pair = lead.includes("&") ? peopleOf2(lead) : [], role = pair.length ? null : /^([^,()]+),\s*(.+)$/.exec(lead), all = pair.length > 1 ? pair : [personOf(role ? `${role[1]} (${role[2]})` : lead)];
   return all.filter((who) => /\p{L}/u.test(who.name) && !PLACEHOLDER7.test(who.name) && who.name.length <= RELATIONS_LIMITS.name && who.name.split(" ").length < 7 && (Object.keys(traits).length || who.role)).map((who) => ({ op: "person", a: who, traits: { ...traits } }));
 }
 var STEP_HEAD = /^(?:(new|changed?|updated?|now)\s+)?(love interests?|interest|crush|couple|dating|courting|romance|engaged|engagement|married|marriage|separated|broken up|breakup)\s*:\s*([^|]+)(.*)$/i;
@@ -21915,7 +21263,7 @@ var LIKES = /(?:^|[|:;]\s*)(?:likes?|dislikes?|wants?)\s*:/i;
 var STEP_NAMES = { engagement: "engaged", marriage: "married", romance: "dating", breakup: "broken up", crush: "crush" };
 function plainHead(row, names) {
   const step = STEP_HEAD.exec(row);
-  if (step && namesFit(peopleOf(step[3]))) {
+  if (step && namesFit(peopleOf2(step[3]))) {
     const next = squash16(step[4].split("|")[1] ?? "");
     return `${step[1] || "New"}: ${step[3].trim()} | ${isLove(bondOf(next)) ? next : STEP_NAMES[step[2].toLowerCase()] || step[2]}${isLove(bondOf(next)) ? step[4].replace(/^\s*\|[^|]*/, "") : ` ${step[4]}`}`;
   }
@@ -21951,13 +21299,13 @@ function relationOps(body, dropped, names) {
     let rest = match ? match.rest : row;
     if (match && !rest.trim())
       continue;
-    if (op === "person" || !match && LIKES.test(row) && !namesFit(peopleOf(row.split("|")[0]))) {
+    if (op === "person" || !match && LIKES.test(row) && !namesFit(peopleOf2(row.split("|")[0]))) {
       ops.push(...personOp(op === "person" ? rest : rest.replace(/^([^|:]{1,80}):\s*(?=\p{L}+:)/u, "$1 | ")));
       continue;
     }
     if (!match || !rest.split("|")[0].includes("&") || /^[^|]*:/.test(rest)) {
       const pair = /^([^:|]{3,170}?)\s*:\s*(.+)$/.exec(rest);
-      if (pair && namesFit(peopleOf(pair[1])) && !labelOf7(pair[1]))
+      if (pair && namesFit(peopleOf2(pair[1])) && !labelOf7(pair[1]))
         rest = `${pair[1]} | ${pair[2]}`;
     }
     let parts = rest.replace(/\[([^[\]|]*)\]/g, "$1").split("|").map((part) => squash16(part).replace(/^["\u201C]([^"\u201C\u201D]*)["\u201D][.]?$/, "$1"));
@@ -21967,7 +21315,7 @@ function relationOps(body, dropped, names) {
     }
     if (parts.length === 1) {
       const cut = parts[0].split(/\s+[\u2013\u2014-]\s+|\s*;\s*/);
-      if (cut.length > 1 && namesFit(peopleOf(cut[0])))
+      if (cut.length > 1 && namesFit(peopleOf2(cut[0])))
         parts = cut;
     }
     if (parts.length === 2)
@@ -21975,7 +21323,7 @@ function relationOps(body, dropped, names) {
     const headed = /^([^:]{3,40}):\s+(.+)$/.exec(parts[1] ?? "");
     if (headed && !labelOf7(headed[1]) && isLove(tieOf2(headed[1]).bond))
       parts.splice(1, 1, headed[1], headed[2]);
-    const people = peopleOf(parts.shift());
+    const people = peopleOf2(parts.shift());
     tieAmong(people, parts);
     if (people.some((person) => PLACEHOLDER7.test(person.name)))
       continue;
@@ -22145,8 +21493,8 @@ var minorName = (name) => {
   return !!note && minor(note) || KIDS.test(said) || YOUNG2.test(said) || /^(?:the|an?)\s/i.test(said) && minor(said);
 };
 function youngPeople(values, cast = values?.["world.cast"]) {
-  const members = list13(values?.["familyTree.bots"]).flatMap((bot) => list13(bot?.members)).filter((member) => member && !["user", "pet"].includes(member.kind) && typeof member.profile?.age === "string");
-  return [...new Set([...members.filter(({ name, profile: { age } }) => minor(age) || youngerThanOne(age) || minorName(name)), ...list13(cast).filter((person) => person && minorName(person.name))].map((person) => person.name).filter((name) => typeof name === "string" && name.trim()))];
+  const members = list12(values?.["familyTree.bots"]).flatMap((bot) => list12(bot?.members)).filter((member) => member && !["user", "pet"].includes(member.kind) && typeof member.profile?.age === "string");
+  return [...new Set([...members.filter(({ name, profile: { age } }) => minor(age) || youngerThanOne(age) || minorName(name)), ...list12(cast).filter((person) => person && minorName(person.name))].map((person) => person.name).filter((name) => typeof name === "string" && name.trim()))];
 }
 var KINSHIP = /['\u2019]s\s|\b(?:wife|husband|spouse|lover|mistress|fianc|betrothed|widow|mother|father|pregnant|expecting|unborn|ex-|partner|girlfriend|boyfriend|heir)/i;
 var trade = (role) => {
@@ -22155,16 +21503,16 @@ var trade = (role) => {
 };
 var plainRole = (role) => !SECRET_ROLE.test(role) && !KINSHIP.test(role);
 var SECRET_ROLE = /\b(?:secret|hidden|sp(?:y|ies)|assassin|kill|murder|traitor|impost[oe]r|undercover|disguise|agent|informant|sent (?:to|by|for)|hired|conspir|cult|in truth|actually|posing|pretend)/i;
-var namesOnly = (reply) => list13(reply?.ops).length > 0 && reply.ops.every((op) => op?.op === "named");
+var namesOnly = (reply) => list12(reply?.ops).length > 0 && reply.ops.every((op) => op?.op === "named");
 function projectRelations(stored, replies, { absorbed = [], user = "", aliases = [], met = [], partners = [], young = [], timeAt = null } = {}) {
-  const data = normalizeRelationshipData(stored && typeof stored === "object" ? stored : {}), all = list13(replies), skip = takenIn(absorbed, all);
-  const view = { data, knowledge: {}, changed: {}, seen: all.some((reply) => reply && !namesOnly(reply)) || list13(absorbed).length > 0, dropped: 0, lastUpdate: null, lastSaid: null, others: 0, lastTime: "", skipped: [] };
-  const players = [...new Set([user, ...list13(aliases)].filter((name) => typeof name === "string" && name.trim()))].slice(0, 9);
+  const data = normalizeRelationshipData(stored && typeof stored === "object" ? stored : {}), all = list12(replies), skip = takenIn(absorbed, all);
+  const view = { data, knowledge: {}, changed: {}, seen: all.some((reply) => reply && !namesOnly(reply)) || list12(absorbed).length > 0, dropped: 0, lastUpdate: null, lastSaid: null, others: 0, lastTime: "", skipped: [] };
+  const players = [...new Set([user, ...list12(aliases)].filter((name) => typeof name === "string" && name.trim()))].slice(0, 9);
   const skipped = (what, at, name) => {
     if (view.skipped.length < 40)
       view.skipped.push({ what, at, name });
   };
-  const actor = (id) => data.actors.find((item) => item.id === id), removed = () => list13(data.removed);
+  const actor = (id) => data.actors.find((item) => item.id === id), removed = () => list12(data.removed);
   const kept = data.connections.map(onlyLove).filter(Boolean);
   if (kept.length < data.connections.length || kept.some((link, n) => link !== data.connections[n])) {
     const stays = new Set(kept.flatMap((link) => [link.aId, link.bId])), left = new Set(data.connections.flatMap((link) => [link.aId, link.bId]).filter((id) => !stays.has(id)));
@@ -22404,12 +21752,12 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
         found.note = more;
     }
   }
-  const taken = new Set(list13(partners).filter((name) => typeof name === "string" && name.trim()));
+  const taken = new Set(list12(partners).filter((name) => typeof name === "string" && name.trim()));
   const youths = new Map;
   let children = null;
   function isYouth(name) {
     if (!youths.has(name)) {
-      children ??= list13(typeof young === "function" ? young() : young);
+      children ??= list12(typeof young === "function" ? young() : young);
       youths.set(name, minorName(name) || children.some((child) => {
         const { how, weak, marked } = compareNames(name, child);
         return fold16(child) === fold16(name) || !!how && !weak && !marked;
@@ -22526,9 +21874,9 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
     onlyAdults();
   }
   view.young = data.actors.filter(isYoung).map((item) => item.id);
-  const known = new Set(data.connections.filter((link) => knownRevision(link) >= 0).flatMap((link) => [link.aId, link.bId])), seen = new Set(list13(met).map(fold16));
+  const known = new Set(data.connections.filter((link) => knownRevision(link) >= 0).flatMap((link) => [link.aId, link.bId])), seen = new Set(list12(met).map(fold16));
   for (const item of data.actors)
-    view.knowledge[item.id] = seen.has(fold16(item.name)) || list13(met).some((name) => {
+    view.knowledge[item.id] = seen.has(fold16(item.name)) || list12(met).some((name) => {
       const { how, weak, marked } = compareNames(name, item.name);
       return !!how && !weak && !marked;
     }) ? "met" : known.has(item.id) ? "heard_of" : "unknown";
@@ -22553,7 +21901,7 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
   const links = overview.connections.filter((item) => item.origin !== "example" && !young(item.aId) && !young(item.bId));
   if (!links.length && !tracking)
     return "";
-  const people = new Map(overview.actors.map((item) => [item.id, item])), close = new Set(list13(near).map(fold16)), here = (id) => close.has(fold16(people.get(id)?.name));
+  const people = new Map(overview.actors.map((item) => [item.id, item])), close = new Set(list12(near).map(fold16)), here = (id) => close.has(fold16(people.get(id)?.name));
   const rank = (item) => (here(item.aId) ? 1 : 0) + (here(item.bId) ? 1 : 0);
   const order = links.map((item, n) => ({ item, n, rank: rank(item) })).sort((a, b) => b.rank - a.rank || (view.changed[b.item.id] ?? -1) - (view.changed[a.item.id] ?? -1) || b.n - a.n).map((entry) => entry.item);
   const toneName = (tone) => ({ conflict: "in conflict" })[tone] || tone, told = (state) => `${clip11(relationshipLabel(state), 60)}, ${toneName(state.tone)}`;
@@ -22585,10 +21933,10 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
   }
   if (tracking) {
     const where = `${BLOCK_PLACEMENT}`, days = ago(view.lastTime);
-    const first = !links.length && !view.seen && !list13(view.data.removed).length;
+    const first = !links.length && !view.seen && !list12(view.data.removed).length;
     const alive = links.filter((item) => item.current.bond !== "former_partners").length;
     let quiet = !first && (days !== null ? days >= RELATIONS_LIMITS.quietDays || days >= 1 && silence >= RELATIONS_LIMITS.quietReplies : silence >= RELATIONS_LIMITS.quietReplies);
-    const regular = first || quiet && alive < RELATIONS_LIMITS.pairs ? list13(typeof regulars === "function" ? regulars() : regulars).slice(0, 8).map((name) => clip11(name, 40)) : [], one = regular.length ? `one of those who keep coming back (${regular.join(", ")})` : "somebody who keeps coming back";
+    const regular = first || quiet && alive < RELATIONS_LIMITS.pairs ? list12(typeof regulars === "function" ? regulars() : regulars).slice(0, 8).map((name) => clip11(name, 40)) : [], one = regular.length ? `one of those who keep coming back (${regular.join(", ")})` : "somebody who keeps coming back";
     if (quiet && !alive && !regular.length)
       quiet = false;
     if (first)
@@ -22639,7 +21987,7 @@ function relationsHost(state) {
     } catch {
       read = null;
     }
-    fetched4 = { host: state.host, read: Array.isArray(read?.replies), replies: list13(read?.replies), aliases: list13(read?.aliases), user: typeof read?.user === "string" ? read.user.trim() : "", times: read?.times && typeof read.times === "object" ? read.times : {}, now: typeof read?.now === "string" ? read.now : "", near: list13(read?.near), partners: list13(read?.partners), young: list13(read?.young), silence: Number.isSafeInteger(read?.silence) ? read.silence : 0, regulars: typeof read?.regulars === "function" ? read.regulars : list13(read?.regulars) };
+    fetched4 = { host: state.host, read: Array.isArray(read?.replies), replies: list12(read?.replies), aliases: list12(read?.aliases), user: typeof read?.user === "string" ? read.user.trim() : "", times: read?.times && typeof read.times === "object" ? read.times : {}, now: typeof read?.now === "string" ? read.now : "", near: list12(read?.near), partners: list12(read?.partners), young: list12(read?.young), silence: Number.isSafeInteger(read?.silence) ? read.silence : 0, regulars: typeof read?.regulars === "function" ? read.regulars : list12(read?.regulars) };
     queueMicrotask(() => {
       fetched4 = null;
     });
@@ -22664,34 +22012,8 @@ function relationsTakeIn(state, met = []) {
   return { ...takeReplies(v, "npcRelations", read && relationsTracking(v) ? replies : null, (some) => ({ "npcRelations.data": relationsWith(state, some, met, partners).data }), RELATIONS_ABSORBED_MAX), ...patch };
 }
 
-// upstream/ui/rivals.js
-var drafts3 = new Map;
-var portraitUploads = new Map;
-var list14 = (value) => Array.isArray(value) ? value : [];
-var enabled5 = (state) => systemOn(state.values, "rivals");
-var tracking5 = (state) => state.values?.["rivalState.tracking"] !== false;
-var userOf = (host) => typeof host?.user === "string" ? host.user.trim() : "";
-var repliesOf = (state, host = state.host?.rivals) => state.nativeMode && enabled5(state) && tracking5(state) ? list14(host?.replies) : [];
-var known2 = (state, host) => !!state.nativeMode && enabled5(state) && tracking5(state) && Array.isArray(host?.replies);
-function projected(state, host = state.host?.rivals, replies = repliesOf(state, host)) {
-  const at = (map, index) => typeof map?.[index] === "string" ? map[index] : "";
-  return rivalsOf(familyValues(state), replies, { known: known2(state, host), user: userOf(host), timeAt: (index) => at(host?.times, index), placeAt: (index, name) => at(host?.places, `${index}|${name}`) || at(host?.places, index) });
-}
-function takenIn3(state) {
-  const host = state.host?.rivals, replies = repliesOf(state, host), patch = { "rivalState.data": projected(state, host).data };
-  return { ...takeReplies(state.values, "rivalState", known2(state, host) ? replies : null, (some) => ({ "rivalState.data": projected(state, host, some).data }), RIVALS_ABSORBED_MAX), ...patch };
-}
-var APPROACH_IDS = new Set(RIVAL_APPROACHES.map((item) => item.id));
-var EXISTING_APPROACH_IDS = new Set(RIVAL_EXISTING_APPROACHES);
-var RELATIONSHIP_IDS = new Set(RIVAL_RELATIONSHIPS.map((item) => item.id));
-var BASIS_IDS = new Set(RIVAL_BASES.map((item) => item.id));
-var existingBadge = `<span class="rv-existing-badge">${icon("link")}Existing character</span>`;
-var SOURCE_IDS = new Set(RIVAL_SOURCE_TYPES.map((item) => item.id));
-var PROPOSALS_FULL = `${RIVAL_LIMITS.proposals} proposals are waiting, the most a story can hold. Accept or decline one to add another.`;
-var ESTABLISHED_FULL = `This story already has ${RIVAL_LIMITS.established} established rivals, the most it can keep.`;
-
 // upstream/ui/npc-relationships.js
-var drafts4 = new Map;
+var drafts3 = new Map;
 var met = null;
 function peopleMet(state) {
   if (met?.state !== state) {
@@ -22720,8 +22042,8 @@ var RECORDS = {
     state.values["bodyState.tracking"] = on;
   } },
   family: { read: "family", name: "familyTree", takeIn: (state) => Object.assign(state.values, familyTakeIn(state)) },
-  reputation: { read: "reputation", name: "reputation", takeIn: (state) => Object.assign(state.values, takenIn2(state)) },
-  rivals: { read: "rivals", name: "rivalState", takeIn: (state) => Object.assign(state.values, takenIn3(state)) },
+  reputation: { read: "reputation", name: "reputation", takeIn: (state) => Object.assign(state.values, takenIn3(state)) },
+  rivals: { read: "rivals", name: "rivalState", takeIn: (state) => Object.assign(state.values, takenIn2(state)) },
   relationships: { read: "relations", name: "npcRelations", takeIn: (state) => Object.assign(state.values, relationsTakeIn(state, peopleMet(state))) },
   notebook: { read: "notebook", name: "notebook", takeIn: (state) => absorbNotebook({ state }) },
   seeds: { read: "seeds", name: "seeds", takeIn: (state) => absorb({ state }) }
@@ -23767,7 +23089,7 @@ var SEEDS_TAGS = new Set(["seeds_update", "planted_seeds"]);
 var reservedIds3 = new Set(["__proto__", "constructor", "prototype"]);
 var own8 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 var clone3 = (value) => structuredClone(value);
-var isRecord15 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord16 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var safeId5 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value) && !reservedIds3.has(value);
 function invalid4(path, expectation, strict) {
   if (strict)
@@ -23831,7 +23153,7 @@ function recordArray(value, fallback, path, strict, cleanRecord) {
   const ids = new Set;
   arrayValue(value, fallback, path, strict).forEach((item, index) => {
     const itemPath = `${path}[${index}]`;
-    if (!isRecord15(item)) {
+    if (!isRecord16(item)) {
       invalid4(itemPath, "an object", strict);
       return;
     }
@@ -23849,7 +23171,7 @@ function recordArray(value, fallback, path, strict, cleanRecord) {
   return result;
 }
 function normalizeCustomBlocks(value, strict) {
-  const taken = new Set((Array.isArray(value) ? value : []).map((block) => String(isRecord15(block) ? block.tag : "").toLowerCase()));
+  const taken = new Set((Array.isArray(value) ? value : []).map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
   return recordArray(value, [], "blockStack.custom", strict, (item, path) => {
     const id = recordId3(item, path, strict);
     const label = requiredString2(item, "label", path, strict);
@@ -23915,7 +23237,7 @@ function normalizeNotebook(value, strict) {
       if (!text)
         return null;
       const turn = own8(clue, "turn") ? scalar(clue.turn, 0, `${cluePath}.turn`, strict) : 0;
-      return { turn: Math.max(0, Math.round(turn)), text };
+      return { turn: isPlace(Math.round(turn)) ? Math.round(turn) : 0, text };
     }) : [];
     return {
       id,
@@ -23939,14 +23261,14 @@ function notebookExtras(item, path, strict) {
       invalid4(`${path}.origin`, '"story" or "author"', strict);
   }
   if (own8(item, "addedAt")) {
-    if (Number.isSafeInteger(item.addedAt) && item.addedAt >= 0)
+    if (isPlace(item.addedAt))
       extra.addedAt = item.addedAt;
     else
       invalid4(`${path}.addedAt`, "a reply number", strict);
   }
   if (own8(item, "resolved") && item.resolved !== null) {
     const resolved = item.resolved;
-    if (!isRecord15(resolved) || !NOTEBOOK_RESOLUTIONS.has(resolved.how))
+    if (!isRecord16(resolved) || !NOTEBOOK_RESOLUTIONS.has(resolved.how))
       invalid4(`${path}.resolved`, "how the truth was resolved", strict);
     else if (item.past === true) {
       extra.resolved = { how: resolved.how, note: "" };
@@ -23957,7 +23279,7 @@ function notebookExtras(item, path, strict) {
           invalid4(`${path}.resolved.note`, "text of at most 400 characters", strict);
       }
       if (own8(resolved, "at")) {
-        if (Number.isSafeInteger(resolved.at) && resolved.at >= 0)
+        if (isPlace(resolved.at))
           extra.resolved.at = resolved.at;
         else
           invalid4(`${path}.resolved.at`, "a reply number", strict);
@@ -23996,6 +23318,8 @@ function normalizeArray(value, key, strict, nativeMode) {
     return normalizeStoryApprovals(value, { strict });
   if (key === "questState.records")
     return normalizeQuests(value, { strict });
+  if (key === "reputation.turns")
+    return normalizeTurns(value, (item) => FAME_KEY.test(item));
   if (key === "reputation.audiences")
     return normalizeReputationAudiences(value, { strict });
   if (key === "world.currencies")
@@ -24047,30 +23371,30 @@ function normalizeArray(value, key, strict, nativeMode) {
   return stringArray(value, defaultValues[key], key, strict);
 }
 function validateValues(values, { strict = true, nativeMode = false } = {}) {
-  if (!isRecord15(values)) {
+  if (!isRecord16(values)) {
     invalid4("values", "an object", strict);
     return clone3(defaultValues);
   }
   const newBodyFeature = !own8(values, "bodyState.enabled");
   const newQuestFeature = !own8(values, "questState.records");
-  if (newBodyFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord15(block) && block.id === "body")) {
+  if (newBodyFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord16(block) && block.id === "body")) {
     const ids = new Set(values["blockStack.custom"].map((block) => block?.id));
     let migratedId = "custom_body";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_body_${suffix}`;
-    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord15(block) && block.id === "body" ? { ...block, id: migratedId } : block) };
+    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord16(block) && block.id === "body" ? { ...block, id: migratedId } : block) };
     if (Array.isArray(values["blockStack.order"]))
       values["blockStack.order"] = values["blockStack.order"].map((id) => id === "body" ? migratedId : id);
     if (own8(values, "blockStack.overrides.body.visibility"))
       values[`blockStack.overrides.${migratedId}.visibility`] = values["blockStack.overrides.body.visibility"];
     delete values["blockStack.overrides.body.visibility"];
   }
-  if (newQuestFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord15(block) && block.id === "quests")) {
+  if (newQuestFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord16(block) && block.id === "quests")) {
     const ids = new Set(values["blockStack.custom"].map((block) => block?.id));
     let migratedId = "custom_quests";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_quests_${suffix}`;
-    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord15(block) && block.id === "quests" ? { ...block, id: migratedId } : block) };
+    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord16(block) && block.id === "quests" ? { ...block, id: migratedId } : block) };
     if (Array.isArray(values["blockStack.order"]))
       values["blockStack.order"] = values["blockStack.order"].map((id) => id === "quests" ? migratedId : id);
     if (own8(values, "blockStack.overrides.quests.visibility"))
@@ -24081,12 +23405,12 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
   const sharedPause = !own8(values, "inventory.tracking") && values["world.tracking"] === false;
   if (newInventoryFeature && Array.isArray(values["blockStack.custom"])) {
     const custom = values["blockStack.custom"];
-    const ids = new Set(custom.map((block) => block?.id)), tags = new Set(custom.map((block) => String(isRecord15(block) ? block.tag : "").toLowerCase()));
+    const ids = new Set(custom.map((block) => block?.id)), tags = new Set(custom.map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
     let migratedId = "custom_inventory";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_inventory_${suffix}`;
     const renamed = custom.map((block) => {
-      if (!isRecord15(block))
+      if (!isRecord16(block))
         return block;
       let next = block;
       if (block.id === "inventory")
@@ -24101,7 +23425,7 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
       return next;
     });
     values = { ...values, "blockStack.custom": renamed };
-    if (custom.some((block) => isRecord15(block) && block.id === "inventory")) {
+    if (custom.some((block) => isRecord16(block) && block.id === "inventory")) {
       if (Array.isArray(values["blockStack.order"]))
         values["blockStack.order"] = values["blockStack.order"].map((id) => id === "inventory" ? migratedId : id);
       if (own8(values, "blockStack.overrides.inventory.visibility"))
@@ -24112,13 +23436,13 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
   if (!own8(values, "bonds.base") && own8(values, "blockFields.bonds"))
     values = { ...values, "bonds.base": oldStarts(values["blockFields.bonds"]) };
   if (newInventoryFeature && Array.isArray(values["blockFields.sheet"])) {
-    values = { ...values, "blockFields.sheet": values["blockFields.sheet"].filter((item) => !(isRecord15(item) && typeof item.label === "string" && (/^gold$/i.test(item.label.trim()) && item.type === "number" || /^inventory$/i.test(item.label.trim()) && item.type === "list"))) };
+    values = { ...values, "blockFields.sheet": values["blockFields.sheet"].filter((item) => !(isRecord16(item) && typeof item.label === "string" && (/^gold$/i.test(item.label.trim()) && item.type === "number" || /^inventory$/i.test(item.label.trim()) && item.type === "list"))) };
   }
   for (const [marker, reserved] of [["bonds.people", BONDS_TAGS], ["abilities.items", ABILITIES_TAGS], ["seeds.items", SEEDS_TAGS], ["questState.absorbed", QUESTS_TAGS], ["reputation.absorbed", FAME_TAGS], ["rivalState.absorbed", RIVALS_TAGS], ["familyTree.absorbed", FAMILY_TAGS], ["npcRelations.absorbed", RELATIONS_TAGS]]) {
     if (!own8(values, marker) && Array.isArray(values["blockStack.custom"])) {
-      const tags = new Set(values["blockStack.custom"].map((block) => String(isRecord15(block) ? block.tag : "").toLowerCase()));
+      const tags = new Set(values["blockStack.custom"].map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
       values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => {
-        if (!isRecord15(block) || typeof block.tag !== "string" || !reserved.has(block.tag.toLowerCase()))
+        if (!isRecord16(block) || typeof block.tag !== "string" || !reserved.has(block.tag.toLowerCase()))
           return block;
         let tag = `${block.tag}_Custom`;
         for (let n = 2;tags.has(tag.toLowerCase()); n++)
@@ -24303,7 +23627,7 @@ function freshState() {
   };
 }
 function normalizeMap(value, options, path, strict) {
-  if (!isRecord15(value)) {
+  if (!isRecord16(value)) {
     invalid4(path, "an object", strict);
     return {};
   }
@@ -24318,7 +23642,7 @@ function normalizeMap(value, options, path, strict) {
   return result;
 }
 function normalizeState(input, { strict = false, nativeMode = false } = {}) {
-  if (!isRecord15(input)) {
+  if (!isRecord16(input)) {
     invalid4("state", "an object", strict);
     return freshState();
   }
@@ -24367,7 +23691,7 @@ function freshChatState() {
     v["bodyState." + kind] = unassessedBodyRecords(kind);
   v["blockFields.sheet"] = [];
   v["world.player"] = { outfit: "", position: "", condition: "", hands: "" };
-  for (const key of ["world.cast", "world.absorbed", "world.tailKeys", "inventory.items", "inventory.wealth", "inventory.log", "bonds.people", "bonds.absorbed", "bonds.tailKeys", "abilities.items", "abilities.absorbed", "abilities.tailKeys", "seeds.items", "seeds.absorbed", "seeds.tailKeys", "bodyState.absorbed", "bodyState.tailKeys", "questState.absorbed", "questState.tailKeys", "reputation.absorbed", "reputation.tailKeys", "rivalState.absorbed", "rivalState.tailKeys", "familyTree.absorbed", "npcRelations.absorbed"])
+  for (const key of ["world.cast", "world.absorbed", "world.tailKeys", "inventory.items", "inventory.wealth", "inventory.log", "bonds.people", "bonds.absorbed", "bonds.tailKeys", "abilities.items", "abilities.absorbed", "abilities.tailKeys", "seeds.items", "seeds.absorbed", "seeds.tailKeys", "bodyState.absorbed", "bodyState.tailKeys", "questState.absorbed", "questState.tailKeys", "reputation.absorbed", "reputation.tailKeys", "reputation.turns", "rivalState.absorbed", "rivalState.tailKeys", "familyTree.absorbed", "npcRelations.absorbed"])
     v[key] = [];
   v["world.tailIndex"] = -1;
   v["world.before"] = null;
@@ -24397,6 +23721,1271 @@ function freshChatState() {
   v["reputation.filled"] = false;
   return state;
 }
+
+// upstream/native-reputation.js
+var SLOT3 = "radiance-within:reputation";
+function createFameReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [], people = new Set;
+    if (!Array.isArray(chat))
+      return { replies, people: [] };
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Fame_Update|Player_Reputation/i.test(message.mes) ? parseFameReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? fameReplyEntries(message, parsed, 0) : [], people: namesIn(message.mes) };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+      for (const name of cached.people)
+        people.add(name);
+    }
+    return { replies, people: [...people] };
+  };
+}
+var fameOn = (values) => !!values && typeof values === "object" && values["reputation.enabled"] !== false;
+var fameTracking = (values) => fameOn(values) && values["reputation.tracking"] !== false;
+var nameNotices = (values) => ({ infamy: fameTracking(values) && values["reputation.infamyNotices"] !== false, fame: fameTracking(values) && values["reputation.fameNotices"] !== false });
+var absorbedTail2 = (values) => ({ index: Number.isSafeInteger(values?.["reputation.tailIndex"]) ? values["reputation.tailIndex"] : -1, keys: Array.isArray(values?.["reputation.tailKeys"]) ? values["reputation.tailKeys"] : [] });
+var list13 = (value) => Array.isArray(value) ? value : [];
+var publicName = (values) => {
+  const name = typeof values?.["reputation.subjectName"] === "string" ? values["reputation.subjectName"].trim() : "";
+  return name && name !== "{user}" ? name.slice(0, 80) : "";
+};
+function attachReputation({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createFameReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const enabled = (scope) => fameOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  const admirers = (v) => {
+    const text = getContext().powerUserSettings?.persona_description;
+    return admirersOf(storyPronouns(v?.[PRONOUNS_KEY]), typeof text === "string" ? text : "");
+  };
+  const peopleOf = (v, found) => [...new Set([...list13(v["world.cast"]), ...list13(v["bonds.people"])].flatMap((person) => person ? namesOf(person) : []).filter((name) => typeof name === "string").concat(rivalNames(v), found))];
+  function fameOf(values, chat, skip, user) {
+    const found = read(chat, { skip }), v = sinceLast(values, "reputation", fameTracking(values) ? found.replies : null);
+    const time = storyTime(v, chat, skip, user);
+    return projectFame({ audiences: v["reputation.audiences"], records: v["reputation.records"] }, fameTracking(v) ? found.replies : [], {
+      absorbed: v["reputation.absorbed"],
+      tail: absorbedTail2(v),
+      playerNames: [user, publicName(v)],
+      people: peopleOf(v, found.people),
+      currencies: list13(v["world.currencies"]),
+      filled: typeof v["reputation.filled"] === "boolean" ? v["reputation.filled"] : null,
+      timeAt: time.timeAt,
+      placeAt: time.placeAt,
+      admirers: admirers(v),
+      turns: list13(v["reputation.turns"])
+    });
+  }
+  let kept = { from: [], turns: [] };
+  function turnsOf(v, saved, chat, user) {
+    const { replies, people } = read(chat), time = storyTime(v, chat, -1, user);
+    const from = [saved, user, admirers(v), ...people, ...replies.flatMap(({ key, ops, index, hidden }) => [key, ops, index, hidden, time.timeAt(index), time.placeAt(index)])];
+    if (from.length !== kept.from.length || from.some((item, i) => item !== kept.from[i]))
+      kept = { from, turns: fameOf(v, chat, -1, user).turns };
+    return kept.turns;
+  }
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!fameOn(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName();
+    return famePrompt(fameOf(v, chat, skip, user), { user, tracking: fameTracking(v), bonds: bondsTracked(v), quests: questsTracked(v), abilities: abilitiesTracking(v), alias: publicName(v), currencies: list13(v["world.currencies"]), notices: Object.values(nameNotices(v)).includes(true) });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT3, isOn: enabled, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, { replies, people } = read(chat), v = values(currentScope()), times = {}, places = {}, time = fameOn(v) && replies.length ? storyTime(v, chat, -1, userName()) : null;
+      if (time) {
+        for (const reply of replies)
+          if (!(reply.index in times)) {
+            times[reply.index] = time.timeAt(reply.index);
+            places[reply.index] = time.placeAt(reply.index);
+          }
+      }
+      return { replies, people, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), admirers: admirers(v), times, places };
+    },
+    turns() {
+      const scope = currentScope(), v = values(scope), on = nameNotices(v);
+      if (!on.infamy && !on.fame)
+        return null;
+      const chat = getContext().chat, places = new Map(read(chat).replies.map((reply) => [reply.key, reply.index + 1])), byReply = new Map;
+      if (places.size)
+        for (const turn of turnsOf(v, storage.getItem(scope), chat, userName())) {
+          const lines = turn.lines.filter((line) => line.good ? on.fame : on.infamy);
+          if (lines.length && places.has(turn.key))
+            byReply.set(places.get(turn.key), { ...turn, lines });
+        }
+      return byReply;
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-rivals.js
+var SLOT4 = "radiance-within:rivals";
+var RECENT = 6;
+var UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+function createRivalsReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5 || !/Rivals_Update|Current_Rivals/i.test(message.mes) && !hasNamed(message.mes))
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = parseRivalsReply(message.mes);
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? rivalsReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+function nearRivals(chat, names, skip = -1) {
+  if (!Array.isArray(chat) || !names.length)
+    return [];
+  const words = new Set(chat.filter((message, index) => index !== skip && typeof message?.mes === "string").slice(-RECENT).flatMap((message) => rivalNameWords(message.mes.replace(/<!--[\s\S]*?-->/g, " "))));
+  const joined = [...words].filter((word) => UNSPACED.test(word)).join(" ");
+  return names.filter((name) => rivalNameWords(name).some((word) => words.has(word) || UNSPACED.test(word) && joined.includes(word)));
+}
+function attachRivals({ getContext, currentScope, storage, isReleaseSelected, readFamily = () => null }) {
+  const read = createRivalsReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const enabled = (scope) => rivalsOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function promptFor(scope, type) {
+    const saved = values(scope);
+    if (!rivalsOn(saved))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), v = withFamily(saved, chat, { skip, user }), time = storyTime(v, chat, skip, user);
+    const view = rivalsView(v, rivalsOf(v, read(chat, { skip }), { user, timeAt: time.timeAt, placeAt: time.placeAt }));
+    return rivalsPrompt(view, { user, tracking: rivalsTracking(v), bonds: bondsTracked(v), fame: fameTracking(v), quests: questsTracked(v), near: nearRivals(chat, view.established.map((rival) => rival.profile.name), skip) });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT4, isOn: enabled, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), v = withFamily(values(currentScope()), chat, { user: userName() }), times = {}, places = {};
+      const names = rivalsView(v ?? {}, rivalsOf(v, replies, { user: userName() })).established.map((rival) => rival.profile.name);
+      if (replies.length) {
+        const time = storyTime(v, chat, -1, userName());
+        for (const { index } of replies)
+          if (!(index in times)) {
+            times[index] = time.timeAt(index);
+            places[index] = time.placeAt(index);
+            for (const name of names) {
+              const place = time.placeAt(index, name);
+              if (place !== places[index])
+                places[`${index}|${name}`] = place;
+            }
+          }
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places, near: nearRivals(chat, names) };
+    },
+    waiting() {
+      const scope = currentScope(), v = values(scope);
+      if (!rivalsOn(v))
+        return null;
+      const chat = getContext().chat, replies = read(chat), user = userName(), waiting = new Map;
+      if (!rivalsTracking(v) || !replies.some((reply) => reply.ops.some((op) => op.op === "new")))
+        return waiting;
+      const proposals = rivalsOf(withFamily(v, chat, { user }), replies, { user }).data.proposals.filter((item) => item.origin === "story");
+      for (const [id, at] of proposedAt(proposals, replies))
+        waiting.set(at, [...waiting.get(at) ?? [], { id, name: proposals.find((item) => item.id === id).profile.name }]);
+      return waiting;
+    },
+    answer(id, accepted) {
+      const scope = currentScope();
+      if (!enabled(scope))
+        return false;
+      try {
+        const state = normalizeState(JSON.parse(storage.getItem(scope)), { nativeMode: true });
+        answerProposal({ nativeMode: true, values: state.values, host: { rivals: this.read(), family: readFamily() } }, id, accepted);
+        storage.setItem(scope, JSON.stringify({ ...state, lastSaved: new Date().toISOString() }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-family.js
+var SLOT5 = "radiance-within:family";
+var familyReads = new WeakMap;
+function createFamilyReader() {
+  const cache = familyReads;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5 || !/Family_Update|Current_Family/i.test(message.mes) && !hasNamed(message.mes))
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = parseFamilyReply(message.mes);
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? familyReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+function personaNames(chat, user = "") {
+  const names = new Set;
+  if (Array.isArray(chat))
+    for (let index = chat.length - 1;index >= 0 && names.size < 8; index--) {
+      const message = chat[index];
+      if (message?.is_user === true && typeof message.name === "string" && message.name.trim() && message.name.trim() !== user)
+        names.add(message.name.trim().slice(0, 80));
+    }
+  return [...names];
+}
+var familyOf = (values, replies, { user = "", aliases = [], timeAt = null } = {}) => {
+  const v = familySince(values, replies);
+  return projectFamily(v?.["familyTree.bots"], v?.["familyTree.activeBotId"], familyTracking(v) ? replies : [], { absorbed: v?.["familyTree.absorbed"], user, aliases, timeAt });
+};
+var readForOthers = createFamilyReader();
+function withFamily(values, chat, { skip = -1, user = "" } = {}) {
+  if (!familyTracking(values))
+    return values;
+  const replies = readForOthers(chat, { skip });
+  return replies.length || values["familyTree.before"] ? { ...values, "familyTree.bots": familyOf(values, replies, { user, aliases: personaNames(chat, user) }).bots } : values;
+}
+function attachFamily({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createFamilyReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const enabled = (scope) => familyOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!familyOn(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), replies = read(chat, { skip }), time = replies.length ? storyTime(v, chat, skip, user) : null;
+    const view = familyOf(v, replies, { user, aliases: personaNames(chat, user), timeAt: time?.timeAt });
+    const names = view.active?.members.filter((member) => member.kind !== "user").map((member) => member.name) ?? [];
+    return familyPrompt(view, { user, tracking: familyTracking(v), near: nearRivals(chat, names, skip) });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT5, isOn: enabled, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), times = {};
+      if (replies.length) {
+        const time = storyTime(values(currentScope()), chat, -1, userName());
+        for (const { index } of replies)
+          if (!(index in times))
+            times[index] = time.timeAt(index);
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), aliases: personaNames(chat, userName()), times };
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-world-history.js
+var SETTINGS = /^(?:world\.|demo\.world\.|inventory\.tracking)/;
+var RUNS = 4;
+var NONE4 = Object.freeze([]);
+function createWorldHistory({ readWorld, readCard, stampOf }) {
+  let marks = [], updates = [], stamps = [], runs = [];
+  function follow(chat, skip) {
+    const own = chat.map(() => NONE4);
+    for (const reply of readWorld(chat, { skip })) {
+      if (own[reply.index] === NONE4)
+        own[reply.index] = [];
+      own[reply.index].push(reply);
+    }
+    const seen = chat.map((message, index) => {
+      const stamp = index === skip ? NaN : stampOf(message);
+      return {
+        reply: index !== skip && isStoryReply(message),
+        text: message?.mes,
+        hidden: !!message?.is_system,
+        persona: message?.is_user === true && typeof message.name === "string" ? message.name.trim() : "",
+        dated: Number.isFinite(stamp),
+        keys: own[index].map((entry) => entry.key).join(),
+        stamp
+      };
+    });
+    const same = (a, b) => a.reply === b.reply && a.text === b.text && a.hidden === b.hidden && a.persona === b.persona && a.dated === b.dated && a.keys === b.keys;
+    let first = 0;
+    while (first < seen.length && first < marks.length && same(seen[first], marks[first]))
+      first++;
+    if (first === seen.length && first === marks.length)
+      return;
+    marks = seen;
+    updates = own;
+    stamps = seen.map((mark) => mark.stamp);
+    for (const run of runs)
+      cut(run, first);
+  }
+  function cut(run, first) {
+    if (run.people.length <= first)
+      return;
+    run.people.length = first;
+    run.found.length = Math.min(run.found.length, first);
+    run.spans = run.spans.filter((span, at) => at === 0 || span.start < first);
+    for (const span of run.spans)
+      if (span.worlds.length > first)
+        span.worlds.length = first;
+    const span = run.spans.at(-1);
+    span.open = span.open.filter((reply) => reply.index < first);
+  }
+  function runOf(values, user) {
+    const key = JSON.stringify([user, Object.entries(values).filter(([name]) => SETTINGS.test(name))]);
+    let run = runs.find((item) => item.key === key);
+    if (!run) {
+      run = { key, user, values, levels: worldsBefore(values["world.before"]), people: [], found: [], spans: [] };
+      run.spans.push(spanOf(run, 0, { before: run.levels.at(-1) ?? null, names: [], skip: new Set(Array.isArray(values["world.absorbed"]) ? values["world.absorbed"] : []) }));
+    }
+    runs = [run, ...runs.filter((item) => item !== run)].slice(0, RUNS);
+    return run;
+  }
+  function spanOf(run, start, { before, names, skip }) {
+    const span = { start, before, names, skip, open: [], worlds: [], first: null };
+    span.first = project(run, span, storedWorld(before ? before.values : run.values), NONE4, { partWay: true });
+    return span;
+  }
+  function project(run, span, from, replies, more) {
+    const v = run.values, savedAt = Number.isSafeInteger(v["world.savedAt"]) ? v["world.savedAt"] : -1;
+    return projectWorld(from, replies, {
+      playerNames: [run.user, ...span.names],
+      currencies: v["world.currencies"],
+      off: v["world.off"],
+      savedAt,
+      savedCard: Array.isArray(v["world.savedCard"]) ? v["world.savedCard"] : null,
+      from: span.before ? span.before.index : null,
+      running: { runs: false, savedStamp: v["world.savedStamp"], savedAt: v["world.savedAt"], stamps },
+      ...more
+    });
+  }
+  const worldBefore = (span, index) => index > 0 ? span.worlds[index - 1] : span.first;
+  const counted = (run, span, index) => trackedReplies(run.values, updates[index]).filter((reply) => reply.part === "world" && !span.skip.has(reply.key));
+  function fill(run, span, from, to) {
+    for (let index = from;index <= to; index++) {
+      const replies = counted(run, span, index), before = worldBefore(span, index);
+      span.worlds[index] = replies.length ? project(run, span, null, replies, { resume: before, partWay: true }) : before;
+    }
+  }
+  const openUpTo = (run, span, index) => updates.slice(0, index + 1).flatMap((list) => trackedReplies(run.values, list)).filter((reply) => !span.skip.has(reply.key));
+  function step(run, index) {
+    const old = run.spans.at(-1), { persona } = marks[index], recent = run.people[index - 1] ?? NONE4;
+    const people = persona && persona !== run.user ? [persona.slice(0, 80), ...recent.filter((name) => name !== persona.slice(0, 80))] : recent;
+    const names = people.slice(0, 8).sort(), renamed = names.join(`
+`) !== old.names.join(`
+`);
+    const known = old.before ? run.levels.slice(0, run.levels.indexOf(old.before) + 1).findIndex((level) => updates[index].some((reply) => level.keys.includes(reply.key))) : -1, back = known >= 0;
+    const own = trackedReplies(run.values, updates[index]), taken = own.filter((reply) => old.skip.has(reply.key));
+    let skip = old.skip, redo = renamed || back ? 0 : index;
+    if (taken.length && old.open.some((reply) => reply.hidden || taken.some((other) => other.part === reply.part))) {
+      const list = updates.slice(0, index + 1).flatMap((replies) => trackedReplies(run.values, replies)), held = heldUpdates(run.values["world.absorbed"], list), changed = list.find((reply) => held.has(reply.key) !== old.skip.has(reply.key));
+      if (changed) {
+        skip = held;
+        redo = Math.min(redo, changed.index);
+      }
+    }
+    if (!renamed && !back && skip === old.skip) {
+      old.open.push(...own.filter((reply) => !skip.has(reply.key)));
+      fill(run, old, index, index);
+      return people;
+    }
+    const next = !renamed && !back ? { ...old, start: index, skip } : spanOf(run, index, { before: back ? run.levels[known - 1] ?? null : old.before, names, skip });
+    next.worlds = redo ? old.worlds.slice(0, redo) : [];
+    next.open = openUpTo(run, next, index);
+    run.spans.push(next);
+    fill(run, next, redo, index);
+    return people;
+  }
+  return function past(values, chat, { skip = -1, user = "" } = {}) {
+    follow(chat, skip);
+    let run = runOf(values, user), seen = marks;
+    const again = () => {
+      if (marks !== seen) {
+        follow(chat, skip);
+        run = runOf(values, user);
+        seen = marks;
+      }
+    };
+    function at(index, whole) {
+      again();
+      for (let next = run.people.length;next <= index; next++)
+        run.people[next] = step(run, next);
+      const span = run.spans.findLast((item) => item.start <= index) ?? run.spans[0];
+      const card = readCard(chat.slice(0, index + 1), run.values["world.card"], { skip }).filter((entry) => entry.feeds);
+      const from = card.length ? Math.min(...card.map((entry) => entry.index)) : index;
+      let view = worldBefore(span, from + 1);
+      if (whole || card.length)
+        view = project(run, span, null, updates.slice(from + 1, index + 1).flatMap((list, offset) => counted(run, span, from + 1 + offset)), { resume: view, card, latest: index + 1, partWay: !whole });
+      const clock = storyClock(view, { runs: false });
+      return { ...view, scene: { ...view.scene, date: clock.date, clock: clock.clock } };
+    }
+    return {
+      scene(index) {
+        again();
+        if (index >= 0 && run.found[index] && run.people.length > index)
+          return run.found[index];
+        const view = at(index, false);
+        if (index >= 0)
+          run.found[index] = view;
+        return view;
+      },
+      view: (index) => at(index, true)
+    };
+  };
+}
+
+// upstream/native-world.js
+var SLOT6 = "radiance-within:world-state";
+var worldReads = new WeakMap;
+function createWorldReader() {
+  const cache = worldReads;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    let heard = [];
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /World_Update|World_State|Inventory_Update|Current_Inventory|<Scene>/i.test(message.mes) ? parseWorldReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? worldReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      const world = cached.entries.find((entry) => entry.part === "world");
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...entry === world && heard.length ? { heard } : {}, ...hiddenMark(message) });
+      if (world)
+        heard = [];
+      else
+        heard = [...heard.slice(-15), { at: index + 1, ...cached.heard ??= heardReply(message) }];
+    }
+    return replies;
+  };
+}
+var isReply = (message) => isStoryReply(message) && typeof message.mes === "string" && message.mes.length <= 1e5;
+var CARD_LOOKBACK = 60;
+var HAS_CLOCK = /\b\d{1,2}[:.]\d{2}\b/;
+function backfillWanted(item, value) {
+  if (!item.feeds || item.show === false)
+    return 0;
+  if (item.feeds === "present")
+    return 2;
+  if ((item.feeds === "time" || item.feeds === "clock") && !HAS_CLOCK.test(value))
+    return 1;
+  return 0;
+}
+var cardReads = new WeakMap;
+function createCardReader() {
+  const cache = cardReads;
+  return function read(chat, items, { skip = -1 } = {}) {
+    const listed = normalizeCard(items);
+    if (!Array.isArray(chat) || !listed.length)
+      return [];
+    const signature = listed.map((item) => (item.path ? "\u2192" : "") + item.label).join(`
+`);
+    const wants = listed.map((item, order) => ({ item, order, found: [], more: 0, done: false }));
+    for (let index = chat.length - 1, seen = 0;index >= 0 && seen < CARD_LOOKBACK && wants.some((want) => !want.done); index--) {
+      const message = chat[index];
+      if (index === skip || !isReply(message))
+        continue;
+      seen++;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.signature !== signature) {
+        cached = { text: message.mes, signature, values: readStatusValues(message.mes, listed) };
+        cache.set(message, cached);
+      }
+      for (const want of wants) {
+        if (want.done)
+          continue;
+        const reading = cached.values.find((entry) => entry.label === want.item.label && entry.path === (want.item.path === true));
+        if (!reading)
+          continue;
+        if (!want.found.length) {
+          want.found.push({ value: reading.value, index });
+          want.more = backfillWanted(want.item, reading.value);
+        } else {
+          const ok = want.item.feeds === "present" ? reading.value !== want.found.at(-1).value : HAS_CLOCK.test(reading.value);
+          if (!ok)
+            continue;
+          want.found.push({ value: reading.value, index, backfill: true });
+          want.more--;
+        }
+        if (want.more <= 0)
+          want.done = true;
+      }
+    }
+    const result = [];
+    for (const { item, found } of wants) {
+      for (const reading of found) {
+        const base = { label: item.label, path: item.path === true, index: reading.index, sig: cardSignature({ label: item.label, path: item.path === true, value: reading.value }), ...reading.backfill ? { backfill: true } : {} };
+        if (item.feeds && item.show !== false)
+          result.push({ feeds: item.feeds, value: cardValue(item, reading.value), ...base });
+        else if (!reading.backfill)
+          result.push({ feeds: "", value: reading.value, ...base });
+      }
+    }
+    return result;
+  };
+}
+function findCardStatus(chat, { lookback = 5 } = {}) {
+  if (!Array.isArray(chat))
+    return null;
+  for (let index = chat.length - 1, seen = 0;index >= 0 && seen < lookback; index--) {
+    if (!isReply(chat[index]))
+      continue;
+    seen++;
+    const found = findStatusBlock(chat[index].mes);
+    if (found)
+      return { index, ...found };
+  }
+  return null;
+}
+var firstSeen = new WeakMap;
+function stableStamp(message) {
+  const text = typeof message?.mes === "string" ? message.mes : "", known = firstSeen.get(message);
+  if (known && known.sent === message.send_date && known.swipe === message.swipe_id && known.text === text)
+    return known.stamp;
+  const stamp = messageStamp(message);
+  if (!message || typeof message !== "object" || !Number.isFinite(stamp))
+    return stamp;
+  if (known && known.swipe === message.swipe_id && known.stamp <= stamp && text.startsWith(known.text))
+    return known.stamp;
+  firstSeen.set(message, { swipe: message.swipe_id, text, stamp, sent: message.send_date });
+  return stamp;
+}
+var messageStamps = (chat, skip = -1) => Array.isArray(chat) ? chat.map((message, index) => index === skip ? NaN : stableStamp(message)) : [];
+function worldProjection(values, chat, { skip = -1, user = "", readWorld, readCard, now = Date.now() } = {}) {
+  const v = values && typeof values === "object" ? values : {};
+  const latest = Array.isArray(chat) ? chat.length : 0;
+  const card = readCard ? readCard(chat, v["world.card"], { skip }) : [];
+  const running = { runs: false, savedStamp: v["world.savedStamp"], savedAt: v["world.savedAt"], stamps: messageStamps(chat, skip) };
+  const replies = readWorld(chat, { skip }), { stored, from } = startingWorld(v, replies);
+  const view = projectWorld(stored, trackedReplies(v, replies), {
+    from,
+    absorbed: v["world.absorbed"],
+    playerNames: [user, ...personaNames(chat, user)],
+    currencies: v["world.currencies"],
+    tail: absorbedTail3(v),
+    latest,
+    off: v["world.off"],
+    card: card.filter((entry) => entry.feeds),
+    savedAt: Number.isSafeInteger(v["world.savedAt"]) ? v["world.savedAt"] : -1,
+    savedCard: Array.isArray(v["world.savedCard"]) ? v["world.savedCard"] : null,
+    running
+  });
+  const clock = storyClock(view, { ...running, now });
+  view.told = { date: view.scene.date, clock: view.scene.clock };
+  view.scene = { ...view.scene, date: clock.date, clock: clock.clock };
+  view.clock = clock;
+  return view;
+}
+var worldPast = createWorldHistory({ readWorld: createWorldReader(), readCard: createCardReader(), stampOf: stableStamp });
+function trackedParts(values) {
+  if (!values || typeof values !== "object")
+    return { world: false, inventory: false };
+  const order = Array.isArray(values["blockStack.order"]) ? values["blockStack.order"] : [];
+  const inventory = order.includes("inventory") || !Object.hasOwn(values, "inventory.items") && order.includes("world");
+  return { world: partTracked(values, "world") && order.includes("world"), inventory: partTracked(values, "inventory") && inventory };
+}
+var absorbedTail3 = (values) => ({ index: Number.isSafeInteger(values?.["world.tailIndex"]) ? values["world.tailIndex"] : -1, keys: Array.isArray(values?.["world.tailKeys"]) ? values["world.tailKeys"] : [] });
+function attachWorld({ getContext, currentScope, storage, isReleaseSelected, known = () => [] }) {
+  const read = createWorldReader(), readCard = createCardReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const tracking = (scope) => {
+    const parts = trackedParts(values(scope));
+    return parts.world || parts.inventory;
+  };
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  const others = () => {
+    try {
+      return known() ?? [];
+    } catch {
+      return [];
+    }
+  };
+  function promptFor(scope, type) {
+    const v = values(scope);
+    const parts = trackedParts(v);
+    if (!parts.world && !parts.inventory)
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName();
+    const view = worldProjection(v, chat, { skip, user, readWorld: read, readCard });
+    return worldPrompt(view, { user, ...parts, off: v["world.off"], card: v["world.card"], cardTitle: v["world.cardTitle"], clockRunning: view.clock.running, clockRuns: false, known: others(), body: systemOn(v, "body"), quests: systemOn(v, "quests") });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT6, isOn: tracking, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, v = values(currentScope()) || {};
+      return {
+        replies: read(chat),
+        latest: Array.isArray(chat) ? chat.length : 0,
+        user: userName(),
+        aliases: personaNames(chat, userName()),
+        stamps: messageStamps(chat).map((ms) => Number.isFinite(ms) ? ms : 0),
+        card: readCard(chat, v["world.card"]),
+        status: findCardStatus(chat)
+      };
+    },
+    view() {
+      const scope = currentScope(), v = values(scope);
+      if (!scope || !v)
+        return null;
+      const parts = trackedParts(v), chat = getContext().chat, user = userName(), off = Array.isArray(v["world.off"]) ? v["world.off"] : [];
+      const view = worldProjection(v, chat, { user, readWorld: read, readCard });
+      const last = latestReply(chat);
+      const changes = last >= 0 ? worldChanges(worldProjection(v, chat, { skip: last, user, readWorld: read, readCard }), view, { at: last + 1, off, world: parts.world, inventory: parts.inventory }) : null;
+      return { tracking: parts.world || parts.inventory, parts, off, currencies: Array.isArray(v["world.currencies"]) ? v["world.currencies"] : [], user, view, changes };
+    },
+    at(index) {
+      const scope = currentScope(), v = values(scope), chat = getContext().chat;
+      if (!scope || !v || !Array.isArray(chat))
+        return null;
+      const parts = trackedParts(v), off = Array.isArray(v["world.off"]) ? v["world.off"] : [], facts = { tracking: parts.world || parts.inventory, parts, off };
+      if (!parts.world)
+        return facts;
+      const replies = read(chat), taken = new Set(Array.isArray(v["world.absorbed"]) ? v["world.absorbed"] : []), undone = new Set(worldsBefore(v["world.before"]).flatMap((level) => level.keys));
+      const saved = taken.size ? Math.max(-1, ...replies.filter((reply) => taken.has(reply.key)).map((reply) => reply.index)) : -1;
+      const kept = replies.every((reply) => reply.index <= index || reply.index > saved || undone.has(reply.key));
+      const start = kept ? v : { ...v, ...worldValues(storedWorld({})), "world.absorbed": [], "world.before": null, "world.tailIndex": -1, "world.tailKeys": [], "world.savedAt": -1, "world.savedCard": null };
+      const view = worldPast(start, chat, { user: userName() }).view(index);
+      return kept || view.cast.length ? { ...facts, view } : { ...facts, off: [...off, "cast"], view };
+    },
+    met() {
+      const v = values(currentScope());
+      if (!trackedParts(v).world || Array.isArray(v["world.off"]) && v["world.off"].includes("cast"))
+        return Infinity;
+      if (storedWorld(v).cast.length || normalizeCard(v["world.card"]).some((item) => item.feeds === "present" && item.show !== false))
+        return 0;
+      const chat = getContext().chat, own = [userName(), ...personaNames(chat, userName())];
+      return read(chat).find((reply) => reply.part === "world" && reply.ops.some((op) => op.op === "set" && op.who && !isPlayerName(op.who, own)))?.index ?? Infinity;
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-story-time.js
+function storyTime(v, chat, skip, user) {
+  const readWorld = createWorldReader();
+  const updates = readWorld(chat, { skip });
+  if (!trackedParts(v).world || !Array.isArray(chat)) {
+    const taken = v?.["systems.left"]?.includes?.("world") ? new Set(v["world.absorbed"] ?? []) : null;
+    const kept = taken ? updates.filter((update) => taken.has(update.key)) : updates;
+    const last = kept.reduce((at, update) => Math.max(at, update.index), -1), timeAt = storyTimeline(kept);
+    return { now: "", timeAt: (index) => index <= last ? timeAt(index) : "", placeAt: () => "", castAt: () => [] };
+  }
+  const savedAt = Number.isSafeInteger(v?.["world.savedAt"]) ? v["world.savedAt"] : -1;
+  const past = (values) => {
+    let made = null;
+    return (index) => (made ??= worldPast(values(), chat, { skip, user })).scene(index);
+  };
+  const story = past(() => ({ ...v, "world.absorbed": [], "world.before": null, "world.tailIndex": -1, "world.tailKeys": [], "world.savedAt": -1, "world.savedCard": null, "world.savedStamp": 0, "demo.world.date": "", "demo.world.clock": "" })), saved = past(() => v);
+  let timeline = null;
+  const fallback = (index) => (timeline ??= storyTimeline(updates))(index);
+  const read = ({ scene, cast }) => ({ time: sceneTime(scene), place: typeof scene.location === "string" ? scene.location.trim() : "", cast: cast.filter((person) => person.present).map((person) => person.name) });
+  const at = (index) => {
+    if (!Number.isSafeInteger(index) || index < 0 || index >= chat.length || !chat[index])
+      return { time: fallback(index), place: "", cast: [] };
+    const found = read((index < savedAt ? story : saved)(index));
+    return { ...found, time: found.time || fallback(index) };
+  };
+  const isIn = (scene, name) => scene.cast.some((person) => findRivalByName([{ profile: { name } }], person));
+  const placeAt = (index, name = "") => {
+    const here = at(index), before = name && index > 0 && !isIn(here, name) ? at(index - 1) : null;
+    return before && isIn(before, name) && before.place || here.place;
+  };
+  return { get now() {
+    return read(saved(chat.length - 1)).time;
+  }, timeAt: (index) => at(index).time, placeAt, castAt: (index) => at(index).cast };
+}
+
+// upstream/native-abilities.js
+var SLOT7 = "radiance-within:abilities";
+function createAbilitiesReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Abilities_Update|Player_Abilities/i.test(message.mes) || hasNamed(message.mes) ? parseAbilitiesReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? abilitiesReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+var abilitiesOn = (values) => !!values && typeof values === "object" && values["abilities.enabled"] !== false;
+var abilitiesTracking = (values) => abilitiesOn(values) && values["abilities.tracking"] !== false;
+var absorbedTail4 = (values) => ({ index: Number.isSafeInteger(values?.["abilities.tailIndex"]) ? values["abilities.tailIndex"] : -1, keys: Array.isArray(values?.["abilities.tailKeys"]) ? values["abilities.tailKeys"] : [] });
+function attachAbilities({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createAbilitiesReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const enabled = (scope) => abilitiesOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  const abilitiesOf = (values, chat, skip, user) => {
+    const told = abilitiesTracking(values) ? read(chat, { skip }) : null, v = sinceLast(values, "abilities", told);
+    return projectAbilities(v["abilities.items"] ?? [], told ?? [], {
+      absorbed: v["abilities.absorbed"],
+      playerNames: [user],
+      tail: absorbedTail4(v),
+      filled: typeof v["abilities.filled"] === "boolean" ? v["abilities.filled"] : null,
+      timeAt: (index) => storyTime(v, chat, skip, user).timeAt(index),
+      presentAt: (index) => storyTime(v, chat, skip, user).castAt(index)
+    });
+  };
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!abilitiesOn(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName();
+    return abilitiesPrompt(abilitiesOf(v, chat, skip, user), { user, tracking: abilitiesTracking(v), body: bodyTracking(v), latest: skip < 0 ? last + 1 : last });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT7, isOn: enabled, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {}, present = {};
+      if (abilitiesOn(v))
+        for (const reply of replies) {
+          if (!(reply.index in times) && reply.ops.some((op) => op.op === "used"))
+            times[reply.index] = storyTime(v, chat, -1, userName()).timeAt(reply.index);
+          if (!(reply.index in present) && reply.ops.some((op) => op.there))
+            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
+        }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, present };
+    },
+    view() {
+      const v = values(currentScope()), chat = getContext().chat;
+      if (!abilitiesOn(v) || !Array.isArray(chat))
+        return null;
+      const last = latestReply(chat);
+      return { view: abilitiesOf(v, chat, -1, userName()), tracking: abilitiesTracking(v), latest: Number.isSafeInteger(last) && last >= 0 ? last + 1 : null, user: userName() };
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-bonds.js
+var SLOT8 = "radiance-within:bonds";
+var bondsReads = new WeakMap;
+function createBondsReader() {
+  const cache = bondsReads;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Bonds_Update|Current_Bonds/i.test(message.mes) || hasNamed(message.mes) ? parseBondsReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? bondsReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+var lastReply = (chat) => Array.isArray(chat) ? chat.findLastIndex(isWrittenReply) : -1;
+var absorbedTail5 = (values) => ({ index: Number.isSafeInteger(values?.["bonds.tailIndex"]) ? values["bonds.tailIndex"] : -1, keys: Array.isArray(values?.["bonds.tailKeys"]) ? values["bonds.tailKeys"] : [] });
+function attachBonds({ getContext, currentScope, storage, isReleaseSelected, askers = () => [] }) {
+  const read = createBondsReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const tracking = (scope) => bondsTracked(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function presentNames(v, chat, skip, user) {
+    if (!trackedParts(v).world || !keepsCast(v))
+      return [];
+    return worldPast(v, Array.isArray(chat) ? chat : [], { skip, user }).scene((chat?.length ?? 0) - 1).cast.filter((person) => person.present).map((person) => person.name);
+  }
+  function promptFor(scope, type) {
+    let v = values(scope);
+    if (!bondsTracked(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), told = read(chat, { skip });
+    v = sinceLast(v, "bonds", told);
+    const view = projectBonds(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [user], tail: absorbedTail5(v) });
+    return bondsPrompt(view, {
+      user,
+      present: presentNames(v, chat, skip, user),
+      naming: !trackedParts(v).world || !keepsCast(v),
+      at: lastReply(skip < 0 ? chat : chat.slice(0, skip)) + 1,
+      askers: () => askers(skip < 0 ? Infinity : skip - 1)
+    });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT8, isOn: tracking, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat;
+      return { replies: read(chat), latest: Array.isArray(chat) ? chat.length : 0, reply: lastReply(chat) + 1, user: userName() };
+    },
+    history() {
+      let v = values(currentScope());
+      if (!bondsTracked(v))
+        return null;
+      const chat = getContext().chat, told = read(chat);
+      v = sinceLast(v, "bonds", told);
+      const { fields, at } = bondsHistory(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [userName()], tail: absorbedTail5(v), last: lastReply(chat) });
+      return { fields, at, askers };
+    },
+    names() {
+      const told = read(getContext().chat), v = sinceLast(values(currentScope()), "bonds", told);
+      if (!bondsTracked(v))
+        return [];
+      const view = projectBonds(storedBonds(v), told, { fields: v["blockFields.bonds"], absorbed: v["bonds.absorbed"], playerNames: [userName()], tail: absorbedTail5(v) });
+      return [...view.people].sort((a, b) => changedAt(b) - changedAt(a)).map((person) => person.name);
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-seeds.js
+var SLOT9 = "radiance-within:seeds";
+function createSeedsReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Seeds_Update|Planted_Seeds/i.test(message.mes) ? parseSeedsReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? seedsReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+var seedsOn = (values) => !!values && typeof values === "object" && values["seeds.enabled"] !== false;
+var seedsPlanting = (values) => seedsOn(values) && values["seeds.planting"] !== false;
+var absorbedTail6 = (values) => ({ index: Number.isSafeInteger(values?.["seeds.tailIndex"]) ? values["seeds.tailIndex"] : -1, keys: Array.isArray(values?.["seeds.tailKeys"]) ? values["seeds.tailKeys"] : [] });
+var seedsPauseKeys = (values) => Array.isArray(values?.["seeds.pauseKeys"]) ? values["seeds.pauseKeys"] : [];
+var seedsFloor = (values) => Number.isSafeInteger(values?.["seeds.floor"]) && values["seeds.floor"] > 0 ? values["seeds.floor"] : 1;
+var seedsNext = (values) => Number.isSafeInteger(values?.["seeds.next"]) && values["seeds.next"] > 0 ? values["seeds.next"] : 1;
+function attachSeeds({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createSeedsReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const enabled = (scope) => seedsOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function promptFor(scope, type) {
+    let v = values(scope);
+    if (!seedsOn(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), told = read(chat, { skip });
+    v = sinceLast(v, "seeds", told);
+    const time = storyTime(v, chat, skip, user);
+    const view = projectSeeds(v["seeds.items"] ?? [], told, { absorbed: v["seeds.absorbed"], tail: absorbedTail6(v), next: seedsNext(v), floor: seedsFloor(v), planting: seedsPlanting(v), pauseKeys: seedsPauseKeys(v), timeAt: time.timeAt, swiping: skip });
+    const latest = Array.isArray(chat) ? skip >= 0 ? skip : chat.length : null;
+    return seedsPrompt(view, { user, now: time.now, latest, planting: seedsPlanting(v) });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT9, isOn: enabled, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), times = {};
+      if (seedsOn(v)) {
+        const timeAt = storyTime(v, chat, -1, userName()).timeAt;
+        for (const reply of replies)
+          if (Number.isSafeInteger(reply?.index) && !(reply.index in times))
+            times[reply.index] = timeAt(reply.index);
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-notebook.js
+var SLOT10 = "radiance-within:author-notebook";
+function createNotebookReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Notebook/i.test(message.mes) || hasNamed(message.mes) ? parseNotebookReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? notebookReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+function attachNotebook({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createNotebookReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const tracking = (scope) => notebookOn(values(scope));
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!notebookOn(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), view = notebookOf(v, read(chat, { skip }), { user, presentAt: (index) => storyTime(v, chat, skip, user).castAt(index) });
+    return notebookPrompt(view.truths, { cap: v["notebook.maxTruths"], nextId: view.nextId, user, latest: last + 1, seeds: seedsPlanting(v) });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT10, isOn: tracking, write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), v = values(currentScope()), present = {};
+      if (notebookOn(v)) {
+        for (const reply of replies)
+          if (!(reply.index in present) && reply.ops.some((op) => op.there))
+            present[reply.index] = storyTime(v, chat, -1, userName()).castAt(reply.index);
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), present };
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/native-quests.js
+var SLOT11 = "radiance-within:quests";
+function createQuestsReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Quests_Update|Current_Quests/i.test(message.mes) || hasNamed(message.mes) ? parseQuestsReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? questsReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+var absorbedTail7 = (values) => ({ index: Number.isSafeInteger(values?.["questState.tailIndex"]) ? values["questState.tailIndex"] : -1, keys: Array.isArray(values?.["questState.tailKeys"]) ? values["questState.tailKeys"] : [] });
+var questsOf = (values, replies, user = "", timeAt = null) => {
+  const v = sinceLast(values, "questState", questsTracked(values) ? replies : null);
+  return projectQuests(v?.["questState.records"], replies, { absorbed: v?.["questState.absorbed"], tail: absorbedTail7(v), playerNames: user ? [user] : [], timeAt });
+};
+function attachQuests({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createQuestsReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function journal(v, chat, skip, user) {
+    let time = null;
+    const at = () => time ??= storyTime(v, chat, skip, user), view = questsOf(v, read(chat, { skip }), user, (index) => at().timeAt(index));
+    return { view, now: view.records.some((quest) => quest.deadline && ["offered", "active", "ready"].includes(quest.status)) ? at().now : "" };
+  }
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!questsTracked(v))
+      return null;
+    const chat = getContext().chat;
+    const last = Array.isArray(chat) ? chat.length - 1 : -1;
+    const skip = ["swipe", "regenerate"].includes(type) && chat?.[last]?.is_user === false ? last : -1;
+    const user = userName(), { view, now } = journal(v, chat, skip, user);
+    return questsPrompt(view, { user, bonds: bondsTracked(v), now });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT11, isOn: (scope) => questsTracked(values(scope)), write: promptFor });
+  return {
+    read() {
+      const chat = getContext().chat, replies = read(chat), user = userName(), times = {}, v = values(currentScope());
+      if (questsTracked(v)) {
+        for (const { index, ops } of replies)
+          if (!(index in times) && ops.some((op) => op.deadline))
+            times[index] = storyTime(v, chat, -1, user).timeAt(index);
+      }
+      return { replies, latest: Array.isArray(chat) ? chat.length : 0, user, times };
+    },
+    view() {
+      const scope = currentScope(), v = values(scope);
+      if (!questsTracked(v))
+        return null;
+      const { view, now } = journal(v, getContext().chat, -1, userName());
+      return { "questState.records": view.records, questUpdate: view.lastUpdate, questNow: now };
+    },
+    turns() {
+      const v = values(currentScope());
+      if (!questsTracked(v))
+        return null;
+      const byReply = new Map;
+      for (const turn of questsOf(v, read(getContext().chat), userName()).turns)
+        byReply.set(turn.at, [...byReply.get(turn.at) ?? [], turn]);
+      return byReply;
+    },
+    askers(last = Infinity) {
+      const v = values(currentScope());
+      return questsTracked(v) ? openAskers(questsOf(v, read(getContext().chat).filter((reply) => reply.index <= last), userName()).records) : [];
+    },
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
+// upstream/chat-branch.js
+var ALWAYS = [
+  "dialogueColors.assignments",
+  "familyTree.bots",
+  "familyTree.activeBotId",
+  "familyTree.absorbed",
+  "familyTree.before",
+  "npcRelations.data",
+  "npcRelations.absorbed",
+  "npcRelations.before",
+  "buildingLayout.locations",
+  "buildingLayout.scene",
+  "blockStack.oldTags",
+  "writing.ignore",
+  "world.currencies",
+  "bonds.base",
+  "bonds.standing"
+];
+var PARTS4 = [
+  ["world", createWorldReader, ["world.", "inventory.", "demo.world."]],
+  ["bonds", createBondsReader, ["bonds."]],
+  ["questState", createQuestsReader, ["questState."]],
+  ["bodyState", createBodyReader, ["bodyState."]],
+  ["abilities", createAbilitiesReader, ["abilities."]],
+  ["reputation", createFameReader, ["reputation."]],
+  ["rivalState", createRivalsReader, ["rivalState."]],
+  ["notebook", createNotebookReader, ["notebook.", "demo.notebook"]],
+  ["seeds", createSeedsReader, ["seeds."]]
+];
+var list14 = (value) => Array.isArray(value) ? value : [];
+function versions(chat) {
+  const out = [];
+  for (const message of list14(chat)) {
+    if (!message || message.is_user)
+      continue;
+    out.push(message);
+    if (Array.isArray(message.swipes) && message.swipes.length > 1)
+      message.swipes.forEach((mes, i) => {
+        if (i !== message.swipe_id && typeof mes === "string")
+          out.push({ ...message, mes, swipe_id: i, extra: message.swipe_info?.[i]?.extra ?? message.extra });
+      });
+  }
+  return out;
+}
+function settled(values, name, read, chat, told) {
+  const taken = list14(values[`${name}.absorbed`]);
+  if (!taken.length)
+    return true;
+  const found = read(told), here = new Set((Array.isArray(found) ? found : list14(found?.replies)).map((reply) => reply.key));
+  let from = taken.length;
+  while (from > 0 && !here.has(taken[from - 1]))
+    from--;
+  const rest = taken.slice(from);
+  const noted = new Set, see = (note) => {
+    if (note) {
+      list14(note.keys).forEach((key) => noted.add(key));
+      see(note.earlier);
+    }
+  };
+  see(values[`${name}.before`]);
+  if (rest.every((key) => noted.has(key)))
+    return true;
+  const tail = list14(values[`${name}.tailKeys`]), at = values[`${name}.tailIndex`];
+  return !rest.length || Number.isSafeInteger(at) && at >= 0 && at < chat.length && rest.every((key) => tail.includes(key));
+}
+function branchValues(values, chat) {
+  if (!values || typeof values !== "object")
+    return [];
+  const told = versions(chat), names = Object.keys(values);
+  return [...ALWAYS.map((name) => [name]), ...PARTS4.filter(([name, reader]) => {
+    try {
+      return settled(values, name, reader(), list14(chat), told);
+    } catch {
+      return false;
+    }
+  }).map(([, , prefixes]) => names.filter((key) => prefixes.some((prefix) => key.startsWith(prefix))))];
+}
+var PART_OF = { world: "world", inventory: "world", bonds: "bonds", abilities: "abilities", quests: "questState", body: "bodyState", family: "familyTree", reputation: "reputation", rivals: "rivalState", relationships: "npcRelations", notebook: "notebook", seeds: "seeds" };
+var branchLeft = (values, names) => list14(values?.["systems.left"]).filter((id) => names.includes(`${PART_OF[id]}.absorbed`));
 
 // upstream/map-witness.js
 var speech = /["\u201C\u201D\u00AB\u00BB]|(?:^|[\s([])['\u2018]|['\u2019](?:$|[\s),.!?:;])/u;
@@ -24945,7 +25534,7 @@ var FONT2 = /<font\s+color\s*=\s*["']?(#[\da-f]{6})\b/gi;
 function createColorsReader() {
   const cache = new WeakMap;
   return function read(chat, { skip = -1 } = {}) {
-    const picks = [], used = new Map;
+    const picks = [], named = [], used = new Map;
     if (!Array.isArray(chat))
       return picks;
     for (let index = 0;index < chat.length; index++) {
@@ -24960,6 +25549,7 @@ function createColorsReader() {
       for (const color of cached.used)
         used.set(color, index);
       for (const { name, to } of cached.named) {
+        named.push({ name, to });
         const pick = picks.find((item) => foldSpeaker(item.name) === foldSpeaker(name)), other = findSpeaker(to, picks);
         if (!pick)
           continue;
@@ -24976,7 +25566,8 @@ function createColorsReader() {
           known.name = pick.name;
       }
     }
-    return picks.map((pick) => used.has(pick.color) && used.get(pick.color) > pick.index ? { ...pick, last: used.get(pick.color) } : pick);
+    const read = picks.map((pick) => used.has(pick.color) && used.get(pick.color) > pick.index ? { ...pick, last: used.get(pick.color) } : pick);
+    return named.length ? Object.assign(read, { named }) : read;
   };
 }
 function paletteFor(rows, recent = "") {
@@ -25048,7 +25639,7 @@ function attachDialoguePrompt({ getContext, currentScope, storage, isReleaseSele
   let now = { from: null, colorOf: null };
   function speakers() {
     const v = values(currentScope()), on = v?.["addons.color"] === true, story = on ? readColors(getContext().chat) : [];
-    const from = on ? JSON.stringify([v["dialogueColors.assignments"], story.map(({ name, color, was }) => [name, color, was])]) : "";
+    const from = on ? JSON.stringify([v["dialogueColors.assignments"], story.map(({ name, color, was }) => [name, color, was]), story.named]) : "";
     if (now.from !== from)
       now = { from, colorOf: speakerColors(v, story) };
     return now.colorOf;
@@ -25138,14 +25729,14 @@ function attachLanguage({ getContext, currentScope, storage, isReleaseSelected }
 
 // upstream/native-scene.js
 var SLOT15 = "radiance-within:reply-panels";
-var isRecord16 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var isRecord17 = (value) => value && typeof value === "object" && !Array.isArray(value);
 function attachScene({ getContext, currentScope, storage, isReleaseSelected, innerChatter = () => "" }) {
   function values(scope) {
     if (!scope || currentScope() !== scope)
       return null;
     try {
       const v = JSON.parse(storage.getItem(scope))?.values;
-      return isRecord16(v) ? v : null;
+      return isRecord17(v) ? v : null;
     } catch {
       return null;
     }
@@ -25189,7 +25780,7 @@ function attachScene({ getContext, currentScope, storage, isReleaseSelected, inn
       if (!v)
         return null;
       const ids = shownBlocks(v).map((block) => block.id), own = players(getContext().chat);
-      return { bonds: ids.includes("bonds"), thoughts: ids.includes("chatter") ? (message, speaker) => replyThoughts(message, own, speaker) : null };
+      return { bonds: ids.includes("bonds"), quests: ids.includes("quests"), thoughts: ids.includes("chatter") ? (message, speaker) => replyThoughts(message, own, speaker) : null };
     },
     read() {
       const v = values(currentScope()), chat = getContext().chat;
@@ -25262,7 +25853,7 @@ function silenceAfter(chat, replies, skip = -1) {
   return count;
 }
 function attachRelations({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createRelationsReader(), readWorld = createWorldReader(), readBonds = createBondsReader();
+  const read = createRelationsReader(), readBonds = createBondsReader();
   function values(scope) {
     if (!scope || currentScope() !== scope)
       return null;
@@ -25287,7 +25878,7 @@ function attachRelations({ getContext, currentScope, storage, isReleaseSelected 
   };
   const castOf = (v, chat, skip, user) => {
     try {
-      return trackedParts(v).world ? projectWorld(storedWorld(v), readWorld(chat, { skip }), { absorbed: v["world.absorbed"], playerNames: [user], currencies: v["world.currencies"], tail: absorbedTail3(v) }).cast : [];
+      return trackedParts(v).world && Array.isArray(chat) ? stillAround(worldPast(v, chat, { skip, user }).scene(chat.length - 1).cast) : [];
     } catch {
       return [];
     }
@@ -25538,6 +26129,8 @@ function createCore(options) {
       for (const name of names)
         if (parentValues?.[name] != null && typeof parentValues[name] === typeof state.values[name] && Array.isArray(parentValues[name]) === Array.isArray(state.values[name]))
           state.values[name] = parentValues[name];
+      if (parentValues)
+        state.values["systems.left"] = branchLeft(parentValues, names);
       return JSON.stringify(state);
     };
     const passes = (candidate) => {
@@ -25694,7 +26287,7 @@ function createCore(options) {
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });
   const scene = attachScene({ ...nativeServices, innerChatter: () => options.innerChatter?.() ?? "" });
-  const rivals = attachRivals(nativeServices);
+  const rivals = attachRivals({ ...nativeServices, readFamily: () => family.read() });
   const family = attachFamily(nativeServices);
   const relations = attachRelations(nativeServices);
   const writing = attachWriting(nativeServices);
@@ -30276,7 +30869,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.5.0",
+  version: "0.6.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -31384,7 +31977,7 @@ class UserFiles {
 
 // upstream/native-active-lore.js
 var LIMITS4 = Object.freeze({ entries: 200, content: 6000, recent: 12, title: 240 });
-var isRecord17 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var isRecord18 = (value) => value && typeof value === "object" && !Array.isArray(value);
 var fold17 = (value) => String(value ?? "").toLowerCase();
 function pickEntries(book, entries, recentText, { scope = "global", limit = LIMITS4.entries } = {}) {
   const text = fold17(recentText);
@@ -31392,7 +31985,7 @@ function pickEntries(book, entries, recentText, { scope = "global", limit = LIMI
   for (const entry of entries) {
     if (picked.length >= limit)
       break;
-    if (!isRecord17(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
+    if (!isRecord18(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
       continue;
     const keys = [...Array.isArray(entry.key) ? entry.key : [], ...Array.isArray(entry.keysecondary) ? entry.keysecondary : []].filter((key) => typeof key === "string" && key.trim());
     const applies = scope === "persona" || entry.constant === true || keys.some((key) => !/^\/.*\/[a-z]*$/i.test(key) && text.includes(fold17(key.trim())));
@@ -31513,6 +32106,7 @@ var GROUP2 = "group";
 var MAX_MESSAGE = 6 * MAX_VALUE + 1e5;
 var IDLE = 10 * 60000;
 var MAX_IDLE_CHATS = 6;
+var PERSONA_TEXT = 20000;
 var SETTINGS_TIMES_KEY = "radiance-within:port-settings-times";
 var MACRO_WAIT = 1e4;
 var MEMORY_AGAIN = 10 * 60000;
@@ -31810,6 +32404,7 @@ class UserSession {
       account: this.userId,
       personaId: persona?.id ?? null,
       userName: persona?.name || "User",
+      ...persona?.description ? { personaText: persona.description.slice(0, PERSONA_TEXT) } : {},
       characterId: group ? choice.speaker && ids.includes(choice.speaker) ? choice.speaker : null : ids[0] ?? null,
       characters,
       groupId: group ? GROUP2 : null,

@@ -57,7 +57,7 @@ const answers: Record<string, unknown> = {
   saveRecords: true, toast: true, readActiveLore: { books: [] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }], useRelease: { state: 'selected' }, requestStoryUpdate: true, queuePublicContext: true,
 };
 const client: RadianceClient = {
-  clientId,
+  clientId, byHand() {},
   get core() { return away ? null : core; },
   onChange(listener) {
     viewers.add(listener);
