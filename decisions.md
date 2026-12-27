@@ -44,3 +44,4 @@
 2026-12-27  D-42: `main` with 0.6.0 is pushed (user); only `main`, no tags; everything after that needs a new word
 2026-12-27  D-43: the trackers of Bonds are made readable on a phone in the port, though the original has the fault too, and the original gets a pull request with the same fix (user; a third exception to D-3). Goes from the port once the original has it
 2026-12-27  D-44: `main` with 0.6.1 is pushed, and the Bonds fix goes to the original as a pull request (user); only `main`, no tags; everything after that needs a new word
+2026-12-27  D-45: the repository goes to the organisation `Innsaute-projects` and becomes public, so that nobody needs a token to clone it; README, `spindle.json` and `dist/` name the new address (user). Not pushed yet

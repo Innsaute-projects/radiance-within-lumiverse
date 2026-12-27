@@ -16,7 +16,7 @@ Like the original, it is laid out for desktop screens.
   The same happens when Lumiverse was updated with `git pull` but its page was not rebuilt. Update, then start once with
   `./start.sh --build`, and reload the browser. The extension can stay installed.
 - The instance's owner or an admin account, to install it.
-- `git` on the server, and access to this private repository.
+- `git` on the server.
 
 ## Install
 
@@ -25,10 +25,8 @@ Paths below use Lumiverse's data folder: `DATA_DIR`, or `data` inside the Lumive
 1. On the server, as the user Lumiverse runs as, clone the repository:
 
    ```
-   git clone https://github.com/Innsaute-glitch/radiance-within-lumiverse.git <DATA_DIR>/extensions/radiance_within
+   git clone https://github.com/Innsaute-projects/radiance-within-lumiverse.git <DATA_DIR>/extensions/radiance_within
    ```
-
-   Git needs your GitHub sign-in here (for example after `gh auth login` and `gh auth setup-git`).
 2. In Lumiverse open **Extensions**, press **Add Extension**, then **Import Local**.
 3. Enable **Radiance Within**.
 4. Open its permissions and press **Enable All**. Most of them are not granted on their own.
@@ -43,13 +41,11 @@ The built files are in `dist/`, so nothing has to be built.
 folder and use Import Local. Lumiverse then runs `bun install` for it, which needs network access, and the **Update**
 button will not work.
 
-**Install from Source** (pasting the repository address) also works, but only if `git` on the server can clone this
-private repository without asking for anything.
+**Install from Source** (pasting the repository address) also works.
 
 ### Update
 
-**Update** in the Extensions panel resets the folder to the remote branch, so changes you made inside it are lost. The
-server's `git` needs to still have access.
+**Update** in the Extensions panel resets the folder to the remote branch, so changes you made inside it are lost.
 
 ## Permissions
 
