@@ -249,8 +249,8 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     if (!button || event.detail > 1) return;
     // What is left does not come in again.
     fresh.delete(bar.id);
-    keepReading(bar);
-    if (answerRival(button.dataset.rival!, button.dataset.answer === 'accept')) { byYou = true; sync(); stay(bar); } else openPage('rivals', button);
+    if (!answerRival(button.dataset.rival!, button.dataset.answer === 'accept')) { openPage('rivals', button); return; }
+    keepReading(bar); byYou = true; sync(); stay(bar);
   }
   /** Whether they come in now, under the reply that was just written. */
   function announce(bar: Bar, html: string): boolean {

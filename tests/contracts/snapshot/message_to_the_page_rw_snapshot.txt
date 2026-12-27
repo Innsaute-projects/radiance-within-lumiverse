@@ -8,6 +8,7 @@ snapshot.context.characters[].name: string
 snapshot.context.chatId: string
 snapshot.context.groupId: null
 snapshot.context.personaId: string
+snapshot.context.personaText: string
 snapshot.context.presetActive: boolean
 snapshot.context.presetBound: boolean
 snapshot.context.presetName: string

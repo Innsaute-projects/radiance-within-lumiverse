@@ -3,6 +3,7 @@
 //   bun lab/lab.ts up && bun lab/lab.ts seed && bun run build && bun lab/lab.ts install && bun tests/e2e/full.ts [screenshots]
 //
 // Not part of `bun test`: it needs the lab (lab/README.md), Chrome and playwright.
+import { watchNotices } from '../inchat/came-in.ts';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -214,11 +215,12 @@ await check('a rival asks under the reply, and your answer reaches the server an
   })}`, 'He bows.']);
   await lab.send('I look around.', { chatId: chat });
   await go(chat);
+  await page.evaluate(watchNotices);
   await lab.send('I greet him.', { chatId: chat });
   const rival = page.locator('.radiance-rival-notice'), quest = page.locator('.radiance-quest-notice');
   await rival.waitFor(); await quest.waitFor();
   assert.match(await rival.innerText(), /Julius Juukulius would like to become your rival/);
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1, 'they come in under a reply that has just been written');
+  await page.waitForFunction(() => (window as any).cameIn.length > 0);
   await shot('rival');
   // As large as the chat's text.
   const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);

@@ -1,0 +1,27 @@
+CONCERNS 4
+Reviewed 5cf5ccb..2dc5bfe
+
+Concerns:
+1. src/frontend/inchat/character-bar.ts, answered(): Lumiverse is told that something was opened by hand (keepReading) before it is known whether the answer can be saved. When it cannot (a full list, the workspace open), the Rivals page opens and stay() is not called, unlike in every other use of keepReading. By this file's own comments Lumiverse may then not follow the next message. Sequence: chat at its end, Accept refused, page closed, next message sent. Read, not run; fairly sure of the difference, unsure of the visible effect.
+2. character-bar.ts, `fresh`: wider than the original in two ways. (a) Any message id not there at the last look counts, while the original's arrived() leaves out greetings, command lines and extension messages; one of those that carries updates could have its notices move in and take the chat's place. (b) The original uses the mark up at the first drawing; here it lasts 3 seconds, so a hand edit just after a reply can bring its notices in again. Cosmetic, low.
+3. ChatContext.personaText (user-session.ts, contract.ts): up to 20,000 characters of the persona's description now go to every page with each context, but no contract snapshot changed for it, as the contract story's persona seems to have no description. A later change to this field would pass the contract check unseen. Low.
+4. tests/workspace/build.test.ts: the page's size limit went from 2.7 to 2.8 MB. Neither D-41 nor the account mentions it. Low.
+
+The account ("What became of it") against the original's changes:
+- host-character-state.js: nothing of substance found missing in the port. The lines on the order, read(), noticesOf(), the double click, restAt() and is-new are true. The line on `fresh` is true of what the port does, but does not say that it differs as in concern 2.
+- index.js: branchLeft, readFamily, didSave and answerRival are ported and the lines are true. Missing from the account: the message types that arrived() leaves out (concern 2a), and that an answer is refused while the workspace is open (ported, through workspaceOpen()).
+- host.css: true. The removed classes are used by no page or script, here or there; .bs-live-key is left only in a rule of host-dock.css.
+- Parts 2 to 7 and Contracts: no untrue line found. Checked: the draw.js twin, the three patches, the gold colours in the original's own styles, the single new field of readReputation, the settings that carry over, movedPlaces in next-chat.ts, --mainFontSize, the 21 contract lines. Not checked: that the older picture copies look like the new files, and that Lumiverse hides its persona pronouns.
+
+Design choices:
+- All eight versions in one step, though UPDATING.md step 1 takes such versions one by one (D-41).
+- Notices follow Lumiverse's Font Scale from 14px; the Standing notice shrinks from 15 to 14px (D-41, user).
+- Who admires you: Settings page first, then the persona's description; not Lumiverse's own pronouns (D-41, user).
+- The port's flicker fix and its page-drawing test are gone in favour of the original's (D-41); the test for gold stays.
+- Both Fame & Infamy notices are on from the start, about 30 more tokens a reply; a fame title can drop a step in existing chats (the original).
+- Accept or Deny shows as done at once; if another save came first, the question comes back with a warning that speaks of "changes in the workspace" (owner).
+- With the workspace open, an answer in the notice is not saved and leads to the Rivals page (as the original).
+- A reply counts as just written for 3 seconds after its end; answering a rival ends that (owner).
+- A notice's is-new is removed once its last animation ends, so it does not replay on scrolling back (owner).
+- The build keeps its own smaller pictures, made from the old PNGs, instead of the original's new WebPs (owner).
+- Version 0.6.0 (D-41).

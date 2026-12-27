@@ -463,14 +463,14 @@ All eight versions were taken in one step: what they change in the files written
 **Part 1**
 - `host-character-state.js`: ported to `src/frontend/inchat/character-bar.ts`, line by line:
   - the order of the notices, `read()` with `turns`, `asking`, `named`, `noticesOf()`, `answered()`, the double click: as there.
-  - `fresh`: the original marks a message while it sees it being written, and in `arrived()`. Here a message counts as fresh while the backend says that it is written, and one that was not in the chat at the last look does too; both for 3 seconds after the end, since the end and the text come as two messages in either order. An answer by hand ends it.
+  - `fresh`: the original marks a message while it sees it being written, and in `arrived()`. Here a message counts as fresh while the backend says that it is written, and one that was not in the chat at the last look does too; both for 3 seconds after the end, since the end and the text come as two messages in either order. An answer by hand ends it. Two small differences come of it, both only in whether notices move as they come: a hand edit within those 3 seconds can bring them in again, and a greeting, a command's line or another extension's message, which `arrived()` leaves out, counts as new too when it brings updates.
   - `restAt()`: ported to `settle()`: the bar in the lower half, the notices in the lower three quarters.
   - `is-new` goes only when the last animation in the notices has ended, as the light on a Fame notice runs longer. The original never takes it off; here Lumiverse puts rows back that were scrolled away.
 - `index.js`:
   - `branchLeft`: ported to `src/core/core.ts`.
   - `attachRivals` with `readFamily`: ported to `src/core/core.ts`.
   - `didSave`: became a function only; the port's pages refresh by the change of the store.
-  - `quests, rivals, fame, answerRival`: ported to `character-bar.ts` and `src/frontend/index.ts`. A refused save is told (`RadianceClient.byHand`).
+  - `quests, rivals, fame, answerRival`: ported to `character-bar.ts` and `src/frontend/index.ts`; with the workspace open (`workspaceOpen()`) an answer is not saved, as there. A refused save is told (`RadianceClient.byHand`).
   - `characterState?.arrived(index)`: see `fresh`.
 - `host.css`: only rules that nothing used are gone; taken as it is.
 
@@ -492,4 +492,6 @@ All eight versions were taken in one step: what they change in the files written
 
 **Part 7:** every other file runs as it is. `preferences.js`: the two new switches are among the settings that carry over. `chat-branch.js`: used by `core.ts`. `ui/message-place.js`: used by `src/frontend/next-chat.ts`, which passes the same arguments. `host-character-state.css`: its `--mainFontSize` is set in `inchat.css`. `manifest.json`, `CHANGELOG.md`, `NOTICE.md`: not used.
 
-**Contracts:** 21 lines: two saved switches, `reputation.turns`, and the three lines of the Fame instruction, all from `ui/reputation-tracking.js`.
+**Size:** the workspace page is 2.71 MB, so its own limit in `tests/workspace/build.test.ts` went from 2.7 to 2.8 MB: the original's code grew.
+
+**Contracts:** one line of the port's own, `personaText` (D-41), and 21 lines from the original: two saved switches, `reputation.turns`, and the three lines of the Fame instruction, all from `ui/reputation-tracking.js`.

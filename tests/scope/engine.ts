@@ -17,7 +17,9 @@ export function shape(value: unknown, path = ''): string[] {
 }
 
 export async function engine(): Promise<Areas> {
-  const areas: Areas = {}, table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+  const areas: Areas = {}, table = new Table(), { host } = table;
+  Object.assign(host.persona('u1'), { description: 'Gender: Female\nAge: 24' });
+  const chat = host.newChat(), view = await table.view(chat);
   const lines = story().slice(1).map(message => message.mes);
   const prompt = (name: string, result: { prompt: any[] }) => {
     areas[`prompt ${name}`] = result.prompt.map(item => `[${item.role}]\n${item.content}`).join('\n');

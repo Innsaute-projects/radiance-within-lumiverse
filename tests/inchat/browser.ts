@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { BROWSER, launch, SHOTS } from '../../lab/config.ts';
 import { mine } from '../scope/shard.ts';
+import { watchNotices } from './came-in.ts';
 import { serve } from './serve.ts';
 
 const shots = process.argv[2] ?? join(SHOTS, 'inchat'), only = process.argv[3] ?? '';
@@ -184,12 +185,13 @@ await check('a reply that changed a title of Standing says so, above its bar', a
   assert.deepEqual(await parts(), { m11: [both[0], 'notices', 'cstate'] });
   // Written anew it comes in again, also with the same words; going on, it did not.
   assert.equal(await page.locator('.radiance-notices.is-new').count(), 0);
+  await page.evaluate(watchNotices);
   await page.evaluate(() => window.rwLab.back.generating(true, 'regenerate'));
   await pause();
   assert.deepEqual(await parts(), {});
   await page.evaluate(() => window.rwLab.back.generating(false));
   await pause();
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1);
+  assert.deepEqual(await cameIn(page), ['m11']);
   // Another chat takes them along.
   await page.evaluate(() => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-2' }, []); chatView.show([]); });
   await pause();
@@ -203,6 +205,8 @@ const TOLD = {
   Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'],
   Bonds_Update: ['Mira.Standing: +3 (you kept your word)'], NPC_Inner_Chatter: ['Mira: Well then.'],
 };
+/** The messages whose notices came in moving since this was last asked; watchNotices() first. */
+const cameIn = (page: any): Promise<string[]> => page.evaluate(() => (window as any).cameIn.splice(0));
 const noticesIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-notices > *')]).map(node => node.className.split(' ')[0]!.replace('radiance-', '')), id);
 const ALL = ['rival-notice', 'rival-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
 /** The story goes on with this reply; first, Mira is met, so that her Standing can change, and people have heard of you: the first report is what they knew before. */
@@ -216,15 +220,14 @@ async function tells(page: any, pause: Visit['pause'], told: Record<string, stri
 }
 await check('all notices of a reply, and your answer to a rival', async ({ page, start, shot, pause }) => {
   await start();
+  await page.evaluate(watchNotices);
   await tells(page, pause, TOLD);
   assert.deepEqual(await noticesIn(page, 'm11'), ALL);
   const row = page.locator('.row[data-message-id="m11"]'), kept = () => page.evaluate(() => { const core = window.rwLab.back.core; return core.services.rivals.read() && JSON.parse(core.storage.getItem(core.currentScope()!)!).values['rivalState.data']; });
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1, 'they come in under the reply just written');
+  assert.deepEqual(await cameIn(page), ['m11'], 'they come in under the reply just written');
   // The light on the fame notice runs longer than the notices move, and is not cut off.
-  await pause(900);
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 1);
-  await pause(1600);
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0);
+  await page.waitForFunction(() => (window as any).cutOff.length > 0);
+  assert.deepEqual(await page.evaluate(() => (window as any).cutOff), [false]);
   assert.match(await row.locator('.radiance-infamy-notice').innerText(), /^Due to your recent choices, the Arlam villagers see you as Distrusted/);
   assert.match(await row.locator('.radiance-fame-notice').innerText(), /Due to your recent goodwill, the Harrow townsfolk recognize you as Respected/);
   await row.scrollIntoViewIfNeeded();
@@ -241,7 +244,7 @@ await check('all notices of a reply, and your answer to a rival', async ({ page,
   await row.locator('[data-answer="accept"]').first().dblclick();
   await pause();
   assert.deepEqual(await noticesIn(page, 'm11'), ALL.slice(1));
-  assert.equal(await page.locator('.radiance-notices.is-new').count(), 0, 'the others do not come in again');
+  assert.deepEqual(await cameIn(page), [], 'the others do not come in again');
   assert.match(JSON.stringify((await kept()).rivals ?? await kept()), /Julius Juukulius/);
   assert.equal(await page.evaluate(() => { const { back } = window.rwLab; return back.byHand.length === 1 && back.byHand[0] === back.core.currentScope() && back.sent.some(message => message.type === 'rw:store-set' && message.key === back.byHand[0]); }), true);
   await row.locator('[data-answer="deny"]').click();
@@ -269,8 +272,9 @@ await check('an answer that cannot be saved opens the Rivals page', async ({ pag
 });
 
 await check('notices move only under a reply that was just written', async ({ page, start, pause }) => {
-  const moving = () => page.locator('.radiance-notices.is-new').count(), quest = { Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'] };
+  const moving = async () => (await cameIn(page)).length, quest = { Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'] };
   await start();
+  await page.evaluate(watchNotices);
   // Not in a chat that is opened: its replies are old.
   await page.evaluate((quest: any) => { const { back, chatView, story } = window.rwLab; back.open({ chatId: 'chat-3' }, [...story.story(), story.message(true, 'Go on.'), story.reply('She nods.', quest)]); chatView.show(back.chat()); }, quest);
   await pause(300);
