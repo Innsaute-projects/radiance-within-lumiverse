@@ -9,7 +9,8 @@
 // changed (ui/standing-notice.js). Each is there while its system is on and shown.
 //
 // Lumiverse keeps what ctx.dom.inject() puts under a message through scrolling, so a bar is put in once and then only
-// changed. The notices stand in the same part, so the two never change places. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
+// changed. When the row comes back, the bar is put back here at once: Lumiverse does so only later, and a row that grows
+// above the reader while scrolling up moves everything below it. The notices stand in the same part, so the two never change places. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { bondsHere, senderOf, thinkerMoods } from '#up/host-world-card.js';
 import { renderBodyNotice } from '#up/ui/body-notice.js';
@@ -241,7 +242,8 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     bars.set(id, bar);
     return bar;
   }
-  function drop(bar: Bar) { bars.delete(bar.id); ctx.dom.uninject(bar.wrapper); }
+  // Removed by hand too: Lumiverse does nothing for one it has forgotten, and putBack() may have it on the page again.
+  function drop(bar: Bar) { bars.delete(bar.id); ctx.dom.uninject(bar.wrapper); bar.wrapper.remove(); }
   // Accept or Deny in a rival's notice, which goes away with the answer, and the line that opens a page.
   function answered(bar: Bar, event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
@@ -356,10 +358,18 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     unsettle = stop;
   }
 
+  // A row that comes back has its bar before anything can measure it, or the chat would jump by the bar's height.
+  function putBack() {
+    for (const { id, row } of list.rows()) {
+      const bar = bars.get(id);
+      if (bar && !bar.wrapper.isConnected) row.append(bar.wrapper);
+    }
+  }
   // All changes of one frame are drawn at once.
   function refresh() { if (!frame && !disposed) frame = requestAnimationFrame(() => { frame = 0; sync(); }); }
   // The text of a reply being written changes with every word; only its first ones are news to the bars.
   const undo = [list.onChange((touched, rows) => {
+    if (rows) putBack();
     const writing = writingInto();
     if (rows || writing !== null && writing !== newest && [...touched].some(row => ctx.dom.getMessageId(row) === writing)) refresh();
   })];

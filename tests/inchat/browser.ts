@@ -96,6 +96,17 @@ await check('a bar under each story reply', async ({ page, start, shot, bar, bar
   assert.equal((await memory(page)).stateOpen, false);
 });
 
+await check('a bar Lumiverse has forgotten still goes when it is taken away', async ({ page, start, bars, pause }) => {
+  await start();
+  // The list is emptied and filled again: Lumiverse no longer knows what was put under the messages.
+  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.show([]); chatView.show(back.chat()); });
+  await pause(300);
+  assert.equal(await bars(), '--c-c-O');
+  await page.evaluate(() => window.rwLab.back.core.setDock({ people: 'window' }));
+  await pause(300);
+  assert.equal(await page.locator('.radiance-cstate:not(.is-tab)').count(), 0);
+});
+
 await check('bars follow the story', async ({ page, start, bar, bars, pause }) => {
   await start();
   await bar('m3').locator('.radiance-cstate-head').click();
@@ -103,7 +114,8 @@ await check('bars follow the story', async ({ page, start, bar, bars, pause }) =
   // Scrolled away and back: the same bar, open as it was.
   await page.evaluate(() => { window.rwLab.chatView.unmount('m3'); });
   await pause();
-  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.mount(back.chat()[2]!); });
+  // It is there before Lumiverse puts it back itself, or the row is measured without it and the chat jumps.
+  assert.ok(await page.evaluate(async () => { const { chatView, back } = window.rwLab; chatView.mount(back.chat()[2]!); await null; return (window as any).kept === chatView.row('m3')!.lastElementChild; }), 'back at once');
   await pause(300);
   assert.equal(await bars(), '--O-c-O');
   assert.ok(await page.evaluate(() => (window as any).kept === window.rwLab.chatView.row('m3')!.lastElementChild));

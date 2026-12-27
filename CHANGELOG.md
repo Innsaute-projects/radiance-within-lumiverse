@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+A repair of the port alone; the original does not have this fault.
+
+- **The chat no longer jumps while you scroll back.** When a reply came back into view, its Character State bar and notices arrived a moment
+  after it, and everything you were reading moved down by their height. Seen most on a phone.
+
+The instructions sent to the AI are the same.
+
 ## 0.9.0
 
 Moved to Radiance Within 0.6.19, which repairs what did not fit on a phone. Its own words are in `upstream/CHANGELOG.md`.

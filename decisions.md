@@ -48,3 +48,4 @@
 2026-12-27  D-46: `main` is pushed to `Innsaute-projects` before the repository becomes public (user); only `main`, no tags; everything after that needs a new word
 2026-12-27  D-47: the port moves to the original's 0.6.17 as 0.7.0, and `main` is pushed once the full check passes (user); only `main`, no tags; everything after that needs a new word
 2026-12-27  D-48: the port moves to the original's 0.6.18 as 0.8.0 and its 0.6.19 as 0.9.0, and `main` is pushed once every test passes, a reviewer's points are mended, and `CHANGES.md` has no new difference that a player notices (user, from a cloud session); only `main`, no tags; everything after that needs a new word
+2026-12-27  D-49: the chat jumping while scrolling back, a fault of the port alone, is repaired as 0.9.1 and `main` is pushed (user, from a cloud session); only `main`, no tags; everything after that needs a new word
