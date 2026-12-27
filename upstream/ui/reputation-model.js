@@ -95,15 +95,17 @@ function normalizeBounty(value, strict) {
   const terms = text(value.terms, REPUTATION_LIMITS.terms, 'Bounty terms', strict, true);
   const status = enumValue(value.status, new Set(['active', 'paid', 'withdrawn', 'expired']), 'Bounty status', strict);
   if ([currency, issuer, jurisdiction, terms, status].some(item => item === null)) return null;
-  return { amount, currency, issuer, jurisdiction, terms, status };
+  // Who stands behind it, when that is known: the law and people you wronged, or criminals and enemies.
+  return { amount, currency, issuer, jurisdiction, terms, status, ...(['lawful', 'enemies'].includes(value.side) ? { side: value.side } : {}) };
 }
 function normalizeProfile(value, strict) {
   if (!isRecord(value)) return reject('Add the public occupation, family or connection details.', strict);
   const type = enumValue(value.type, new Set(['occupation', 'family', 'connection']), 'Public connection type', strict);
   const name = text(value.name, REPUTATION_LIMITS.name, 'Public connection name', strict, true);
   const relation = text(value.relation, 240, 'Public connection or role', strict, true);
-  if (!type || name === null || relation === null) return null;
-  return { type, name, relation };
+  const organization = text(own(value, 'organization') ? value.organization : '', REPUTATION_LIMITS.name, 'Organization', strict);
+  if (!type || name === null || relation === null || organization === null) return null;
+  return { type, name, relation, ...(organization ? { organization } : {}) };
 }
 function normalizeRecord(item, audiences, strict) {
   if (!isRecord(item)) return reject('Each reputation update must be a record.', strict);
@@ -197,8 +199,15 @@ export function getActiveReputationAudience(state) {
   return audiences.find(item => item.id === selected) || audiences[0] || null;
 }
 const recognitionLabel = score => score >= 70 ? 'Famous here' : score >= 40 ? 'Well known' : score >= 15 ? 'Known locally' : score > 0 ? 'Known to a few' : 'Unknown here';
-const fameLabel = score => score >= 70 ? 'Renowned' : score >= 40 ? 'Celebrated' : score >= 15 ? 'Respected' : score > 0 ? 'Appreciated' : 'No acclaim recorded';
-const infamyLabel = score => score >= 70 ? 'Widely condemned' : score >= 40 ? 'Notorious' : score >= 15 ? 'Distrusted' : score > 0 ? 'Questioned' : 'No notoriety recorded';
+// Fame and Infamy have a title for each step of their score.
+export const FAME_TITLES = Object.freeze(['No acclaim recorded', 'Appreciated', 'Respected', 'Celebrated', 'Renowned']);
+export const INFAMY_TITLES = Object.freeze(['No notoriety recorded', 'Questioned', 'Distrusted', 'Notorious', 'Widely condemned']);
+export const titleRank = score => score >= 70 ? 4 : score >= 40 ? 3 : score >= 15 ? 2 : score > 0 ? 1 : 0;
+const fameLabel = score => FAME_TITLES[titleRank(score)], infamyLabel = score => INFAMY_TITLES[titleRank(score)];
+// What one record adds to the fame, or the infamy, of every group it reached.
+const deedWeight = (record, impact) => record.kind !== 'deed' ? 0 : record.impact === impact ? weights[record.significance] : record.impact === 'mixed' ? weights[record.significance] / 2 : 0;
+export const deedFame = record => deedWeight(record, 'positive');
+export const deedInfamy = record => deedWeight(record, 'negative');
 
 export function reputationView(state, audienceId = '') {
   const audiences = getReputationAudiences(state);
@@ -212,9 +221,8 @@ export function reputationView(state, audienceId = '') {
   const byKind = Object.fromEntries(RECORD_KINDS.map(item => [item.id, records.filter(record => record.kind === item.id)]));
   let fameScore = 0, infamyScore = 0, fameDeeds = 0, infamyDeeds = 0;
   for (const record of byKind.deed) {
-    const weight = weights[record.significance];
-    fameScore += record.impact === 'positive' ? weight : record.impact === 'mixed' ? weight / 2 : 0;
-    infamyScore += record.impact === 'negative' ? weight : record.impact === 'mixed' ? weight / 2 : 0;
+    fameScore += deedFame(record);
+    infamyScore += deedInfamy(record);
     if (['positive', 'mixed'].includes(record.impact)) fameDeeds++;
     if (['negative', 'mixed'].includes(record.impact)) infamyDeeds++;
   }

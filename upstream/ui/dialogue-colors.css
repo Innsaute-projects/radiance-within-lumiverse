@@ -21,9 +21,6 @@
 .dc-color-value{display:inline-flex;align-items:center;gap:8px;line-height:1.6}
 .dc-swatch{display:inline-block;width:14px;height:14px;flex-shrink:0;border:1px solid #ffffff38;border-radius:50%;background:var(--character-color)}
 .dc-color-value code{font: .6875rem ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.025em;background:transparent;padding:0;color:var(--text)}
-.dc-awaiting{font-size:.75rem;color:var(--muted)}
-.dc-tracking-note{display:flex;align-items:flex-start;gap:8px;margin:17px 0 0;font-size:.75rem;line-height:1.65;color:var(--muted)}
-.dc-tracking-note>.icon{width:15px;height:15px;flex-shrink:0;margin-top:3px;color:var(--accent)}
 .dc-empty{padding:24px;border:1px dashed var(--border);border-radius:8px;font-size:.875rem}
 .dc-editor{display:grid;gap:18px}
 .dc-editor .field{margin:0;min-width:0}

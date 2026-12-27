@@ -6,7 +6,7 @@
 // ui/bonds-model.js, not by the story. Nothing is written back here: the
 // workspace reads the active transcript, so swipes, edits and deleted replies
 // count as shown.
-import { bondsHistory, bondsPrompt, bondsReplyEntries, bondsTracked, parseBondsReply, projectBonds, storedBonds } from './ui/bonds-model.js';
+import { bondsHistory, bondsPrompt, bondsReplyEntries, bondsTracked, changedAt, parseBondsReply, projectBonds, storedBonds } from './ui/bonds-model.js';
 export { bondsTracked };
 import { hiddenMark, isStoryReply, isWrittenReply } from './ui/reply-blocks.js';
 import { trackedParts as worldParts, worldPast } from './native-world.js';
@@ -90,7 +90,7 @@ export function attachBonds({ getContext, currentScope, storage, isReleaseSelect
       const told = read(getContext().chat), v = sinceLast(values(currentScope()), 'bonds', told);
       if (!bondsTracked(v)) return [];
       const view = projectBonds(storedBonds(v), told, { fields: v['blockFields.bonds'], absorbed: v['bonds.absorbed'], playerNames: [userName()], tail: absorbedTail(v) });
-      return [...view.people].sort((a, b) => (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0)).map(person => person.name);
+      return [...view.people].sort((a, b) => changedAt(b) - changedAt(a)).map(person => person.name);
     },
     refresh: slot.refresh,
     dispose: slot.dispose,

@@ -1,4 +1,5 @@
 import {icon,esc} from './ui.js';
+import {draw} from './draw.js';
 import {SYSTEMS,systemOf,systemOff,systemOn,systemSwitch} from './systems.js';
 import {switchSystem,takeInStory} from './system-switch.js';
 import { withApprovedReports } from '../story-runtime-approvals.js';
@@ -23,6 +24,7 @@ import {handleSeedsAction,renderSeedsSection} from './seeds.js';
 import {renderWritingCheck,handleWritingAction} from './writing-check.js';
 import {DOCK_SIZE,dockSettings,peopleInWindow,renderDock} from './world-dock.js';
 import {shownBlocks,windowTabs} from './reply-panels.js';
+import {lastPlace,movedPlaces} from './message-place.js';
 import {releaseName} from '../release/contract.js';
 import {STORAGE_KEY,LEGACY_STORAGE_KEYS,EXPORT_FORMAT,defaultValues,freshState,normalizeState,freshChatState} from './workspace-state.js';
 
@@ -82,19 +84,21 @@ function leaveRepliesBehind() {
   if (!nativeMode) return;
   for (const [part, name] of STORY_PARTS) if (Array.isArray(state.values[`${name}.absorbed`])) state.values[`${name}.absorbed`] = [...new Set([...state.values[`${name}.absorbed`], ...replyKeys(part)])].slice(-20000);
 }
-// A workspace from another chat names that chat's last reply. Here it would hide a reply that
-// happens to stand at the same place, so it is forgotten when no reply taken in is one of this chat's.
+// A workspace from another chat names that chat's messages. Here such a number would hide a reply that
+// happens to stand at the same place, or be a message still to come. So when no reply taken in is one of
+// this chat's, all of them count as before its first one, as after "Continue in a new chat".
 function forgetOtherChat() {
   if (!nativeMode) return;
+  let known = false, shared = false;
   for (const [part, name] of STORY_PARTS) {
-    const taken = state.values[`${name}.absorbed`];
-    const tailed = Object.hasOwn(state.values, `${name}.tailIndex`);
-    if (!(tailed && state.values[`${name}.tailIndex`] >= 0) && !state.values[`${name}.before`]) continue;
-    const here = new Set(replyKeys(part));
-    if (Array.isArray(taken) && taken.some(key => here.has(key))) continue;
-    if (tailed) { state.values[`${name}.tailIndex`] = -1; state.values[`${name}.tailKeys`] = []; }
+    const taken = state.values[`${name}.absorbed`], here = new Set(replyKeys(part));
+    known ||= Array.isArray(taken) && taken.length > 0;
+    if (Array.isArray(taken) && taken.some(key => here.has(key))) { shared = true; continue; }
+    if (Object.hasOwn(state.values, `${name}.tailIndex`)) { state.values[`${name}.tailIndex`] = -1; state.values[`${name}.tailKeys`] = []; }
     if (state.values[`${name}.before`]) state.values[`${name}.before`] = null;
   }
+  const last = shared ? 0 : lastPlace(state.values);
+  if (last > (known ? 0 : state.host?.worldState?.latest ?? 0)) state.values = movedPlaces(state.values, last, last);
 }
 // What the replies say, read from the host once for each click or redraw: nothing else runs meanwhile,
 // so only a save can change it.
@@ -209,7 +213,7 @@ function renderSidebar(){
  const category=activeCategory();
  return `<div class="navigation-shell ${sidebarOpen?'open':''}" ${sidebarOpen?'role="dialog" aria-modal="true" aria-label="Workspace navigation"':''}>
  <nav class="workspace-rail" aria-label="Workspace categories"><span class="rail-home" role="img" aria-label="Radiance Within">${icon('spark')}</span><span class="rail-divider" aria-hidden="true"></span>${categories.map(railItem).join('')}<div class="rail-spacer"></div></nav>
- <aside class="sidebar" aria-label="Radiance Within navigation"><div class="brand"><div class="brand-heading"><div class="brand-title">Radiance Within</div>${renderTokenButton()}<button class="icon-btn sidebar-close" data-action="close-nav" aria-label="Close navigation">${icon('close')}</button></div><span class="brand-sub">You Make my Day Brighter</span></div><button class="sidebar-search" data-action="search">${icon('search')}<span>Find a setting</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform||'')?'⌘ K':'Ctrl K'}</kbd></button><nav class="nav-scroll" aria-label="${esc(category.title)}"><div class="nav-category-heading"><h2>${esc(category.title)}</h2><p>${esc(category.description)}</p></div>${tabs.filter(tab=>tab.group===category.id).map(navItem).join('')}<div class="sidebar-cat" aria-hidden="true"><img src="assets/radiance-sidebar-cat-doodle.png" alt="" width="1254" height="1254" draggable="false"></div></nav><button class="sidebar-note" data-action="getting-started">${icon('help')}<span>Find your way around<br><strong>Workspace guide</strong></span></button><div class="sidebar-bottom"><div class="workspace-profile"><span class="profile-avatar">${icon('cat')}<span class="profile-status online" title="${nativeMode?(noChat()?'No chat open':'Follows this chat'):'Local preview'}"></span></span><div><strong>Your workspace</strong><span>${nativeMode?(noChat()?'No chat open':'Active chat'):'Local preview'}</span></div><button class="icon-btn" data-nav="settings" aria-label="Workspace settings" title="Workspace settings">${icon('settings')}</button></div></div></aside><div id="token-breakdown-popover" class="token-popover" role="tooltip" hidden>${renderTokenBreakdown(state)}</div></div><button class="mobile-overlay ${sidebarOpen?'show':''}" data-action="close-nav" aria-label="Close navigation"></button>`;
+ <aside class="sidebar" aria-label="Radiance Within navigation"><div class="brand"><div class="brand-heading"><div class="brand-title">Radiance Within</div>${renderTokenButton()}<button class="icon-btn sidebar-close" data-action="close-nav" aria-label="Close navigation">${icon('close')}</button></div><span class="brand-sub">You Make my Day Brighter</span></div><button class="sidebar-search" data-action="search">${icon('search')}<span>Find a setting</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform||'')?'⌘ K':'Ctrl K'}</kbd></button><nav class="nav-scroll" aria-label="${esc(category.title)}"><div class="nav-category-heading"><h2>${esc(category.title)}</h2><p>${esc(category.description)}</p></div>${tabs.filter(tab=>tab.group===category.id).map(navItem).join('')}<div class="sidebar-cat" aria-hidden="true"><img src="assets/radiance-sidebar-cat-doodle.webp" alt="" width="1254" height="1254" draggable="false"></div></nav><button class="sidebar-note" data-action="getting-started">${icon('help')}<span>Find your way around<br><strong>Workspace guide</strong></span></button><div class="sidebar-bottom"><div class="workspace-profile"><span class="profile-avatar">${icon('cat')}<span class="profile-status online" title="${nativeMode?(noChat()?'No chat open':'Follows this chat'):'Local preview'}"></span></span><div><strong>Your workspace</strong><span>${nativeMode?(noChat()?'No chat open':'Active chat'):'Local preview'}</span></div><button class="icon-btn" data-nav="settings" aria-label="Workspace settings" title="Workspace settings">${icon('settings')}</button></div></div></aside><div id="token-breakdown-popover" class="token-popover" role="tooltip" hidden>${renderTokenBreakdown(state)}</div></div><button class="mobile-overlay ${sidebarOpen?'show':''}" data-action="close-nav" aria-label="Close navigation"></button>`;
 }
 function renderToolbar(){const tab=tabs.find(item=>item.id===state.activeTab)||tabs[0];return `<header class="topbar"><div class="topbar-left"><button class="icon-btn mobile-toggle" data-action="mobile-nav" aria-label="Open navigation" aria-expanded="${sidebarOpen}">${icon('menu')}</button><span class="channel-symbol">${icon('hash')}</span><span class="channel-name">${esc(tab.title)}</span></div><button class="toolbar-search" data-action="search" aria-label="Search settings, Control or Command K">${icon('search')}<span>Search settings</span><kbd>Ctrl K</kbd></button><div class="topbar-actions"><button class="btn btn-primary save-button" data-action="save" aria-label="Save changes" title="Save changes">${icon('save')}<span>Save changes</span></button><button class="icon-btn more-button" data-action="toolbar-more" aria-label="More workspace actions" title="More workspace actions">${icon('more')}</button></div></header>`;}
 function renderScopeButton(){
@@ -310,7 +314,7 @@ function render(){
  // The story currencies stay on the Inventory page while it is off: quests and bounties use them too.
  const beside=tab.id==='inventory'?renderCurrencyCard(state):'';
  const body=(system?systemSwitch(state,tab.id,tab.id==='world'?renderDockRows():''):'')+(away&&system&&!['writing','bonds'].includes(tab.id)?renderNoChat(tab):on?page():systemOff(state,tab.id)+(tab.id==='world'?renderSeedsSection(state):beside));
- app.innerHTML=`<div class="app-shell">${renderSidebar()}<div class="main-shell" ${sidebarOpen?'inert':''}>${renderToolbar()}<main class="content-wrap" id="page-content" tabindex="-1">${renderPageHeader(tab)}${renderReleaseBanner()}${body}${away||!on?'':renderStoryReports(tab.id,state)}<footer class="content-footer"><span class="save-state ${dirty?'dirty':'saved'}">${icon(dirty?'clock':'check')}<span id="save-caption">${saveCaption()}</span></span><span>Built on Megumin Suite v11.5 · <a href="${UPSTREAM}" target="_blank" rel="noreferrer">Source & credits</a></span></footer></main></div></div>`;
+ draw(app,`<div class="app-shell">${renderSidebar()}<div class="main-shell" ${sidebarOpen?'inert':''}>${renderToolbar()}<main class="content-wrap" id="page-content" tabindex="-1">${renderPageHeader(tab)}${renderReleaseBanner()}${body}${away||!on?'':renderStoryReports(tab.id,state)}<footer class="content-footer"><span class="save-state ${dirty?'dirty':'saved'}">${icon(dirty?'clock':'check')}<span id="save-caption">${saveCaption()}</span></span><span>Built on Megumin Suite v11.5 · <a href="${UPSTREAM}" target="_blank" rel="noreferrer">Source & credits</a></span></footer></main></div></div>`);
  document.title=`${tab.title} · Radiance Within`;
  const nav=document.querySelector('.nav-scroll');if(nav)nav.scrollTop=navScroll;
  for(const draft of drafts){const el=app.querySelector(`[data-keep-draft][name="${draft.name}"]`);if(el&&el.defaultValue===draft.was)el.value=draft.value;}
@@ -374,9 +378,11 @@ function changed() {
 }
 function toast(message,{error=false}={}){
  if(!error&&!storageAvailable&&unsavedAt){const fresh=unsavedAt>0&&performance.now()-unsavedAt<100,said=unsavedAt===-1;unsavedAt=0;if(said)return;if(fresh){message=`Changed here, but not saved. ${saveProblem}`;error=true;}}
- const node=document.createElement('div');node.className=error?'toast is-error':'toast';node.setAttribute('role',error?'alert':'status');node.innerHTML=`${icon(error?'alert':'check')}<p>${esc(message)}</p>`;document.getElementById('toasts').appendChild(node);raiseToasts();setTimeout(()=>{node.classList.add('hide');setTimeout(()=>node.remove(),250);},4800);}
+ const node=document.createElement('div');node.className=error?'toast is-error':'toast';node.setAttribute('role',error?'alert':'status');node.innerHTML=`${icon(error?'alert':'check')}<p>${esc(message)}</p>`;const box=document.getElementById('toasts');box.appendChild(node);if(dialog.open||!toastsShown(box))raiseToasts();setTimeout(()=>{node.classList.add('hide');setTimeout(()=>node.remove(),250);},4800);}
 // An open dialog covers the whole page and the messages with it, so they are lifted above it:
 // whatever is shown last in the browser’s top layer stands on top.
+// Lifting takes them down and up again, which draws them all anew, so it is not done without need.
+function toastsShown(box){return !!box.showPopover&&box.matches(':popover-open');}
 function raiseToasts(){const box=document.getElementById('toasts');if(!box?.children?.length||!box.showPopover)return;box.hidePopover();box.showPopover();}
 const UNSAVED_BASELINE='\u0000unsaved';
 function modal({title,body,footer='',size='',dirty=false,baseline=null}){tokenPopover.reset();const focused=captureControlFocus(dialog);const same=dialog.open&&dialog.querySelector('#modal-title')?.textContent===title,scroll=same?dialog.scrollTop:0;dialog.className=size==='wide'?'wide':'';if(!dialog.open)lastFocus=document.activeElement;dialog.innerHTML=`<header class="modal-header"><h2 id="modal-title">${esc(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">${icon('close')}</button></header><div class="modal-body">${body}</div>${footer?`<footer class="modal-footer">${footer}</footer>`:''}`;if(!dialog.open){dialog.showModal();raiseToasts();}dialog.scrollTop=scroll;guardReturn=null;if(!same)guardFocus=null;dialog.setAttribute('aria-labelledby','modal-title');guardBaseline=dialog.querySelector('[data-guard-changes]')?(typeof baseline==='string'?baseline:dirty?UNSAVED_BASELINE:same&&guardBaseline!==null?guardBaseline:guardSnapshot()):null;if(!restoreControlFocus(dialog,focused))dialog.querySelector('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')?.focus({preventScroll:true});}

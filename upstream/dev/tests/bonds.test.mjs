@@ -688,3 +688,11 @@ test('A long story keeps its companions before the AI, not its sixty shopkeepers
   for (const name of friends) assert.match(prompt(300), new RegExp(`\n${name}: `));
   assert.ok(prompt(300).length < prompt(null).length - 500, 'the AI reads less');
 });
+
+test('After a save, too, the ten people a reply is told of are the ones whose bonds changed last', () => {
+  const names = ['Abel', 'Berta', 'Cuno', 'Dorit', 'Egon', 'Frida', 'Gero', 'Hilde', 'Ivo', 'Jutta', 'Klaus', 'Lena'], list = names.map((name, n) => replies(`${name}.Start: Affection 40, Trust 45, Desire 0, Tension 5 (a neighbour)`, 1, n * 2)[0]).map((reply, n) => ({ ...reply, index: n * 2 + 1 }));
+  const told = view => [...bondsPrompt({ ...view, fields: FIELDS }, { user: 'Ari' }).matchAll(/^(\p{Lu}\p{Ll}+): Affection/gmu)].map(match => match[1]);
+  const view = project(list), saved = project(list, storedBonds(JSON.parse(JSON.stringify(bondsValues(view)))), { absorbed: list.map(reply => reply.key) });
+  assert.deepEqual(told(view), names.slice(2).reverse());
+  assert.deepEqual(told(saved), told(view));
+});

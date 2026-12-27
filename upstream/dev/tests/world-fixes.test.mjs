@@ -125,8 +125,32 @@ test('The world before the last reply is saved with the chat, checked, and goes 
   // A branch from before that reply still fits: it goes on from the world without it.
   const taken = chat => branchValues(saved, chat).some(group => group.includes('world.cast'));
   assert.ok(taken(told.context.chat) && taken(told.context.chat.slice(0, 2)));
-  assert.ok(!taken([]));
+  // So does one from a few replies earlier, and one from before all of them does not.
+  assert.ok(taken([]));
+  const long = story().turn(...START).turn('Clock: 17:00').turn('Clock: 18:00').turn('Clock: 19:00').turn('Clock: 20:00').turn('Clock: 21:00').edit('item-more', { name: 'Wallet' }), kept = n => branchValues(long.values, long.context.chat.slice(0, n)).some(group => group.includes('world.cast'));
+  assert.deepEqual([12, 10, 4, 2, 0].map(kept), [true, true, true, false, false]);
   assert.equal(freshChatState().values['world.before'], null);
+});
+
+test('Several replies deleted after an edit of your own take their time, places, people and items along, and the edit stays', async () => {
+  const told = story().turn(...START).turn('Clock: 18:00\nLoc: Rooftop\nFelt.Mood: cocky\nLeft: Rem', 'Item+: Dagger\nWealth-: 4 silver').turn('Clock: 19:00\nFelt.Mood: angry\nOffscreen: Emilia = back soon', 'Item-: Apple x2').turn('Date: 2 May, Year 417\nClock: 08:00\nLoc: Royal castle, gate\nReinhard.Mood: calm', 'Item+: Pass');
+  const back = [], say = view => [view.scene.date, view.scene.clock, view.scene.location, here(view).join(), things(view).join(), purse(view).join()];
+  const all = [...told.context.chat], cut = n => { told.context.chat.length = 0; told.context.chat.push(...all.slice(0, n * 2)); };
+  for (let n = 4; n >= 1; n--) { cut(n); back[n] = say(told.view()); }
+  assert.equal(new Set(back.slice(1).map(String)).size, 4);
+  cut(4); told.edit('item-more', { name: 'Wallet' });
+  const saved = JSON.stringify(told.values['world.before']);
+  const mine = list => list.map((part, i) => i === 4 ? part.replace('Wallet x1', 'Wallet x2') : part);
+  for (let n = 4; n >= 1; n--) { cut(n); assert.deepEqual(say(told.view()), mine(back[n]), `back to ${n}`); }
+  // The deleted ones written anew count from there.
+  cut(2); told.turn('Clock: 18:30', 'Item+: Lamp');
+  assert.deepEqual([told.view().scene.clock, told.view().scene.location, things(told.view()).includes('Lamp x1'), things(told.view()).some(item => /Pass/.test(item)), things(told.view()).includes('Wallet x2')], ['18:30', 'Rooftop', true, false, true]);
+  // Kept small: a later world names what it shares with the one after it by its place there.
+  cut(4); const clean = validateValues(JSON.parse(JSON.stringify(told.values)), { strict: true, nativeMode: true });
+  assert.equal(JSON.stringify(clean['world.before']), saved);
+  assert.ok(JSON.stringify(told.values['world.before'].earlier.values).length < JSON.stringify(told.values['world.before'].values).length / 2);
+  // A broken one is dropped.
+  for (const broken of [{ earlier: 'x' }, { earlier: { index: 9, keys: ['world-x'], values: {} } }]) assert.equal(validateValues({ ...told.values, 'world.before': { ...told.values['world.before'], ...broken } }, { strict: false, nativeMode: true })['world.before'].earlier, undefined);
 });
 
 test('A new persona name in the middle of a chat is still the player', async () => {

@@ -5,7 +5,7 @@
 // far into the stored values.
 import { icon as sharedIcon, esc, card, badge, get, initialOf, switchRow } from './ui.js';
 import {
-  BONDS_ABSORBED_MAX, BONDS_LIMITS, LIMIT_TEXT, STEPS, baseOf, bondFields, bondsPrompt, bondsValues, trimLog,
+  BONDS_ABSORBED_MAX, BONDS_LIMITS, LIMIT_TEXT, STEPS, baseOf, bondFields, bondsPrompt, bondsValues, changedAt, trimLog,
   dropBondFields, isCalled, isRaised, joinPeople, leastMissed, normalizeBondPeople, projectBonds, renameBondFields, scaleBondFields, setAside, shown, shownFields, shownPeople, signed, startingPeople, storedBonds, valueOf,
 } from './bonds-model.js';
 import { STANDING, STANDING_RULES, STANDING_TITLES, TITLE_MAX, normalizeStanding, renderStanding, standingOf, titleRange } from './standing.js';
@@ -14,7 +14,7 @@ import { sameName } from './world-model.js';
 import { worldView } from './world-panels.js';
 import { keepsCast } from './world-model.js';
 import { systemOn } from './systems.js';
-import { remade, sinceLast, takeReplies } from './last-reply.js';
+import { remade, renoted, sinceLast, takeReplies } from './last-reply.js';
 import { alsoOf } from './story-names.js';
 import { alsoField, alsoKept, keptName, openJoinConfirm, openJoinPicker } from './join-entries.js';
 import { openAskers, questsProjection, questsTracked } from './quest-tracking.js';
@@ -90,11 +90,8 @@ export function absorbBonds(api) {
   Object.assign(v, takeReplies(v, 'bonds', told(api.state, replies), list => bondsValues(bondsView(api.state, list)), BONDS_ABSORBED_MAX), replies.length ? bondsValues(view) : null);
   return view;
 }
-// What the newest reply had changed is noted in the names and scales of then; it follows a change of them.
-function carryLastReply(values, carry) {
-  const before = values['bonds.before'], people = before?.values?.['bonds.people'];
-  if (people) values['bonds.before'] = { ...before, values: { ...before.values, 'bonds.people': { had: carry(people.had), was: carry(people.was) } } };
-}
+// What the newest replies had changed is noted in the names and scales of then; it follows a change of them.
+const carryLastReply = (values, carry) => Object.assign(values, renoted(values, 'bonds', 'bonds.people', carry));
 // The message a change of your own is written down at.
 const lastPlace = (api, view) => Math.max(0, ...view.people.flatMap(entry => entry.log.map(item => item.at)), view.lastUpdate || 0, api.state.host?.bonds?.reply || 0);
 function save(api, view, message, focus) {
@@ -188,7 +185,7 @@ function joinable(state, view, person, cast) {
 function renderBondsPage(state) {
   const view = bondsView(state), fields = view.fields, cast = castOf(state), here = presentNames(state, cast), aside = leftOut(state, view, here);
   const isHere = person => here.some(name => sameName(name, person.name) || isCalled(person, name));
-  const people = [...shownPeople({ ...view, people: view.people.filter(person => !aside.includes(person)) }), ...(fields.length ? metPeople(state, view, cast) : [])].sort((a, b) => Number(isHere(b)) - Number(isHere(a)) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
+  const people = [...shownPeople({ ...view, people: view.people.filter(person => !aside.includes(person)) }), ...(fields.length ? metPeople(state, view, cast) : [])].sort((a, b) => Number(isHere(b)) - Number(isHere(a)) || changedAt(b) - changedAt(a));
   return `<div class="s-world-overview"><div class="s-world-top"><span class="eyebrow">BONDS</span>${badge(noChat(state) ? 'No chat open' : state.host ? 'Chat workspace' : 'Local preview')}</div>
     <h3>How the people in your story feel about you</h3>
     <div class="s-world-meta">${noChat(state) ? '' : `<span>${icon('users')}${people.length} ${people.length === 1 ? 'person' : 'people'}</span>`}<span>${icon('heart')}${fields.length ? esc(fields.map(field => field.label).join(' · ')) : 'No trackers yet'}</span></div>

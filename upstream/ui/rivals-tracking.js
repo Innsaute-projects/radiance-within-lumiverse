@@ -139,6 +139,11 @@ function conditionOf(value) {
   return read || (/\b(?:not|no longer|isn['’]?t) (?:yet |very |feeling |so )*(?:well|healthy|fine|unharmed)\b/i.test(text) ? 'injured'
     : /\b(?:not|no longer|never) (?:yet |really |actually )*(?:dead|injured|hurt|wounded|missing|sick|ill|unconscious)\b/i.test(text) ? 'active' : /\b(?:no longer|not) alive\b/i.test(text) ? 'deceased' : '');
 }
+// Dead, settled for good, or on your side by now.
+function isOver(op) {
+  const said = key => op.op === key || (op.op === 'loose' && squash(op.value).split(' ').length < 3) ? op.value : op.fields[key] || '';
+  return ['deceased', 'retired'].includes(conditionOf(said('condition'))) || roleOf(said('role')) === 'ally' || approachOf(said('approach')) === 'friendship';
+}
 const CAUSE = [['envy', /\b(?:env(?:y|ies|ied|ious)|jealous\w*)\b/i], ['grudge', /\b(?:grudge|revenge|aveng\w*|resent\w*|humiliat\w*|debt|wronged)\b/i], ['competition', /\b(?:compet\w*|same goal|race|prize|contest|position)\b/i],
   ['opposition', /\b(?:oppos\w*|beliefs?|ideals?|faction|enemy|enemies)\b/i], ['declared', /\b(?:declar\w*|challeng\w*|vow\w*|dare[ds]?|sworn|swore)\b/i]];
 const IN_JEST = 'teas\\w*|jok\\w*|banter\\w*|flirt\\w*|for fun|in jest|scold\\w*';
@@ -431,7 +436,12 @@ export function projectRivals(stored, replies, { absorbed = [], tail = null, pla
         if (!lead[2]) op.fields = { ...op.fields, about: op.fields.more || '' };
         if (READ[op.op] && !op.reason) [op.value, op.reason] = stateAndCause(op.op, op.value);
       }
-      const rivals = whom(op);
+      const rivals = whom(op), asking = rivals.length ? null : findRivalByName(data.proposals, op.name);
+      // Who died or made peace no longer asks to be your rival, and may ask again another day.
+      if (asking?.origin === 'story' && isOver(op)) {
+        data.proposals.splice(data.proposals.indexOf(asking), 1); taken.delete(asking.triggerId);
+        event('withdrawn', at, asking.profile.name); changed = true; continue;
+      }
       if (op.op === 'loose') {
         const state = squash(op.value).split(' ').length < 3 ? ['condition', 'approach', 'role'].find(key => READ[key](op.value)) : '';
         if (!rivals.length || !(state || squash(op.value).split(' ').length > 2) || /^(?:still|remains?|same|unchanged|no)\b/i.test(op.value)) { view.dropped++; continue; }
@@ -487,6 +497,18 @@ export function projectRivals(stored, replies, { absorbed = [], tail = null, pla
   return view;
 }
 
+// Which message made each of these proposals, by their ids: an id says so also when messages before it
+// were deleted, or the person has another name since.
+export function proposedAt(proposals, replies) {
+  const made = new Map(), at = new Map(), news = list(replies).flatMap(reply => list(reply?.ops).filter(op => op?.op === 'new' && typeof op.name === 'string').map(op => ({ key: reply.key, at: reply.index + 1, name: op.name })));
+  for (const { key, at, name } of news) for (const said of new Set([name, name.replace(/,.*$/, ''), ...apart(name)])) made.set(`rival_story_${hash(`${key}|${fold(clip(said, TRACKING_LIMITS.name))}`)}`, at);
+  for (const { id, existing } of proposals) {
+    const place = made.get(id.replace(/^(rival_story_[0-9a-z]+)_\d+$/, '$1')) ?? Number(/^Reply (\d+) of this chat$/.exec(existing?.reference ?? '')?.[1]);
+    if (news.some(item => item.at === place)) at.set(id, place);
+  }
+  return at;
+}
+
 // The stored rivals of a chat with the replies' reports on top. Switching Rivals off
 // hides them from the story, not from you: the page still shows how they stand.
 export function rivalsOf(values, replies, { known = true, user = '', timeAt = null, placeAt = null } = {}) {
@@ -521,7 +543,7 @@ export function rivalsPrompt(view, { user = '', tracking = true, bonds = false, 
   const who = squash(user) || '{{user}}';
   const rivals = list(view?.established), waiting = list(view?.proposals).filter(item => item.existing).map(item => item.profile.name);
   const fresh = 'Name.New: friendly, envious or hostile | Cause: declared, envy, competition, grudge or opposition | Tie: stranger, acquaintance, friend, colleague, mentor or family | Said: their own words or deed | Wants: what drives them';
-  const strict = `New is only for someone who in earnest sets out to rival ${who}: a challenge, a vow to outdo ${who}, envy of what ${who} achieved, a grudge, or going after the same goal against ${who}. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed.${waiting.length ? ` Do not report New again: ${waiting.map(name => clip(name, 60)).join(', ')}.` : ''}`;
+  const strict = `New is only for someone who in earnest sets out to rival ${who}: a challenge, a vow to outdo ${who}, envy of what ${who} achieved, a grudge, or going after the same goal against ${who}. Teasing, scolding, flirting, a game for fun, a nameless attacker or a romantic partner is no rival. The player decides afterwards, so treat nobody as an accepted rival before they are listed.${waiting.length ? ` Do not report New again: ${waiting.map(name => clip(name, 60)).join(', ')}. When one of them dies or makes peace, write Name.Condition: dead or over (why).` : ''}`;
   if (!rivals.length) {
     if (!tracking) return '';
     return ['<Current_Rivals>', `${who} has no rival, and most scenes need none; never invent one for this. Only if someone in this reply clearly becomes one, report it ${BLOCK_PLACEMENT}:`,

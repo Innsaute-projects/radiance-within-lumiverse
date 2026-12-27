@@ -6,7 +6,7 @@
 // seed; only the story does, as attended or dismissed. The author may plant a
 // canon event (sealed once planted), open the past seeds, stop new planting,
 // or forget every seed in the chat. See seeds-model.js and docs/seeds.md.
-import { icon, esc, card, badge, get } from './ui.js';
+import { icon, esc, card, get } from './ui.js';
 import { OFF_TEXT, systemOn, systemRow } from './systems.js';
 import { SEED_ID_MAX, SEED_KIND_NAMES, SEED_LIMITS, SEEDS_ABSORBED_MAX, formatSeedId, normalizeSeed, projectSeeds, seedCounts, seedsValues, storyTimeline } from './seeds-model.js';
 import { worldView } from './world-panels.js';

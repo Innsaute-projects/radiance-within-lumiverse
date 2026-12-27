@@ -64,6 +64,16 @@ Unspecified reward renders **Not specified**. Explicit no-reward terms render **
 - Fail and Abandon are available for active and ready quests, each with a confirmation and an optional reason saved to the notes. A reason that would push the notes past 1,200 characters is refused with the room left.
 - Rendering, filtering and opening details never change quest data. Repeat display of a reply never increments counters.
 
+## Notices under the replies
+
+A reply in which the player accepted, completed or failed a quest has a small parchment under it: "You've accepted X", "You've successfully completed X", "You've failed X", and nothing else (`ui/quest-notice.js`, placed by `host-character-state.js`). It stands above the notices of Standing, which stand above the Character State bar. The sheet is fresh, used or torn, drawn in CSS only.
+
+- It is read from the journal: `projectQuests` returns `turns`, one per quest and reply with `at`, `id`, `title`, `kind` and `way` (`accepted`, `completed`, `failed`). The AI is asked for nothing more, so it costs no tokens.
+- The last thing a reply did with a quest counts. Offers, progress, met goals that nobody has heard of yet, quests given up or turned down and changes by hand have none, and neither has a chore. An offer that lapses before it was accepted is no failure of the player's.
+- A quest that failed or was turned down and is taken up again counts as accepted.
+- A notice belongs to its reply: a swipe, an edit or a deleted reply changes or removes it. The entries in a quest's log that take it on or end it keep the key of their reply (`reply`), so a deleted message in between does not move them.
+- With Quests switched off, taken out of the block stack or its block hidden, there are none. They do not need Bonds or Character thoughts, and also stand there while Character State is a tab of the World State window.
+
 ## Reply progress in a chat
 
 With the Radiance Within preset, **Request update on next reply** asks the model for `Quest_Log` rows of the form [objective exactly as named in the quest log, new progress as current/target, exact evidence quote], and only for progress the scene states explicitly. It does not ask for offers, outcomes or rewards (those are later work).

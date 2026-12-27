@@ -133,7 +133,6 @@ function storyLines(text) {
 
 // ------------------------------------------------------------- speech --
 const PAIRS = [/„([^„“”"\n]{1,4000})[“”"]/, /“([^“”]{1,4000})”/, /"([^"\n]{1,4000})"/, /「([^「」]{1,4000})」/, /『([^『』]{1,4000})』/];
-const either = list => new RegExp(list.map(item => item.source).join('|'), 'g');
 // 'Come with me,' she said. The mark at the end stands behind a comma or a full stop.
 const STRAIGHT = /(?<![\p{L}\p{N}])'((?:[^'\n]|(?<=\p{L})'(?=\p{L})){1,4000}(?<=[,.!?…—–-]))'(?!\p{L})/;
 // Which marks set speech apart differs by language and by habit.

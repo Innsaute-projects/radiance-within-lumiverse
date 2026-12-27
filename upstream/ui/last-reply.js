@@ -2,8 +2,10 @@
 // those replies can still be swiped, rewritten or deleted. So a record also notes what that one
 // reply had changed (<name>.before = { index, keys, values }), and once none of the reply's
 // updates is in the chat any more, those changes are taken back out. What the player changed
-// stays, and whatever stands in the chat now counts again. The World State keeps its own
-// (world.before in world-model.js).
+// stays, and whatever stands in the chat now counts again. The replies before it have a note of the
+// same kind (before.earlier), for going back further than one reply: a few of them, not the whole
+// chat. The World State keeps its own (world.before in world-model.js).
+export const TAKE_BACK_MAX = 4;
 
 // The stored values each tracker's replies change.
 const PARTS = {
@@ -79,17 +81,27 @@ function changes(had, was) {
 
 // The Family Tree and NPC Relationships know the last reply taken in by this note alone.
 const tailed = (values, name) => Object.hasOwn(values, `${name}.tailIndex`);
-// The values to go on from. replies: every update of this tracker in the chat, hidden ones too;
-// null while the tracker is paused or the chat was not read, when nothing is taken back.
-export function sinceLast(values, name, replies) {
-  const before = values?.[`${name}.before`];
-  if (!isRecord(before) || !Array.isArray(before.keys) || !isRecord(before.values) || !Array.isArray(replies) || replies.some(reply => before.keys.includes(reply?.key))) return values;
-  const out = { ...values, [`${name}.before`]: null, ...(tailed(values, name) ? { [`${name}.tailIndex`]: -1, [`${name}.tailKeys`]: [] } : {}) };
+const isNote = note => isRecord(note) && Array.isArray(note.keys) && isRecord(note.values);
+// The values without the newest reply taken in.
+function withoutLast(values, name) {
+  const before = values[`${name}.before`], earlier = isNote(before.earlier) ? before.earlier : null;
+  const out = { ...values, [`${name}.before`]: earlier, ...(tailed(values, name) ? { [`${name}.tailIndex`]: earlier?.index ?? -1, [`${name}.tailKeys`]: earlier?.keys ?? [] } : {}) };
   const taken = values[`${name}.absorbed`];
   if (Array.isArray(taken)) out[`${name}.absorbed`] = taken.filter(key => !before.keys.includes(key));
   for (const part of PARTS[name]) if (isRecord(before.values[part])) out[part] = takeBack(before.values[part].had, before.values[part].was, values[part]);
   return out;
 }
+// The values to go on from. replies: every update of this tracker in the chat, hidden ones too;
+// null while the tracker is paused or the chat was not read, when nothing is taken back.
+export function sinceLast(values, name, replies) {
+  if (!Array.isArray(replies) || !isNote(values?.[`${name}.before`])) return values;
+  const here = new Set(replies.map(reply => reply?.key));
+  let out = values;
+  while (isNote(out[`${name}.before`]) && !out[`${name}.before`].keys.some(key => here.has(key))) out = withoutLast(out, name);
+  return out;
+}
+// The same number of notes at most, whatever they were added to.
+const upTo = (note, left) => !isNote(note) || left < 1 ? null : note.earlier ? { ...note, earlier: upTo(note.earlier, left - 1) } : note;
 // The notes for a change of the player's own: which replies the stored records hold from now on,
 // and what the newest one changed. valuesOf(replies): the stored values with those replies counted.
 export function takeReplies(values, name, replies, valuesOf, max = 20000) {
@@ -97,41 +109,67 @@ export function takeReplies(values, name, replies, valuesOf, max = 20000) {
   const from = sinceLast(values, name, replies), patch = {};
   for (const key of ['before', 'tailIndex', 'tailKeys', 'absorbed']) if (from[`${name}.${key}`] !== values[`${name}.${key}`]) patch[`${name}.${key}`] = from[`${name}.${key}`];
   if (!replies.length) { for (const part of PARTS[name]) if (from[part] !== values[part]) patch[part] = from[part]; return patch; }
-  const index = Math.max(...replies.map(reply => reply.index)), keys = replies.filter(reply => reply.index === index).map(reply => reply.key).slice(-16);
-  const known = from[`${name}.before`], taken = from[`${name}.absorbed`];
-  let before = known;
-  // Already taken in with an earlier change: what it did is known, and the stored records hold both.
-  if (!known || !keys.some(key => known.keys.includes(key))) {
-    const had = valuesOf(replies), was = valuesOf(replies.filter(reply => reply.index !== index));
-    before = { index, keys, values: Object.fromEntries(PARTS[name].filter(part => !same(had[part], was[part])).map(part => [part, structuredClone(changes(had[part], was[part]))])) };
-  }
+  const known = from[`${name}.before`], taken = from[`${name}.absorbed`], held = new Set(Array.isArray(taken) ? taken : []);
+  const places = [...new Set(replies.map(reply => reply.index))].sort((a, b) => b - a), keysAt = index => replies.filter(reply => reply.index === index).map(reply => reply.key).slice(-16);
+  const index = places[0], keys = keysAt(index);
+  // The newest replies one by one, down to one that was taken in with an earlier change: what that
+  // one did is known (or not kept any more), and the stored records hold both.
+  const noteFrom = (at, had, left) => {
+    const own = at < places.length && left > 0 ? keysAt(places[at]) : [];
+    if (!own.length || (isNote(known) && own.some(key => known.keys.includes(key)))) return own.length ? upTo(known, left) : null;
+    if (at > 0 && own.every(key => held.has(key))) return null;
+    const was = valuesOf(replies.filter(reply => reply.index < places[at]));
+    const note = { index: places[at], keys: own, values: Object.fromEntries(PARTS[name].filter(part => !same(had[part], was[part])).map(part => [part, structuredClone(changes(had[part], was[part]))])) };
+    const earlier = noteFrom(at + 1, was, left - 1);
+    return earlier ? { ...note, earlier } : note;
+  };
+  const before = isNote(known) && keys.some(key => known.keys.includes(key)) ? known : noteFrom(0, valuesOf(replies), TAKE_BACK_MAX);
   return { ...patch, [`${name}.absorbed`]: [...new Set([...(Array.isArray(taken) ? taken : []), ...replies.map(reply => reply.key)])].slice(-max), ...(tailed(values, name) ? { [`${name}.tailIndex`]: index, [`${name}.tailKeys`]: keys } : {}), [`${name}.before`]: before };
 }
-// Two entries made one: the same is done to what the newest reply had changed, so once that reply is
+// Two entries made one: the same is done to what the newest replies had changed, so once one is
 // swiped away the joined entry stands as it would without it. remake(values): the parts as they become.
 export function remade(values, name, remake) {
-  const now = remake(values), before = values[`${name}.before`];
-  if (!isRecord(before) || !isRecord(before.values)) return now;
-  const was = remake(sinceLast(values, name, [])), notes = { ...before.values };
-  for (const part of PARTS[name]) if (Object.hasOwn(now, part)) { if (same(now[part], was[part])) delete notes[part]; else notes[part] = structuredClone(changes(now[part], was[part])); }
-  return { ...now, [`${name}.before`]: { ...before, values: notes } };
+  const now = remake(values);
+  const noteOf = (from, had) => {
+    const before = from[`${name}.before`];
+    if (!isNote(before)) return null;
+    const without = withoutLast(from, name), was = remake(without), notes = { ...before.values };
+    for (const part of PARTS[name]) if (Object.hasOwn(had, part)) { if (same(had[part], was[part])) delete notes[part]; else notes[part] = structuredClone(changes(had[part], was[part])); }
+    return { ...before, values: notes, ...(before.earlier ? { earlier: noteOf(without, was) } : {}) };
+  };
+  const before = noteOf(values, now);
+  return before ? { ...now, [`${name}.before`]: before } : now;
+}
+// The notes after something in the records got another name or scale: change(list) is made in each.
+export function renoted(values, name, part, change) {
+  const noteOf = note => !isNote(note) ? null : { ...note, values: note.values[part] ? { ...note.values, [part]: { had: change(note.values[part].had), was: change(note.values[part].was) } } : note.values, ...(note.earlier ? { earlier: noteOf(note.earlier) } : {}) };
+  const before = noteOf(values[`${name}.before`]);
+  return before ? { [`${name}.before`]: before } : {};
 }
 // What the player took out of the records leaves the note too: nothing of it is kept anywhere.
 export function forget(values, name) {
-  const before = values?.[`${name}.before`];
-  if (!isRecord(before) || !isRecord(before.values)) return {};
+  if (!isNote(values?.[`${name}.before`])) return {};
   const without = (had, was, now) => {
     if (isRecord(had) && isRecord(was)) { const out = { had: { ...had }, was: { ...was } }; for (const key of Object.keys(had)) if (Object.hasOwn(was, key)) ({ had: out.had[key], was: out.was[key] } = without(had[key], was[key], now?.[key])); return out; }
     if (!Array.isArray(had) || !Array.isArray(was)) return { had, was };
     const h = keyed(had), w = keyed(was), here = keyed(now), gone = key => h.has(key) && !here.has(key), inside = new Map([...h].filter(([key, item]) => !gone(key) && isRecord(item) && isRecord(w.get(key))).map(([key, item]) => [key, without(item, w.get(key), here.get(key))]));
     return { had: [...h].filter(([key]) => !gone(key)).map(([key, item]) => inside.get(key)?.had ?? item), was: [...w].filter(([key]) => !gone(key)).map(([key, item]) => inside.get(key)?.was ?? item) };
   };
-  return { [`${name}.before`]: { ...before, values: Object.fromEntries(Object.entries(before.values).map(([part, note]) => [part, without(note.had, note.was, values[part])])) } };
+  // What an earlier reply brought and a later one took away again is no removal of the player's.
+  const noteOf = from => {
+    const before = from[`${name}.before`];
+    if (!isNote(before)) return null;
+    const note = { ...before, values: Object.fromEntries(Object.entries(before.values).map(([part, item]) => [part, without(item.had, item.was, from[part])])) };
+    return before.earlier ? { ...note, earlier: noteOf(withoutLast({ ...from, [`${name}.before`]: note }, name)) } : note;
+  };
+  return { [`${name}.before`]: noteOf(values) };
 }
 // A saved note, checked for its shape; the trackers check the records themselves whenever they read them.
-export function normalizeLastReply(value, name, goodKey) {
-  if (!isRecord(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !isRecord(value.values)) return null;
+export function normalizeLastReply(value, name, goodKey, left = TAKE_BACK_MAX) {
+  if (left < 1 || !isRecord(value) || !Number.isSafeInteger(value.index) || value.index < 0 || !Array.isArray(value.keys) || !isRecord(value.values)) return null;
   const keys = value.keys.filter(key => typeof key === 'string' && goodKey.test(key)).slice(0, 32);
   const kept = PARTS[name].filter(part => isRecord(value.values[part]) && value.values[part].had && value.values[part].was).map(part => [part, { had: value.values[part].had, was: value.values[part].was }]);
-  return keys.length ? { index: value.index, keys, values: Object.fromEntries(kept) } : null;
+  if (!keys.length) return null;
+  const earlier = normalizeLastReply(value.earlier, name, goodKey, left - 1);
+  return { index: value.index, keys, values: Object.fromEntries(kept), ...(earlier && earlier.index < value.index ? { earlier } : {}) };
 }

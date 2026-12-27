@@ -35,7 +35,7 @@ Both follow the original Megumin Suite World State line format ([render.js](http
 | `inventory.wealth` | Up to 12 currencies: `{ currency, amount }`, amounts from 0 to 10^12 with at most 2 decimals. Only money carried right now. |
 | `world.tracking` | Story tracking for this chat. On by default. |
 | `world.absorbed` | Keys (`w` + 16 hex digits) of reply blocks already taken into the stored values (newest 20,000). |
-| `world.tailIndex`, `world.tailKeys` | The latest reply taken in (its chat index, or -1) and the keys of its Inventory blocks. See "Swipes after an edit" below. |
+| `world.tailIndex`, `world.tailKeys` | The latest reply taken in (its chat index, or -1) and the keys of its Inventory blocks. See "Going back after an edit" below. |
 | `world.off` | Parts switched off (see "Parts"). Empty by default. |
 | `world.clockRuns` | Whether the story clock runs in real time. On by default. |
 | `world.card`, `world.cardTitle` | The character's own status block: up to 24 listed lines `{ label, show, feeds, path? }` and its title (up to 40 characters). See "The character's own status block". |
@@ -128,9 +128,13 @@ Reading rules:
 - The story receives item names, counts and where each is kept. Descriptions stay on the Inventory page.
 - A chat saved before the Inventory existed tracks it whenever World State is in the stack, matching what its workspace shows.
 
-### Swipes after an edit
+### Going back after an edit
 
-When the author edits either page, the story's changes so far become stored values, and the latest reply's Inventory block keys are remembered (`world.tailIndex`, `world.tailKeys`). If that reply is then swiped, regenerated or edited so that none of those Inventory blocks is left, its scene changes still apply, but its item and money changes (`Item+`, `Item-`, `Wealth+`, `Wealth-`) are not counted again, because the stored values already include the earlier version's. Absolute lines (`Wealth: 12 silver`, `Item: rope x3`) still apply. A reply that had no Inventory block when it was taken in counts its new one in full, and a Continue that adds a block keeps the original one, so the added block counts. The Inventory page says so ("Reply N changed after your last edit…") so the author can check the totals.
+When the author edits either page, the story's changes so far become stored values. The newest of those replies can still be swiped, rewritten or deleted, so the save also keeps the world without them: `world.before` holds the newest reply taken in (`index`, `keys`) with the world before it, and `earlier` in it the same for the reply before, up to `TAKE_BACK_MAX` (4) in all. The author's edit is made in each of those worlds too (`rebaseWorld`). Once none of a reply's keys is in the chat any more, the story goes on from the world before it, and whatever stands in the chat now counts from there. An earlier world only stores what differs from the one after it (`packedBefore`): in a list, a number is the entry at that place in the list after it, and `[place, fields, gone]` that entry with other fields.
+
+Every other system does the same with `<name>.before` (`ui/last-reply.js`), which notes what each of the last few replies changed instead of whole records. A reply deleted from the middle, or one further back than that, stays counted.
+
+A save from before 0.5.0 has only `world.tailIndex` and `world.tailKeys`: then a new version of the last reply changes the scene, and its item and money changes are not counted again.
 
 ## Story clock
 

@@ -121,6 +121,12 @@ test('What a reply writes past the limit is said to be left out', () => {
   assert.match(renderWorldPanels('world', told.state()), /Reply 2 wrote more than 240 lines about the scene, so its last 7 were left out\./);
 });
 
+test('The plan knows what positions said before, since the story came to this place', () => {
+  const told = story().turn('Loc: Inn, Cellar\nPresent: Mira\nMira.Position: By the barrels\nAri.Position: On the stairs').turn('Loc: Inn, Common Room\nMira.Position: On the bench\nAri.Position: At the bar').turn('Mira.Position: Humming a song').turn('Mira.Position: Humming a song\nAri.Position: Smiling at Mira');
+  const places = worldPlaces(told.state());
+  assert.deepEqual([places.cast, places.userPosition, places.userWas], [[{ name: 'Mira', position: 'Humming a song', was: ['On the bench'] }], 'Smiling at Mira', ['At the bar']]);
+});
+
 test('With the people in the scene switched off nobody is taken to be there', async () => {
   const saved = { 'world.cast': [{ name: 'Mira', present: true, position: 'at the bar', opinion: 'fond' }], 'world.player': { position: 'by the door' } };
   const on = story(saved).turn('Loc: Inn, Common Room\nClock: 20:00'), off = story({ ...saved, 'world.off': ['cast'] }).turn('Loc: Old Lighthouse, Lamp Room\nClock: 23:00');

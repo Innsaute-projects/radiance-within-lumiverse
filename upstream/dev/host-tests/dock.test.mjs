@@ -361,7 +361,9 @@ test('“Use the Radiance Within preset” in the window leaves the focus in it,
     const button = h.find('radiance-within-hud-button'), quick = h.find('radiance-within-quick-button');
     settings.preset_settings_openai = 'Default';
     button.click();
-    h.win().querySelector(BUTTON).focus(); h.win().querySelector(BUTTON).click(); await h.settle();
+    h.win().querySelector(BUTTON).focus(); h.win().querySelector(BUTTON).click();
+    // The preset is read from its file first, which takes longer on a busy computer.
+    for (let n = 0; n < 40 && h.win().querySelector(BUTTON); n++) await h.settle();
     assert.deepEqual(asked, [7]);
     assert.equal(h.win().querySelector(BUTTON), null, 'the note is gone');
     assert.ok(h.win().contains(document.activeElement), 'the focus is in the window');

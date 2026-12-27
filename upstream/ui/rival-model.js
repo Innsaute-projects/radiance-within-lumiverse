@@ -459,9 +459,6 @@ function rawData(state) {
   return isRecord(state) && isRecord(state.values) && own(state.values, 'rivalState.data')
     ? state.values['rivalState.data'] : emptyData();
 }
-export function getRivalData(state) {
-  return normalizeRivalData(rawData(state));
-}
 function strictData(data) { return normalizeRivalData(data, { strict: true }); }
 function pendingIndex(data, proposalId) {
   identifier(proposalId, 'Proposal ID', true);

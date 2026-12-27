@@ -73,7 +73,7 @@ Reading rules:
 - Lines about the player are left out and counted: `{{user}}`, `you`, a name followed by `(you)` or `(me)`, the persona's name in any word order, with or without a title (`Mr. Kai Tanaka`), or one of its words alone (`Kai`), also with a possessive or an honorific suffix (`Kai’s`, `Kai-kun`, `Tanaka-san`). A title with only part of the persona's name (`Mrs. Tanaka`) can be a relative, so it stays a person. Fields Bonds does not have are left out and counted as well.
 - A name matches exactly (ignoring a leading "the"), or the single person whose name holds every word said. Up to 40 people.
 - The player can join two entries of one person (`joinPeople`). The joined one keeps the other name in `also`, up to 8, and a line under any of these names finds it. Whoever was known first keeps their numbers, with what the other gained on top; a number set by hand stands.
-- Each block has its own key. The author's first edit on the page takes the story's changes so far into the stored values; a later swipe or regeneration of the last reply taken in does not count its changes again.
+- Each block has its own key. The author's first edit on the page takes the story's changes so far into the stored values; a later swipe, regeneration or deletion of one of the last few replies taken in takes its changes back (see "Going back after an edit" in world-state.md). Which ten people a reply is told of goes by when a bond last changed, after a save by their history.
 
 ## Stored values (per chat workspace)
 

@@ -4,7 +4,7 @@ Radiance Within is an independent overhaul of selected interface and feature org
 
 Upstream-derived materials retain the supplied attribution and noncommercial license conditions. See `UPSTREAM_LICENSE` and the [CC BY-NC 4.0 license](https://creativecommons.org/licenses/by-nc/4.0/). The original author has not endorsed this overhaul.
 
-The user supplied the banner and the approved sidebar doodle. The extension uses both original PNGs from the review pack under `ui/assets/`. The About section retains attribution.
+The user supplied the banner and the approved sidebar doodle. The extension uses both pictures from the review pack, saved as WebP at their full size, under `ui/assets/`. The About section retains attribution.
 
 The development version has eighteen destinations under three categories and uses workspace schema 3. The Preset page offers three user-supplied presets: Radiance Within Holo Alpha 1, one Core Engine and CoT export with its full Writing Style (the default); Radiant Rays V3.4, a lighter preset for weaker models with an engine, reasoning and Writing Style of its own; and Radiance Within Holo Alpha 1 Experimental, the default's engine with a shorter Writing Style. Their texts are included in `release/sources/` as supplied, except that each engine file's label carries the preset's name here, and they are the only engines, writing styles and reasoning. The derived Chat Completion presets and host adapter are separate files. Megumin's writing-style picker and preset options are not part of this extension.
 ## Changes made on 2026-12-09 (live testing in SillyTavern 1.19)

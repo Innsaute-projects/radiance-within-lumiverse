@@ -158,7 +158,6 @@ body:has(#left-nav-panel.openDrawer) :is(#radiance-hud-window.is-docked, #radian
 :where(.rw-ext) :is(strong, b) { font-weight: 650; }
 :where(.rw-ext) small { font-size: inherit; }
 :where(.rw-ext) details > summary { cursor: pointer; }
-.rw-ext .rp-thread-card ul { list-style: disc; }
 .rw-ext .icon { display: inline-block; vertical-align: middle; flex-shrink: 0; width: 18px; height: 18px; }
 .rw-ext .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 5px 11px; border: 1px solid #e4edf425; border-radius: 6px; background: linear-gradient(135deg, #fffaf109, transparent), var(--surface2); color: var(--text); font-size: .8125rem; font-weight: 550; white-space: nowrap; text-decoration: none; transition: background .15s, border-color .15s; }
 .rw-ext .btn:hover { background: var(--surface3); border-color: #e4edf445; }
@@ -183,15 +182,10 @@ body:has(#left-nav-panel.openDrawer) :is(#radiance-hud-window.is-docked, #radian
 #radiance-hud-window .rp-tab-count { font-size: .8rem; }
 #radiance-hud-window .rp-panel { padding: 20px 22px 22px; }
 /* A little larger than the workspace's preview, for reading beside the chat. */
-#radiance-hud-window .rp-world-pill, #radiance-hud-window .rp-world-pill > span, #radiance-hud-window .rp-world-pill strong { font-size: .8125rem; }
-#radiance-hud-window .rp-atmosphere { font-size: .875rem; margin: 0 0 18px; }
-#radiance-hud-window .rp-elsewhere, #radiance-hud-window .rp-thread-card ul, #radiance-hud-window .rp-items > li { font-size: .875rem; }
 #radiance-hud-window .rp-panel-foot > span, #radiance-hud-window .rp-panel-caption { font-size: .8125rem; }
 #radiance-hud-window .rp-panel-foot:has(> span:empty) { border-top: 0; margin-top: 12px; padding-top: 0; justify-content: flex-start; }
 #radiance-hud-window .rp-panel-foot > span:empty { display: none; }
-#radiance-hud-window .rp-world-meta { margin-bottom: 16px; }
 #radiance-hud-window .rp-character dl > div, #radiance-hud-window .rp-facts > div { grid-template-columns: 104px minmax(0, 1fr); }
-#radiance-hud-window .rp-wealth { margin-bottom: 20px; }
 /* Your own card: its details in two columns. */
 #radiance-hud-window .rp-you:not(.is-compact) .rp-facts { grid-template-columns: repeat(auto-fill, minmax(max(320px, calc((100% - 20px) / 2)), 1fr)); column-gap: 20px; }
 /* Notes above the panels: Radiance Within is off, or Megumin Suite is also on. */
@@ -247,14 +241,6 @@ body:has(#left-nav-panel.openDrawer) :is(#radiance-hud-window.is-docked, #radian
 #radiance-hud-window .bs-live-picked-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #radiance-hud-window .bs-live-picked-name strong { margin-right: 2px; color: #f0e6cf; font-size: .95rem; }
 #radiance-hud-window .bs-live-picked p { margin: 0; color: #d5dfe4; font-size: .8125rem; line-height: 1.55; }
-#radiance-hud-window .bs-live-key { display: flex; flex-wrap: wrap; gap: 7px 14px; margin: 0; padding: 0; list-style: none; }
-#radiance-hud-window .bs-live-key li { display: flex; align-items: center; gap: 7px; min-width: 0; color: #b9c9d6; font-size: .75rem; line-height: 1.4; }
-#radiance-hud-window .bs-live-key li > i { display: grid; place-items: center; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--injury-color); box-shadow: 0 0 0 2px color-mix(in srgb, var(--injury-color), transparent 75%); }
-#radiance-hud-window .bs-live-key li.is-lost > i { background: #0b1620; border: 1px solid #c9d5df; box-shadow: none; color: #e7eef4; }
-#radiance-hud-window .bs-live-key li.is-lost > i .icon { width: 8px; height: 8px; }
-#radiance-hud-window .bs-live-key li.is-unassessed > i { background: transparent; border: 1px dashed #9aaab8; box-shadow: none; }
-#radiance-hud-window .bs-live-key li.has-parts { color: #eef1ee; }
-#radiance-hud-window .bs-live-key li > small { padding: 0 6px; border-radius: 999px; background: #dce6ef14; color: #dfe7ea; font-size: .6875rem; font-variant-numeric: tabular-nums; }
 /* Trackers as rings. */
 #radiance-hud-window .bs-ring-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 #radiance-hud-window .bs-ring { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 5px; min-width: 0; padding: 8px 6px 9px; border: 1px solid transparent; border-radius: 8px; color: inherit; text-align: center; }
@@ -291,7 +277,6 @@ body:has(#left-nav-panel.openDrawer) :is(#radiance-hud-window.is-docked, #radian
 #radiance-hud-window .bs-history-from { color: #9fb3c2; font-size: .75rem; }
 #radiance-hud-window .bs-history-arrow { color: #8fa8bb; font-size: .75rem; }
 #radiance-hud-window .bs-history-note { color: #b9c9d6; font-size: .78rem; }
-#radiance-hud-window .bs-live .bs-finding-symbols { margin-left: 0; }
 /* Narrower windows: the gear goes above, then one column. */
 @container rw-body-live (max-width: 860px) {
   #radiance-hud-window .bs-live { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

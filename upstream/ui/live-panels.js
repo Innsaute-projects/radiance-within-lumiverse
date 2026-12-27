@@ -7,7 +7,7 @@ import { DETAIL_PART, NPC_FIELDS, PLAYER_FIELDS, SCENE_PART, formatAmount, wealt
 import { changeHistory, itemTitle } from './inventory-log.js';
 import { addMinutes, CLOCK_GAP_CAP, dateParts, weekdayOf } from './world-clock.js';
 import { changeText } from './bonds-panels.js';
-import { shown, signed, valueOf } from './bonds-model.js';
+import { changedAt, shown, signed, valueOf } from './bonds-model.js';
 import { renderStanding } from './standing.js';
 import { renderBuildingPanel } from './building-layout.js';
 import { renderAbilitiesLive } from './abilities-live.js';
@@ -239,8 +239,7 @@ function renderBonds(bonds, bondsAll, colorOf) {
   const everyone = known && away > 0 && bondsAll;
   // Later than this reply too: in a branch, or once messages were deleted, that is what you set by hand since.
   const isNow = entry => at !== null && entry.at >= at;
-  const stamp = person => person.updatedAt || person.addedAt || 0;
-  const listed = known && !everyone ? near : [...met].sort((a, b) => Number(here.includes(b)) - Number(here.includes(a)) || stamp(b) - stamp(a));
+  const listed = known && !everyone ? near : [...met].sort((a, b) => Number(here.includes(b)) - Number(here.includes(a)) || changedAt(b) - changedAt(a));
   const meters = fields.filter(field => field.type === 'meter' || field.type === 'number'), words = fields.filter(field => !meters.includes(field) && field.type !== 'standing'), overall = fields.find(field => field.type === 'standing');
   const choice = (id, label, n, on) => `<button type="button" class="${on ? 'selected' : ''}" data-rp-bonds="${id}" aria-pressed="${on}">${esc(label)} <b>${esc(n)}</b></button>`;
   // Everyone is here, or nobody knows who is: there is nothing to choose.

@@ -102,7 +102,8 @@ function save(el, api) {
   if (!name) return wrong('Give the block a name.');
   if (!old && list.length >= BLOCK_LIMITS.blocks) return wrong(`A chat holds up to ${BLOCK_LIMITS.blocks} custom blocks. Delete one first.`);
   const taken = new Set(list.filter(block => block.id !== id).map(block => String(block.tag).toLowerCase())), typed = read(dialog, 'block-tag', 200).replace(/^<|>$/g, '').replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '');
-  const tag = typed || tagFromName(name, taken);
+  // A tag that is no longer used still has its old text in earlier replies, and a new block would begin with that.
+  const tag = typed || tagFromName(name, new Set([...taken, ...get(api.state, 'blockStack.oldTags', []).map(item => String(item).toLowerCase())]));
   if (!/^[A-Za-z]/.test(tag)) return wrong('A tag begins with a letter. Leave it empty to have one made from the name.');
   if (tag.length > BLOCK_LIMITS.tag) return wrong('Use a tag of up to 40 letters, numbers or underscores.');
   if (taken.has(tag.toLowerCase())) return wrong(`Another block already uses the tag ${tag}.`);

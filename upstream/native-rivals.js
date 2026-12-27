@@ -3,10 +3,13 @@
 // what happened last, who became an ally, went missing or died. A reply may
 // report what happened with one of them, or someone who has set out to become a
 // rival, in a hidden <Rivals_Update> block. A newcomer waits for your decision
-// on the Rivals page. Nothing is written back here: the workspace reads the
-// active transcript, so swipes, edits and deleted replies count as shown.
-import { parseRivalsReply, rivalsOf, rivalsOn, rivalsPrompt, rivalsReplyEntries, rivalsTracking, rivalsView } from './ui/rivals-tracking.js';
+// on the Rivals page or in the notice under that reply. Only your answer is written
+// here: the workspace reads the active transcript, so swipes, edits and deleted
+// replies count as shown.
+import { parseRivalsReply, proposedAt, rivalsOf, rivalsOn, rivalsPrompt, rivalsReplyEntries, rivalsTracking, rivalsView } from './ui/rivals-tracking.js';
 import { rivalNameWords } from './ui/rival-model.js';
+import { answerProposal } from './ui/rivals-own.js';
+import { normalizeState } from './ui/workspace-state.js';
 import { bondsTracked } from './ui/bonds-model.js';
 import { withFamily } from './native-family.js';
 import { questsTracked } from './ui/quest-tracking.js';
@@ -49,7 +52,8 @@ export function nearRivals(chat, names, skip = -1) {
   return names.filter(name => rivalNameWords(name).some(word => words.has(word) || (UNSPACED.test(word) && joined.includes(word))));
 }
 
-export function attachRivals({ getContext, currentScope, storage, isReleaseSelected }) {
+// readFamily(): what the replies say of the Family Tree, for an answer.
+export function attachRivals({ getContext, currentScope, storage, isReleaseSelected, readFamily = () => null }) {
   const read = createRivalsReader();
   function values(scope) {
     if (!scope || currentScope() !== scope) return null;
@@ -86,6 +90,29 @@ export function attachRivals({ getContext, currentScope, storage, isReleaseSelec
         }
       }
       return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times, places, near: nearRivals(chat, names) };
+    },
+    // The story's proposals that wait for your answer, by the number of the message that made
+    // them; null while Rivals is off.
+    waiting() {
+      const scope = currentScope(), v = values(scope);
+      if (!rivalsOn(v)) return null;
+      const chat = getContext().chat, replies = read(chat), user = userName(), waiting = new Map();
+      if (!rivalsTracking(v) || !replies.some(reply => reply.ops.some(op => op.op === 'new'))) return waiting;
+      const proposals = rivalsOf(withFamily(v, chat, { user }), replies, { user }).data.proposals.filter(item => item.origin === 'story');
+      for (const [id, at] of proposedAt(proposals, replies)) waiting.set(at, [...waiting.get(at) ?? [], { id, name: proposals.find(item => item.id === id).profile.name }]);
+      return waiting;
+    },
+    // Your answer to one, saved as the Rivals page saves it. False when that page has to
+    // explain why it cannot be, such as a full list.
+    answer(id, accepted) {
+      const scope = currentScope();
+      if (!enabled(scope)) return false;
+      try {
+        const state = normalizeState(JSON.parse(storage.getItem(scope)), { nativeMode: true });
+        answerProposal({ nativeMode: true, values: state.values, host: { rivals: this.read(), family: readFamily() } }, id, accepted);
+        storage.setItem(scope, JSON.stringify({ ...state, lastSaved: new Date().toISOString() }));
+        return true;
+      } catch { return false; }
     },
     refresh: slot.refresh,
     dispose: slot.dispose,

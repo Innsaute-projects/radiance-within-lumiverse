@@ -9,8 +9,8 @@ import { familyOn } from './ui/family-tracking.js';
 import { personaNames, withFamily } from './native-family.js';
 import { nearRivals } from './native-rivals.js';
 import { createBondsReader } from './native-bonds.js';
-import { absorbedTail as worldTail, createWorldReader, trackedParts as worldParts } from './native-world.js';
-import { isPlayerName, projectWorld, storedWorld } from './ui/world-model.js';
+import { trackedParts as worldParts, worldPast } from './native-world.js';
+import { isPlayerName, stillAround } from './ui/world-model.js';
 import { projectBonds, storedBonds } from './ui/bonds-model.js';
 import { sinceLast } from './ui/last-reply.js';
 import { systemOn } from './ui/systems.js';
@@ -75,7 +75,7 @@ export function silenceAfter(chat, replies, skip = -1) {
 }
 
 export function attachRelations({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createRelationsReader(), readWorld = createWorldReader(), readBonds = createBondsReader();
+  const read = createRelationsReader(), readBonds = createBondsReader();
   function values(scope) {
     if (!scope || currentScope() !== scope) return null;
     try { const v = JSON.parse(storage.getItem(scope))?.values; return v && typeof v === 'object' ? v : null; } catch { return null; }
@@ -83,7 +83,7 @@ export function attachRelations({ getContext, currentScope, storage, isReleaseSe
   const enabled = scope => relationsOn(values(scope));
   const userName = () => { const name = getContext().name1; return typeof name === 'string' ? name.trim().slice(0, 80) : ''; };
   const partnersOf = (v, chat, skip, user) => { try { return [...rivalPlayerPartners(withFamily(v, chat, { skip, user }))]; } catch { return []; } };
-  const castOf = (v, chat, skip, user) => { try { return worldParts(v).world ? projectWorld(storedWorld(v), readWorld(chat, { skip }), { absorbed: v['world.absorbed'], playerNames: [user], currencies: v['world.currencies'], tail: worldTail(v) }).cast : []; } catch { return []; } };
+  const castOf = (v, chat, skip, user) => { try { return worldParts(v).world && Array.isArray(chat) ? stillAround(worldPast(v, chat, { skip, user }).scene(chat.length - 1).cast) : []; } catch { return []; } };
   // Whom the family records and the World State know to be under 18.
   const youngOf = (v, chat, skip, user) => { try { return youngPeople(withFamily(v, chat, { skip, user }), castOf(v, chat, skip, user)); } catch { return []; } };
   // Everyone the World State and Bonds of this chat know, without the player's partners. One that is off names nobody.

@@ -387,6 +387,7 @@ test('A notice names the people, the new title and the way it went, as text', ()
   assert.equal(plain(one), 'Your standing with Mira has changed to Familiar');
   assert.match(one, /^<p class="radiance-notice is-up" title="Was Stranger\."><svg [^]*<\/svg><span [^]*<\/span><svg [^]*<\/svg><\/p>$/);
   assert.equal(plain(renderStandingNotices(['Mira', 'Tomas', 'Rem'].map(name => change(name)))), 'Your standing with Mira, Tomas and Rem has changed to Familiar');
+  assert.equal(plain(renderStandingNotices(['Rem', 'The broad-shouldered farmer'].map(name => change(name)))), 'Your standing with Rem and the broad-shouldered farmer has changed to Familiar');
   // The same title from the other side, or another title, is a notice of its own.
   const many = renderStandingNotices([change('Mira'), change('Rem', 'Familiar', false, { from: 'Trusted', reason: 'you lied' }), change('Tomas', 'Trusted'), change('Odo')]);
   assert.deepEqual([...many.matchAll(/radiance-notice is-(\w+)"[^]*?<\/p>/g)].map(([html, way]) => `${way} ${plain(html.slice(html.indexOf('<span')))}`), ['up Your standing with Mira and Odo has changed to Familiar', 'down Your standing with Rem has changed to Familiar', 'up Your standing with Tomas has changed to Trusted']);

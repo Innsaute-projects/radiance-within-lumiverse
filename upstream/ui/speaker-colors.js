@@ -67,16 +67,21 @@ export function findSpeaker(name, rows) {
   return close.length === 1 ? close[0] : null;
 }
 
+// The name somebody known by a description turned out to have, unless two were called that.
+function nowCalled(name, picks) {
+  const said = foldSpeaker(name), given = [...picks.filter(item => item?.was?.some(old => foldSpeaker(old) === said)).map(nameOf), ...(picks.named ?? []).filter(item => foldSpeaker(item.name) === said).map(item => squash(item.to).slice(0, SPEAKER_LIMITS.name))];
+  return given.every(to => sameSpeaker(to, given[0])) ? given[0] ?? '' : '';
+}
+const nameOf = row => squash(row.name).slice(0, SPEAKER_LIMITS.name);
 // The palette as the story should use it: your choices first, then the story's
 // own for everyone you have not given a color.
-const nameOf = row => squash(row.name).slice(0, SPEAKER_LIMITS.name);
 export function paletteRows(values, story = []) {
   const picks = Array.isArray(story) ? story : [];
   const chosen = (Array.isArray(values?.['dialogueColors.assignments']) ? values['dialogueColors.assignments'] : [])
     .filter(row => row && typeof row === 'object' && nameOf(row) && isHex(row.color))
     .map(row => ({ name: nameOf(row), color: row.color.toUpperCase(), avoid: squash(row.avoid).slice(0, 120), story: false }))
     // A color you chose for "The scarred merchant" is his under his name too.
-    .map(row => { const now = picks.find(item => item?.was?.some(name => foldSpeaker(name) === foldSpeaker(row.name))); return now ? { ...row, name: nameOf(now) } : row; });
+    .map((row, at, all) => { const now = nowCalled(row.name, picks); return now && !findSpeaker(now, all.filter(other => other !== row)) ? { ...row, name: now, was: row.name } : row; });
   const picked = picks.filter(row => row && nameOf(row) && isHex(row.color) && !findSpeaker(row.name, chosen))
     .map(row => ({ name: nameOf(row), color: row.color.toUpperCase(), avoid: '', story: true, index: row.index, last: row.last ?? row.index }));
   return [...chosen, ...picked];
@@ -91,6 +96,8 @@ export function speakerColors(values, story = []) {
     const said = foldSpeaker(name), exact = rows.find(row => foldSpeaker(row.name) === said);
     if (!said || exact) return exact?.color ?? '';
     // What somebody was called before their name was known, unless two were called that.
+    const mine = rows.filter(row => row.was && foldSpeaker(row.was) === said);
+    if (mine.length) return mine.length === 1 ? mine[0].color : '';
     const now = renamed.filter(item => item.was.some(old => foldSpeaker(old) === said));
     if (now.length) return now.length === 1 ? findSpeaker(now[0].name, rows)?.color ?? '' : '';
     return findSpeaker(name, rows)?.color ?? '';

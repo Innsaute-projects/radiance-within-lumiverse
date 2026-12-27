@@ -89,7 +89,6 @@ export function versionSections(version) {
   return SLOTS.map(slot => ({ ...slot, text: meguminCleanup(text(slot.key)) }));
 }
 
-const count = (text, pattern) => (text.match(pattern) ?? []).length;
 const unique = list => [...new Set(list)];
 
 // Accept a Megumin engine export: one engine object, or a wrapper holding exactly one.

@@ -47,8 +47,10 @@ function settled(values, name, read, chat, told) {
   let from = taken.length;
   while (from > 0 && !here.has(taken[from - 1])) from--;
   const rest = taken.slice(from);
-  // The World State keeps the world without that reply, so it need not be here at all.
-  if (rest.every(key => list(values[`${name}.before`]?.keys).includes(key))) return true;
+  // What the last few of them changed is noted (last-reply.js), so those need not be here at all.
+  const noted = new Set(), see = note => { if (note) { list(note.keys).forEach(key => noted.add(key)); see(note.earlier); } };
+  see(values[`${name}.before`]);
+  if (rest.every(key => noted.has(key))) return true;
   const tail = list(values[`${name}.tailKeys`]), at = values[`${name}.tailIndex`];
   return !rest.length || Number.isSafeInteger(at) && at >= 0 && at < chat.length && rest.every(key => tail.includes(key));
 }
@@ -61,3 +63,7 @@ export function branchValues(values, chat) {
     try { return settled(values, name, reader(), list(chat), told); } catch { return false; }
   }).map(([, , prefixes]) => names.filter(key => prefixes.some(prefix => key.startsWith(prefix))))];
 }
+// The systems switched off in the other chat, of those whose records came along: what replies say
+// about them until they are back on does not count here either (ui/system-switch.js).
+const PART_OF = { world: 'world', inventory: 'world', bonds: 'bonds', abilities: 'abilities', quests: 'questState', body: 'bodyState', family: 'familyTree', reputation: 'reputation', rivals: 'rivalState', relationships: 'npcRelations', notebook: 'notebook', seeds: 'seeds' };
+export const branchLeft = (values, names) => list(values?.['systems.left']).filter(id => names.includes(`${PART_OF[id]}.absorbed`));

@@ -274,7 +274,7 @@ test('A line counts however a model writes it, for every group it names, and onl
   const told = (lines, options = OPTIONS) => { const view = projectFame({}, entries(lines), options); return view.records.map(item => [item.kind, item.title, item.impact, item.significance, reach(view, item)]); };
   for (const lines of ['Deed | Mended the bridge | Among: Arlam villagers, City guard | Seen as: admired', 'Deed - Mended the bridge | Among: Arlam villagers + City guard', 'New deed: Mended the bridge | Heard by: Arlam villagers and City guard | Reputation: admired', 'Deed (admired, minor): Mended the bridge | Among: Arlam villagers / City guard',
     'Deed: Mended the bridge, Among: Arlam villagers and the City guard, Seen as: admired, Weight: minor', 'Deed: Mended the bridge | Among: Arlam villagers → City guard | Seen as: admired', 'Among: Arlam villagers, City guard | Deed: Mended the bridge | Seen as: admired',
-    ['### Deed', 'Mended the bridge', '- Among: Arlam villagers', '- Among: City guard'], ['| Type | Headline | Among | Seen as |', '|---|---|---|---|', '| Deed | Mended the bridge | Among: Arlam villagers, City guard | admired |'], 'Deed: Mended the bridge | Among: Arlam villagers (they cheered), who saw it, City guard and soon the nobles']) assert.deepEqual(told(lines), [BRIDGE], String(lines));
+    ['### Deed', 'Mended the bridge', '- Among: Arlam villagers', '- Among: City guard'], ['| Type | Headline | Among | Seen as |', '|---|---|---|---|', '| Deed | Mended the bridge | Among: Arlam villagers, City guard | admired |'], 'Deed: Mended the bridge | Among: Arlam villagers (they cheered), who saw it, City guard and soon the nobles']) assert.deepEqual(told(lines), [BRIDGE.with(2, /admired/.test(lines) ? 'positive' : 'neutral')], String(lines));
   assert.deepEqual(told('1. Deed: Mended the bridge | Among: Arlam villagers, City guard 2. Rumor: He sleeps in the mill | Among: Arlam villagers')[1], ['rumor', 'He sleeps in the mill', 'neutral', 'minor', ['Arlam villagers']]);
   // No group, whoever was there, and one group whose name holds an "and".
   for (const name of ['no one yet', 'nobody else', 'same as before', 'not yet known', 'every group that heard']) assert.deepEqual(told(`Deed: Mended the bridge | Among: ${name}`), [], name);
@@ -302,4 +302,19 @@ test('A listed bounty or rumor is found without its group, and a sum in words, a
   // Words that are no sum are told as they are.
   const ransom = story(['Bounty: Wanted for arson | Among: City guard | Amount: a king’s ransom | Issuer: Dorn']);
   assert.match(famePrompt(ransom, { user: 'Subaru' }), /no sum named from Dorn\. Wanted for arson\. Reward: a king’s ransom/);
+});
+
+test('Each side has its own switch for the notices, and an edited bounty stays with who posted it', async () => {
+  const p = page(entries('Bounty: Dead or alive | Among: Arlam villagers | Amount: 5 gold | Issuer: Elsa | Side: enemies', 1)), html = () => renderReputation(p.state);
+  const isOn = side => new RegExp(`aria-checked="true" aria-label="${side} notices"`).test(html());
+  assert.deepEqual([isOn('Fame'), isOn('Infamy')], [true, true]);
+  await p.act('notices', { side: 'fame' });
+  assert.deepEqual([isOn('Fame'), isOn('Infamy'), p.state.values['reputation.fameNotices'], p.toasts.at(-1)], [false, true, false, 'Fame notices are off.']);
+  await p.act('notices', { side: 'infamy' }); await p.act('notices', { side: 'fame' });
+  assert.deepEqual([isOn('Fame'), isOn('Infamy'), p.toasts.at(-1)], [true, false, 'Fame notices are on.']);
+  const view = fameView(p.state), record = view.records[0], audience = view.audiences[0].id;
+  assert.equal(record.bounty.side, 'enemies');
+  await p.act('record-edit', { id: record.id, audienceId: audience });
+  await p.submit('record-save', { title: record.title, summary: 'Posted at the inn.', storyDate: '', attribution: 'identified', certainty: 'confirmed', significance: 'minor', sourceKind: 'official', sourceName: 'Elsa', sourceDetail: 'On the wall.', channel: 'word_of_mouth', scope: 'all', eventId: '', amount: '8', currency: 'gold', issuer: 'Elsa', jurisdiction: 'Arlam', terms: 'Alive', bountyStatus: 'active' }, [audience], { audienceId: audience });
+  assert.deepEqual([p.state.values['reputation.records'][0].bounty.amount, p.state.values['reputation.records'][0].bounty.side], [8, 'enemies']);
 });

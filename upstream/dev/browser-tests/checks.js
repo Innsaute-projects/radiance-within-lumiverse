@@ -76,13 +76,13 @@ async function artwork() {
   await mascot.decode();
   const hero = one('.preset-hero-art');
   const background = win().getComputedStyle(hero).backgroundImage;
-  expect(background.includes('radiance-background-clean.png'), 'Hero is missing approved image.');
+  expect(background.includes('radiance-background-clean.webp'), 'Hero is missing approved image.');
   const asset = new (win().Image)();
-  asset.src = new URL('assets/radiance-background-clean.png', win().location.href);
+  asset.src = new URL('assets/radiance-background-clean.webp', win().location.href);
   await asset.decode();
   const heroBox = hero.getBoundingClientRect(), titleBox = one('.preset-hero-heading').getBoundingClientRect();
   expect(heroBox.width > 0 && heroBox.height > 0 && heroBox.bottom <= titleBox.top + 2, 'Hero overlaps copy.');
-  expect(mascot.src.endsWith('radiance-sidebar-cat-doodle.png') && mascot.naturalWidth > 0, 'Wrong or unreadable mascot.');
+  expect(mascot.src.endsWith('radiance-sidebar-cat-doodle.webp') && mascot.naturalWidth > 0, 'Wrong or unreadable mascot.');
   return {background:[asset.naturalWidth, asset.naturalHeight], mascot:[mascot.naturalWidth, mascot.naturalHeight], artBottom:heroBox.bottom, copyTop:titleBox.top};
 }
 async function routes(width) {
@@ -445,6 +445,91 @@ async function run() {
     await nav('extension',panelsPage);
     expect(!one('#page-content').innerText.includes('The archive keeper has been moving'), 'Standalone Notebook text entered host preview.');
     return fields;
+  });
+  if (!baseline) await check('A switch leaves the page around it as it is, and the messages stay up', async () => {
+    await resize(1440,900);
+    await nav('extension','world');
+    const toggle = '[data-action="system:toggle"][data-system="world"]';
+    const parts = ['.app-shell','.topbar','.page-heading'], toasts = one('#toasts');
+    await click(toggle);
+    const before = parts.map(one), said = toasts.lastElementChild;
+    let taken = 0;
+    const count = () => { taken++; };
+    toasts.addEventListener('beforetoggle', count);
+    await click(toggle);
+    await pause(50);
+    toasts.removeEventListener('beforetoggle', count);
+    const anew = parts.filter((part, index) => one(part) !== before[index]);
+    expect(!anew.length, 'Drawn anew: ' + anew.join(', '));
+    expect(toasts.lastElementChild !== said && toasts.contains(said), 'The messages are not both there.');
+    expect(!taken, 'The messages were taken down.');
+  });
+  if (!baseline) await check('A message made while a dialog is open comes up above it', async () => {
+    await nav('extension','world');
+    const toggle = '[data-action="system:toggle"][data-system="world"]', toasts = one('#toasts');
+    let raised = 0;
+    const count = event => { if (event.newState === 'open') raised++; };
+    // One message is up already, so only the dialog is a reason to lift them again.
+    await click(toggle);
+    await act('search');
+    await pause(50);
+    toasts.addEventListener('beforetoggle', count);
+    await click(toggle);
+    await pause(50);
+    toasts.removeEventListener('beforetoggle', count);
+    const open = page().querySelector('#modal').open;
+    page().querySelector('dialog[open] [data-action="close-modal"]').click();
+    expect(open && raised === 1, 'Dialog open: ' + open + ', raised ' + raised + ' times.');
+  });
+  if (!baseline) await check('The menu of a phone leaves the page under it as it is', async () => {
+    await resize(390,844);
+    const content = one('#page-content');
+    await act('mobile-nav');
+    expect(one('.main-shell').hasAttribute('inert') && one('#page-content') === content, 'Drawn anew as the menu opened.');
+    page().activeElement.dispatchEvent(new (win().KeyboardEvent)('keydown', {key:'Escape',bubbles:true,cancelable:true}));
+    await pause(50);
+    expect(!one('.main-shell').hasAttribute('inert') && one('#page-content') === content, 'Drawn anew as the menu closed.');
+    await resize(1440,900);
+  });
+  if (!baseline) await check('A page drawn over another is what plain HTML would make of it', async () => {
+    const { draw } = await import('./ui/draw.js');
+    const pages = [
+      '<main><p class="a">One</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>old</textarea></main>',
+      '<main><p class="a">Two</p><input name="n" value="1"><input type="checkbox" name="c"><select><option>x</option><option selected>y</option></select><textarea>new</textarea><input type="file"></main>',
+      '<main><!-- note --><details open><summary>S</summary>text</details><input type="radio" name="r" checked><input type="radio" name="r"></main><svg viewBox="0 0 1 1"><path d="M0 0"/></svg>',
+      '<main inert><details><summary>S</summary>text <b>bold</b></details><input type="radio" name="r"><input type="radio" name="r" checked></main>', ''];
+    const fields = root => [...root.querySelectorAll('input, textarea, select')].map(field => field.value + '|' + field.checked).join();
+    const root = document.createElement('div'), plain = document.createElement('div'), wrong = [];
+    // One at a time in the page, or the radio buttons of both would be one group.
+    for (const before of pages) for (const after of pages) {
+      const step = pages.indexOf(before) + ' to ' + pages.indexOf(after);
+      document.body.append(plain);
+      plain.innerHTML = after;
+      const wanted = fields(plain);
+      plain.remove();
+      document.body.append(root);
+      draw(root, before);
+      // What a reader does to a page, which its HTML does not know of.
+      for (const field of root.querySelectorAll('input, textarea, select')) {
+        if (field.type === 'checkbox' || field.type === 'radio') field.checked = !field.checked;
+        else if (field.type !== 'file') field.value = field.tagName === 'SELECT' ? 'x' : 'typed';
+      }
+      for (const fold of root.querySelectorAll('details')) fold.open = !fold.open;
+      const file = root.querySelector('[type=file]');
+      root.querySelector('input')?.focus();
+      draw(root, after);
+      if (root.innerHTML !== plain.innerHTML) wrong.push(step + ': ' + root.innerHTML);
+      if (fields(root) !== wanted) wrong.push(step + ': ' + fields(root) + ' for ' + wanted);
+      if (root.contains(document.activeElement)) wrong.push(step + ': the focus stayed');
+      if (file?.isConnected) wrong.push(step + ': the file field stayed');
+      root.remove();
+    }
+    expect(!wrong.length, wrong.join('; '));
+  });
+  if (!baseline) await check('Gold has the colour it takes under the pointer beneath its gradient', async () => {
+    await nav('extension','quests');
+    const under = selector => win().getComputedStyle(one(selector)).backgroundColor;
+    expect(under('.btn-primary') === 'rgb(255, 240, 198)' && under('.rail-home') === 'rgb(255, 242, 207)', under('.btn-primary') + ' and ' + under('.rail-home'));
   });
   if (!baseline) await check('Quick access opens the workspace on the page it names, and ignores an unknown one', async () => {
     window.radianceWorkspaceFor = source => source === win() ? {load:()=>null,save:()=>{},presetName:'Fixture'} : null;

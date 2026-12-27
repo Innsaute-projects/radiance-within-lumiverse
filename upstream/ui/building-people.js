@@ -49,6 +49,13 @@ const THINGS = [
 ];
 const SEATED = /\b(sit(s|ting)?|sat|seated|lying|lies|lay(ing)?|sleep(s|ing)?|asleep|rest(s|ing)?|reclin\w*|lounging|perched|curled|tucked|propped|slumped|sprawled|soaking|bathing|straddling)\b|\bin (the |his |her |their |a |your )?([a-z]+ )?(bed|armchair|chair|bath|bathtub|seat)\b/;
 const UPRIGHT = /\b(stand(s|ing)?|stood|leaning|leans|kneel(s|ing)?|crouch\w*|waiting|hovering|pacing|serving|pouring|setting|clearing|walking|circling)\b/;
+// Pillows and blankets are the bed's when nothing else is named and the room has one.
+const BEDDING = /\b(?:pillows?|blankets?|quilts?|duvet|comforter|bed ?covers|(?<=\bthe )covers|bed ?sheets|sheets(?! of\b)|bedding)\b/u, IN_BEDDING = /\b(?:in|into|under|underneath|beneath|against|among|between|on|onto)\b[^,;.]*$/u;
+// "Watching from the bed" is on it; "getting up from the bed" and "a step from the bed" are not.
+const FROM_IT = /\bfrom (?:(?:the|a|an|his|her|their|your)\s)?(?:[\p{L}-]+\s){0,2}$/u, OFF_IT = /\b(?:get(?:s|ting)?|got|climb\w*|ris(?:es|ing|en)|rose|slip\w*|slid\w*|roll\w*|jump\w*|leap\w*|steps?|stepp\w+|mov\w+|walk\w*|stand\w*|stood|fall\w*|fell|feet|foot|far|paces?|met(?:er|re)s?|yards?|inches|distance|across|opposite)\b[^,;.]*$/u;
+const STANDS = /\b(?:stand(?:s|ing)?|stood|kneel\w*|knelt|crouch\w*|ris(?:es|ing|en)|rose|(?:get(?:s|ting)?|got) up)\b/u;
+// Whoever does this may be anywhere in the room by now.
+const MOVES = /\b(?:walk(?:s|ing|ed)?|step(?:s|ping|ped)|cross(?:es|ing|ed)? (?:the|to|over)|mov(?:es|ing|ed)|pac(?:es|ing|ed)|wander\w*|stroll\w*|rush\w*|hurr(?:y|ies|ied|ying)|running|runs|ran|danc(?:es|ing|ed)|approach\w*|enter(?:s|ing|ed)|arriv\w+|return(?:s|ing|ed)|retreat\w*|circling|patrolling)\b/u;
 const SEATS = new Set(['bed', 'sofa', 'armchair', 'chair', 'bench', 'bath']);
 const ON_IT = /\b(on|onto|in|into|inside|within|under|underneath|beneath|atop|across)(?: top of| the (?:edge|side|arm|end|corner|middle) of| one end of)? (?:(?:the|a|an|his|her|their|your|its|one of the)\s)?(?:[\p{L}-]+\s){0,2}$/u;
 const TOUCHED = /\b(?:hands?|elbows?|feet|foot|palms?|fingers?|arms?|heads?|chin|legs?|weight|leaning|leans|leant|knuckles|paws?|tray|book|glass|cup)\s(?:\p{L}+\s){0,2}$/u;
@@ -259,6 +266,13 @@ function peopleIn(position, all, self) {
 }
 const TOGETHER = /\b(?:beside|besides|next to|with|alongside|by|near|close to|behind|against|holding|hugging|in|on|at)\s*(?:the |lady |lord |sir )*$/u;
 
+// Close enough to share a seat: "arms around Beatrice", "in Subaru's lap".
+const HOLDS = /\b(?:arms? (?:\p{L}+ ){0,2}(?:around|about)|holding|holds|hugging|hugs|embrac\w+|spooning|(?:cuddl\w+|snuggl\w+|curled|nestled|pressed|tucked|leaning|slumped|asleep|sleeping|resting)(?: up| close)? (?:against|into|on|around|to|with)|cling\w+ to|clutching|on top of|straddling|stroking|cradling)\s*(?:the |lady |lord |sir )*$/u;
+const HELD = /^(?:your|[^\s,.]+(?: [^\s,.]+)?'s) (?:\p{L}+ )?(?:arms?|embrace|lap|chest|shoulder|side|neck|hair|sleeve|shirt|back|stomach|hands?)\b/u;
+const SIDE = /\b(?:in front of|between|before|to the (?:left|right) of|on the (?:left|right)(?: side)? of|ahead of)\s*(?:the |lady |lord |sir )*$/u;
+// Who they only look at or speak with, wherever that person is.
+const LOOKS = /\b(?:smil|look|glanc|laugh|nodd|wav|star|gaz|shout|point|glar|grinn|scowl|talk|speak|chatt|argu|jok|listen|watch|fac|answer|call|bow)(?:s|es|ing|ed|ning|ting)?(?: (?:up|down|back|over|out))?(?: (?:at|to|with|toward|towards))?\s*(?:the |lady |lord |sir )*$/u;
+
 // ---- Spots -----------------------------------------------------------------------
 const middle = item => ({ x: item.x + item.width / 2, y: item.y + item.height / 2 });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -287,6 +301,13 @@ export function namedSpot(location, room, position, { taken = () => false, partn
   // "The throne room" and "the dining room" are no throne and no table.
   const bare = text.replace(/\b(?:throne|dining|bed|bath|bar|fire|stair|sitting|living) (?:room|hall|chamber)s?\b/gu, match => ' '.repeat(match.length));
   const found = THINGS.map(([type, test, ...others]) => { const match = test.exec(bare); return match && { at: match.index, length: match[0].length, word: match[0], types: [type, ...others] }; }).filter(Boolean).sort((a, b) => a.at - b.at || b.length - a.length);
+  if (!found.length && pieces.some(piece => piece.type === 'bed') && !STANDS.test(text)) {
+    const match = BEDDING.exec(bare);
+    if (match && (SEATED.test(text) || IN_BEDDING.test(bare.slice(0, match.index)))) {
+      const seats = pieces.filter(piece => piece.type === 'bed').flatMap(seatsOn), open = seats.filter(seat => !taken(seat));
+      return { spots: open.length ? open.sort((a, b) => partner ? gap(a, partner) - gap(b, partner) : 0) : seats, on: open.length > 0 };
+    }
+  }
   const nextTo = found.filter((item, index) => !index || item.at >= found[0].at + found[0].length);
   const named = (item, near) => {
     for (const type of item.types) {
@@ -330,7 +351,8 @@ export function namedSpot(location, room, position, { taken = () => false, partn
     if (flank) return { spots: [{ x: middle(piece).x + (flank === 'left' ? -1 : 1) * (piece.width / 2 + 1), y: middle(piece).y }], on: false };
     const table = kind === 'table' || kind === 'desk', facing = across && partner;
     if (!table && CROSS.test(before.slice(-28))) return { spots: [mirror(middle(piece))], on: false };
-    const onIt = ON_IT.test(before) && !TOUCHED.test(before.replace(/\b(?:on|onto|in|into|inside|within|under|underneath|beneath|atop|across)(?: top of| the \p{L}+ of| one end of)?(?: (?:the|a|an|his|her|their|your|its|one of the))?(?: [\p{L}-]+){0,2} ?$/u, ''));
+    const onIt = ON_IT.test(before) && !TOUCHED.test(before.replace(/\b(?:on|onto|in|into|inside|within|under|underneath|beneath|atop|across)(?: top of| the \p{L}+ of| one end of)?(?: (?:the|a|an|his|her|their|your|its|one of the))?(?: [\p{L}-]+){0,2} ?$/u, ''))
+      || SEATS.has(kind) && FROM_IT.test(before) && !OFF_IT.test(before);
     // Seated at a table or desk: on one of the chairs drawn up to it.
     if (table && !onIt && (SEATED.test(text) || !UPRIGHT.test(text) && /\bat (?:the |a |an |his |her |their |your |another )?(?:\p{L}+ ){0,2}$|\bat the (?:head|end|far end|foot|other end) of (?:the |a )?(?:\p{L}+ )?$/u.test(before))) {
       const seatsAt = one => pieces.filter(other => SEATS.has(other.type) && other.type !== 'bed' && other.x < one.x + one.width + .8 && other.x + other.width > one.x - .8 && other.y < one.y + one.height + .8 && other.y + other.height > one.y - .8);
@@ -348,7 +370,7 @@ export function namedSpot(location, room, position, { taken = () => false, partn
       }
     }
     // On, in or under it: the piece itself. Two people share a wide one.
-    const atSide = /\bbedside\b/u.test(item.word) || /\b(?:beside|by|near|next to|against|at)(?: the edge of| the side of)? (?:the |a |an |his |her |their |your )?(?:\p{L}+ )?$/u.test(before);
+    const propped = item.word === 'headboard' && SEATED.test(text) && !STANDS.test(text), atSide = !propped && (/\bbedside\b/u.test(item.word) || /\b(?:beside|by|near|next to|against|at)(?: the edge of| the side of)? (?:the |a |an |his |her |their |your )?(?:\p{L}+ )?$/u.test(before));
     if (!atSide && (onIt || SEATS.has(kind) && SEATED.test(text)) && !['bookshelf', 'fireplace', 'stove', 'plant', 'rug', 'sink'].includes(kind)) {
       const seats = list.filter(one => one.type === kind && (SEATS.has(kind) || one === piece && kind === type)).flatMap(seatsOn), open = seats.filter(seat => !taken(seat));
       if (open.length) return { spots: partner ? open.sort((a, b) => gap(a, partner) - gap(b, partner)) : open, on: true };
@@ -404,14 +426,16 @@ function besideSpot(room, names, spotOf, free) {
 // Returns { scene, drawn, left, away }: drawn are on the plan, left are in the room
 // but it is too full to draw them, away are somewhere the plan does not show:
 // each with `where`, what their position says, and `note` ("not explored yet").
+// was, on each person and on you: what the position said before, newest first. Who
+// has gone nowhere since stays where that put them ("lying in bed", then "smiling").
 export function placePeople(location, roomId, people = [], colorOf = () => '', you = {}) {
   const room = location.rooms.find(item => item.id === roomId);
   if (!room) return { scene: null, drawn: [], left: [], away: [] };
-  const colors = new Set(), cast = [{ id: 'self', name: '{user}', kind: 'user', color: '#6EA8F5', called: you.name || '', position: you.position || '' }, ...people.map((person, index) => {
+  const colors = new Set(), cast = [{ id: 'self', name: '{user}', kind: 'user', color: '#6EA8F5', called: you.name || '', position: you.position || '', was: you.was ?? [] }, ...people.map((person, index) => {
     let color = (colorOf(person.name) || '').toUpperCase();
     if (!/^#[0-9A-F]{6}$/u.test(color) || colors.has(color)) color = PEOPLE_COLORS.find(item => !colors.has(item)) || PEOPLE_COLORS[index % PEOPLE_COLORS.length];
     colors.add(color);
-    return { id: `person_${index + 1}`, name: clip(person.name), kind: 'known', color, called: person.name, position: person.position || '' };
+    return { id: `person_${index + 1}`, name: clip(person.name), kind: 'known', color, called: person.name, position: person.position || '', was: person.was ?? [] };
   })];
   for (const person of cast) person.names = person.position ? peopleIn(person.position, cast, person) : [];
   // Who is somewhere else, then who is with them. You are always in the current room; the story follows you.
@@ -450,14 +474,45 @@ export function placePeople(location, roomId, people = [], colorOf = () => '', y
   };
   // People whose place the World State names go there first, those beside someone after
   // that person, then everyone else.
-  const partnerOf = person => person.names.find(item => item.person.room === person.room)?.person;
+  const partnerOf = person => person.names.find(item => item.person.room === person.room);
+  const read = (person, position, near) => namedSpot(location, person.room, position, { taken: at => !clear(at, person.room.id), partner: near, used: at => !clear(at, person.room.id), doorOf: where.get(person)?.doorOf, hallFrom: doorHere(person.room) });
+  // Beds, sofas and benches for two, and who is on them.
+  const wide = space => location.furniture.filter(item => item.roomId === space.id && ['bed', 'sofa', 'bench'].includes(item.type)).map(seatsOn).filter(seats => seats.length === 2);
+  const pairAt = (space, spot) => wide(space).find(seats => seats.some(seat => gap(seat, spot) < .01));
+  const earlier = (person, near) => {
+    if (person.room !== room || MOVES.test(says(person.position))) return null;
+    for (const position of person.was) {
+      const found = read(person, position, near);
+      if (found) return { ...found, on: found.on && !STANDS.test(says(person.position)) };
+      if (MOVES.test(says(position))) return null;
+    }
+    return null;
+  };
   const spotFor = person => {
-    const partner = partnerOf(person), near = partner && spotOf(partner) || null;
-    const found = person.position || where.get(person)?.doorOf ? namedSpot(location, person.room, person.position, { taken: at => !clear(at, person.room.id), partner: near, used: at => !clear(at, person.room.id), doorOf: where.get(person)?.doorOf, hallFrom: doorHere(person.room) }) : null;
+    const mention = partnerOf(person), partner = mention?.person, near = partner && spotOf(partner) || null;
+    let found = person.position || where.get(person)?.doorOf ? read(person, person.position, near) : null;
+    if (!found) {
+      const now = says(person.position), clings = !!mention && (HOLDS.test(mention.before) || HELD.test(mention.after)), joins = !!mention && !LOOKS.test(mention.before) && (TOGETHER.test(mention.before) || SIDE.test(mention.before) || CROSS.test(mention.before));
+      // On the same bed or bench as whoever they hold or sit with.
+      const seats = near && !STANDS.test(now) && (clings || joins && SEATED.test(now)) && pairAt(person.room, near)?.filter(seat => clear(seat, person.room.id));
+      const kept = seats?.length ? { spots: seats, on: true } : earlier(person, near);
+      // Beside somebody else, they have gone there. A hand held over the edge of the bed moves nobody.
+      if (kept && (!near || seats?.length || !(clings || joins) || clings && gap(kept.spots[0], near) <= 4.5)) found = kept;
+    }
     return { found, near, waits: !!partner && !near };
   };
   // Someone in the hallway outside is at your door unless their position says more.
   const doorHere = space => { const door = space !== room && isHall(space) && doorsOf(location, space).find(item => item.to === room); return door ? doorSpot(space, door) : null; };
+  // Two people share a bed the same way round in every reply, whoever is read first: you on the first side.
+  const seatFor = (person, spot, near) => {
+    const seats = pairAt(person.room, spot);
+    if (!seats) return spot;
+    const other = placed.find(item => item.roomId === person.room.id && seats.some(seat => gap(seat, item) < .01));
+    if (!other) { const own = person.kind === 'user' ? seats[0] : near ? spot : seats[1]; return clear(own, person.room.id) ? own : spot; }
+    const first = person.kind === 'user' || other.kind !== 'user' && person.name < other.name, [mine, theirs] = first ? seats : [seats[1], seats[0]];
+    if (gap(other, theirs) >= .01 && placed.every(item => item === other || item.roomId !== other.roomId || gap(item, theirs) >= 1.9 && gap(item, mine) >= 1.9)) Object.assign(other, { x: theirs.x, y: theirs.y });
+    return gap(other, theirs) < .01 ? mine : spot;
+  };
   const waiting = [...list];
   while (waiting.length) {
     let next = null, spot = null;
@@ -468,7 +523,7 @@ export function placePeople(location, roomId, people = [], colorOf = () => '', y
     const space = next.room, middleOf = { x: space.width / 2, y: space.height / 2 };
     if (pick.found) {
       const free = pick.found.spots.find(at => clear(at, space.id));
-      if (pick.found.on && free) spot = free;
+      if (pick.found.on && free) spot = seatFor(next, free, pick.near);
       else if (pick.found.any) spot = pick.found.spots.map(at => ({ at, free: freeSpot(space, at) })).sort((a, b) => gap(a.at, a.free) - gap(b.at, b.free))[0].free;
       else spot = freeSpot(space, free || pick.found.spots[0]);
     } else if (pick.near) spot = freeSpot(space, besideSpot(space, next.names.filter(item => item.person.room === space), spotOf, at => freeSpot(space, at)));

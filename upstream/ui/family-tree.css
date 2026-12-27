@@ -47,8 +47,6 @@ body[data-view="family"] .page-heading-family p{font-size:1rem;line-height:1.65;
 .ft-avatar-large{width:58px;height:58px;font-size:1.25rem;border-width:1px;box-shadow:0 0 0 5px #dbcfb105}
 .ft-avatar-large.is-pet{border-radius:19px}
 .ft-avatar-small{width:34px;height:34px;font-size:.875rem}
-.ft-avatar-tiny{width:25px;height:25px;font-size:.75rem;border-color:#b8cbd92e}
-.ft-avatar-tiny.is-pet{border-radius:7px}
 .ft-member-heading{min-width:0}
 .ft-eyebrow{display:block;color:#9eb7c7;font-size:.8125rem;line-height:1.5}
 .ft-member-heading h2{font-size:1.25rem;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere;margin:3px 0}

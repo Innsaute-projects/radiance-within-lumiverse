@@ -31,7 +31,7 @@ import { continueInNewChat, nextChatPlan } from './next-chat.js';
 import { dockSettings, peopleInWindow } from './ui/world-dock.js';
 import { isStoryReply, replyStamps, stamp } from './ui/reply-blocks.js';
 import { PREFERENCES_KEY, keepOwnSettings, keepStarts, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences, withStarts } from './preferences.js';
-import { branchValues } from './chat-branch.js';
+import { branchLeft, branchValues } from './chat-branch.js';
 import { createPublicContext } from './story-runtime-context.js';
 import { createHostVersionStore, frameStatus, installFrame } from './engine-versions.js';
 import { createLiveAssembly } from './live-assembly.js';
@@ -187,6 +187,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     const build = (base, names) => {
       const state = withPreferences(freshChatState(), base);
       for (const name of names) if (parentValues?.[name] != null && typeof parentValues[name] === typeof state.values[name] && Array.isArray(parentValues[name]) === Array.isArray(state.values[name])) state.values[name] = parentValues[name];
+      if (parentValues) state.values['systems.left'] = branchLeft(parentValues, names);
       return JSON.stringify(state);
     };
     // What is carried must pass the check every save passes, or the chat would open as
@@ -383,6 +384,10 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     if (dialog) dismiss(true);
     buttons?.chatChanged();
   }
+  // After a chat's workspace was saved.
+  function didSave() {
+    summaryRule?.refresh(); dialogue?.refresh(); sounds?.refresh(); language?.refresh(); notebook?.refresh(); worldState?.refresh(); bonds?.refresh(); abilities?.refresh(); fame?.refresh(); rivals?.refresh(); family?.refresh(); relations?.refresh(); quests?.refresh(); seeds?.refresh(); writing?.refresh(); buttons?.refresh?.(); characterState?.refresh();
+  }
   function addFrame(scope, page = null) {
     freshTexts = new Map();
     homeText = null;
@@ -428,7 +433,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
       readActiveLore: () => readActiveLore(getContext),
       freshState: alone => freshState(scope, alone),
       closeWorkspace: () => setTimeout(() => { if (active?.scope === scope) dismiss(); }, 0),
-      didSave: () => {summaryRule?.refresh(); dialogue?.refresh(); sounds?.refresh(); language?.refresh(); notebook?.refresh(); worldState?.refresh(); bonds?.refresh(); abilities?.refresh(); fame?.refresh(); rivals?.refresh(); family?.refresh(); relations?.refresh(); quests?.refresh(); seeds?.refresh(); writing?.refresh(); buttons?.refresh?.(); characterState?.refresh();},
+      didSave,
       dev,
       hasChat: !home,
       dock: () => ({...dock(), room: buttons?.dockRoom?.() ?? 'none'}), setDock,
@@ -531,7 +536,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     // Character thoughts and custom blocks, read from the latest reply.
     scene = attachScene({...nativeServices, innerChatter: () => live.innerChatter()});
     // Accepted rivals reach each story reply, and replies report what happens with them.
-    rivals = attachRivals(nativeServices);
+    rivals = attachRivals({...nativeServices, readFamily: () => family?.read()});
     // The family reaches each story reply, and replies report who joins it and what changes.
     family = attachFamily(nativeServices);
     // How the people around the player stand with each other, on stage and off.
@@ -583,7 +588,9 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     characterState = attachCharacterState({document, hostWindow, local: storage, getContext: storyContext,
       // Without the time of the save: every page opened in the workspace saves it anew.
       readState: () => { const scope = currentScope(); return scope ? `${scope}\n${settled.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null; },
-      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, world: worldState, palette, inWindow: () => peopleInWindow(dock())});
+      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, quests, rivals, fame, world: worldState, palette, inWindow: () => peopleInWindow(dock()),
+      // Your answer in a rival's notice. With the workspace open, that has the say.
+      answerRival: (id, accepted) => { if (dialog || !rivals.answer(id, accepted)) return false; didSave(); return true; }});
     void versionStore.ensureLoaded();
     try { live.register(); } catch { /* The section check reports a missing slot. */ }
     const cleanup = await attachRuntime(getContext(), {live});
@@ -852,11 +859,11 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     // A stopped stream saves its text after this event.
     setTimeout(() => settleContinue('final'), 0);
   });
-  on('MESSAGE_RECEIVED', (_index, type) => {
+  on('MESSAGE_RECEIVED', (index, type) => {
     // The continued text is saved: its dates are final.
     if (type === 'continue' || type === 'appendFinal') settleContinue('final');
     // A greeting, a line sent by a command or a picture is no story reply yet.
-    if (!['first_message', 'command', 'extension'].includes(type)) keepPlayed();
+    if (!['first_message', 'command', 'extension'].includes(type)) { keepPlayed(); characterState?.arrived(index); }
     notifyFrame();
   });
   onFirst('GENERATION_ENDED', () => { settleContinue('end'); notifyFrame(); });

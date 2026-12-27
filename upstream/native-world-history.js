@@ -1,7 +1,7 @@
 // The World State as it stood after any message of the chat: the time, the place and the people,
 // without the inventory. The story is read once from its start: the world after each message is made
 // from the one after the message before it, and kept until something at or before it changes.
-import { heldUpdates, normalizeBefore, projectWorld, storedWorld, trackedReplies } from './ui/world-model.js';
+import { heldUpdates, projectWorld, storedWorld, trackedReplies, worldsBefore } from './ui/world-model.js';
 import { storyClock } from './ui/world-clock.js';
 import { isStoryReply } from './ui/reply-blocks.js';
 
@@ -43,8 +43,8 @@ export function createWorldHistory({ readWorld, readCard, stampOf }) {
     const key = JSON.stringify([user, Object.entries(values).filter(([name]) => SETTINGS.test(name))]);
     let run = runs.find(item => item.key === key);
     if (!run) {
-      run = { key, user, values, before: normalizeBefore(values['world.before']), people: [], found: [], spans: [] };
-      run.spans.push(spanOf(run, 0, { before: run.before, names: [], skip: new Set(Array.isArray(values['world.absorbed']) ? values['world.absorbed'] : []) }));
+      run = { key, user, values, levels: worldsBefore(values['world.before']), people: [], found: [], spans: [] };
+      run.spans.push(spanOf(run, 0, { before: run.levels.at(-1) ?? null, names: [], skip: new Set(Array.isArray(values['world.absorbed']) ? values['world.absorbed'] : []) }));
     }
     runs = [run, ...runs.filter(item => item !== run)].slice(0, RUNS);
     return run;
@@ -78,7 +78,8 @@ export function createWorldHistory({ readWorld, readCard, stampOf }) {
     // The names the player had last, newest first (personaNames in native-family.js).
     const people = persona && persona !== run.user ? [persona.slice(0, 80), ...recent.filter(name => name !== persona.slice(0, 80))] : recent;
     const names = people.slice(0, 8).sort(), renamed = names.join('\n') !== old.names.join('\n');
-    const back = old.before && updates[index].some(reply => old.before.keys.includes(reply.key));
+    // The newest reply the save knows the world without, and that is in the chat up to here.
+    const known = old.before ? run.levels.slice(0, run.levels.indexOf(old.before) + 1).findIndex(level => updates[index].some(reply => level.keys.includes(reply.key))) : -1, back = known >= 0;
     const own = trackedReplies(run.values, updates[index]), taken = own.filter(reply => old.skip.has(reply.key));
     // A reply the save holds makes older ones that it does not hold old news.
     let skip = old.skip, redo = renamed || back ? 0 : index;
@@ -87,7 +88,7 @@ export function createWorldHistory({ readWorld, readCard, stampOf }) {
       if (changed) { skip = held; redo = Math.min(redo, changed.index); }
     }
     if (!renamed && !back && skip === old.skip) { old.open.push(...own.filter(reply => !skip.has(reply.key))); fill(run, old, index, index); return people; }
-    const next = !renamed && !back ? { ...old, start: index, skip } : spanOf(run, index, { before: back ? null : old.before, names, skip });
+    const next = !renamed && !back ? { ...old, start: index, skip } : spanOf(run, index, { before: back ? run.levels[known - 1] ?? null : old.before, names, skip });
     next.worlds = redo ? old.worlds.slice(0, redo) : [];
     next.open = openUpTo(run, next, index);
     run.spans.push(next);

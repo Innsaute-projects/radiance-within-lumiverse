@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forget, normalizeLastReply, sinceLast, takeBack, takeReplies } from '../extension/ui/last-reply.js';
+import { TAKE_BACK_MAX, forget, normalizeLastReply, remade, renoted, sinceLast, takeBack, takeReplies } from '../extension/ui/last-reply.js';
+import { movedPlaces } from '../extension/ui/message-place.js';
 import { bodyValues, projectBody, storedBody } from '../extension/ui/body-tracking.js';
 import { bondsValues, parseBondsReply, projectBonds, storedBonds } from '../extension/ui/bonds-model.js';
 import { abilitiesValues, projectAbilities } from '../extension/ui/abilities-model.js';
@@ -38,6 +39,53 @@ test('Body: after an edit, a swipe takes the old wound back and the new version 
   // Another edit while the new version is on, then back to the first one: it counts again.
   b.edit([first, next], () => {});
   assert.deepEqual(hurt(b.view([first, old])).sort(), ['left_arm light', 'right_leg severe']);
+});
+
+test('Going back several replies after an edit takes back what each of them did, as far as is noted', () => {
+  const places = ['left_arm', 'right_arm', 'left_leg', 'right_leg', 'thorax', 'head'], replies = places.map((id, i) => at(1 + i * 2, K('h', 'abcdef'[i]), part(id, 'light')));
+  const all = n => places.slice(0, n).map(id => `${id} light`).sort(), of = (b, list) => hurt(b.view(list)).sort();
+  // Everything taken in with one edit, or some with an earlier one.
+  for (const first of [0, 2, 4, 5]) {
+    const b = body();
+    if (first) b.edit(replies.slice(0, first), () => {});
+    b.edit(replies, v => { v['bodyState.armor'] = [{ id: 'vest', name: 'Leather vest', slot: 'torso' }]; });
+    for (let n = places.length; n >= places.length - TAKE_BACK_MAX; n--) assert.deepEqual(of(b, replies.slice(0, n)), all(n), `saved at ${first}, back to ${n}`);
+    // Further back nothing is noted any more, so the oldest stay.
+    assert.deepEqual(of(b, replies.slice(0, 1)), all(places.length - TAKE_BACK_MAX));
+    // Two deleted and another written instead; then the deleted ones come back with an undo of the chat.
+    assert.deepEqual(of(b, [...replies.slice(0, 4), at(9, K('h', 'x'), part('stomach', 'severe'))]), [...all(4), 'stomach severe'].sort());
+    assert.deepEqual(of(b, replies), all(6));
+    // An edit made after going back holds, and knows the older ones still.
+    b.edit(replies.slice(0, 4), v => { v['bodyState.armor'] = []; });
+    assert.deepEqual([of(b, replies.slice(0, 4)), of(b, replies.slice(0, 3)), b.view(replies.slice(0, 3)).armor.length], [all(4), all(3), 0]);
+    // One from the middle deleted while newer ones stay: it was counted, and nothing else changes.
+    assert.deepEqual(of(b, replies.slice(0, 4).filter((_, i) => i !== 2)), all(4));
+  }
+});
+test('The notes on several replies follow a joined or renamed entry, what the player removed, and a new chat', () => {
+  const list = (...names) => ({ 'bonds.people': names.map(name => ({ name, n: 1 })) }), told = ['Rem', 'Ram', 'Ann'].map((name, i) => ({ index: i, key: `k${i}` }));
+  const values = { 'bonds.people': [], 'bonds.absorbed': [], 'bonds.before': null };
+  Object.assign(values, takeReplies(values, 'bonds', told, some => list(...['Rem', 'Ram', 'Ann'].slice(0, some.length))), list('Rem', 'Ram', 'Ann'));
+  const names = (v, n) => sinceLast(v, 'bonds', told.slice(0, n))['bonds.people'].map(person => person.name).join();
+  assert.deepEqual([3, 2, 1, 0].map(n => names(values, n)), ['Rem,Ram,Ann', 'Rem,Ram', 'Rem', '']);
+  const rename = people => people.map(person => person.name === 'Ram' ? { ...person, name: 'Ramona' } : person), renamed = { ...values, 'bonds.people': rename(values['bonds.people']), ...renoted(values, 'bonds', 'bonds.people', rename) };
+  assert.deepEqual([3, 2, 1, 0].map(n => names(renamed, n)), ['Rem,Ramona,Ann', 'Rem,Ramona', 'Rem', '']);
+  // Ann and Ram were one person all along.
+  const joined = { ...values, ...remade(values, 'bonds', v => ({ 'bonds.people': v['bonds.people'].filter(person => person.name !== 'Ann' || !v['bonds.people'].some(other => other.name === 'Ram')) })) };
+  assert.deepEqual([3, 2, 1, 0].map(n => names(joined, n)), ['Rem,Ram', 'Rem,Ram', 'Rem', '']);
+  const removed = { ...values, 'bonds.people': values['bonds.people'].filter(person => person.name !== 'Ram') };
+  Object.assign(removed, forget(removed, 'bonds'));
+  assert.doesNotMatch(JSON.stringify(removed), /Ram/);
+  assert.deepEqual([3, 2, 1, 0].map(n => names(removed, n)), ['Rem,Ann', 'Rem', 'Rem', '']);
+  // Only the replies that go along can be taken back in a new chat.
+  const moved = movedPlaces({ ...values, 'bonds.tailIndex': 2, 'bonds.tailKeys': ['k2'] }, 1, 3)['bonds.before'];
+  assert.deepEqual([moved.index, moved.earlier.index, moved.earlier.earlier], [1, 0, undefined]);
+  // A note that goes on for ever, or backwards, is cut off.
+  const loop = { index: 3, keys: ['k'], values: {} }; loop.earlier = loop;
+  assert.equal(normalizeLastReply(loop, 'bonds', /./).earlier, undefined);
+  const deep = Array.from({ length: 9 }).reduce((earlier, _, i) => ({ index: i, keys: ['k'], values: {}, ...(earlier ? { earlier } : {}) }), null);
+  let count = 0; for (let note = normalizeLastReply(deep, 'bonds', /./); note; note = note.earlier) count++;
+  assert.equal(count, TAKE_BACK_MAX);
 });
 
 test('Bonds: the player’s own number stays, the swiped reply’s change goes, and nothing counts twice', () => {
@@ -98,7 +146,8 @@ test('Family Tree: a death and a birth in a reply that is swiped away go with it
   assert.deepEqual(kin(of([first, next])), ['Eris', 'Kenichi', 'Mia']);
   assert.deepEqual(kin(of([first])), ['Eris', 'Kenichi']);
   assert.equal(of([first, next])[0].members.find(m => m.name === 'Eris').profile.age, '24', 'the own change stays');
-  assert.deepEqual(kin(withFamily(values, [], { user: 'Kei' })['familyTree.bots']), ['Eris', 'Kenichi']);
+  // With both replies gone Eris stays, whose age was changed by hand.
+  assert.deepEqual(kin(withFamily(values, [], { user: 'Kei' })['familyTree.bots']), ['Eris']);
   // A chat that could not be read takes nothing back.
   const unread = page(values, []); unread.host.family = null;
   assert.deepEqual(kin(familyProjection(unread).bots), ['Eris', 'Kenichi (dead)', 'Lina']);

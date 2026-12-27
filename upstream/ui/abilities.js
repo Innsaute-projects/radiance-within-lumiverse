@@ -8,7 +8,7 @@ import { icon as sharedIcon, esc, card, badge, get, touched } from './ui.js';
 import { systemOn } from './systems.js';
 import {
   ABILITIES_ABSORBED_MAX, ABILITY_LIMITS, ABILITY_TEXT, ABILITY_TYPES, abilitiesPrompt, abilitiesValues, abilityFromLore, abilityFromText,
-  findAbility, knownText, loreAbilityChoices, loreEntryFor, newAbilityId, normalizeAbility, pictureChars, projectAbilities, sameAbility,
+  knownText, loreAbilityChoices, loreEntryFor, newAbilityId, normalizeAbility, pictureChars, projectAbilities, sameAbility,
 } from './abilities-model.js';
 import { ABILITY_PARTS, abilityHistory, lastUseText, listOrText } from './abilities-live.js';
 import { worldView } from './world-panels.js';
@@ -17,7 +17,6 @@ import { placeText } from './message-place.js';
 import { storyLore } from './story-lore.js';
 import { sinceLast, takeReplies } from './last-reply.js';
 import { validEmbeddedPortrait } from './portrait-model.js';
-import { sameName } from './world-model.js';
 import { storyTimeline } from './seeds-model.js';
 
 const icon = name => sharedIcon(({ edit: 'pen', x: 'close' })[name] || name);
@@ -356,6 +355,3 @@ export async function handleAbilitiesAction(action, el, api) {
   } else return false;
   return true;
 }
-// Used by the search index and the tests.
-export const abilityNamed = (state, name) => findAbility(abilitiesView(state).items, name);
-export const knownToSomeone = (ability, name) => ability.everyone || ability.knownBy.some(other => sameName(other, name));

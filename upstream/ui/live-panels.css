@@ -10,10 +10,6 @@
 .rp-tab.active>.icon{color:#f1cc83}
 .rp-tab:focus-visible{outline-offset:-4px;z-index:1}
 .rp-tab-count{font-size:.75rem;font-weight:750;color:#ecc77e;min-width:16px}
-.rp-fold{display:grid;place-items:center;flex-shrink:0;min-height:47px;width:42px;color:#b5c7d5;border-left:1px solid #dce6ef17}
-.rp-fold:hover{background:#e4ecf10b;color:#f4d391}
-.rp-fold>.icon{width:15px;height:15px}
-.rp-fold:focus-visible{outline-offset:-5px}
 .rp-panel{padding:18px;outline-offset:-3px}
 .rp-panel[hidden]{display:none}
 .rp-section-label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#c4d3df;font-size:.8125rem;margin-bottom:11px}
@@ -63,7 +59,7 @@
 .rp-no-blocks>.btn{font-size:.75rem;flex-shrink:0}
 @media(min-width:1500px){.rp-character-grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}}
 @media(max-width:1250px){.rp-no-blocks{flex-wrap:wrap}.rp-no-blocks>.btn{margin-left:40px}}
-@media(max-width:760px){.rp-panel{padding:14px}.rp-tab{min-height:46px;padding:11px 13px;font-size:.75rem;gap:7px}.rp-tab>.icon{width:15px;height:15px}.rp-fold{width:36px;min-height:46px}.rp-character-grid{grid-template-columns:1fr}.rp-character>header{padding:12px}.rp-character dl{padding:13px 12px 17px}.rp-character dl>div{grid-template-columns:70px minmax(0,1fr)}.rp-panel-foot{align-items:flex-start;gap:8px}.rp-custom-fields>div{grid-template-columns:1fr 1.4fr;gap:12px}.rp-no-blocks{padding:16px;align-items:flex-start;gap:12px}.rp-no-blocks>.btn{margin-left:0}.rp-no-blocks>div{min-width:170px}.rp-thought{padding:15px}.rp-thought-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.rp-panel{padding:14px}.rp-tab{min-height:46px;padding:11px 13px;font-size:.75rem;gap:7px}.rp-tab>.icon{width:15px;height:15px}.rp-character-grid{grid-template-columns:1fr}.rp-character>header{padding:12px}.rp-character dl{padding:13px 12px 17px}.rp-character dl>div{grid-template-columns:70px minmax(0,1fr)}.rp-panel-foot{align-items:flex-start;gap:8px}.rp-custom-fields>div{grid-template-columns:1fr 1.4fr;gap:12px}.rp-no-blocks{padding:16px;align-items:flex-start;gap:12px}.rp-no-blocks>.btn{margin-left:0}.rp-no-blocks>div{min-width:170px}.rp-thought{padding:15px}.rp-thought-grid{grid-template-columns:1fr}}
 @media(max-width:430px){.rp-panel{padding:12px}.rp-character-tag{font-size:.75rem;padding:4px 6px}.rp-panel-foot{flex-wrap:wrap}}
 /* Keep interactive labels and card content readable at every width. */
 .rp-tab,.rp-panel-foot .btn,.rp-no-blocks>.btn{font-size:.875rem}

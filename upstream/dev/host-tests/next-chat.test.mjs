@@ -10,6 +10,7 @@ import { switchSystem, takeInStory } from '../extension/ui/system-switch.js';
 import { worldView } from '../extension/ui/world-panels.js';
 import { bondsView } from '../extension/ui/bonds-panels.js';
 import { SYSTEMS } from '../extension/ui/systems.js';
+import { harness } from '../tests/shell-fixture.mjs';
 
 const settle = () => tick(5);
 const hidden = text => `Mira nods and pours the tea.\n<!--\n${text.trim()}\n-->`;
@@ -122,6 +123,17 @@ test('the story goes on in the new chat: new replies count once, and a new swipe
   st.host.dispose();
 });
 
+test('a clue the story planted in the old chat stays the story’s, and a truth filed there stays as long ago as it was', async () => {
+  const { st, says, go, open } = await story();
+  await says('<Notebook_Update>\nClue T01: The keeper smelled of smoke.\nLearned T02: Ari\n</Notebook_Update>');
+  await go(1); await go(1);
+  const notes = values => values['demo.notebook'].map(truth => [truth.id, truth.addedAt < 0, truth.clues.map(clue => clue.turn < 0), truth.resolved ? truth.resolved.at < 0 : null]);
+  await says('<World_Update>\nTime: 22:00\n</World_Update>'); await go(1);
+  const { state } = await open();
+  assert.deepEqual(notes(state.values), [['T01', true, [true], null], ['T02', true, [], true]]);
+  st.host.dispose();
+});
+
 test('with Summaryception, its summaries go along and so does every reply in none of them', async () => {
   const { st, saved, go, open } = await story();
   const snippet = (text, layer) => ({ text, turnRange: [0, 4], span: [0, 4], stale: false, fromLayer: layer });
@@ -179,6 +191,32 @@ test('a third part goes on from the second, with places that stay in order', asy
   await says(REPLIES[1]);
   assert.deepEqual(st.errors, []);
   st.host.dispose();
+});
+
+// Import on the Settings page, with a file as Export writes it.
+const exported = async ({ open }) => { const { state } = await open(); return JSON.parse(JSON.stringify({ format: 'radiance-within-preview', schemaVersion: 3, state: normalizeState({ schemaVersion: 3, values: takeInStory(state).values, subtabs: {}, activeTab: 'world' }, { nativeMode: true }) })); };
+async function imports({ st }, file) {
+  const bridge = await st.bridge(), h = harness({}, { bridge: Object.create(bridge, { dock: { value: null }, summaries: { value: null }, nextChat: { value: null } }) });
+  await h.importPayload(file); await h.flushTimers(); bridge.close(); await settle();
+}
+test('a workspace imported into another chat goes on there: the clock moves with the first reply, and no old message number stands for a new one', async () => {
+  const from = await story(), file = await exported(from), before = await from.asks();
+  // Back into its own chat everything stays where it was.
+  await imports(from, file);
+  assert.deepEqual([...await from.asks()], [...before]);
+  assert.ok((await from.open()).state.values['bonds.people'].some(person => person.log.some(item => item.at > 0)));
+  from.st.host.dispose();
+  const into = await story([]);
+  await imports(into, file);
+  before.delete('seeds'); // says how many messages ago, and this chat has one of its own
+  same(await into.asks(), before);
+  await into.says('<World_Update>\nTime: 07:00\n</World_Update>\n<Fame_Update>\nDeed: Burned the mill | Among: Harrow millers | Seen as: condemned | Weight: minor | Source: a boy\n</Fame_Update>');
+  const { state } = await into.open(), told = await into.asks();
+  assert.equal(worldView(state).scene.date, '15 Emberfall 812', 'the next morning');
+  assert.match(told.get('reputation'), /Burned the mill \(from A boy, 15 Emberfall 812 · 07:00\)/);
+  assert.ok(state.values['bonds.people'].length && state.values['bonds.people'].every(person => person.log.every(item => item.at < 0)), 'before this chat');
+  assert.deepEqual(into.st.errors, []);
+  into.st.host.dispose();
 });
 
 test('which chats can go on, and where a new one starts', () => {

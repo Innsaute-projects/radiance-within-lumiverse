@@ -163,3 +163,17 @@ test('a change by hand does not make everybody move on with the player', () => {
   // Somebody the player put there themselves comes along with the one the story spoke of last.
   assert.deepEqual(here(world(moved, { ...saved, 'world.cast': [...saved['world.cast'], { name: 'Rem', present: true }] })), ['Mina', 'Rem']);
 });
+
+test('nobody of the last place comes along by a word that only looks like them', () => {
+  const square = reply('The square is loud.', 'Loc: Arlam, Village square\nCorwin Hale.Position: Beside Kai\nThe village headwoman.Position: By the wagon\nThe village headwoman.Mood: Tired');
+  const bedroom = prose => reply(prose, "Loc: Kai's bedroom, Mansion\nEmilia.Position: In the chair\nBeatrice.Position: On the bed");
+  // A reply without a block spoke of Corwin last; then "the three of you" are Kai and the two it speaks of.
+  const came = prose => here(world(chatOf(square, said('Corwin holds the cord. Was Kai released?'), bedroom(prose)))).sort();
+  assert.deepEqual(came('The bedroom is quiet around the three of you. Beatrice lies down, Emilia sits.'), ['Beatrice', 'Emilia']);
+  assert.deepEqual(came('Both of them stay, Emilia in the chair and Beatrice on the bed.'), ['Beatrice', 'Emilia']);
+  assert.deepEqual(came('The four of you go up. Emilia sits, Beatrice lies down.'), ['Beatrice', 'Corwin Hale', 'Emilia']);
+  assert.deepEqual(came('Emilia and Beatrice go ahead. The others follow.'), ['Beatrice', 'Corwin Hale', 'Emilia']);
+  // "The village" is not its headwoman.
+  assert.deepEqual(came('"The village was frightening today," Emilia says to Beatrice.'), ['Beatrice', 'Emilia']);
+  assert.deepEqual(came('The headwoman follows Emilia and Beatrice in.'), ['Beatrice', 'Emilia', 'The village headwoman']);
+});

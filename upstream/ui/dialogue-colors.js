@@ -1,6 +1,6 @@
 import { badge, card, esc, field, get, icon } from './ui.js';
 import { systemOn, systemRow } from './systems.js';
-import { findSpeaker, foldSpeaker } from './speaker-colors.js';
+import { foldSpeaker, paletteRows } from './speaker-colors.js';
 
 // The palette: in a chat, each name and color is sent with every story reply
 // while Dialogue Colors is on (native-dialogue.js palettePrompt).
@@ -46,8 +46,8 @@ function storyPicks(state, list) {
   let story = [];
   try { story = state.host?.colors?.story; } catch { story = []; }
   // Whoever spoke last comes first.
-  const last = item => item.last ?? item.index ?? -1, named = list.filter(item => typeof item.name === 'string');
-  return (Array.isArray(story) ? story : []).filter(item => item && typeof item.name === 'string' && isColor(item.color) && !findSpeaker(item.name, named) && !(item.was ?? []).some(name => findSpeaker(name, named))).sort((a, b) => last(b) - last(a)).slice(0, 200);
+  const last = item => item.last ?? item.index ?? -1;
+  return paletteRows({ 'dialogueColors.assignments': list }, story).filter(row => row.story).sort((a, b) => last(b) - last(a)).slice(0, 200);
 }
 function storyCard(item) {
   const color = safeColor(item.color);
@@ -88,7 +88,7 @@ function openEditor(api, item = null) {
       <div class="dc-palette" role="group" aria-label="Suggested colors">${PALETTE.map(([name, value]) => button(`${swatch(value)}<span>${name}</span>`, 'pick', `data-color="${value}" aria-label="Choose ${name}, ${value}"`, 'dc-palette-choice')).join('')}</div>
       ${field('Colors to avoid', `<input name="color-avoid" maxlength="300" value="${esc(item?.avoid || '')}" placeholder="e.g. Bright red, neon green">`, 'Use this to note colors that feel wrong for the character.')}
     </div>`,
-    footer: `${item ? button('Remove assignment', 'remove', `data-id="${esc(item.id)}"`, 'btn btn-danger dc-remove') : ''}<button type="button" class="btn" data-action="close-modal">Cancel</button>${button('Save assignment', 'save', '', 'btn btn-primary')}`,
+    footer: `${item?.id ? button('Remove assignment', 'remove', `data-id="${esc(item.id)}"`, 'btn btn-danger dc-remove') : ''}<button type="button" class="btn" data-action="close-modal">Cancel</button>${button('Save assignment', 'save', '', 'btn btn-primary')}`,
   });
 }
 

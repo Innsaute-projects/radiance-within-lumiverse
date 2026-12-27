@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachDialoguePrompt, createColorsReader, palettePrompt, paletteRows, parseColorsReply } from '../extension/native-dialogue.js';
-import { renderDialogueColors } from '../extension/ui/dialogue-colors.js';
+import { handleDialogueColorAction, renderDialogueColors } from '../extension/ui/dialogue-colors.js';
 import { stripHiddenHistory } from '../extension/history-filter.js';
+import { speakerColors } from '../extension/ui/speaker-colors.js';
 
 const assignments = [
   { id: 'a', name: 'Emilia', color: '#c8b5f1', avoid: 'red', traits: '' },
@@ -92,4 +93,28 @@ test('The color of every speaker a reply reports is read, however the line is wr
   const started = Date.now();
   read(`${'Emilia = '.repeat(9000)}#C8B5F1\n${'#C8B5F1 '.repeat(9000)}`);
   assert.ok(Date.now() - started < 200);
+});
+
+test('A color you chose for somebody without a name stays theirs once the story names them', () => {
+  const told = { is_user: false, mes: '"I am Kadomon."\n<!--\n<World_Update>\nThe scarred merchant.Name: Kadomon Risch\n</World_Update>\n-->' }, story = createColorsReader()([told]);
+  const values = { 'addons.color': true, 'dialogueColors.assignments': [{ id: 'a', name: 'The scarred merchant', color: '#AA3300' }] };
+  const text = palettePrompt(values, story);
+  assert.match(text, /- Kadomon Risch: <font color="#AA3300">/);
+  assert.doesNotMatch(text, /scarred merchant/);
+  assert.deepEqual(['Kadomon', 'The scarred merchant'].map(speakerColors(values, story)), ['#AA3300', '#AA3300']);
+  // With a color of his own under the name as well, there is one line for each.
+  values['dialogueColors.assignments'].push({ id: 'b', name: 'Kadomon Risch', color: '#0033AA' });
+  assert.equal(palettePrompt(values, story).match(/- Kadomon Risch:/g).length, 1);
+  // Two were called the guard: neither is meant for certain.
+  const guards = Object.assign([], { named: [{ name: 'The guard', to: 'Hans' }, { name: 'The guard', to: 'Otto' }] });
+  assert.deepEqual(paletteRows({ 'dialogueColors.assignments': [{ id: 'g', name: 'The guard', color: '#AA3300' }] }, guards).map(row => row.name), ['The guard']);
+});
+
+test('Changing a color the story chose offers no "Remove assignment", for there is none yet', () => {
+  let shown; const api = { state: { values: {} }, modal: options => { shown = options; } };
+  handleDialogueColorAction('colors:adopt', { dataset: { name: 'Felt', color: '#F2D08C' } }, api);
+  assert.doesNotMatch(shown.footer, /colors:remove/);
+  api.state.values['dialogueColors.assignments'] = [{ id: 'a', name: 'Felt', color: '#F2D08C' }];
+  handleDialogueColorAction('colors:edit', { dataset: { id: 'a' } }, api);
+  assert.match(shown.footer, /colors:remove/);
 });

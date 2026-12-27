@@ -187,7 +187,7 @@ Sources: [Notebook UI](https://github.com/Arif-salah/Megumin-Suite/blob/215d15b6
 
 ## Settings and Dev
 
-Settings contains the local preview explanation, current export/import/reset actions, settings-by-chat or character, and project attribution. The story-prompt visibility switch is removed. The existing About content and credits remain in place. Workspace appearance follows the established Radiance Within theme, with the transparent `radiance-sidebar-cat-doodle.png` decorating the lower sidebar alongside the full-workspace background artwork.
+Settings contains the local preview explanation, current export/import/reset actions, settings-by-chat or character, and project attribution. The story-prompt visibility switch is removed. The existing About content and credits remain in place. Workspace appearance follows the established Radiance Within theme, with the transparent `radiance-sidebar-cat-doodle.webp` decorating the lower sidebar alongside the full-workspace background artwork.
 
 The lower-sidebar doodle remains the approved corrected asset; the FullPanorama header change does not replace or alter it.
 

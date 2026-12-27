@@ -104,6 +104,12 @@ Page exports: `renderBuildingLayout(state)`, `handleBuildingAction(name, el, api
 
 Inside a chat, the page first shows **Location from replies**. `observeBuilding(state)` reads only the source-checked `location` field of the host's world update for the current reply, never raw chat text or lore. It reports one of: no report yet, unresolved (not a definite indoor building and room), outside, ambiguous (more than one saved building or room matches), a saved building without that room, invalid saved layouts, a new building and room, or a match on a saved plan. A match shows the saved plan with the reported room as the current room and no people. A new building and room can be saved as an unmeasured one-room sketch (`saveObservedBuilding`), which refuses to save if the report changed in the meantime. **Edit saved layouts** opens the manual editor; its badge reads "This chat" because edits there are saved with the chat.
 
+## Where people stand from reply to reply
+
+`placePeople` (`ui/building-people.js`) reads the newest position line of each person. A line that moves nobody ("propped against the pillows", "stroking her hair") keeps them on the furniture their earlier positions put them on: `earlierPositions` (`ui/world-panels.js`) hands over the newest four since the story came to this place, as `was`. A line that says they got up, went or stand somewhere wins over them. On a bed, sofa or bench for two, the player has the first side and the other person the second.
+
+When the place changes, only the people the reply speaks of come along (`endTurn` in `ui/world-model.js`), or the ones the story spoke of last when it says "the others" or a number that is more than the people it names.
+
 ## Later native integration
 
 Resolve inside/outside from established story evidence. Outside or uncertain context must not generate a building. Use stable building identities scoped to bot, chat and branch; never regenerate a known plan on each reply. Preserve manual edits over inferred geometry. Unknown layout details must stay unknown until established or edited by the user. Keep a revision journal for message edits, swipes, deletes and branches. Scene occupants and current-room position are independent of the saved geometry. Importing a location in a new chat restores its layout, without importing old occupants as current facts.

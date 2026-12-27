@@ -51,6 +51,6 @@ export function renderStandingNotices(changes) {
   }
   return groups.map(({ up, to, all }) => {
     const before = all.map(({ name, from, reason }) => `${all.length > 1 ? `${name}: was ${from}` : `Was ${from}`}.${reason ? ` ${reason}` : ''}`).join('\n');
-    return `<p class="radiance-notice ${up ? 'is-up' : 'is-down'}" title="${esc(before)}">${signs(up, 'left')}<span class="radiance-notice-text">Your standing with ${listed(all.map(({ name }) => `<b>${esc(name)}</b>`))} has changed to <strong>${esc(to)}</strong></span>${signs(up, 'right')}</p>`;
+    return `<p class="radiance-notice ${up ? 'is-up' : 'is-down'}" title="${esc(before)}">${signs(up, 'left')}<span class="radiance-notice-text">Your standing with ${listed(all.map(({ name }) => `<b>${esc(name.replace(/^The\s/, 'the '))}</b>`))} has changed to <strong>${esc(to)}</strong></span>${signs(up, 'right')}</p>`;
   }).join('');
 }

@@ -10,8 +10,6 @@
 .bd-room-control:focus-visible .bd-room-focus{stroke:#e5f5fb;stroke-opacity:1;stroke-width:2.3;stroke-dasharray:none}
 .bd-room-control.is-current:focus-visible .bd-room-focus{stroke:#ffebcf}
 .bd-room-label,.bd-furniture-art,.bd-walls,.bd-coordinates{pointer-events:none}
-.bd-furniture-shape{fill:inherit;stroke:inherit}
-.bd-furniture-detail{stroke:inherit;stroke-opacity:.7}
 .bd-furniture,.bd-opening,.bd-person{outline:none}
 .bd-furniture.is-editable,.bd-opening.is-editable,.bd-person.is-editable{cursor:pointer}
 .bd-furniture.is-editable:hover .bd-item-focus,.bd-opening.is-editable:hover .bd-item-focus{stroke-opacity:.6}

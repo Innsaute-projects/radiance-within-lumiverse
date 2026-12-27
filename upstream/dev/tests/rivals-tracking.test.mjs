@@ -52,6 +52,20 @@ test('Teasing, a partner, the player, an empty answer and the echoed template pr
   assert.deepEqual([partner.data.proposals.length, partner.events[0].kind], [0, 'partner']);
 });
 
+test('Who dies or makes peace before you answered no longer asks, and may ask again another day', () => {
+  const left = (...replies) => story([JULIUS], ...replies).data.proposals.map(item => item.profile.name);
+  for (const line of ['Julius.Condition: dead (a mabeast got him)', 'Julius Juukulius.Condition: over (they shook hands)', 'Julius.Role: ally (you saved his brother)', 'Julius.Approach: friendship (he apologized)', 'Julius: dead', 'Julius.Event: Fell at the gate | Kind: loss | Condition: deceased']) {
+    const view = story([JULIUS], [line]);
+    assert.deepEqual([view.data.proposals.length, view.data.established.length, view.dropped, view.events.at(-1)], [0, 0, 0, { kind: 'withdrawn', at: 4, name: 'Julius Juukulius' }], line);
+  }
+  for (const line of ['Julius.Condition: injured (he fell)', 'Julius.Condition: presumed dead (no body was found)', 'Julius.Approach: hostile (you laughed at him)', 'Julius.Event: Settled a debt at the inn', 'Julius.Condition: not dead', 'Rolf.Condition: dead']) assert.deepEqual(left([line]), ['Julius Juukulius'], line);
+  assert.deepEqual(left(['Julius.Condition: over (they shook hands)'], [JULIUS]), ['Julius Juukulius']);
+  // The story is told how to say it, and only while somebody waits.
+  const asked = view => rivalsPrompt(rivalsView({}, view), { user: 'Subaru' });
+  assert.match(asked(story([JULIUS])), /Do not report New again: Julius Juukulius\. When one of them dies or makes peace, write Name\.Condition: dead or over \(why\)\./);
+  assert.doesNotMatch(asked(story([JULIUS], ['Julius.Condition: dead'])), /makes peace/);
+});
+
 test('What happens with a rival is written into their history once, with what it changed, when and where', () => {
   const view = after([['Julius.Event: Beat you in the training yard | Kind: contest | About: You lost every exchange but stood up each time.', 'Julius.Approach: friendly (he respects your nerve)', 'Julius.Learned: fights with six spirits']]);
   const [event] = only(view).events, known = knownOf(only(view));

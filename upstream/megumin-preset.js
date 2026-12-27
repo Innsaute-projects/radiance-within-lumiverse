@@ -10,7 +10,6 @@ export const THINKING_HEADER = '## your thinking steps:';
 export const FORMATTING_HEADER = '## FORMATTING RULES:';
 export const REMINDER_HEADER = '## final reminder:\nBefore you output, check:';
 export const BANLIST_CHECK = 'Nothing in the response is on the banlist.';
-export const FINAL_CHECK_HEAD = 'Before you output, check:';
 
 // A Megumin preset carries the engine's first part as [[prompt1]] in one of its cards.
 export function isMeguminPreset(settings) {

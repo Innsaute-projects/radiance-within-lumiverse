@@ -101,15 +101,28 @@ function byName(list, name, nameOf = item => item.name) {
   return close.length === 1 ? close[0] : null;
 }
 
+// "Castle Harrow", "Hotel Astoria" and "Temple of Ashes" open with what they are. "Castle Town",
+// "Church Street" and "Tower Hill" end with a word that says otherwise.
+const KIND_OF = /^(\p{L}+)\s+of\s+\S/u, KIND_FIRST = new Set(words(`castle | chateau | château | fort | fortress | citadel | palace | villa | manor | mansion | hotel | motel
+  | inn | tavern | temple | tower | abbey | monastery | church | cathedral | shrine | academy | school | university | college | hospital | museum | cafe | café | restaurant | orphanage | prison`));
+// "Castle Walls" and "School Festival" are no buildings.
+const NO_NAME = new Set(words('wall | walls | rampart | ramparts | step | steps | bus | van | car | lot | campus | post | block | row | top | moat | drawbridge | driveway | pool | pews | altar | guard | guards | staff | ward | festival | fair | council | club | trip | colony'));
+const CITIES = /^(?:fort (?:worth|lauderdale|wayne|collins|myers|smith)|castle rock)$/iu;
+function opensWithKind(name, last) {
+  const plain = article(name), kind = KIND_OF.exec(plain)?.[1].toLowerCase(), first = plain.split(' ')[0].toLowerCase();
+  if (kind ? !BUILDINGS.has(kind) || EITHER.has(kind) : !KIND_FIRST.has(first) || !/^\S+\s+\p{Lu}/u.test(plain) || CITIES.test(plain)) return false;
+  return ![EITHER, ROOM, OUTDOOR, NO_NAME].some(list => list.has(last)) && !ZONE.test(plain) && !REGION.test(plain);
+}
 function classify(text, saved) {
   const name = squash(text), last = lastWord(name);
   const savedBuilding = name ? byName(saved, name) : null;
-  const building = !!savedBuilding || BUILDING.has(last) && !EITHER.has(last);
+  const opens = !savedBuilding && !BUILDING.has(last) && opensWithKind(name, last);
+  const building = !!savedBuilding || opens || BUILDING.has(last) && !EITHER.has(last);
   const either = !savedBuilding && EITHER.has(last);
   const room = !building && (ROOM.has(last) || roomStart.test(article(name)));
   const outdoor = !building && !room && !either && (OUTDOOR.has(last) || /^(?:outside|outdoors|out of doors|open air)$/iu.test(name));
   const zone = !building && !room && !either && ZONE.test(name);
-  return { text: name, building, either, room: room || either, outdoor, zone, savedBuilding };
+  return { text: name, building, either, room: room || either, outdoor, zone, savedBuilding, ...(opens ? { opens } : {}) };
 }
 
 const withoutZone = text => text.replace(/\s+(?:on|in|at)\s+(?:the\s+)?(?:[\p{L}\p{N}'-]+\s+){0,2}(?:floor|storey|story|level|wing)$/iu, '');
@@ -127,10 +140,10 @@ const NAMED = /^(?:(?:the|a|an|of|and|&)\s+|[\p{Lu}\d][\p{L}\p{N}'-]*\s*)+$/u;
 function isName(text, saved) {
   const name = article(squash(text)), read = classify(name, saved);
   return NAMED.test(name) && (name.match(/(?:^|\s)\p{Lu}/gu) || []).length > 1 && !/'s$/u.test(name) && !REGION.test(name)
-    && !read.building && !read.room && !read.outdoor && !read.zone && !/^(?:kingdom|empire|city|town|village|land|isle|island|realm|duchy|republic)\s+of\s/iu.test(name);
+    && (!read.building || read.opens) && !read.room && !read.outdoor && !read.zone && !/^(?:kingdom|empire|city|town|village|land|isle|island|realm|duchy|republic)\s+of\s/iu.test(name);
 }
 function namedBuilding(text, saved) {
-  const floor = NAME_THEN_FLOOR.exec(text), whole = value => { const read = classify(value, saved); return { ...read, building: true, guessed: !read.building }; };
+  const floor = NAME_THEN_FLOOR.exec(text), whole = value => { const read = classify(value, saved); return { ...read, building: true, guessed: !read.building || !!read.opens }; };
   if (floor && (isName(floor[1], saved) || classify(floor[1], saved).building)) {
     if (!floor[2]) return [whole(floor[1])];
     const room = classify(withoutSpot(floor[2], saved), saved);
@@ -256,6 +269,8 @@ export function readPlace(value, saved = []) {
   const cuts = legs.flat().map(part => part.trim()).filter(Boolean).slice(0, 12);
   let parts = cuts.flatMap(part => splitPart(part, saved));
   if (parts.some(part => part.building && !part.guessed)) parts = cuts.flatMap(part => splitPart(part, saved, false));
+  // "Fort Kael, Red Lion Inn, common room": there the fort is the town.
+  if (parts.some(part => part.building && !part.opens && !PART_OF.test(part.text))) parts = parts.map(part => part.opens ? { ...part, building: false } : part);
   // "Empty tavern common room, Red Fox Inn": the tavern is what the inn is.
   if (parts.some(part => part.building && !part.plain)) parts = parts.filter(part => !part.plain || part.savedBuilding);
   // "Bedchamber, east tower, Royal Castle": a plain tower or stable beside a building is a part of it.
@@ -749,7 +764,7 @@ function startFloor(next, level) {
   const stairs = { id: freshId('stairs', next.rooms), name: 'Stairs', kind: 'hall', x: bay.x, y: hall.y, width: STAIRS, height: HALL, ...onLevel(level) };
   next.rooms.push(stairs);
   next.rooms.push({ id: freshId('hall', next.rooms), name: 'Hallway', kind: 'hall', x: hall.x, y: hall.y, width: hall.width, height: HALL, ...onLevel(level), unexplored: true });
-  for (const { row, spec, ...box } of rooms) {
+  for (const { row, ...box } of rooms) {
     const room = { id: freshId('room', next.rooms), name: UNEXPLORED, x: x + box.x, y: y + box.y, width: box.width, height: box.height, ...onLevel(level), unexplored: true };
     next.rooms.push(room);
     if (next.openings.length < BUILDING_LIMITS.openings) next.openings.push({ id: freshId('door', next.openings), roomId: room.id, ...doorTo(room, row === 'top' ? 'south' : 'north') });

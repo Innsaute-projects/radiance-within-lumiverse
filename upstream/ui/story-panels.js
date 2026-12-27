@@ -1,4 +1,4 @@
-import { icon as sharedIcon, esc, card, field, select, input, subnav, badge, get } from './ui.js';
+import { icon as sharedIcon, esc, card, field, subnav, badge, get } from './ui.js';
 import { systemOn, systemRow } from './systems.js';
 import { dialogueColorDefaults, renderDialogueColors } from './dialogue-colors.js';
 import { approvedFor,approveReport,foldQuestApprovals,reportCandidate,withdrawReport,withdrawTrackerReports } from '../story-runtime-approvals.js';
@@ -64,7 +64,6 @@ export const storyDefaults = {
 
 const btn = (label,action,extra='',className='btn') => `<button type="button" class="${esc(className)}" data-action="${esc(action)}" ${extra}>${label}</button>`;
 const note = (text,tone='') => `<div class="s-note ${esc(tone)}">${icon('info')}<span>${text}</span></div>`;
-const grid = (body,cls='') => `<div class="s-grid ${esc(cls)}">${body}</div>`;
 const bar = (body) => `<div class="s-toolbar">${body}</div>`;
 export function renderStory(page,state) {
  if(page==='preset') return renderPreset(state);
@@ -245,7 +244,6 @@ export function handleStoryChange(event,api){
 function values(api){return api.state.values;}
 function changed(api,msg){api.changed();api.render();if(msg)api.toast(msg);}
 function modalField(name,label,value='',type='text',hint='',max=65536){return `<label class="s-modal-field"><span>${esc(label)}</span>${type==='textarea'?`<textarea name="${esc(name)}" rows="3" maxlength="${max}" placeholder="${esc(hint)}">${esc(value)}</textarea>`:`<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(hint)}">`}</label>`;}
-function modalSelect(name,label,options,value){return `<label class="s-modal-field"><span>${esc(label)}</span><select name="${esc(name)}">${options.map(o=>{const v=typeof o==='string'?o:o.value;return `<option value="${esc(v)}" ${v===value?'selected':''}>${esc(typeof o==='string'?o:o.label)}</option>`;}).join('')}</select></label>`;}
 const dialogOf = el => el.closest('dialog') || document.querySelector('dialog[open]') || el.closest('[role="dialog"]') || document;
 // Bounded to the workspace schema limit so an editor can never create state that blocks saving.
 const read = (root,name) => (root.querySelector(`[name="${esc(name)}"]`)?.value?.trim() || '').slice(0,65536);

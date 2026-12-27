@@ -94,7 +94,6 @@
 .w-found small{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--green)}
 .w-found small .icon{width:12px;height:12px}
 /* Reply panels */
-.rp-atmosphere{font-size:.8125rem;line-height:1.7;color:#b8c8d5;margin:-9px 0 18px}
 .rp-you{border:1px solid #dce6ef19;border-radius:9px;background:#c5d6e305;margin-bottom:20px}
 .rp-you>header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:11px 13px;border-bottom:1px solid #dce6ef13}
 .rp-you>header .icon{width:15px;height:15px;color:#f1cc83}
@@ -105,28 +104,7 @@
 .rp-character .rp-facts>div{grid-template-columns:96px minmax(0,1fr)}
 .rp-facts dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:#9eb3c3;line-height:1.8}
 .rp-facts dd{font-size:.8125rem;line-height:1.7;color:#d3dde3;margin:0;overflow-wrap:anywhere}
-.rp-elsewhere{display:flex;align-items:flex-start;gap:8px;margin-top:13px;font-size:.8125rem;line-height:1.7;color:#aebfce;overflow-wrap:anywhere}
-.rp-elsewhere .icon{width:15px;height:15px;flex-shrink:0;margin-top:3px;color:#d9c79f}
-.rp-elsewhere strong{color:#d5dfe4;margin-right:4px}
-.rp-elsewhere>div{min-width:0;flex:1}
-.rp-elsewhere ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
-.rp-elsewhere li{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0}
-.rp-elsewhere li small{font-size:.75rem;color:#93a9ba}
-.rp-thread-card ul{margin:0;padding-left:20px;font-size:.8125rem;line-height:1.8;color:#aebfce;overflow-wrap:anywhere}
-.rp-wealth{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:18px}
-.rp-coin{display:flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid #e9c77e40;border-radius:23px;background:#f1d39012;font-size:.8125rem}
-.rp-coin .icon{width:15px;height:15px;color:#f1cc83}
-.rp-coin span{color:#c6d2dc;text-transform:capitalize}
-.rp-coin strong{color:#fff1d5}
-.rp-coin.is-empty{border-color:#dce6ef19;background:transparent}
-.rp-coin.is-empty strong,.rp-coin.is-empty .icon{color:#8fa5b6}
-.rp-items{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px}
-.rp-items>li{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;border:1px solid #dce6ef17;border-radius:8px;background:#0c1a26;padding:10px 12px;font-size:.8125rem;color:#dfe6ea;overflow-wrap:anywhere;min-width:0}
-.rp-items b{color:#f1cc83}
-.rp-items small{flex-basis:100%;font-size:.75rem;color:#93a9ba}
 @media(max-width:900px){.w-new-coin{grid-template-columns:1fr}}
-/* Lists here space their own rows; no extra gap above each one. */
-.rp-items>li,.rp-elsewhere li{margin-top:0}
 /* A long mood wraps inside the card header instead of pushing past it. */
 .rp-character-tag{white-space:normal;overflow-wrap:anywhere;text-align:left}
 /* Narrower desktop windows: the reply tabs tighten so more of the row fits. */

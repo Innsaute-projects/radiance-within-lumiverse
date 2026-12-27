@@ -4,13 +4,13 @@ import {
   RIVAL_APPROACHES, RIVAL_PROFILE_FIELDS, RIVAL_GROUNDING_FIELDS,
   RIVAL_SOURCE_TYPES, RIVAL_EVENT_KINDS, RIVAL_ROLES, RIVAL_CONDITIONS, RIVAL_LIMITS,
   addRivalProposal, updateRivalProposal,
-  acceptRivalProposal, declineRivalProposal, exampleRivalProposal, normalizeRivalPortrait,
-  RIVAL_EXISTING_SOURCES, RIVAL_RELATIONSHIPS, RIVAL_BASES, RIVAL_EXISTING_APPROACHES, RIVAL_PARTNER_REFUSAL, RIVAL_FAMILY_PARTNER,
+  exampleRivalProposal, normalizeRivalPortrait,
+  RIVAL_EXISTING_SOURCES, RIVAL_RELATIONSHIPS, RIVAL_BASES, RIVAL_EXISTING_APPROACHES, RIVAL_FAMILY_PARTNER, RIVAL_PARTNER_REFUSAL,
   dismissStoryMarks, findRivalByName, removeRival
 } from './rival-model.js';
-import { APPROACH_NOW, CONDITION_NOW, RIVALS_ABSORBED_MAX, ROLE_NOW, rivalsOf, rivalsPrompt, rivalsView, storyMarks } from './rivals-tracking.js';
+import { APPROACH_NOW, CONDITION_NOW, RIVALS_ABSORBED_MAX, ROLE_NOW, rivalsPrompt, storyMarks } from './rivals-tracking.js';
+import { answerProposal, projected, repliesOf, store, tracking, userOf, viewOf } from './rivals-own.js';
 import { bondsTracked } from './bonds-model.js';
-import { forget, takeReplies } from './last-reply.js';
 import { familyValues } from './family-tracking.js';
 import { relationsProjection } from './relations-tracking.js';
 import { storyPeople } from './story-people.js';
@@ -38,38 +38,7 @@ const originLabel = origin => ({ example: 'Preview example', manual: 'Manual pro
 const list = value => Array.isArray(value) ? value : [];
 
 // ------------------------------------------------------- the story's part --
-const enabled = state => systemOn(state.values, 'rivals');
-const tracking = state => state.values?.['rivalState.tracking'] !== false;
-const userOf = host => typeof host?.user === 'string' ? host.user.trim() : '';
-const repliesOf = (state, host = state.host?.rivals) => state.nativeMode && enabled(state) && tracking(state) ? list(host?.replies) : [];
-// The rivals as shown: the stored ones plus this chat's story reports.
-const known = (state, host) => !!state.nativeMode && enabled(state) && tracking(state) && Array.isArray(host?.replies);
-function projected(state, host = state.host?.rivals, replies = repliesOf(state, host)) {
-  const at = (map, index) => typeof map?.[index] === 'string' ? map[index] : '';
-  return rivalsOf(familyValues(state), replies, { known: known(state, host), user: userOf(host), timeAt: index => at(host?.times, index), placeAt: (index, name) => at(host?.places, `${index}|${name}`) || at(host?.places, index) });
-}
-const viewOf = (state, story = projected(state)) => rivalsView(familyValues(state), story);
 const dataOf = state => projected(state).data;
-// What an own edit starts from: everything the story reported so far is taken
-// into the stored rivals. Those replies then count once, even after a swipe.
-export function takenIn(state) {
-  const host = state.host?.rivals, replies = repliesOf(state, host), patch = { 'rivalState.data': projected(state, host).data };
-  return { ...takeReplies(state.values, 'rivalState', known(state, host) ? replies : null, some => ({ 'rivalState.data': projected(state, host, some).data }), RIVALS_ABSORBED_MAX), ...patch };
-}
-// Writes one change of your own. A change the rules refuse writes nothing.
-function store(api, change) {
-  const taken = takenIn(api.state);
-  Object.assign(api.state.values, taken, { 'rivalState.data': change(taken['rivalState.data']) });
-  Object.assign(api.state.values, forget(api.state.values, 'rivalState'));
-}
-// Someone of the story you declined is not suggested by it again. Only an opaque mark is kept, never a name.
-function dismissStory(data, record) {
-  if (!isExisting(record) || !record.profile?.name) return data;
-  // A reply may have suggested the same person while the draft was open.
-  const again = findRivalByName(data.proposals, record.profile.name);
-  if (again?.origin === 'story' && isExisting(again)) data = declineRivalProposal(data, again.id);
-  return dismissStoryMarks(data, storyMarks(record.profile.name));
-}
 const initial = value => Array.from(value.trim())[0]?.toLocaleUpperCase() || '?';
 const approachIcon = value => ({ friendly: 'shield', envious: 'flag', hostile: 'bolt', friendship: 'heart' })[value] || 'help';
 const PROFILE_GROUPS = [
@@ -297,6 +266,7 @@ function emptyState(section, state) {
 const EVENT_TEXT = {
   proposed: (at, name) => `Reply ${at} suggested ${name} as a rival. They wait under Proposals.`,
   partner: (at, name) => `Reply ${at} named ${name} as a rival. They are your character’s partner, so they were left out.`,
+  withdrawn: (at, name) => `Since reply ${at}, ${name} no longer asks to be your rival.`,
   unknown: (at, name) => `Reply ${at} mentioned ${name}, who is not a rival here, so it was left out.`,
   full: (at, name) => `Reply ${at} suggested ${name} while ${RIVAL_LIMITS.proposals} proposals were already waiting. Accept or decline one first.`,
   replaced: at => `Reply ${at} changed after your last edit. Its reports were already counted, so they are not counted again.`,
@@ -637,7 +607,7 @@ export async function handleRivalAction(name, element, api) {
     if (action === 'tracking') {
       // What the story already reported is kept when it stops reporting.
       const on = tracking(api.state);
-      if (on) store(api, data => data);
+      if (on) store(api.state, data => data);
       api.state.values['rivalState.tracking'] = !on;
       // Replies written while the story could not report count for nothing.
       const missed = on ? [] : repliesOf(api.state).map(reply => reply.key);
@@ -672,7 +642,7 @@ export async function handleRivalAction(name, element, api) {
         openReview(api, viewOf(api.state).proposals.find(item => item.id === pending.id));
       } else {
         if (proposalsFull(viewOf(api.state))) throw new TypeError(PROPOSALS_FULL);
-        store(api, data => addRivalProposal(data, example));
+        store(api.state, data => addRivalProposal(data, example));
         finish(api, 'Example added to Proposals. It is only for exploring this page.', 'proposals');
         openReview(api, viewOf(api.state).proposals.find(item => item.id === example.id));
       }
@@ -710,10 +680,10 @@ export async function handleRivalAction(name, element, api) {
       const { form, draft } = checkedDraft(api, element, 'editor'), value = filled(editorValue(form, draft));
       if (draft.target.isNew) {
         const { id, triggerId, origin } = draft.target;
-        store(api, data => addRivalProposal(data, { id, triggerId, origin, ...value }));
+        store(api.state, data => addRivalProposal(data, { id, triggerId, origin, ...value }));
       } else {
         // Immutable identifiers are looked up internally, never rendered or hashed.
-        store(api, data => {
+        store(api.state, data => {
           const original = data.proposals.find(item => item.id === draft.target.id);
           if (!original) throw new TypeError('This proposal is no longer open.');
           const saved = updateRivalProposal(data, { id: original.id, triggerId: original.triggerId, origin: original.origin, ...value });
@@ -729,8 +699,7 @@ export async function handleRivalAction(name, element, api) {
     } else if (action === 'accept-confirm' || action === 'decline-confirm') {
       const type = action === 'accept-confirm' ? 'accept' : 'decline';
       const { draft } = checkedDraft(api, element, type), record = viewOf(api.state).proposals.find(item => item.id === draft.target.id);
-      if (type === 'accept' && record?.issues.includes(RIVAL_FAMILY_PARTNER)) throw new TypeError(RIVAL_FAMILY_PARTNER);
-      store(api, data => type === 'accept' ? acceptRivalProposal(data, draft.target.id) : dismissStory(declineRivalProposal(data, draft.target.id), record));
+      answerProposal(api.state, draft.target.id, type === 'accept');
       finish(api, type === 'accept' ? `${title(record)} is your rival now. The approved reference is locked.` : 'Proposal declined and removed.', type === 'accept' ? 'established' : 'proposals',
         type === 'accept' ? `[data-action="rival:details"][data-id="${draft.target.id}"]` : '[data-action="rival:section"][data-section="proposals"]');
     } else if (action === 'details' || action === 'inspector') {
@@ -740,7 +709,7 @@ export async function handleRivalAction(name, element, api) {
       api.modal({ title: `Remove ${title(record)}?`, body: `<div class="rv-confirmation" ${draftStamp(api, 'remove', { id: record.id, established: true })}><p><strong>${esc(title(record))}</strong>${record.history.length ? ` and ${record.history.length} ${record.history.length === 1 ? 'development' : 'developments'}` : ''} will be removed from your rivals. This cannot be undone.</p><p>The character stays in the story, their card and your lorebooks. The story will not suggest them as a rival again; you can still draft them yourself.</p></div>`, footer: `${backTo(record, 'known')}${button('Remove rival', 'remove-confirm', '', 'btn btn-danger')}` });
     } else if (action === 'remove-confirm') {
       const { draft } = checkedDraft(api, element, 'remove'), record = viewOf(api.state).established.find(item => item.id === draft.target.id);
-      store(api, data => removeRival(data, record.id, storyMarks(record.profile.name)));
+      store(api.state, data => removeRival(data, record.id, storyMarks(record.profile.name)));
       finish(api, `${title(record)} is no longer a rival.`, 'established', '[data-action="rival:section"][data-section="established"]');
     } else return false;
   } catch (error) { api.toast(error.message || 'This rival update could not be saved.'); }

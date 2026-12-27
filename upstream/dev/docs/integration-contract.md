@@ -145,7 +145,7 @@ The local token breakdown may estimate known configured text, but it must label 
 
 Retired optional add-on contributions are excluded, and local reasoning drafts are not gated by the removed custom-thinking switch. The compact hover/focus/tap presentation has four categories: Engine Core, CoT / Logic, Style & Config and Add-ons/Blocks. Any future counts must preserve this total-to-category relationship and must not expose hidden Notebook content in labels or tooltips.
 
-A future native adapter can replace the estimate with a count over the actual assembled request using the appropriate tokenizer or host counting service. The decorative lower-sidebar cat (`dist/assets/radiance-sidebar-cat-doodle.png`) is a UI asset and is not prompt content.
+A future native adapter can replace the estimate with a count over the actual assembled request using the appropriate tokenizer or host counting service. The decorative lower-sidebar cat (`dist/assets/radiance-sidebar-cat-doodle.webp`) is a UI asset and is not prompt content.
 
 ## Native state boundary
 

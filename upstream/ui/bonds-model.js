@@ -22,6 +22,7 @@ export const isCalled = (person, name) => namesOf(person).some(own => sameOne(ow
 import { meaningFor, tellsPast } from './bond-trackers.js';
 import { STANDING, STANDING_RULES, askedStanding, clampStanding, isTitle, standingChange, standingField, standingOf, standingShown, titleIndex, titleNumber, titleOf } from './standing.js';
 import { isPlace } from './message-place.js';
+import { remembered } from './remembered.js';
 import { isNobody, numberAtEnd, plainRow, saysNoNews, signedStart } from './loose-lines.js';
 
 export const BONDS_KEY = /^b[0-9a-f]{16}$/;
@@ -42,15 +43,7 @@ export const isRaised = entry => RAISED.has(entry?.limit);
 
 const squash = text => String(text ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim();
 const clip = (text, size) => { const clean = squash(text); return clean.length > size ? clean.slice(0, size - 1).trimEnd() + '…' : clean; };
-const folded = text => squash(text).toLowerCase().replace(/^(?:the|a|an)\s+/, '');
-// The same few names are compared thousands of times in a long chat, so what each reads as is kept.
-const folds = new Map();
-const fold = text => {
-  if (typeof text !== 'string' || text.length > 200) return folded(text);
-  let known = folds.get(text);
-  if (known === undefined) { if (folds.size > 5000) folds.clear(); folds.set(text, known = folded(text)); }
-  return known;
-};
+const fold = remembered(text => squash(text).toLowerCase().replace(/^(?:the|a|an)\s+/, ''));
 const words = text => fold(text).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const round1 = number => Math.round(number * 10) / 10;
@@ -172,6 +165,8 @@ export function bondsTracked(values) {
 }
 export const storedBonds = values => ({ people: normalizeBondPeople(isRecord(values) ? values['bonds.people'] ?? [] : []), base: baseOf(values), standing: standingOf(values) });
 export const baseOf = values => !isRecord(values) ? {} : isRecord(values['bonds.base']) ? normalizeBase(values['bonds.base']) : oldStarts(values['blockFields.bonds']);
+// Where in the chat somebody last changed, also after a save, which keeps their history only.
+export const changedAt = person => person.updatedAt || person.log?.at(-1)?.at || person.addedAt || -1e7;
 // What is saved back: the people, without the "Reply N" badges of this view.
 export function bondsValues(view) {
   return { 'bonds.people': view.people.map(person => ({ name: person.name, ...(person.also?.length ? { also: [...person.also] } : {}), values: { ...person.values }, log: trimLog(person.log.map(entry => ({ ...entry }))) })) };
@@ -1038,11 +1033,33 @@ function asOf(person, at, fields) {
   if (!then.log.length && whole && (person.log[0].kind !== 'edit' || !Object.keys(values).length)) return null;
   return then;
 }
+// The histories in the records name messages by their number. Once messages before the newest reply taken
+// in are deleted, each reply left stands further up: it is known again by what it said. What a deleted
+// reply did counts from just before the next one.
+function placedNow(stored, taken, { tail, ...options }) {
+  const people = normalizeBondPeople(stored?.people || []), newest = taken.findLast(reply => tail?.keys?.includes(reply.key));
+  if (!newest || newest.index === tail.index) return { people, tail: tail?.index };
+  const places = new Map([[tail.index + 1, newest.index + 1]]), said = entry => JSON.stringify([entry.kind, entry.field, entry.reason]);
+  for (const { name, log } of projectBonds({ ...stored, people: [] }, taken, { ...options, absorbed: [] }).people) {
+    const own = people.find(person => fold(person.name) === fold(name))?.log ?? [];
+    for (let i = log.length - 1, at = own.length - 1; i >= 0 && at >= 0; i--) {
+      const found = own.findLastIndex((entry, n) => n <= at && entry.at >= log[i].at && said(entry) === said(log[i]));
+      if (found < 0) continue;
+      if (!places.has(own[found].at)) places.set(own[found].at, log[i].at);
+      at = found - 1;
+    }
+  }
+  const known = [...places].sort((a, b) => a[0] - b[0]), now = at => {
+    const next = known.findIndex(([was]) => was >= at), before = known.at(next < 0 ? -1 : next - 1);
+    return places.get(at) ?? Math.min(next ? at - before[0] + before[1] : at, next < 0 ? Infinity : known[next][1] - 1);
+  };
+  return { people: people.map(person => ({ ...person, log: person.log.map(entry => ({ ...entry, at: now(entry.at) })) })), tail: newest.index };
+}
 // Bonds as each reply left them, from one pass over the replies: at(index) gives the people after
 // the reply at that place. What a save already took in is undone from each person's own history.
 // last: the place of the chat's last reply.
 export function bondsHistory(stored, replies, { last = Infinity, ...options } = {}) {
-  const list = Array.isArray(replies) ? replies : [], taken = takenIn(options.absorbed, list), { tracked, kept: hidden } = chatFields(options.fields, stored), base = underNewNames(normalizeBondPeople(stored?.people || []), tracked), states = [], tail = options.tail?.index;
+  const list = Array.isArray(replies) ? replies : [], taken = takenIn(options.absorbed, list), { tracked, kept: hidden } = chatFields(options.fields, stored), states = [], { people: kept, tail } = placedNow(stored, list.filter(reply => reply && taken.has(reply.key)), options), base = underNewNames(kept, tracked);
   let saved = Number.isSafeInteger(tail) && options.tail.keys?.length && tail <= last ? tail : -1;
   for (const reply of list) if (reply && taken.has(reply.key) && reply.index > saved) saved = reply.index;
   // What the author changed by hand stands from the reply it was changed at.
@@ -1122,7 +1139,7 @@ export function bondsPrompt(view, { user = '', present = [], naming = false, at 
   const here = (Array.isArray(present) ? present : []).filter(item => typeof item === 'string' && item.trim());
   // People in the scene first, then whoever changed most recently.
   const aside = setAside(view.people, view.tracked ?? fields, { at, here, askers });
-  const ranked = view.people.filter(person => !aside.includes(person)).sort((a, b) => Number(here.some(item => isCalled(b, item))) - Number(here.some(item => isCalled(a, item))) || (b.updatedAt || b.addedAt || 0) - (a.updatedAt || a.addedAt || 0));
+  const ranked = view.people.filter(person => !aside.includes(person)).sort((a, b) => Number(here.some(item => isCalled(b, item))) - Number(here.some(item => isCalled(a, item))) || changedAt(b) - changedAt(a));
   // People in the scene with no bond yet are listed too, so the story sees them as someone who can have one.
   const starting = startingPeople(view.people, here.map(item => ({ name: item, present: true }))).slice(0, PROMPT.people);
   const listed = ranked.slice(0, Math.max(PROMPT.people - starting.length, ranked.filter(person => here.some(item => isCalled(person, item))).length));

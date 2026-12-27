@@ -62,7 +62,7 @@ The rules say that an ability works exactly as written (its cost is paid, its dr
 - `Lost: Name (why)` (or `Lost: Name - why`) and `Regained: Name (why)` mark it lost or ready again.
 - A line about an ability the player does not have, template lines from the example, and unreadable lines change nothing and are counted on the page.
 - Each change keeps a short history (the last 12) with the reply number and reason; the card shows the latest one.
-- As for World State and Bonds, the author's first edit takes the story's reports so far into the stored list (`abilities.absorbed`, keys `a` + 16 hex digits, up to 20,000), and a later swipe of the last reply taken in does not count its reports again.
+- As for World State and Bonds, the author's first edit takes the story's reports so far into the stored list (`abilities.absorbed`, keys `a` + 16 hex digits, up to 20,000), and a later swipe or deletion of one of the last few replies taken in takes its reports back.
 
 ## Lorebooks
 

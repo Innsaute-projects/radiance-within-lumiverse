@@ -10,7 +10,7 @@ import { takeInQuests } from './quest-state.js';
 import { switchBodyTracking } from './body-state.js';
 import { familyTakeIn } from './family-tracking.js';
 import { takenIn as fameTakenIn } from './reputation.js';
-import { takenIn as rivalsTakenIn } from './rivals.js';
+import { takenIn as rivalsTakenIn } from './rivals-own.js';
 import { relationsTakeIn } from './relations-tracking.js';
 import { peopleMet } from './npc-relationships.js';
 import { absorbNotebook } from './story-panels.js';

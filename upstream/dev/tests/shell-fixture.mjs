@@ -34,6 +34,7 @@ import * as seeds from '../extension/ui/seeds.js';
 import * as writingCheck from '../extension/ui/writing-check.js';
 import * as systems from '../extension/ui/systems.js';
 import * as systemSwitch from '../extension/ui/system-switch.js';
+import * as messagePlace from '../extension/ui/message-place.js';
 import { releaseName } from '../extension/release/contract.js';
 
 // The preserved pack's controlled DOM fixture, adapted to the development shell.
@@ -76,7 +77,9 @@ export function harness(initialStore={},{bridge=null}={}){
  const tokenShell=node('DIV');tokenShell.className='navigation-shell';tokenShell.appendChild(tokenTrigger);tokenShell.appendChild(tokenPanel);elements.get('app').appendChild(tokenShell);
  selectorNodes.set('.brand-tokens',tokenTrigger);selectorNodes.set('.token-popover',tokenPanel);selectorNodes.set('.navigation-shell',tokenShell);
  globalThis.document=document;
- const context=vm.createContext({withApprovedReports,...ui,...story,...settings,...workspace,...token,...colors,...body,...family,...building,...reputation,...quests,...rivals,...npcRelationships,...devMode,...worldCurrency,...abilities,...seeds,...writingCheck,...systems,...systemSwitch,releaseName,document,navigator:{clipboard:{writeText:async(text)=>{context.copiedText=text;}}},requestAnimationFrame(fn){frames.push(fn);return frames.length;},window:{location:{search:bridge?'?host=1':''},parent:{radianceWorkspaceFor:()=>bridge},innerWidth:1280,innerHeight:900,scrollY:0,scrollTo(){},addEventListener(type,fn){const list=winListeners.get(type)||[];list.push(fn);winListeners.set(type,list);},removeEventListener(){}},
+ // ui/draw.js needs a real page (browser-tests/checks.js). What it leaves is the same as this.
+ const draw=(root,html)=>{root.innerHTML=html;};
+ const context=vm.createContext({draw,withApprovedReports,...ui,...story,...settings,...workspace,...token,...colors,...body,...family,...building,...reputation,...quests,...rivals,...npcRelationships,...devMode,...worldCurrency,...abilities,...seeds,...writingCheck,...systems,...systemSwitch,...messagePlace,releaseName,document,navigator:{clipboard:{writeText:async(text)=>{context.copiedText=text;}}},requestAnimationFrame(fn){frames.push(fn);return frames.length;},window:{location:{search:bridge?'?host=1':''},parent:{radianceWorkspaceFor:()=>bridge},innerWidth:1280,innerHeight:900,scrollY:0,scrollTo(){},addEventListener(type,fn){const list=winListeners.get(type)||[];list.push(fn);winListeners.set(type,list);},removeEventListener(){}},
   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   JSON,structuredClone,queueMicrotask,Blob,URLSearchParams,URL:{createObjectURL(blob){const url=`blob:smoke-${++urlID}`;blobs.set(url,blob);return url;},revokeObjectURL(){}},
   setTimeout(fn,delay=0){const id=++timerID;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id),console,

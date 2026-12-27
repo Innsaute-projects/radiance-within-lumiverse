@@ -100,7 +100,8 @@ function normalizeLog(value, strict) {
     const change = isRecord(entry) && typeof entry.text === 'string' ? cleanQuestText(entry.text).trim().slice(0, QUEST_LIMITS.logText) : '';
     if (!change || !isPlace(entry.at) || entry.at === 0) { reject('Each quest change needs a message number and a text.', strict); continue; }
     const reason = typeof entry.reason === 'string' ? cleanQuestText(entry.reason).trim().slice(0, QUEST_LIMITS.logText) : '';
-    result.push({ at: entry.at, text: change, ...(reason ? { reason } : {}) });
+    // reply: the key of the reply in which it was taken on or ended (quest-tracking.js).
+    result.push({ at: entry.at, text: change, ...(reason ? { reason } : {}), ...(/^q[0-9a-f]{16}$/.test(entry.reply) ? { reply: entry.reply } : {}) });
   }
   return result;
 }

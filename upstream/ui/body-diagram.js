@@ -55,7 +55,6 @@ function mixColor(first, second, weight) {
  const a=first.slice(1).match(/../g),b=second.slice(1).match(/../g);
  return '#'+a.map((value,i)=>Math.round(parseInt(value,16)*(1-weight)+parseInt(b[i],16)*weight).toString(16).padStart(2,'0')).join('');
 }
-const isInjury = level => !['healthy', UNASSESSED.id, 'lost'].includes(level.id);
 function atlasDefinitions(prefix) {
  const tissue = Object.entries(TISSUE).map(([id, base]) => `<linearGradient id="${prefix}-tissue-${id}" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="${mixColor(base,'#FFF3EA',.28)}"/><stop offset=".5" stop-color="${base}"/><stop offset="1" stop-color="${mixColor(base,'#24131A',.42)}"/></linearGradient>`).join('');
  return `${tissue}<filter id="${prefix}-soft-glow" filterUnits="userSpaceOnUse" x="-20" y="-20" width="520" height="840"><feGaussianBlur stdDeviation="4"/></filter>`;

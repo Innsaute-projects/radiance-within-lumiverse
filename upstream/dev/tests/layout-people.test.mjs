@@ -212,3 +212,57 @@ test('a place that is only spoken of, or that something came from, is not where 
     'At the stove, stirring the stew and listening to the voices from the library']) assert.equal(whereabouts(mansion, kitchen, position, 'Rem'), null, position);
   for (const [position, name] of [['On the sofa, reading a book in the living room', 'Living Room'], ['By the window, talking to Ram in the library', 'Library'], ['Fast asleep on the couch, in the living room', 'Living Room'], ['Kneeling, scrubbing the tiles in the bathroom', 'Bathroom']]) assert.equal(whereabouts(mansion, kitchen, position, 'Rem')?.room?.name, name, position);
 });
+
+test('a building whose name opens with its kind is that building, not one of its rooms', () => {
+  const track = (...lines) => trackPlaces({ history: lines.map((value, index) => ({ value, index })) });
+  for (const [line, building, room] of [['Castle Harrow, Great Hall', 'Castle Harrow', 'Great Hall'], ['Library, second floor, Castle Harrow', 'Castle Harrow', 'Library'], ['Room 12, Hotel Astoria, Paris', 'Hotel Astoria', 'Room 12'],
+    ['Villa Rosa, Kitchen', 'Villa Rosa', 'Kitchen'], ['Fort Kael, Barracks', 'Fort Kael', 'Barracks'], ['Castle Harrow throne room', 'Castle Harrow', 'Throne room'], ["Castle Harrow's library", 'Castle Harrow', 'Library'],
+    ['Common room, Inn of the Prancing Pony, Bree', 'Inn of the Prancing Pony', 'Common room'], ['Tower of Dawn, study', 'Tower of Dawn', 'Study'],
+    // A town may be called so too, and then the inn in it is the building.
+    ['Fort Kael, Red Lion Inn, common room', 'Red Lion Inn', 'Common room']]) {
+    const { place } = track(line);
+    assert.deepEqual([place.status, place.building?.name, place.room?.name], ['inside', building, room], line);
+  }
+  assert.equal(track('Courtyard, Castle Harrow').place.near, 'Castle Harrow');
+  for (const line of ['Church Street', 'Castle Town, Market Square', 'Castle Walls', 'School Bus', 'Fort Worth, Texas', 'Temple District']) assert.notEqual(track(line).place.status, 'inside', line);
+  const { place, buildings } = track('Castle Harrow, Great Hall', 'Courtyard, Castle Harrow', 'Kitchen, Castle Harrow', 'Library');
+  assert.deepEqual([place.building.name, buildings.length, place.building.rooms.map(room => room.name).join()], ['Castle Harrow', 1, 'Great Hall,Kitchen,Library']);
+});
+
+// One reply after another in the same place: whoever has gone nowhere stays where they were.
+function told(location, room, replies) {
+  const was = {}, id = roomOf(location, room).id;
+  return replies.map(positions => {
+    const of = name => ({ position: positions[name] ?? '', was: (was[name] ??= []).slice(0, 4) }), names = Object.keys(positions).filter(name => name !== 'you'), you = of('you');
+    const { drawn } = placePeople(location, id, names.map(name => ({ name, ...of(name) })), () => '', { name: 'Subaru', ...you });
+    for (const [name, position] of Object.entries(positions)) if (position) was[name].unshift(position);
+    return Object.fromEntries(drawn.map(person => [person.kind === 'user' ? 'you' : person.name, { x: person.x, y: person.y }]));
+  });
+}
+test('two in a bed stay in it, each on their side, however the replies put it', () => {
+  const mansion = plan('Roswaal Mansion', ["Subaru's bedroom"]), bed = pieceIn(mansion, "Subaru's bedroom", 'bed');
+  const seen = told(mansion, "Subaru's bedroom", [
+    { you: 'Lying in bed on his back', Beatrice: 'Asleep in the bed beside Subaru', Emilia: 'Kneeling beside the bed' },
+    { you: 'Propped against the pillows with arms wrapped around Beatrice', Beatrice: "Clinging to Subaru's chest from the mattress, face buried in his shirt", Emilia: 'Kneeling beside the mattress, resting her cheek on her forearm while watching them' },
+    { you: 'Reclined with one arm around Beatrice', Beatrice: "Nestled in Subaru's arms, head on his chest", Emilia: "Kneeling at the bedside, holding Subaru's hand" },
+    { you: "Stroking Beatrice's hair", Beatrice: "Resting her head on Subaru's shoulder", Emilia: 'Beside the bed, smiling at both' },
+    { you: 'Half sitting against the headboard with Beatrice in his lap', Beatrice: "Seated in Subaru's lap", Emilia: 'Kneeling beside the bed' },
+    { you: 'Smiling at Emilia', Beatrice: 'Under the covers', Emilia: 'Kneeling beside the bed' },
+  ]);
+  for (const spots of seen) assert.deepEqual(spots, seen[0]);
+  assert.ok(within(seen[0].you, bed) && within(seen[0].Beatrice, bed) && !within(seen[0].Emilia, bed));
+});
+test('whoever gets up, goes elsewhere or joins somebody is moved', () => {
+  const mansion = plan('Roswaal Mansion', ["Subaru's bedroom"]), bed = pieceIn(mansion, "Subaru's bedroom", 'bed');
+  const after = (first, then) => told(mansion, "Subaru's bedroom", [{ you: 'By the window', Rem: first }, { you: 'By the window', Rem: then }]).map(spots => spots.Rem);
+  for (const now of ['Smiling softly', 'Talking to Subaru', 'Tucked under the quilt', 'Holding a cup of tea']) { const [then, spot] = after('Sitting on the bed', now); assert.deepEqual(spot, then, now); }
+  for (const now of ['Standing with her arms crossed', 'Getting up from the bed', 'Walks around the room', 'Beside Subaru', 'Standing wrapped in a blanket']) assert.ok(!within(after('Sitting on the bed', now)[1], bed), now);
+  // Whoever sits with somebody on a bed sits on it too.
+  const joined = scene(mansion, "Subaru's bedroom", { you: 'Sitting on the bed', Rem: 'Sitting beside Subaru', Emilia: 'Standing beside Subaru' });
+  assert.deepEqual([within(joined.at('Rem'), bed), within(joined.at('Emilia'), bed)], [true, false]);
+  // She crossed the room between the two, so the bed says nothing any more.
+  const [, , last] = told(mansion, "Subaru's bedroom", [{ Rem: 'Sitting on the bed' }, { Rem: 'Walks to the middle of the room' }, { Rem: 'Humming a song' }]);
+  assert.ok(!within(last.Rem, bed));
+  // No bed is meant by these.
+  for (const position of ['Sitting quietly, covers her mouth', 'Sitting with sheets of paper']) assert.ok(!within(after('', position)[1], bed), position);
+});

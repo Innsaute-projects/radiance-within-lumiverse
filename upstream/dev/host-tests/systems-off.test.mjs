@@ -211,6 +211,23 @@ test('Switched off from another chat, a system comes back with everything this c
   st.host.dispose();
 });
 
+test('In a branch too, what replies said while a system was off does not count once it is back on', async () => {
+  for (const [id, { has, live }] of Object.entries(READ)) {
+    if (!has || live) continue;
+    const { st, flip, says } = await story();
+    await flip(id, false); await says(WHILE);
+    // SillyTavern's own branch: a copy of the chat that names where it is from.
+    Object.assign(st.ctx, { chat: structuredClone(st.chat), chatId: 'chat-1 - Branch #1', chatMetadata: { main_chat: 'chat-1' } });
+    await st.emit('CHAT_CHANGED', st.ctx.chatId); await settle();
+    const bridge = await st.bridge(), state = { ...normalizeState(bridge.load(), { strict: true, nativeMode: true }), nativeMode: true, host: {} };
+    for (const [name, read] of Object.entries({ worldState: 'readWorldState', bonds: 'readBonds', abilities: 'readAbilities', reputation: 'readReputation', rivals: 'readRivals', family: 'readFamily', relations: 'readRelations', seeds: 'readSeeds', body: 'readBody', quests: 'readQuests', notebook: 'readNotebook' })) Object.defineProperty(state.host, name, { get: () => bridge[read]() });
+    assert.equal(systemOn(state.values, id), false, id);
+    switchSystem(state, id, true);
+    assert.deepEqual([has(state, BEFORE), has(state, WHILE)], [true, false], id);
+    st.host.dispose();
+  }
+});
+
 test('A copy to export holds all the story tracked, and shows it in a chat without those replies', async () => {
   const { st, state, flip, says, save } = await story();
   await flip('quests', false);

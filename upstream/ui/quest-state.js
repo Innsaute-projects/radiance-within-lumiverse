@@ -537,6 +537,3 @@ export function handleQuestAction(name, el, api) {
   }
   return true;
 }
-
-// The filter uses ordinary buttons with native keyboard activation.
-export function handleQuestKeydown() { return false; }

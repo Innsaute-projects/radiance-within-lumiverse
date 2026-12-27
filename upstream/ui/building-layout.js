@@ -267,7 +267,7 @@ function planPanel(view, building, room, { here = true, compact = false } = {}) 
   // A room you picked stays picked until the story moves on.
   const pick = picks.get(location.id), selected = pick?.at === placeStamp(view.story) ? pick.roomId : '', selectedId = roomFor(location, selected) ? selected : currentId;
   let scene = { mode: 'inside', locationId: location.id, roomId: currentId || location.rooms[0].id, occupants: [] }, placed = {};
-  if (currentId) placed = placePeople(location, currentId, view.world.cast, colorLookup(view.state), { name: view.world.user, position: view.world.userPosition });
+  if (currentId) placed = placePeople(location, currentId, view.world.cast, colorLookup(view.state), { name: view.world.user, position: view.world.userPosition, was: view.world.userWas });
   if (placed.scene) scene = placed.scene;
   const currentLevel = currentId ? levelOf(roomFor(location, currentId)) : here ? view.story.place.level ?? null : null, level = shownLevel(location, currentLevel ?? 1, placeStamp(view.story));
   const diagram = renderBuildingDiagram(location, scene, { selectedRoomId: selectedId, zoom: zooms.get(location.id) || 1, idPrefix: 'story-' + location.id, moveHere: false, here: !!currentId, level, everyone: [...placed.drawn ?? [], ...placed.left ?? [], ...placed.away ?? []] });
@@ -336,7 +336,7 @@ export function renderBuildingPanel(state) {
   if (!world.tracking || !world.requested || world.locationOff) return note('The story’s location isn’t tracked', 'Turn on the World State and its Location to see the floor plan here.');
   if (place.status !== 'inside') return note(place.status === 'outside' ? (place.near ? `Outside ${place.near}` : 'Outdoors') : place.status === 'none' ? 'No location yet' : place.room || place.text || 'Somewhere else', place.status === 'none' ? 'A floor plan appears once a reply says which building the story is in.' : NOT_PLACED[place.status] || 'A floor plan appears when the story goes inside a building.');
   const colors = colorLookup(state), at = placeStamp(story);
-  const key = JSON.stringify([story.stamp, at, world.cast, world.cast.map(person => colors(person.name)), world.user, world.userPosition, place.building.rooms.map(room => [room.name, room.visits, room.last]), [...picks], [...floors]]);
+  const key = JSON.stringify([story.stamp, at, world.cast, world.cast.map(person => colors(person.name)), world.user, world.userPosition, world.userWas, place.building.rooms.map(room => [room.name, room.visits, room.last]), [...picks], [...floors]]);
   if (panel?.key === key) return panel.html;
   const plan = planPanel({ story, world, state }, place.building, place.room, { compact: true }), { location, level, currentLevel, selected } = plan;
   const where = place.room ? place.room.name : place.building.name, floor = levelsOf(location).length > 1 && currentLevel !== null ? levelName(currentLevel) : '';

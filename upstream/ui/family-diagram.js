@@ -10,7 +10,6 @@ const PITCH_X = 204;
 const PITCH_Y = 176;
 const PAD = 28;
 const TOP = 34;
-const parentType = type => type === 'parent' || type === 'guardian';
 const sameGeneration = type => type === 'partner' || type === 'sibling';
 const safePortrait = value => typeof value === 'string' && value.length <= 90000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
 const tidy = value => String(value ?? '').replace(/\s+/g, ' ').trim();

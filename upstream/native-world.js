@@ -4,7 +4,7 @@
 // player's belongings, and reports changes in a hidden <World_Update> and
 // <Inventory_Update> block. Nothing is written back here: the workspace reads
 // the active transcript, so swipes, edits and deleted replies count as shown.
-import { cardSignature, cardValue, heardReply, isPlayerName, normalizeCard, parseWorldReply, partTracked, projectWorld, startingWorld, storedWorld, trackedReplies, worldPrompt, worldReplyEntries, worldValues } from './ui/world-model.js';
+import { cardSignature, cardValue, heardReply, isPlayerName, normalizeCard, parseWorldReply, partTracked, projectWorld, startingWorld, storedWorld, trackedReplies, worldPrompt, worldReplyEntries, worldValues, worldsBefore } from './ui/world-model.js';
 import { findStatusBlock, readStatusValues } from './ui/card-status.js';
 import { messageStamp, storyClock } from './ui/world-clock.js';
 import { latestReply, worldChanges } from './ui/world-changes.js';
@@ -216,10 +216,10 @@ export function attachWorld({ getContext, currentScope, storage, isReleaseSelect
       if (!scope || !v || !Array.isArray(chat)) return null;
       const parts = trackedParts(v), off = Array.isArray(v['world.off']) ? v['world.off'] : [], facts = { tracking: parts.world || parts.inventory, parts, off };
       if (!parts.world) return facts;
-      const replies = read(chat), taken = new Set(Array.isArray(v['world.absorbed']) ? v['world.absorbed'] : []), before = v['world.before'];
+      const replies = read(chat), taken = new Set(Array.isArray(v['world.absorbed']) ? v['world.absorbed'] : []), undone = new Set(worldsBefore(v['world.before']).flatMap(level => level.keys));
       const saved = taken.size ? Math.max(-1, ...replies.filter(reply => taken.has(reply.key)).map(reply => reply.index)) : -1;
-      // The save keeps the world without its last reply, which is the one right before it.
-      const kept = index >= saved || (before?.index === saved && !replies.some(reply => reply.index > index && reply.index < saved));
+      // The save keeps the world without its last replies too, which is the one right before each.
+      const kept = replies.every(reply => reply.index <= index || reply.index > saved || undone.has(reply.key));
       const start = kept ? v : { ...v, ...worldValues(storedWorld({})), 'world.absorbed': [], 'world.before': null, 'world.tailIndex': -1, 'world.tailKeys': [], 'world.savedAt': -1, 'world.savedCard': null };
       const view = worldPast(start, chat, { user: userName() }).view(index);
       // Nobody told of from the start: the people are the author's own, and where they were is not known.

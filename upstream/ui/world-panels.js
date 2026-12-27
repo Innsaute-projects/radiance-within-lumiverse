@@ -5,8 +5,9 @@
 import { icon as sharedIcon, esc, card, editedField, get, touched } from './ui.js';
 import {
   cardSignature, ARC_PHASES, CARD_FEEDS, CARD_LIMITS, FEED_PART, NPC_FIELDS, OFFSCREEN_LAPSE, PLAYER_FIELDS, SCENE_FIELDS, SCENE_PACES, SEASON_NAMES, WORLD_ABSORBED_MAX, WORLD_LIMITS, WORLD_PARTS,
-  belongingsParts, cardFeed, cardValue, emptyPerson, handsParts, normalizeCard, normalizeOff, partTracked, placeOf, projectWorld, rebaseWorld, recordChange, sameCurrency, sameItem, sameLabel, sameName, startingWorld, threadList, trackedReplies, wealthRows, worldPrompt, worldValues,
+  belongingsParts, cardFeed, cardValue, emptyPerson, handsParts, normalizeCard, normalizeOff, partTracked, placeOf, projectWorld, isPlayerName, rebaseWorld, recordChange, sameCurrency, sameItem, sameLabel, sameName, samePlace, startingWorld, packedBefore, threadList, trackedReplies, wealthRows, worldPrompt, worldValues, worldsBefore,
 } from './world-model.js';
+import { TAKE_BACK_MAX } from './last-reply.js';
 import { addMinutes, clockValue, sceneTime, storyClock } from './world-clock.js';
 import { findStatusBlock } from './card-status.js';
 import { storyPeople } from './story-people.js';
@@ -77,7 +78,7 @@ const clockRuns = () => false;
 const chatReplies = state => { const replies = hostWorld(state)?.replies; return Array.isArray(replies) ? replies : null; };
 // The world as shown: stored values plus this chat's story changes, with the
 // story clock run on to now.
-export function worldView(state, replies = worldReplies(state), now = Date.now(), all = chatReplies(state)) {
+export function worldView(state, replies = worldReplies(state), now = Date.now(), all = chatReplies(state), latest = latestOf(state)) {
   const user = userName(state), host = hostWorld(state);
   const listed = normalizeCard(get(state, 'world.card', []));
   // The status block only counts while tracking is on, as story replies do.
@@ -91,12 +92,28 @@ export function worldView(state, replies = worldReplies(state), now = Date.now()
   const { stored, from } = startingWorld(state.values, all), aliases = Array.isArray(host?.aliases) ? host.aliases : [];
   const view = projectWorld(stored, replies, { from, absorbed: get(state, 'world.absorbed', []), playerNames: [user, ...aliases].filter(Boolean), currencies: get(state, 'world.currencies', []),
     tail: { index: get(state, 'world.tailIndex', -1), keys: get(state, 'world.tailKeys', []) },
-    latest: latestOf(state), off: get(state, 'world.off', []), card, savedAt: get(state, 'world.savedAt', -1), savedCard: get(state, 'world.savedCard', null), running });
+    latest, off: get(state, 'world.off', []), card, savedAt: get(state, 'world.savedAt', -1), savedCard: get(state, 'world.savedCard', null), running });
   const clock = storyClock(view, { ...running, now });
   view.scene = { ...view.scene, date: clock.date, clock: clock.clock };
   view.scene.time = sceneTime(view.scene);
   view.clock = clock;
   return view;
+}
+// What positions said before the ones shown, since the story came to this place: the newest four of each
+// person, newest first.
+function earlierPositions(replies, location) {
+  const said = [];
+  let here = true;
+  for (let i = replies.length - 1; i >= 0 && here && said.length < 120; i--) {
+    const ops = Array.isArray(replies[i]?.ops) && replies[i].part !== 'inventory' ? replies[i].ops : [];
+    here = !ops.some(op => op?.op === 'scene' && op.field === 'location' && op.value && !samePlace(op.value, location));
+    // The reply that brought the story here may have said the position before its new place.
+    if (here) said.push(...ops.filter(op => op?.op === 'set' && op.field === 'position' && typeof op.value === 'string' && op.value.trim()).reverse());
+  }
+  return (isWho, now) => {
+    const was = [...new Set(said.filter(op => isWho(op.who)).map(op => op.value))].filter(value => value !== now).slice(0, 4);
+    return was.length ? { was } : {};
+  };
 }
 // Where the story has been and is now, for the Building Layout: every location
 // line of this chat's replies (and of the character's status block) in order,
@@ -118,13 +135,13 @@ export function worldPlaces(state) {
     }
     history.sort((a, b) => a.index - b.index);
   }
-  const latest = history.at(-1)?.value === view.scene.location ? history.at(-1).index : null;
+  const latest = history.at(-1)?.value === view.scene.location ? history.at(-1).index : null, was = off.has('position') || off.has('location') ? () => ({}) : earlierPositions(replies, view.scene.location);
   return {
     tracking: state.nativeMode === true && tracking(state), requested: order(state).includes('world'), locationOff: off.has('location'),
     location: off.has('location') ? '' : view.scene.location || '', latest, history,
     // What a part that is switched off last held says nothing about now.
-    cast: off.has('cast') ? [] : presentOf(view).map(person => ({ name: person.name, position: off.has('position') ? '' : person.position || '' })),
-    user: userName(state), userPosition: off.has('player') || off.has('position') ? '' : view.player?.position || '',
+    cast: off.has('cast') ? [] : presentOf(view).map(person => ({ name: person.name, position: off.has('position') ? '' : person.position || '', ...was(who => sameName(who, person.name), person.position) })),
+    user: userName(state), userPosition: off.has('player') || off.has('position') ? '' : view.player?.position || '', userWas: off.has('player') ? [] : was(who => isPlayerName(who, [userName(state), ...(Array.isArray(state.host?.worldState?.aliases) ? state.host.worldState.aliases : [])].filter(Boolean)), view.player?.position).was ?? [],
   };
 }
 // The author's save: the stored clock now holds the time shown, and runs on from this moment.
@@ -141,13 +158,13 @@ function keepCurrent(api) {
   store(api, view);
   return view;
 }
-// The last reply taken in can still be swiped or deleted: what the world was without it, as it was
-// before the author's change that is being made (`undo.full` is the world they saw).
+// The last replies taken in can still be swiped or deleted: what the world was before each of them, as it
+// was before the author's change that is being made (`undo.full` is the world they saw).
 let undo = null;
 function store(api, view, change) {
   const v = api.state.values;
   Object.assign(v, worldValues(view));
-  v['world.before'] = undo && { index: undo.index, keys: undo.keys, values: worldValues(rebaseWorld(undo.before, undo.full, view, change)) };
+  v['world.before'] = undo && packedBefore(undo.levels.map(({ index, keys, before }) => ({ index, keys, values: worldValues(rebaseWorld(before, undo.full, view, change)) })));
   undo = null;
   markSaved(api);
 }
@@ -155,8 +172,14 @@ function store(api, view, change) {
 // the stored values. Those replies then count once, even after a swipe.
 function absorbWorld(api) {
   const replies = worldReplies(api.state), view = worldView(api.state, replies), v = api.state.values, all = chatReplies(api.state) ?? [];
-  const newest = Math.max(-1, ...all.map(reply => reply.index)), earlier = reply => reply.index !== newest;
-  undo = newest < 0 ? null : { index: newest, keys: all.filter(reply => !earlier(reply)).map(reply => reply.key), full: structuredClone(view), before: worldView(api.state, replies.filter(earlier), Date.now(), all.filter(earlier)) };
+  const held = new Set(get(api.state, 'world.absorbed', [])), known = new Set(worldsBefore(v['world.before']).flatMap(level => level.keys)), levels = [];
+  for (const index of [...new Set(all.map(reply => reply.index))].sort((a, b) => b - a).slice(0, TAKE_BACK_MAX)) {
+    const keys = all.filter(reply => reply.index === index).map(reply => reply.key), earlier = reply => reply.index < index;
+    // One the saved world holds, and nothing says any more what it was without it.
+    if (levels.length && keys.some(key => held.has(key)) && !keys.some(key => known.has(key))) break;
+    levels.push({ index, keys, before: worldView(api.state, replies.filter(earlier), Date.now(), all.filter(earlier), index) });
+  }
+  undo = levels.length ? { full: structuredClone(view), levels } : null;
   if (!replies.length) return view;
   // A swiped version that is not in the saved world any more counts again when it comes back.
   const { gone } = startingWorld(v, all);

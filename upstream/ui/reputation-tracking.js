@@ -10,6 +10,7 @@
 // so the same code runs in the workspace and in the host.
 import { BLOCK_PLACEMENT, locateHiddenBlocks, plainWidth, replyKey, takenIn } from './reply-blocks.js';
 import { REPUTATION_LIMITS, normalizeReputationAudiences, normalizeReputationRecords, reputationView } from './reputation-model.js';
+import { namesNow, normalizeTurns, turnLines } from './infamy.js';
 import { isNobody, plainRow, saysNoNews, spelledSum } from './loose-lines.js';
 import { isPlayerName, wealthEntries } from './world-model.js';
 import { namesOf, withAlso } from './story-names.js';
@@ -19,6 +20,8 @@ export const FAME_ABSORBED_MAX = 20000;
 export const FAME_LIMITS = Object.freeze({ ops: 24, perLine: 6, prompt: 6000, perGroup: 6, about: 180, log: 8, reason: 200, line: 12000 });
 export const fameDefaults = Object.freeze({
   'reputation.enabled': true, 'reputation.tracking': true, 'reputation.filled': true,
+  // The notices under the replies, and what they said for replies that are taken into the records.
+  'reputation.infamyNotices': true, 'reputation.fameNotices': true, 'reputation.turns': Object.freeze([]),
   'reputation.absorbed': Object.freeze([]), 'reputation.tailIndex': -1, 'reputation.tailKeys': Object.freeze([]),
 });
 
@@ -92,7 +95,15 @@ export function joinGroups({ audiences, records }, one, two, name, names = []) {
 
 // --------------------------------------------------------------- headlines --
 const SMALL = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'from', 'and', 'or', 'by', 'with', 'for', 'is', 'was', 'as', 'his', 'her', 'their', 'your', 'he', 'she', 'they', 'you', 'who', 'that']);
-const marks = title => new Set(words(title).filter(word => !SMALL.has(word)).map(stem));
+// Every record is compared with every line, for each reply again: a headline is taken apart once.
+const headlines = new Map();
+function headline(title) {
+  const text = String(title ?? '');
+  let known = headlines.get(text);
+  if (!known) { if (headlines.size > 4000) headlines.clear(); headlines.set(text, known = { fold: fold(text), marks: new Set(words(text).filter(word => !SMALL.has(word)).map(stem)) }); }
+  return known;
+}
+const marks = title => headline(title).marks;
 function likeness(a, b) {
   const x = marks(a), y = marks(b);
   if (!x.size || !y.size) return 0;
@@ -103,7 +114,7 @@ function likeness(a, b) {
 // The record a line names: its headline, or the one clearly closest to it.
 function findRecord(records, title, { least = .34, kinds = null } = {}) {
   const pool = kinds ? records.filter(record => kinds.includes(record.kind)) : records;
-  const exact = pool.findLast(record => fold(record.title) === fold(title));
+  const name = headline(title).fold, exact = pool.findLast(record => headline(record.title).fold === name);
   if (exact) return exact;
   const ranked = pool.map(record => ({ record, score: likeness(record.title, title) })).filter(item => item.score >= least).sort((a, b) => b.score - a.score);
   return ranked.length && (ranked.length === 1 || ranked[0].score > ranked[1].score || ranked[0].record.eventId === ranked[1].record.eventId) ? ranked[0].record : null;
@@ -118,7 +129,8 @@ const LABELS = [
   ['doer', /^(?:doer|identity|recogni[sz]ed|attribution)$/], ['certainty', /^(?:certainty|truth|belief|believed)$/],
   ['amount', /^(?:amount|reward|price|sum)$/], ['issuer', /^(?:issuer|issued by|posted by|placed by)$/], ['jurisdiction', /^(?:jurisdiction|area|valid in|region|where)$/],
   ['terms', /^(?:terms|wanted for|conditions?|wants)$/], ['status', /^status$/], ['type', /^(?:type|kind)$/], ['relation', /^(?:relation|role|tie)$/],
-  ['event', /^(?:event|same event as|part of)$/],
+  ['organization', /^(?:organi[sz]ation|organi[sz]ation(?:'s)? name|belongs to|affiliation)$/],
+  ['event', /^(?:event|same event as|part of)$/], ['fresh', /^(?:new|just (?:now|happened)|happened now)$/], ['side', /^sides?$/],
 ];
 const labelOf = raw => { const key = squash(raw).toLowerCase(); return LABELS.find(([, pattern]) => pattern.test(key))?.[0] || ''; };
 const VERBS = {
@@ -135,7 +147,7 @@ const REPORT = 'deed|feat|rumou?r|news|bounty|known as|spread|confirmed|disputed
 const LEAD = new RegExp(`^(?:(?:new|another|latest|also)\\s+)?(${REPORT})s?\\s*(?:\\(([^()|:]{1,60})\\)\\s*[:|]|[:|=→]|-+>|[-–—]\\s)\\s*(.*)$`, 'i'), OF_GROUP = new RegExp(`^([^:|]{1,80}?)\\s*\\|\\s*(${REPORT})s?\\s*[|:]\\s*(.*)$`, 'i'),
   GROUP_FIRST = new RegExp(`^((?:among|groups?|audience|heard by)\\s*:[^|]*)\\|\\s*((?:${REPORT})s?\\s*:.*)$`, 'i'), ALONE = new RegExp(`^(?:new\\s+)?(${REPORT})s?\\s*:?\\s*$`, 'i'), TABLE_HEAD = /^(?:type|kind|report|group)\s*\|[^:]*$/i;
 // Fields set apart by a comma, a slash or a full stop instead of a bar, and a second report on the same line.
-const FIELD_AHEAD = /(?:\s*[,;/]\s*|(?<=[.!?"”)])\s+)(?=(?:Among|Seen as|Weight|Source|About|Type|Amount|Issuer|Terms|Status|Why|Certainty|Doer)\s*:)/g;
+const FIELD_AHEAD = /(?:\s*[,;/]\s*|(?<=[.!?"”)])\s+)(?=(?:Among|Seen as|Weight|Source|About|Type|Amount|Issuer|Side|Terms|Status|Why|Certainty|Doer|Organi[sz]ation|New)\s*:)/g;
 const REPORT_AHEAD = /(?:(?:\s*\|\s*|;\s*)(?:\d{1,2}[.)]\s+)?|\s+\d{1,2}[.)]\s+|(?<=[.!?)])\s+)(?=(?:Deed|Rumou?r|News|Bounty|Known as|Confirmed|Disputed|Debunked|Closed|Changed)\s*:)|(?:\s*\|\s*|;\s*|(?<=[.!?)])\s+)(?:\d{1,2}[.)]\s+)?(?=Spread\s*:(?!\s*to\b)[^|]*(?:→|->|\bto\b))/g;
 function canon(row) {
   const text = row.replace(FIELD_AHEAD, ' | '), first = GROUP_FIRST.exec(text), own = first ? null : OF_GROUP.exec(text), lead = LEAD.exec(first ? first[2] : text);
@@ -149,16 +161,18 @@ const EMPTY_LINE = /^["'“”‘’]*(?:unknown|none|nothing(?: (?:yet|changed|
 // What the instructions themselves write as an example.
 const PLACEHOLDER = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|who|name)$/i;
 const TEMPLATE = /^(?:admired, condemned, divisive or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
-const IMPACT = [['mixed', /\b(?:divisive|divided|mixed|split|both)\b/i], ['negative', /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*)\b/i],
-  ['positive', /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*)\b/i], ['neutral', /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]];
+const IMPACT = [['mixed', /\b(?:divisive|divided|mixed|split|both)\b/i], ['negative', /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*|revil\w*|loath\w*|abhor\w*|resent\w*|mistrust\w*|untrustworthy|disrespect\w*|disapprov\w*|disgust\w*|appall\w*|dishonou?r\w*|villain\w*|monst(?:er|rous)|ang(?:er\w*|ry)|furious|unpopular|unwelcome)\b/i],
+  ['positive', /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*|loved|ador(?:ed|ing|ation)|rever(?:ed|ence)|appreciat\w*|thank(?:s|ed|ful)|cheer(?:s|ed|ing)|applau\w*|acclaim\w*|worship\w*|esteem\w*|favou?rabl[ey]|positively|popular)\b/i], ['neutral', /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]];
 // "Admired → condemned" and "from admired to condemned" are what they are now, "not admired" is nothing it can say,
 // and "respected but feared" is both.
 const later = (value, read) => {
   const text = squash(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, ' '), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(\S+)\s+to\s+(.+)$/i.exec(text) : null);
   return (change && read(change[2])) || text.split(/→|⇒|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || '';
 };
+// "Admired (he saved them from danger)": why it is seen so is no second view of it, unless it names one.
+const REASON = /^(\W*(?:\p{L}+ly )?(?:admired|condemned|praised|respected|feared|hated))\s*(?:[([—–:;]|-\s|(?:for|because|after|despite)\b)(?!.*\b(?:but|yet|though|some|others?|by|admired|condemned|divi\w*|mixed)\b).*$/iu;
 const impactOf = value => later(value, part => {
-  const text = part.replace(/\b(?:not|no longer|never|hardly|barely|isn['’]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, ' '), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
+  const text = part.replace(REASON, '$1').replace(/\b(?:not|no longer|never|hardly|barely|isn['’]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, ' '), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
   return found.includes('negative') && found.includes('positive') ? 'mixed' : found[0] ?? '';
 });
 const weightOf = value => later(value, weightIn);
@@ -312,7 +326,7 @@ export function fameReplyEntries(message, parsed, index) {
   });
 }
 // The characters a reply reports on, by name: one person is no group.
-const PERSON_LINE = /^\s*(\p{Lu}[\p{L}\p{M}'’ -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
+const PERSON_LINE = /^\s*(\p{Lu}[\p{L}\p{M}'’ -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Known|Standing|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
 export const namesIn = text => [...new Set([...String(text ?? '').matchAll(PERSON_LINE)].map(match => squash(match[1])))];
 
 // ------------------------------------------------------------- projection --
@@ -326,10 +340,34 @@ function freeId(prefix, seed, taken) {
 const SEEN_AS = { positive: 'admired', negative: 'condemned', mixed: 'divisive', neutral: 'neutral' };
 export const seenAs = impact => SEEN_AS[impact] || 'neutral';
 const money = bounty => !(bounty.amount > 0) ? 'no sum named' : `${Number(bounty.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${bounty.currency}`;
-export const bountyText = money;
 
-// people: characters by name. timeAt: the story time at a message.
-export function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null } = {}) {
+// A rival, a prisoner or a former squire of the Royal Knights is none of theirs, but "Spy for the enemy" and
+// "Member of a rival gang" are somebody's.
+const APART = /(?<!\b(?:for|of|against|to|with) (?:(?:the|an?) )?)\b(?:rival|enemy|foe|opponent|adversary|nemesis|challenger|prisoner|captive|hostage|detainee|suspect|fugitive|target|victim|traitor|deserter)(?=$|\s*[,;(]|\s(?:of|to|for|in|from|against|with|by)\b)|\b(?:wanted|hunted|arrested|detained|imprisoned|accused|expelled|banished|exiled) (?:by|from|in)\b|\b(?:former|ex)\b/i;
+// The organization a public tie is with: the field made for it, or the end of "Member of the Witch's Cult".
+// Without a remark behind it, and "Knight in training" or "Agent of chaos" name none.
+function organizationOf({ title, fields }) {
+  if (APART.test(title) || APART.test(fields.relation || '')) return '';
+  const bare = text => clip(quotes(squash(text).replace(/(?<=\S)\s*(?:[,;(]|\s\/\s).*$/, '')), REPUTATION_LIMITS.name), said = bare(fields.organization);
+  if (said) return isNobody(said) || /^(?:none|no|n\/?a|unknown|not (?:known|applicable|specified|stated|named)|independent|self-employed|freelance|unaffiliated|[-–—]+)(?:$|\s)/i.test(said) ? '' : said;
+  const named = /\b(?:members?|associates?|agents?|servants?|followers?|acolytes?|allies|ally|soldiers?|knights?) (?:of|with|in) (.+)$/i.exec(title)?.[1] ?? '';
+  return /^(?:[Tt]he\s|\p{Lu})/u.test(named) ? bare(named) : '';
+}
+
+// Who stands behind a bounty: as the story says, or by who posted it when that says enough. "Bandits" is
+// as good a word as "criminals", while the Thieves' Bane Guild and the Crime Investigation Office hunt them.
+const FOES = /\b(?:enem(?:y|ies)|foes?|crim(?:e|es|inals?|inality)|outlaws?|unlawful|illegal|lawless|not (?:lawful|legal)|villain\w*|evil|hostiles?|bandits?|brigands?|gang(?:s|sters?)?|cult(?:s|ists?)?|syndicate|thie(?:f|ves)|smugglers?|assassins?|slavers?|pirates?|underworld|cartel|mafia|yakuza|mob|demons?)\b/i;
+const LAW = /(?<!\bnot )\b(?:law(?:ful\w*|men)?|legal|legitimate|official\w*|authorit(?:y|ies)|police|watch|guards?|knights?|magistrate|court|crown)\b/i, HUNTERS = /\b(?:bane|slayers?|hunters?|takers?|catchers?|against|anti|stop|victims?|investigat\w*|prevention|units?|division|office|ministry)\b/i;
+function sideOf({ side = '', issuer = '' }) {
+  const foes = side.search(FOES), law = side.search(LAW);
+  if (foes >= 0 || law >= 0) return law >= 0 && (foes < 0 || law < foes) ? 'lawful' : 'enemies';
+  if (FOES.test(issuer) && !LAW.test(issuer) && !HUNTERS.test(issuer)) return 'enemies';
+  return side && !isNobody(side) ? 'lawful' : '';
+}
+
+// people: characters by name. timeAt: the story time at a message. admirers: see admirersOf. turns: what
+// earlier replies did to your name, as kept with the records; view.turns has those and the ones of the replies here.
+export function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null, admirers = '', turns = [] } = {}) {
   const audiences = normalizeReputationAudiences(stored?.audiences ?? []);
   const records = normalizeReputationRecords(stored?.records ?? [], audiences).map(record => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...(record.bounty ? { bounty: { ...record.bounty } } : {}), ...(record.log ? { log: [...record.log] } : {}) }));
   const view = { audiences, records, events: [], lastUpdate: null, dropped: 0 };
@@ -385,7 +423,7 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
   }
   const saidByPlayer = said => { const first = squash(said).replace(/[,(;].*$/, '').replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, '$1'); return isPlayerName(first, names) || isOneOf(first, names) || /^(?:himself|herself|themsel(?:f|ves)|\{\{user\}\}|own (?:words|claim))$/i.test(first); };
   // "Wanted: Rudeus" is a price on Rudeus, and only one on the player belongs here.
-  const onSomebodyElse = title => { const who = /^(?:wanted(?:,? dead or alive)?\s*[:–—-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1]; return !!who && isOneOf(who, persons) && !isOneOf(who, names) && !isPlayerName(who, names); };
+  const onSomebodyElse = title => { const who = /^(?:wanted(?:,? dead or alive)?\s*[:–—-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1] ?? persons.find(name => fold(name) === fold(title)); return !!who && isOneOf(who, persons) && !isOneOf(who, names) && !isPlayerName(who, names); };
   function add(op, reply, at) {
     let kind = op.op;
     if (kind === 'bounty' && onSomebodyElse(op.title)) { view.dropped++; return false; }
@@ -411,8 +449,11 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
     if (['deed', 'profile'].includes(kind) && certainty !== 'confirmed') kind = 'rumor';
     if (kind === 'news' && certainty === 'confirmed' && (hidden || !['witness', 'evidence', 'official'].includes(source.kind))) certainty = 'unverified';
     if (kind === 'bounty') { if (hidden) certainty = 'unverified'; else source.kind = 'official'; }
-    const impact = impactOf(op.fields.impact || '') || (kind === 'deed' && !op.fields.impact ? 'positive' : 'neutral');
-    const same = findRecord(records, op.title, { least: .67, kinds: [kind] });
+    // Without a word on how it is seen, nobody is said to think better or worse of you.
+    const impact = impactOf(op.fields.impact || '') || 'neutral';
+    // The Watch and the bandits can put the same words on their notices, and still those are two.
+    const side = kind === 'bounty' ? sideOf(op.fields) : '', isOther = ({ bounty }) => !!side && !!bounty?.side && bounty.side !== side && fold(bounty.issuer) !== fold(op.fields.issuer);
+    const same = findRecord(records.filter(item => !isOther(item)), op.title, { least: .67, kinds: [kind] });
     // Reported before: only the groups that had not heard it are news.
     if (same) {
       const fresh = ids.filter(id => !same.audienceIds.includes(id) && !(kind === 'deed' && deedIn(same.eventId, id)));
@@ -436,9 +477,9 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
       // "A king's ransom" is no sum, but it is part of what is offered.
       if (!sum.amount && op.fields.amount) op.fields.terms = `${op.fields.terms || op.fields.about || op.title}. Reward: ${op.fields.amount}`;
       record.bounty = { amount: sum.amount, currency: sum.currency || currencies[0] || 'coins', issuer: clip(op.fields.issuer || source.name, REPUTATION_LIMITS.issuer), jurisdiction: clip(op.fields.jurisdiction || nameOf(audienceIds[0]), REPUTATION_LIMITS.jurisdiction),
-        terms: clip(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms), status: statusOf(op.fields.status || '') || 'active' };
+        terms: clip(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms), status: statusOf(op.fields.status || '') || 'active', ...(side ? { side } : {}) };
     }
-    if (kind === 'profile') record.profile = { type: typeOf(`${op.fields.type || ''} ${op.fields.type ? '' : `${op.fields.relation || ''} ${op.title}`}`), name: clip(op.title, REPUTATION_LIMITS.name), relation: clip(op.fields.relation || op.fields.about || op.title, 240) };
+    if (kind === 'profile') record.profile = { type: typeOf(`${op.fields.type || ''} ${op.fields.type ? '' : `${op.fields.relation || ''} ${op.title}`}`), name: clip(op.title, REPUTATION_LIMITS.name), relation: clip(op.fields.relation || op.fields.about || op.title, 240), ...(organizationOf(op) ? { organization: organizationOf(op) } : {}) };
     const checked = valid(record);
     if (!checked) { view.dropped++; return false; }
     records.push(checked); taken.add(checked.id); dated.set(checked.id, reply.index); event('added', at, checked.title);
@@ -491,16 +532,40 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
     note(next, at, op.op === 'confirmed' ? 'Confirmed' : op.op === 'disputed' ? 'Disputed' : 'Debunked', op.reason);
     return replace(record, next);
   }
+  // What each reply did to your name. The one that writes down what people already knew does so only where it says that a line is new.
+  view.turns = normalizeTurns(turns);
+  let known = namesNow(records), told = filled === true || (filled === null && (records.length > 0 || audiences.length > 0)), now = null;
+  const fresh = new Set();
+  const isHere = audience => {
+    if (PUBLIC.test(audience.name)) return true;
+    const place = core((typeof placeAt === 'function' && placeAt(now.index)) || '');
+    return namesOf(audience).some(name => { const own = core(name.replace(/^people (?:at|in|on|of|from) /i, '')); return own.length > 0 && own.every(word => place.includes(word)); });
+  };
+  function noteTurn() {
+    if (!now) return;
+    // Kept words of a reply that was swiped away, or of this one from before, are not what was said last.
+    const said = view.turns.filter(turn => turn.key !== now.key && present.has(turn.key));
+    const after = namesNow(records), before = told ? known : namesNow(records.filter(record => !fresh.has(record.id))), lines = turnLines(before, after, audiences, { isHere, admirers, turns: said });
+    if (lines.length) view.turns = [...view.turns.filter(turn => turn.key !== now.key), { key: now.key, lines }];
+    known = after; told = true; now = null;
+  }
   for (const reply of list) {
+    if (now && now.index !== reply?.index) noteTurn();
     if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0) continue;
     const at = reply.index + 1;
     if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0) view.dropped += reply.dropped;
     if (reply.index === replacedAt) { if (reply.ops.some(op => op?.op !== 'checked')) event('replaced', at); continue; }
+    if (reply.ops.length) now ??= { index: reply.index, key: reply.key };
     let changed = false;
     for (const op of reply.ops) {
       if (!op || typeof op.title !== 'string' || op.op === 'checked') continue;
       const input = { ...op, groups: Array.isArray(op.groups) ? op.groups : [], fields: op.fields && typeof op.fields === 'object' ? op.fields : {} };
-      if (['deed', 'rumor', 'news', 'bounty', 'profile'].includes(op.op)) { if (add(input, reply, at)) changed = true; continue; }
+      if (['deed', 'rumor', 'news', 'bounty', 'profile'].includes(op.op)) {
+        const known = told ? 0 : records.length;
+        if (add(input, reply, at)) changed = true;
+        if (!told && /^(?:yes|true|now|new|just now|this reply)\b/i.test(squash(input.fields.fresh))) for (const record of records.slice(known)) fresh.add(record.id);
+        continue;
+      }
       let record = findRecord(records, op.title, op.op === 'closed' ? { kinds: ['bounty'] } : {});
       // "The headline - why" and "the granary bounty", when only one can be meant.
       if (!record) { const cut = /^(.+?)(?:\s[-–—]\s|:\s)(.+)$/.exec(op.title); record = cut && findRecord(records, cut[1], op.op === 'closed' ? { kinds: ['bounty'] } : {}); if (record && !input.reason) input.reason = cut[2]; }
@@ -516,6 +581,7 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
     }
     if (changed) view.lastUpdate = at;
   }
+  noteTurn();
   // When it happened, by the story's own calendar.
   if (typeof timeAt === 'function') for (const record of records) if (dated.has(record.id) && !record.storyDate) record.storyDate = clip(timeAt(dated.get(record.id)) || '', REPUTATION_LIMITS.storyDate);
   view.records = normalizeReputationRecords(records, audiences);
@@ -523,7 +589,7 @@ export function projectFame(stored, replies, { absorbed = [], tail = null, playe
   return view;
 }
 // What is saved back: the groups and records as shown.
-export const fameValues = view => ({ 'reputation.audiences': view.audiences.map(item => ({ ...item })), 'reputation.records': structuredClone(view.records), 'reputation.filled': view.started === true });
+export const fameValues = view => ({ 'reputation.audiences': view.audiences.map(item => ({ ...item })), 'reputation.records': structuredClone(view.records), 'reputation.filled': view.started === true, 'reputation.turns': normalizeTurns(view.turns) });
 // One group's standing, from a projected view.
 export const groupView = (view, id) => reputationView({ values: { 'reputation.audiences': view.audiences, 'reputation.records': view.records } }, id);
 
@@ -548,21 +614,23 @@ function groupBlock(view, audience, full) {
   return [head, ...shown.map(record => recordLine(record, view)), ...(more > 0 ? [`- and ${more} smaller ${more === 1 ? 'thing' : 'things'}`] : [])].join('\n');
 }
 // bonds, quests, abilities: which of those the chat tracks too, so each thing is reported where it belongs.
-// alias: the name the player is publicly known by, when it is not their own.
-export function famePrompt(view, { user = '', tracking = true, bonds = false, quests = false, abilities = false, alias = '', currencies = [] } = {}) {
+// alias: the name the player is publicly known by, when it is not their own. notices: whether
+// the story is asked for what only the notices need: the organization of a public tie, how that tie is
+// seen, which side posted a bounty, and what of the first writing down is new.
+export function famePrompt(view, { user = '', tracking = true, bonds = false, quests = false, abilities = false, alias = '', currencies = [], notices = false } = {}) {
   const who = squash(user) || '{{user}}', groups = view?.audiences ?? [];
   const known = groups.filter(audience => view.records.some(record => record.audienceIds.includes(audience.id)));
   const template = [
     `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
     `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
-    `Known as: role or tie | Type: occupation, family or connection | Among: every group that heard | About: one sentence`,
-    `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || 'coins'} | Issuer: who posted it | Terms: what it asks for`,
+    `Known as: role or tie | Type: occupation, family or connection${notices ? ` | Organization: one ${who} belongs to or works with, if any` : ''} | Among: every group that heard${notices ? ' | Seen as: admired, condemned, divisive or neutral' : ''} | About: one sentence`,
+    `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || 'coins'} | Issuer: who posted it${notices ? ' | Side: lawful, or criminals and enemies' : ''} | Terms: what it asks for`,
   ];
   const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? ' (how one person feels belongs in Bonds)' : ''}. Name the lasting group, such as the villagers, not the crowd of the moment.`;
   const never = `A Bounty is a price on ${who}, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told.`;
   if (!known.length) {
     if (!tracking) return '';
-    if (view.started === false) return ['<Player_Reputation>', `Nothing is written down yet about what people have heard of ${who}. In this reply, ${BLOCK_PLACEMENT}, write down what groups already know or say about ${who}, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply:`,
+    if (view.started === false) return ['<Player_Reputation>', `Nothing is written down yet about what people have heard of ${who}. In this reply, ${BLOCK_PLACEMENT}, write down what groups already know or say about ${who}, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply${notices ? ', and with | New: yes at its end when it first happened or got around in this reply' : ''}:`,
       '<!--<Fame_Update>', ...template, '</Fame_Update>-->', `If no group has heard of ${who} yet, write only: Unknown. ${counts} ${never} Later replies report only what is new.`, '</Player_Reputation>'].join('\n');
     return ['<Player_Reputation>', `No group has heard of ${who} yet, so strangers know nothing about ${who}. Only if something ${who} did, or something said about ${who}, gets around to a group in this reply, report it ${BLOCK_PLACEMENT}, with the lines that apply:`,
       '<!--<Fame_Update>', ...template, '</Fame_Update>-->', `${counts} ${never} Otherwise leave the block out.`, '</Player_Reputation>'].join('\n');

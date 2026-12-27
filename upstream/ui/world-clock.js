@@ -6,6 +6,7 @@
 //
 // Pure: no host or DOM access, so the native tracker, the workspace page and
 // the live ticker share it.
+import { remembered } from './remembered.js';
 
 export const CLOCK_GAP_CAP = 30 * 60000;
 const DAY = 1440;
@@ -175,7 +176,8 @@ const PROPER = "[\\p{Lu}\\p{Lo}][\\p{L}\\p{M}'’-]+";
 const NOT_MONTHS = 'days?|years?|weeks?|months?|moons?|nights?|hours?|minutes?|winters?|summers?|chapters?|act|part|arc|book|seasons?|ages?|eras?|cycles?|session|scene|turn|round';
 const NOT_MONTH = new RegExp(`(?:^|\\s)(?:a|an|the|am|pm|${NOT_MONTHS})(?:\\s|$)`, 'i');
 const COUNTED = new RegExp(`(?:^|\\s)(?!day)(?:${NOT_MONTHS})\\s+$`, 'i');
-function readDate(line) {
+const readDate = remembered(partsOfDate);
+function partsOfDate(line) {
   const found = { weekday: null, count: null, day: null, order: '', month: null, year: null, at: -1, list: null };
   // Each part found is blanked out, so nothing is read twice and every place stays right.
   let rest = line;

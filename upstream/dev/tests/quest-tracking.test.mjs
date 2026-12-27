@@ -133,7 +133,9 @@ test('terms can change, goals can be added, and rewards are only marked received
 
 test('several lines about one quest in one reply become one entry in its history', () => {
   const view = journal(chatOf(LAUNDRY, 'Accepted: Help Rem with the laundry (They shook on it.)\nUpdated: Help Rem with the laundry | Reward: an apple tart | Why: she offered it\nProgress: Help Rem with the laundry | Goal: Sheets hung on the lines 3/3 | Goal: Wash the used linen 1/1\nCompleted: Help Rem with the laundry'));
-  assert.deepEqual(view.records[0].log, [{ at: 2, text: 'Offered' }, { at: 4, text: 'Taken on. Changed: reward. Sheets hung on the lines 3/3. Done: Wash the used linen. Completed', reason: 'They shook on it. she offered it' }]);
+  const [, { reply, ...last }] = view.records[0].log;
+  assert.deepEqual([view.records[0].log[0], last], [{ at: 2, text: 'Offered' }, { at: 4, text: 'Taken on. Changed: reward. Sheets hung on the lines 3/3. Done: Wash the used linen. Completed', reason: 'They shook on it. she offered it' }]);
+  assert.match(reply, /^q[0-9a-f]{16}$/, 'an entry that takes it on or ends it knows its reply');
   assert.equal(view.records[0].reward.received, false);
 });
 

@@ -82,6 +82,14 @@ export function attachQuests({ getContext, currentScope, storage, isReleaseSelec
       const { view, now } = journal(v, getContext().chat, -1, userName());
       return { 'questState.records': view.records, questUpdate: view.lastUpdate, questNow: now };
     },
+    // The quests each reply took on, completed or failed, by the message's number; null while the journal is off.
+    turns() {
+      const v = values(currentScope());
+      if (!questsTracked(v)) return null;
+      const byReply = new Map();
+      for (const turn of questsOf(v, read(getContext().chat), userName()).turns) byReply.set(turn.at, [...byReply.get(turn.at) ?? [], turn]);
+      return byReply;
+    },
     // Who still waits for something, after the message at `last` or now, for Bonds.
     askers(last = Infinity) {
       const v = values(currentScope());

@@ -65,8 +65,6 @@
 .rv-primary-soft:hover{background:#ead19a1c!important;border-color:#ead19a66!important}
 .rv-lock-label{display:inline-flex;align-items:center;gap:6px;color:#bbcfdb;font-size:.875rem;line-height:1.6}
 .rv-lock-label>.icon{width:13px;height:13px;color:#b9c4c6}
-.rv-section-caption{display:flex;align-items:center;gap:7px;font-size:.875rem;font-weight:600;color:#aebfd0;margin-bottom:11px}
-.rv-section-caption>.icon{width:15px;height:15px}
 .rv-card-known{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:21px 0 0;padding:0}
 .rv-card-known dt{color:#9fb6c9;font-size:.875rem;line-height:1.5;margin-bottom:4px}
 .rv-card-known dd{color:#d9e3e8;font-size:1rem;font-weight:550;line-height:1.5;margin:0}
@@ -176,8 +174,6 @@
 .rv-reference-intro>.icon{color:#d6c297;margin-top:5px;width:18px;height:18px;flex-shrink:0}
 .rv-reference-intro p{font-size:1rem;color:#b3c8d9;line-height:1.8;margin:0}
 .rv-reference-intro strong{display:block;color:#dfd3b8;font-size:1rem;font-weight:600;margin-bottom:4px}
-.rv-history-intro h3{font-size:1rem;line-height:1.6;font-weight:600;margin:0 0 5px}
-.rv-history-intro p{font-size:1rem;line-height:1.75;color:#aec4d6;margin:0 0 24px}
 .rv-history{list-style:none;margin:0;padding:0}
 .rv-history>li{display:flex;align-items:flex-start;gap:15px;position:relative;min-width:0;padding-bottom:25px}
 .rv-history>li:before{content:'';position:absolute;left:17px;top:37px;bottom:3px;width:1px;background:#afc7dc2b}
@@ -189,8 +185,6 @@
 .rv-history-meta>span:last-child{color:#aebfcb}
 .rv-history h4{font-size:1rem;line-height:1.5;font-weight:600;color:#e0e6e8;margin:0 0 7px;overflow-wrap:anywhere}
 .rv-history p{font-size:1rem;line-height:1.8;color:#becfdb;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-.rv-history-source{display:flex;align-items:flex-start;gap:7px;font-size:.875rem;line-height:1.7;color:#b8c3c4;border-top:1px solid #d0dfe916;padding-top:11px;margin-top:14px;overflow-wrap:anywhere}
-.rv-history-source>.icon{width:14px;height:14px;margin-top:4px;flex-shrink:0;color:#bbaa84}
 .rv-history-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:35px 23px 41px;border:1px solid #c3d8e420;border-radius:10px;background:#0c233741}
 .rv-history-empty>.icon{width:27px;height:27px;color:#b8bdad;margin-bottom:15px}
 .rv-history-empty h3{font-size:1.125rem;line-height:1.5;font-weight:600;margin:0 0 10px}

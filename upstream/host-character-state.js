@@ -4,16 +4,22 @@
 // open and older ones are closed, and a closed one is drawn when it is opened.
 // The player may have it as a tab of the World State window instead (ui/world-dock.js): then no
 // reply has a bar, and panel() gives that tab what the newest reply's bar would show.
-// A reply that changed a title of Standing also has a notice of it (ui/standing-notice.js), above
-// the bar and without one, for as long as Standing is on and Bonds is shown.
+// Above the bar, and without one too, a reply has its notices, in this order: somebody wants to be your
+// rival, until you answered (ui/rival-notice.js), people think worse of you, or better
+// (ui/infamy-notice.js, ui/fame-notice.js), a quest was taken on or ended (ui/quest-notice.js), a title of
+// Standing changed (ui/standing-notice.js). Each is there while its system is on and shown.
 //
 // All of it is only a display: it stands beside the message's text and never in it, so nothing that
 // SillyTavern copies, edits, exports, translates, reads out or sends has it.
 
 import { bondsHere, senderOf, thinkerMoods } from './host-world-card.js';
 import { PLACE_KEY } from './host-buttons.js';
+import { renderFameNotice } from './ui/fame-notice.js';
+import { renderInfamyNotice } from './ui/infamy-notice.js';
 import { renderCharacterState } from './ui/live-panels.js';
+import { renderQuestNotices } from './ui/quest-notice.js';
 import { isWrittenReply } from './ui/reply-blocks.js';
+import { renderRivalNotices } from './ui/rival-notice.js';
 import { renderStandingNotices, titleChanges } from './ui/standing-notice.js';
 import { icon } from './ui/ui.js';
 
@@ -29,19 +35,21 @@ const NEAR_BOTTOM = 40;
 const SETTLE = 1200;
 
 // readState(): the open chat's workspace as saved, with whose it is; null without a chat.
-// scene, bonds, world: what the replies say (native-scene.js, native-bonds.js, native-world.js).
+// scene, bonds, quests, rivals, fame, world: what the replies say (native-scene.js, native-bonds.js, …).
+// answerRival(id, accepted): saves the answer to a proposal; false sends you to the Rivals page.
 // palette: everyone's dialogue color as it is now, in older bars too (native-dialogue.js).
-export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, world, palette = null, inWindow = () => false }) {
+export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, quests = null, rivals = null, fame = null, answerRival = () => false, world, palette = null, inWindow = () => false }) {
   const root = document.getElementById('chat');
-  if (!root) return { refresh() {}, dispose() {} };
+  if (!root) return { refresh() {}, arrived() {}, dispose() {} };
   const saved = () => { try { const value = JSON.parse(local?.getItem(PLACE_KEY)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
   // Kept where the World State window keeps its size.
   const remember = patch => { try { local?.setItem(PLACE_KEY, JSON.stringify({ ...saved(), ...patch })); } catch { /* Kept for this visit only. */ } };
   let ready = false, frame = 0, disposed = false, source = null, newest = null, newestAt = -1, count = 0;
   // By message: whether the player opened or closed its bar, and whether it stood in the chat finished.
   const byHand = new WeakMap(), finished = new WeakSet(), marks = new WeakMap(), nothing = new WeakMap();
-  // By message: what its notices say, and what they said when they last came in.
-  const notices = new WeakMap(), greeted = new WeakMap();
+  // By message: what its notices of Standing say, and what all of them said when they last came in.
+  // fresh: written just now, while the chat was open; an opened chat and a hand edit bring none.
+  const notices = new WeakMap(), greeted = new WeakMap(), fresh = new WeakSet();
   // By bar: its message, its place in the chat, and what it was drawn from. By notices: their markup.
   const drawn = new WeakMap(), said = new WeakMap();
 
@@ -61,10 +69,10 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   function read(context, chat) {
     const state = readState(), at = markAll(chat), last = at.at(-1) ?? 0;
     if (source && source.state === state && source.last === last && source.user === context?.name1 && source.size === chat.length) return source;
-    const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
+    const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null, turns = bar?.quests ? quests?.turns() ?? null : null, asking = state === null ? null : rivals?.waiting() ?? null, named = state === null ? null : fame?.turns() ?? null;
     const same = source?.state === state && source.user === context?.name1;
     return source = { state, last, user: context?.name1, size: chat.length, at, version: same ? source.version : ++count,
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette?.speakers() ?? null : null, thoughts: bar?.thoughts ?? (() => []), history, met: history ? world.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette?.speakers() ?? null : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, met: history ? world.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing.
   function contents(message, index, bondsAll = saved().bondsAll === true) {
@@ -74,13 +82,11 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
       bonds: split && (split.people.length || split.starting.length) ? { ...split, fields: source.history.fields, at: index + 1 } : null });
   }
 
-  // The notices of a reply; '' when it changed no title. key: what they are read from.
+  // The notices of a reply; '' when it has none. key: what those of Standing are read from; a quest's title can also change with a later reply.
   function noticesOf(message, index, key) {
-    const known = notices.get(message);
-    if (known?.key === key) return known.html;
-    const html = source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '';
-    notices.set(message, { key, html });
-    return html;
+    let known = notices.get(message);
+    if (known?.key !== key) notices.set(message, known = { key, html: source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '' });
+    return renderRivalNotices(source.asking?.get(index + 1)) + renderInfamyNotice(source.named?.get(index + 1)) + renderFameNotice(source.named?.get(index + 1)) + renderQuestNotices(source.turns?.get(index + 1)) + known.html;
   }
 
   // ------------------------------------------------------------ the replies --
@@ -96,17 +102,29 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   const isOpen = message => byHand.get(message) ?? (message === newest && saved().stateOpen !== false);
   const partOf = (row, name) => { const block = row.querySelector('.mes_block'); return block ? [...block.children].find(node => node.classList.contains(name)) ?? null : null; };
   const barOf = row => partOf(row, BAR_CLASS);
+  // Accept or Deny in a rival's notice, which goes away with the answer, and the line that opens a page.
+  function answered(event) {
+    const page = event.target?.closest?.('[data-nav]');
+    if (page) { openWorkspace(page.dataset.nav, page); return; }
+    const button = event.target?.closest?.('[data-rival]');
+    // A double click is one answer: by then the next rival's button stands in the same place.
+    if (button && event.detail > 1) return;
+    if (button && !answerRival(button.dataset.rival, button.dataset.answer === 'accept')) openWorkspace('rivals', button);
+  }
   // The notices stand between the reply and its bar.
-  function announce(row, message, html) {
+  function announce(row, message, html, isNew) {
     const block = row.querySelector('.mes_block'), known = partOf(row, NOTICES_CLASS);
-    if (!html || !block) { known?.remove(); return; }
+    if (!html || !block) { known?.remove(); return null; }
     const node = known ?? document.createElement('div');
     // They come in once, under the reply that was just written.
-    node.className = `${NOTICES_CLASS} rw-ext${message === newest && greeted.get(message) !== html ? ' is-new' : ''}`;
-    greeted.set(message, html);
+    const met = !!greeted.get(message)?.includes(html);
+    node.className = `${NOTICES_CLASS} rw-ext${message === newest && isNew && !met ? ' is-new' : ''}`;
+    if (!met) greeted.set(message, html);
     node.innerHTML = html;
     said.set(node, html);
-    if (!known) block.insertBefore(node, barOf(row));
+    if (known) return node;
+    node.addEventListener('click', answered);
+    return block.insertBefore(node, barOf(row));
   }
 
   // stay: the bar the player just used, which keeps its place on the screen.
@@ -122,12 +140,13 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
       newest = chat[last] ?? null; newestAt = last;
     }
     for (const row of rows) {
-      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), written = told.on && isWrittenReply(message), now = written && writing(context, chat, index), reply = on && written;
+      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), written = (told.on || told.turns || told.asking || told.named) && isWrittenReply(message), now = written && writing(context, chat, index), reply = on && written;
       if (written && !now) finished.add(message);
+      if (now) fresh.add(message);
       // The newest one also shows what you set by hand since, when the replies after it were deleted.
       const key = `${at[index]}|${version}|${index === last}`;
-      const news = written && !now ? noticesOf(message, index, key) : '', shown = partOf(row, NOTICES_CLASS);
-      if (news !== (shown ? said.get(shown) : '')) changes.push(() => announce(row, message, news));
+      const isNew = !now && fresh.delete(message), news = written && !now ? noticesOf(message, index, key) : '', shown = partOf(row, NOTICES_CLASS);
+      if (news !== (shown ? said.get(shown) : '')) changes.push(() => { const node = announce(row, message, news, isNew); if (isNew && message === newest) opened = node; });
       if (!reply || now || nothing.get(message) === key || !(index >= source.met || source.thoughts(message).length || source.history?.at(index).length)) { if (bar) changes.push(() => bar.remove()); continue; }
       const open = isOpen(message), known = bar && drawn.get(bar), full = `${key}|${open}|${open && saved().bondsAll === true}`;
       if (known?.key === full && known.message === message && (!open || known.colorOf === source.colorOf)) { known.index = index; continue; }
@@ -189,32 +208,36 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   // ---------------------------------------------------------------- scrolling --
   // Bars come and go without moving what is being read: at the bottom the chat stays there, as
   // SillyTavern keeps it, and anywhere else the text in view stays where it was. The open bar of
-  // the newest reply takes the lower half of the view at most, so the reply's last lines stay in it.
+  // the newest reply takes the lower half of the view at most, and its notices with it three quarters, so
+  // the reply's last lines stay in it.
   function keepView(context, stay, change) {
     const follow = context?.powerUserSettings?.auto_scroll_chat_to_bottom !== false && !context?.powerUserSettings?.waifuMode;
     if (!root.getBoundingClientRect || !root.clientHeight) { change(); return; }
     const bottom = follow && !stay && root.scrollHeight - root.scrollTop - root.clientHeight <= NEAR_BOTTOM;
     const top = root.getBoundingClientRect().top, first = stay ?? [...root.querySelectorAll('.mes_text')].find(node => node.getBoundingClientRect().bottom > top + root.clientHeight / 4), was = first?.getBoundingClientRect().top;
     const opened = change();
-    if (opened && follow && !stay) settling = { bar: opened, until: Date.now() + SETTLE };
+    if (opened && follow && !stay) settling = { node: opened, until: Date.now() + SETTLE };
     if (bottom) {
-      root.scrollTop = Math.max(0, Math.min(root.scrollHeight, opened ? halfOf(opened) : Infinity));
+      root.scrollTop = Math.max(0, Math.min(root.scrollHeight, opened ? restAt(opened) : Infinity));
       return;
     }
     const moved = first?.isConnected ? first.getBoundingClientRect().top - was : 0;
     if (moved) root.scrollTop += moved;
   }
-  // Where the chat stands with a bar in the lower half of the view.
-  const halfOf = bar => root.scrollTop + bar.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientHeight / 2;
+  // Where the chat stands with a bar in the lower half of the view, and the notices above it in the lower three quarters.
+  const restAt = node => {
+    const at = (part, share) => part ? root.scrollTop + part.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientHeight * share : Infinity;
+    return Math.min(at(node.classList.contains(BAR_CLASS) ? node : null, 1 / 2), at(partOf(node.closest('.mes'), NOTICES_CLASS), 1 / 4));
+  };
   // SillyTavern took the chat to its end. The player's own scrolling is left alone.
   let settling = null;
   const settle = () => {
     if (!settling) return;
-    const { bar, until } = settling;
-    if (Date.now() > until || !bar.isConnected || !bar.classList.contains('is-open')) { settling = null; return; }
+    const { node, until } = settling;
+    if (Date.now() > until || !node.isConnected || (node.classList.contains(BAR_CLASS) && !node.classList.contains('is-open'))) { settling = null; return; }
     if (root.scrollHeight - root.scrollTop - root.clientHeight > NEAR_BOTTOM) return;
-    const half = halfOf(bar);
-    if (half < root.scrollTop) root.scrollTop = Math.max(0, half);
+    const rest = restAt(node);
+    if (rest < root.scrollTop) root.scrollTop = Math.max(0, rest);
   };
   const byPlayer = () => { settling = null; };
   const HANDS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
@@ -272,6 +295,8 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   return {
     // The chat, the workspace or the persona changed.
     refresh,
+    // SillyTavern has the whole reply: one that came at once was never seen being written.
+    arrived(index) { const message = getContext()?.chat?.[index]; if (message && typeof message === 'object') fresh.add(message); },
     panel,
     dispose() {
       disposed = true;

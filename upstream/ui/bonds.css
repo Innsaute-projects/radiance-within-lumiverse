@@ -84,11 +84,6 @@
 :is(.b-titles,.b-title-rows)>:nth-child(8){--tone:#4d85bb}
 :is(.b-titles,.b-title-rows)>:nth-child(9){--tone:#4f8fd0}
 /* Bonds reply panel. */
-.rp-bonds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
-.rp-bond{border:1px solid #dce6ef22;border-radius:9px;background:linear-gradient(150deg,#dce9ef05,transparent),#0c1a26;min-width:0;padding:0 0 14px}
-.rp-bond>header{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:12px;border-bottom:1px solid #dce6ef13}
-.rp-bond h3{flex:1;min-width:100px;font-size:.8125rem;color:#e2e5df;overflow-wrap:anywhere}
-.rp-bond-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:13px 13px 4px}
 .rp-bond-meter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:baseline;min-width:0}
 .rp-bond-meter>span{font-size:.75rem;color:#9eb3c3;overflow-wrap:anywhere}
 .rp-bond-meter>strong{font-size:.8125rem;color:#e6ece9;font-variant-numeric:tabular-nums}

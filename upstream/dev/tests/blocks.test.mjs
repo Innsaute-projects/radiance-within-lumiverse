@@ -253,6 +253,16 @@ test('Deleting a block or changing its tag still leaves its old text out of what
   assert.deepEqual(customBlockTags(v).sort(), ['Garden', 'Gossip']);
   validateValues(v, { strict: true });
 });
+test('A new block does not begin with what a deleted one of the same tag held', () => {
+  // Every name without a Latin letter gives the tag Block.
+  const { state, act, save } = page(chatWith([block({ label: '旅の記録', tag: 'Block' })])), v = state.values, told = [wrote('Block', '距離: 12')];
+  act('block-delete-confirm', { id: 'blk_1' });
+  save({ 'block-name': '天気' });
+  assert.equal(v['blockStack.custom'][0].tag, 'Block_2');
+  assert.doesNotMatch(JSON.stringify(readPanels(told, panelBlocks(v))) + panelPrompt(panelBlocks(v), { previous: readPanels(told, panelBlocks(v)) }), /12/);
+  save({ 'block-name': 'Rumors', 'block-tag': 'Block' });
+  assert.equal(v['blockStack.custom'][1].tag, 'Block', 'a tag typed by hand is kept');
+});
 test('No line, however odd, takes long to read', () => {
   const began = performance.now();
   for (const text of ['-'.repeat(40000) + 'x', '* '.repeat(20000), ' '.repeat(40000) + 'x', '_'.repeat(20000) + 'x', '*'.repeat(20000) + ':']) {

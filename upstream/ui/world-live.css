@@ -1,6 +1,6 @@
 /* The World State and Inventory panels, the same in the World State window (#radiance-hud-window)
    and on the extension's two pages (.w-live). */
-:is(#radiance-hud-window, .w-live) .rp-character h3, :is(#radiance-hud-window, .w-live) .rp-bond h3, :is(#radiance-hud-window, .w-live) .rp-you h3 { font-size: .9rem; }
+:is(#radiance-hud-window, .w-live) .rp-character h3, :is(#radiance-hud-window, .w-live) .rp-you h3 { font-size: .9rem; }
 :is(#radiance-hud-window, .w-live) :is(.rp-character, .rp-you) dd, :is(#radiance-hud-window, .w-live) .rp-facts dd { font-size: .875rem; }
 /* People in the scene: three to a row, each detail cut to three lines until More opens the card. */
 :is(#radiance-hud-window, .w-live) .rp-character-grid.is-compact { grid-template-columns: repeat(auto-fill, minmax(max(250px, calc((100% - 24px) / 3)), 1fr)); gap: 12px; }

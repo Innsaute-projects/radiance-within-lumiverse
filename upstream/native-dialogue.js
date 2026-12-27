@@ -115,7 +115,8 @@ const FONT = /<font\s+color\s*=\s*["']?(#[\da-f]{6})\b/gi;
 export function createColorsReader() {
   const cache = new WeakMap();
   return function read(chat, { skip = -1 } = {}) {
-    const picks = [], used = new Map();
+    // named: every name told, also of somebody whose color is your choice, which no reply reports.
+    const picks = [], named = [], used = new Map();
     if (!Array.isArray(chat)) return picks;
     for (let index = 0; index < chat.length; index++) {
       const message = chat[index];
@@ -128,6 +129,7 @@ export function createColorsReader() {
       for (const color of cached.used) used.set(color, index);
       // Somebody known by a description keeps their color under the name they turn out to have.
       for (const { name, to } of cached.named) {
+        named.push({ name, to });
         const pick = picks.find(item => foldSpeaker(item.name) === foldSpeaker(name)), other = findSpeaker(to, picks);
         if (!pick) continue;
         if (other && other !== pick) picks.splice(picks.indexOf(other), 1);
@@ -139,7 +141,8 @@ export function createColorsReader() {
         else if (pick.name.length > known.name.length && foldSpeaker(pick.name) !== foldSpeaker(known.name)) known.name = pick.name;
       }
     }
-    return picks.map(pick => used.has(pick.color) && used.get(pick.color) > pick.index ? { ...pick, last: used.get(pick.color) } : pick);
+    const read = picks.map(pick => used.has(pick.color) && used.get(pick.color) > pick.index ? { ...pick, last: used.get(pick.color) } : pick);
+    return named.length ? Object.assign(read, { named }) : read;
   };
 }
 // The speakers one reply hears about when there are more than fit: whoever the last
@@ -188,7 +191,7 @@ export function attachDialoguePrompt({ getContext, currentScope, storage, isRele
   let now = { from: null, colorOf: null };
   function speakers() {
     const v = values(currentScope()), on = v?.['addons.color'] === true, story = on ? readColors(getContext().chat) : [];
-    const from = on ? JSON.stringify([v['dialogueColors.assignments'], story.map(({ name, color, was }) => [name, color, was])]) : '';
+    const from = on ? JSON.stringify([v['dialogueColors.assignments'], story.map(({ name, color, was }) => [name, color, was]), story.named]) : '';
     if (now.from !== from) now = { from, colorOf: speakerColors(v, story) };
     return now.colorOf;
   }

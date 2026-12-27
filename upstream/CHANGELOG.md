@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.6.16 (2026-12-26)
+
+One more look through every system. Two mistakes were found and repaired; nothing else changed.
+
+- **Going back several replies after a change of your own.** After you saved a change on a page, only the newest reply could be taken back. If you then deleted two or more replies, what the older ones had said stayed in the World State, Inventory, Bonds, Quests, Body State, Abilities, Fame, Relationships, Family Tree, Rivals, Notebook and Planted Seeds, although the replies were gone. Now the last four replies before your change can be taken back one by one, and your own change stays. This also helps in group chats, where Regenerate removes a whole round of replies. A branch from a few replies back keeps your own changes as well.
+- **Bonds with more than ten people.** After a save on the Bonds page the story AI was told of the ten people you met first. It is told of the ten whose bonds changed last again, after everybody in the scene.
+
+All tests passed on this version. Every system was also played at random, more than 800 steps, and compared with a freshly opened chat, and about 30 kinds of changes by hand were saved and opened again. In SillyTavern the first repair was tried with real story replies: after a change in the World State and one in Bonds, two replies were deleted, and the story AI was sent the same text as before those replies, with the two changes in it. The repair in Bonds was tested without a real reply. Group chats were not tried.
+
+## 0.6.15 (2026-12-26)
+
+Another look for mistakes in every system, and a faster, lighter extension. No system or feature was taken out, and the story AI is sent the same text as before.
+
+- **Building Layout**
+  - People who did not move stay where they are. Two people in one bed changed places when a reply only described them in other words, such as "propped against the pillows" after "lying on his back". The marker now moves only when the story says so, and two in a bed keep their sides.
+  - After a change of place, people of the last place no longer stand in the new room because a reply says "the three of you" or names "the village" of "the village headwoman".
+  - A building whose name begins with its kind, such as Castle Harrow or the Temple of Ashes, is read as that building.
+- **Dialogue Colors:** a color you chose for somebody without a name stays theirs once the story names them.
+- **Bonds:** notices of Standing stay under their own reply when messages are deleted after a save on the Bonds page.
+- **Blocks:** a new block of your own no longer begins with the text of a deleted block of the same name.
+- **Branches, imports and new chats**
+  - A branch knows which systems were switched off in the chat it comes from.
+  - A workspace imported into another chat moves its story date on again.
+  - After "Continue in a new chat", a clue the story planted stays the story's, and a revealed truth keeps how long ago it came out.
+- **Workspace** ([pull request 4](https://github.com/stalinjozef346-cmyk/RadianceWithin/pull/4) by [Innsaute-glitch](https://github.com/Innsaute-glitch), thank you): a switch no longer blanks the page for a moment, and gold buttons no longer flash dark under the pointer.
+- **Faster:** in a chat of 1,000 messages the work before each reply took about 290 ms and now takes about 150. In one of 200 it went from about 80 ms to 50.
+- **Lighter:** the two large pictures are 0.6 MB instead of 3.6 MB and look the same. Code and styles nothing used are gone.
+
+All tests passed on this version. The text sent to the story AI, the tabs of the World State window and every page of the workspace were compared before and after the work on speed, in chats of 60 and 180 messages, and nothing differed. In SillyTavern it was tried with real story replies: you, Beatrice and Emilia stayed in place through four replies in a bedroom, and every page of the workspace opened. The two people from the last place were found there and are gone after the fix. The other repairs were tested with written examples only. Group chats were not tried.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.14 (2026-12-26)
+
+- **A deed nobody is said to admire or condemn brings no fame.** Before, a deed without an opinion counted as admired, so a robbery could make you Respected. It is kept as neutral until the story says how people see it. This also goes for such deeds from older replies, so a fame title can drop a step after the update. If you changed something on that page by hand, everything recorded before that stays as it was.
+- **Who dies or makes peace no longer asks to be your rival.** The notice goes away and so does the proposal on the Rivals page. The same person may ask again another day. This costs about 20 tokens, only while somebody waits for your answer.
+- **Notices follow SillyTavern's Font Scale**, like the text of the chat.
+- **Somebody's rival is no associate of their group.** When a knight declared himself your rival, the notice said that people recognize you as an associate of the Royal Knights. The same went for a prisoner, an enemy or a former member. They bring no such notice now.
+
+All tests passed on this version. It was also tried in SillyTavern with three real story replies: a surrender seen as neutral brought no fame, a knight asked to be your rival, and the notice went away when he made peace. The third reply showed the mistake with the associate, which was then fixed and looked at again in the same chat. That a rival's death takes the notice away was tested without a real reply.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.13 (2026-12-26)
+
+The notices of Standing, quests, rivals, Infamy and Fame were checked again, one by one and all together under one reply. Fixed:
+
+- **Fame and Infamy**
+  - "Admired (he saved them from danger)" counted as an opinion that divides people, and "loved", "furious" or "disgusted" as none at all. Both are read right now, for the titles too.
+  - A bounty by "bandits" or "the underworld" was red, and one by the "Thieves' Bane Guild" green. When the law and criminals posted the same headline, the second bounty was lost.
+  - A price on another person counted as yours when only Bonds knew them.
+  - The line with the men could show for a girl under 18 when her age was written in an unusual way.
+  - "Knight in training" was read as a tie to an organization called "training".
+  - Groups and organizations read right in more sentences, such as "the people of the Order of the Silver Rose".
+  - Bad rumors no longer repeat the same line where people are around you, and no line comes twice after a swipe that follows a change by hand.
+- **Quests:** "You've accepted" stays under its reply when a long quest is changed by hand.
+- **Rivals:** a double click on Accept or Deny answers one rival, not the next one as well.
+- **On the page**
+  - Notices move in and shine only under a reply that was just written, no longer when you open a chat, swipe back or edit.
+  - Under a reply with tall notices the chat keeps its last lines in view.
+  - Light themes no longer blur or dim the words of two notices.
+  - Long chats are faster: with 100 replies that report something, a message of yours took 77 ms and now takes about 20.
+
+All tests passed on this version. It was also tried in SillyTavern with one real story reply that brought a red and a green notice at once, "Widely condemned" by the villagers and "Distrusted" by the Royal Knights in one pane and "Celebrated" in the other: they came in once, in the right order, with the end of the reply in view, and nothing moved when the chat was opened. The other fixes were tested with written examples and on a model of SillyTavern's page only. Group chats and the export and import of a chat with notices were not tried.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.12 (2026-12-26)
+
+- **A notice when people think better of you.** The counterpart of the infamy notice: a pane of polished green glass with a shield on its edge, sparkles at the sides and one streak of light that runs over it when it comes in. It has everything that reply did in one pane:
+  - a new title: "Due to your recent goodwill, the people of Arlam Village recognize you as Celebrated. Resume your actions, and people will look up to you even more." It starts at Respected, and Renowned has an ending of its own;
+  - good deeds that got around and pleasant rumors, such as "Good news about you spreads like wildfire.";
+  - public ties, such as being known as an associate of the Royal Knights. An ordinary tie is only named, an admired one has people exchange good words about you.
+- **A bounty is green or red by who posted it.** Criminals and enemies put it in the green pane, the law in the red one. It is still only hinted at. The story says which it is, for about 10 tokens per reply.
+- Smiles, admirers, children and an invitation for tea are said only where you are among the people of a place that knows you. Who admires you follows the pronouns on the Settings page, or your persona when none are set there. When neither tells, that line is left out.
+- **No line comes twice in a row**, also in the infamy notice, unless it is the only one that fits. Rumors that go around somewhere else now say among whom.
+- When one reply did both, the green pane stands under the red one. The Fame & Infamy page has a switch of its own for each: "Fame notices" and "Infamy notices".
+- Fixed: infamy notices under older replies vanished after you changed something on a page of the extension by hand.
+
+All tests passed on this version. It was also tried in SillyTavern with three real story replies. In the first your character gave stolen money back and saved children in front of a village: the pane named the title Respected and the good deeds. In the second a gang of bandits put a price on you and a flattering rumor went around: both stood in one green pane, only hinted at. In the third, after more rumors, the villagers offered smiles and waves. The last line opened the Fame & Infamy page, and the switch there took the green panes away and brought them back, while the red ones stayed. Public ties, admirers, a bounty of the law, word that spreads far away, swipes, deleted replies and the order of all notices were tested on a model of SillyTavern's page only.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.11 (2026-12-26)
+
+- **A notice when people think worse of you.** Under the reply in which it happened stands a pane of cracked glass in bright red, with a skull where it was hit and a bone at each side. It has everything that reply did in one pane:
+  - a new title: "Due to your recent choices, the people of Arlam Village see you as Notorious. Resume your actions, and you may reach a point beyond return." It starts at Distrusted, and Widely condemned has an ending of its own;
+  - deeds that got around, bad rumors and a bounty, each only hinted at, such as "You feel like you're being watched.";
+  - a public tie that people condemn, such as being seen as a member of a cult.
+- Infamy is kept for each group of people, so a place where nobody has heard of you brings no notice. Lines about people staring or whispering around you are said only where they know of it. Word that spreads far away uses general words.
+- The last line of the pane opens the Fame & Infamy page, where the details are.
+- It stands below a rival's notice and above those of quests and Standing. What people already know when a story starts, what they admire, and what divides them bring none.
+- The page has a new switch, "Infamy notices", on from the start.
+- A public tie can name its organization, and the story says how people see that tie. This is asked for only while the notices are on, for about 20 tokens per reply.
+
+All tests passed on this version. It was also tried in SillyTavern with two real story replies. In the first your character robbed a miller in front of a village: the pane named the new title and hinted at the deed. In the second a rumor, a bounty and a higher title came at once and stood in one pane, above the red Standing notice. The last line opened the Fame & Infamy page, and the switch there took the panes away and brought them back. Condemned ties, word that spreads far away, swipes, deleted replies and the order below a rival's notice were tested on a model of SillyTavern's page only.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.10 (2026-12-26)
+
+- **A notice when somebody wants to become your rival.** Under the reply in which it happened, above all other notices, a black frame with two swords asks "Julius Juukulius would like to become your rival. Will you accept their proposal?". You can press Accept or Deny right there. It does the same as on the Rivals page, where you can read more about them first.
+- It stays under its reply until you answer. The story still never makes anybody your rival without your yes, and somebody you deny is not suggested again.
+- It costs no tokens, because it is read from what Rivals keeps anyway. Switch Rivals off and it is off too.
+
+All tests passed on this version. It was also tried in SillyTavern with a real story reply in which two people challenged the player: each had a notice, and Accept made the first one a rival, saved like an answer on the Rivals page. Deny, swipes, deleted replies, a full list of rivals and the order above quest and Standing notices were tested on a model of SillyTavern's page only.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
+## 0.6.9 (2026-12-26)
+
+- **A notice when you accept, complete or fail a quest.** Under the reply in which it happened stands a small sheet of parchment: "You've accepted Bring the Hostage Home". The sheet is fresh when you accept, used and slightly crumpled when you complete, and torn with faded letters when you fail. If your Standing with somebody changed in the same reply, the quest comes first, then Standing, then Character State.
+- Quests and tasks have one, chores do not. Offers, progress, quests you give up or turn down and what you change by hand on the Quests page bring none.
+- Each reply keeps its own notice, and a swipe or an edit changes it along with the reply. They cost no tokens, because they are read from the journal Quests keeps anyway. Switch Quests off or hide its block and they are off too.
+- **Quests reads more ways of saying the same thing**, such as "Succeeded", "Timed out", "[Quest Accepted: X]", a table row, or "Completed:" with a list under it.
+- **Quests no longer takes these for changes:** "not accepted yet" as accepted, "Accepted: none yet" as a new quest, "completed the first sweep" as the end of the whole quest, and "Goblin Hunting" as a second quest beside "Goblin hunt". Progress reported in the same reply as the offer no longer accepts it for you.
+
+All tests passed on this version. It was also tried in SillyTavern with three real story replies. In the first your character promised to find a hostage and to carry some linen to the laundry: the promise got its parchment, the laundry, a chore, did not. In the second the hostage was home, so one parchment said completed and another that a new errand was accepted. In the third the errand failed, and its torn parchment stood above the red Standing notice of the person who had asked for it. Swipes, edits, deleted replies, switching Quests off and the light and narrow layouts were tested on a model of SillyTavern's page only. Status words in other languages than English are not read yet, quest titles are.
+
+If you find a mistake, please open an issue and say what the reply contained and what the extension showed.
+
 ## 0.6.8 (2026-12-26)
 
 - **World State: nobody without an outfit any more.** After the first reply the AI was no longer asked for outfits, for other people's positions or for your own condition, so whoever came into the scene later never got them. Now every reply has a line for each detail, with a clear description of what belongs in it, and whatever is still missing in the scene, for you or for somebody present is asked for by name.

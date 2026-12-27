@@ -14,6 +14,7 @@ import { isPlayerName } from './world-model.js';
 import { namedBlocks } from './story-names.js';
 import { plainRow } from './loose-lines.js';
 import { sinceLast, takeReplies } from './last-reply.js';
+import { remembered } from './remembered.js';
 
 export const QUESTS_KEY = /^q[0-9a-f]{16}$/;
 export const QUESTS_ABSORBED_MAX = 20000;
@@ -36,7 +37,7 @@ function unquote(value) {
   const inside = text.slice(1, -1).trim(), next = inside.search(QUOTE);
   return next <= 0 || /[\s(\[]/.test(inside[next - 1]) || '„「『《'.includes(inside[next]) ? inside : text;
 }
-const fold = value => plainWidth(value).replace(QUOTE, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[’`]/g, "'").replace(/^(?:the|a|an)\s+/, '').replace(/[.!]+$/, '');
+const fold = remembered(value => plainWidth(value).replace(QUOTE, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[’`]/g, "'").replace(/^(?:the|a|an)\s+/, '').replace(/[.!]+$/, ''));
 const STOP = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'with', 'in', 'on', 'at', 'from', 'by', 'and', 'his', 'her', 'their', 'your', 'my', 'some', 'is', 'are']);
 const keyWords = value => [...new Set(fold(value).split(/[^\p{L}\p{N}']+/u).map(word => word.replace(/'s$|'+$/, '')).filter(word => word && !STOP.has(word)))];
 const overlap = (a, b) => { const shared = a.filter(word => b.includes(word)).length; return shared ? shared / (a.length + b.length - shared) : 0; };
@@ -48,22 +49,26 @@ const isOpen = quest => quest.status === 'offered' || quest.status === 'active' 
 const VERBS = {
   offered: 'offered', offer: 'offered', new: 'offered', posted: 'offered', requested: 'offered', request: 'offered',
   accepted: 'accepted', accept: 'accepted', started: 'accepted', taken: 'accepted', agreed: 'accepted', begun: 'accepted', resumed: 'accepted',
+  'taken on': 'accepted', 'taken up': 'accepted', undertaken: 'accepted', began: 'accepted',
   progress: 'progress', 'in progress': 'progress', progressed: 'progress', advanced: 'progress', step: 'progress',
-  ongoing: 'progress', continued: 'progress', continuing: 'progress', active: 'progress',
+  ongoing: 'progress', continued: 'progress', continuing: 'progress', active: 'progress', underway: 'progress', 'under way': 'progress',
   ready: 'ready', 'ready to turn in': 'ready', 'ready to hand in': 'ready', 'ready to report': 'ready', 'goals met': 'ready', 'all goals met': 'ready',
   updated: 'updated', update: 'updated', changed: 'updated', renamed: 'updated',
   postponed: 'held', paused: 'held', 'on hold': 'held', delayed: 'held',
   completed: 'completed', complete: 'completed', done: 'completed', finished: 'completed', 'handed in': 'completed', 'turned in': 'completed', fulfilled: 'completed',
   accomplished: 'completed', achieved: 'completed', solved: 'completed', resolved: 'completed',
+  succeeded: 'completed', success: 'completed', successful: 'completed', 'successfully completed': 'completed', concluded: 'completed',
   rewarded: 'rewarded', 'reward received': 'rewarded', paid: 'rewarded',
   failed: 'failed', expired: 'failed', withdrawn: 'failed',
+  failure: 'failed', unsuccessful: 'failed', lapsed: 'failed', 'timed out': 'failed', lost: 'failed',
   abandoned: 'abandoned', dropped: 'abandoned', cancelled: 'abandoned', canceled: 'abandoned', 'given up': 'abandoned',
   declined: 'declined', 'turned down': 'declined', refused: 'declined', rejected: 'declined',
 };
-const WORDS = Object.keys(VERBS).sort((a, b) => b.length - a.length).join('|'), KIND = '(?:(?:main|side|new|personal)\\s+)?(quest|task|chore|errand|job|goal|promise|favou?r|bounty|mission)';
-const VERB = new RegExp(`^\\[?(${WORDS})(?:\\s+(quest|task|chore|errand|job|goal|promise))?\\s*(?:\\]\\s*:?|:|\\||\\s[–—-]\\s|→|->)\\s*(.+)$`, 'i');
-// "Quest completed: Goblin hunt", "Task offered: ..."
-const KIND_VERB = new RegExp(`^${KIND}\\s+(${WORDS})\\s*:\\s*(.+)$`, 'i');
+// "Silver ring (lost)" tells of the ring, "Lost: Silver ring" of the quest.
+const WORDS = Object.keys(VERBS).filter(word => word !== 'lost').sort((a, b) => b.length - a.length).join('|'), KIND = '(?:(?:main|side|new|personal)\\s+)?(quest|task|chore|errand|job|goal|promise|favou?r|bounty|mission)';
+const VERB = new RegExp(`^[[(]?(${WORDS}|lost)(?:\\s*\\(?(quest|task|chore|errand|job|goal|promise)\\)?)?\\s*(?:[\\])]\\s*:?|:|\\||\\s[–—-]\\s|→|->)\\s*(.+)$`, 'i');
+// "Quest completed: Goblin hunt", "Task offered: ...", "[Quest accepted] Goblin hunt"
+const KIND_VERB = new RegExp(`^\\[?${KIND}\\s+(${WORDS}|lost)\\s*(?:\\]\\s*:?|:)\\s*(.+)$`, 'i');
 // "Side quest: Deliver a letter | From: Otto": what it is without what became of it.
 const KIND_ONLY = new RegExp(`^${KIND}\\s*:\\s*(.+)$`, 'i');
 // "Goblin hunt [completed] from Captain Holt", as the list the story is given puts it.
@@ -77,7 +82,7 @@ const LABELS = [
   ['why', /^(?:why|reason|because|how)$/], ['status', /^status$/],
 ];
 const labelOf = raw => { const key = squash(raw).toLowerCase(); return LABELS.find(([, pattern]) => pattern.test(key))?.[0] || ''; };
-const EMPTY_LINE = /^(?:none|nothing(?: (?:new|changed|to (?:report|add|change)))?|no (?:new |open |active |quest |other )*(?:changes?|updates?|quests?|tasks?|chores?|requests?|entries)(?: (?:this|here|in this|to report|yet)\b.{0,20})?|unchanged|(?:the )?same(?: as before)?|as before|n\/a|-+|\.+)\.?$/i;
+const EMPTY_LINE = /^(?:(?:none|nothing|n\/a)(?: (?:new|yet|changed|here|so far|for now|this (?:reply|time|turn|scene)|to (?:report|add|change)))*|no (?:new |open |active |quest |other )*(?:changes?|updates?|quests?|tasks?|chores?|requests?|entries)(?: (?:this|here|in this|to report|yet|accepted|completed|failed)\b.{0,20})?|unchanged|(?:the )?same(?: as before)?|as before|-+|\.+)\.?$/i;
 // "30 silver → 50 silver" is 50 silver.
 const latest = value => { const last = value.split(/\s*(?:→|➔|➜|[-=]>)\s*/).filter(Boolean).at(-1); return last ?? value; };
 const LIFTED = /^(?:lifted|removed|cancell?ed|gone|no longer\b.*|no deadline(?: (?:any ?more|now))?|none (?:any ?more|now))\.?$/i;
@@ -186,7 +191,27 @@ function readPart(op, raw) {
 const PART = /^(?:(?!(?:day|night|reply|message|turn|at|by|on|in|around|about)\b)[\p{L}.]{1,14}\s*)?(?:#|n[°ºo]\.?)?\s*(?:\d{1,3}|[ivx]{1,5})$|^(?:part|act|chapter|book|volume|phase|stage|round)\s+[\p{L}\d]+$|^第?[一二三四五六七八九十\d]{1,3}[部章話话回卷幕]$/iu;
 // An offer has nothing to explain yet, so a few words in brackets are its name as well: "(The Night Shift)".
 const named = (op, note) => PART.test(note) || op === 'offered' && !kindOf(note) && !/[.!?,;]/.test(note) && note.split(/\s+/).length <= 4;
-const STATUS_AFTER = /^([^|]{2,140}?)\s*(?::|\||–|—|\s-\s|→|->)\s*(accepted|completed|failed|abandoned|declined|in progress|progress|updated)\b\s*[:.]?\s*(.*)$/i;
+// "Goblin hunt: completed the first sweep" is not the end of it.
+const PARTLY = '(?!\\s+(?:the |a )?(?:first|second|third|next|one|half|part|\\d+\\s*(?:/|%|of\\b)))';
+const STATUS_AFTER = new RegExp(`^([^|]{2,140}?)\\s*(?::|\\||–|—|\\s-\\s|→|->)\\s*(accepted|completed|failed|abandoned|declined|in progress|progress|updated)\\b${PARTLY}\\s*[:.]?\\s*(.*)$`, 'i');
+// "Goblin hunt: Finished": any of the words, when nothing but a remark follows it.
+const STATUS_LAST = new RegExp(`^([^|]{2,140}?)\\s*(?::|\\||–|—|\\s-\\s|→|->)\\s*(${WORDS})[.!]?\\s*(?=$|[(|])(.*)$`, 'i');
+// "Completed:" with the quests in a list under it.
+const HEADING = new RegExp(`^[[(]?(?:(?:quest|task|chore)s?\\s+)?(${WORDS})(?:\\s+(?:quest|task|chore)s?)?[\\])]?\\s*:?$`, 'i');
+const WORD = new RegExp(`^(?:${WORDS})$`, 'i');
+// Under an entry "Find the ring: done" is one of its goals.
+const GOAL_WORD = /^(?:done|complete|finished|started|begun)$/i;
+// "Status: In progress", "Status: Finished". "Not accepted yet" is neither.
+const UNDER_WAY = /^(?:(?:now|already) )?(?:accepted|active|in progress|started|ongoing|under ?way)\b/i;
+const ENDED_AS = new RegExp(`^(?:(?:now|already) )?(?:(completed|failed|abandoned|declined)\\b${PARTLY}|(${WORDS})(?=\\s*(?:$|[(.,;!–—-])))`, 'i');
+// What the status of an entry makes of it. "Updated: Slay the wolves | Status: Completed" ends it.
+function settle(op) {
+  const said = op.status ?? '', word = ENDED_AS.exec(said), end = VERBS[(word?.[1] ?? word?.[2] ?? '').toLowerCase()];
+  if ((op.loose || ['updated', 'progress'].includes(op.op)) && ['completed', 'failed', 'abandoned', 'declined'].includes(end)) op.op = end;
+  else if (UNDER_WAY.test(said)) { if (op.op === 'offered') op.op = 'accepted'; else if (op.op === 'progress' || op.op === 'updated') op.taken = true; }
+  delete op.status;
+  return op;
+}
 const FIELD_NAMES = '(?:from|giver|given by|goals?|objectives?|rewards?|where|location|due|deadline|type|about|why|reason|status)';
 // What a line says when it leaves out the verb, with the verb the rest of it means; or the line itself.
 function withVerb(line) {
@@ -195,7 +220,13 @@ function withVerb(line) {
   if (kind) return { line: `${kind[2]} ${/^(?:bounty|mission)$/i.test(kind[1]) ? 'quest' : /^favou?r$/i.test(kind[1]) ? 'task' : kind[1]}: ${kind[3]}` };
   const listed = LISTED.exec(line);
   if (listed) return { line: `${listed[2] ?? listed[3]}: ${listed[1]}${listed[4] ? ` | From: ${listed[4]}` : ''}${listed[5] ? ` | ${listed[5]}` : ''}` };
+  // "Goblin hunt | Captain Holt | Completed", as a row of a table.
+  const cells = line.split(/\s*\|\s*/), state = cells.length > 2 ? cells.findIndex((cell, n) => n > 1 && WORD.test(cell)) : -1;
+  const title = state > 1 ? cells.find(cell => /\p{L}/u.test(cell) && !/^(?:(?:main|side) )?(?:quest|task|chore)$/i.test(cell)) : '';
+  if (title && !title.includes(':')) return { line: [`${cells[state]}: ${title}`, ...cells.filter(cell => cell.includes(':'))].join(' | ') };
   const only = KIND_ONLY.exec(line);
+  const told = only && STATUS_LAST.exec(only[2]);
+  if (told && !labelOf(told[1])) return { line: `${told[2]}: ${told[1]}${told[3]}`, kind: kindOf(only[1]) };
   if (only && (only[2].includes('|') || !/\d\s*\/\s*\d+\s*$/.test(only[2])) && !labelOf(line.split(':')[0])) return { line: `offered: ${only[2]}`, kind: kindOf(only[1]), loose: true };
   // "Goblin hunt | Goal: Goblins defeated 3/5"
   if (/^[^:|]{2,140}\|\s*[^:|]{1,30}:/.test(line) && !labelOf(line.split('|')[0])) return { line: `offered: ${line}`, loose: true };
@@ -206,12 +237,21 @@ function withVerb(line) {
 // echo: the record itself, copied back; its lines without a verb are no news.
 function questOps(body, dropped, echo = false) {
   const ops = [];
-  for (const raw of plainWidth(unmark(body)).replace(/\r\n?/g, '\n').split('\n')) {
-    const plain = squash(plainRow(raw)).replace(new RegExp(`\\s+[–—-]\\s+(?=${FIELD_NAMES}\\s*:)`, 'gi'), ' | ');
+  let list = null, entry = false;
+  for (const raw of plainWidth(unmark(body)).replace(/\r\n?/g, '\n').split(/\n|;\s*(?=(?:accepted|completed|failed|declined|abandoned)\s*:)/i)) {
+    let plain = squash(plainRow(raw)).replace(new RegExp(`\\s+[–—-]\\s+(?=${FIELD_NAMES}\\s*:)`, 'gi'), ' | ').replace(/^\[([^[\]]*:[^[\]]*)\]$/, '$1');
+    // "✅ Completed: Goblin hunt"
+    const bare = plain.replace(/^[^\p{L}\p{N}[(]+/u, '');
+    if (VERB.test(bare) || KIND_VERB.test(bare)) plain = bare;
     if (!plain || EMPTY_LINE.test(plain)) continue;
+    const heading = HEADING.exec(plain), depth = raw.search(/\S/);
+    if (heading || VERB.test(plain) || KIND_VERB.test(plain)) list = null;
+    if (heading && (!GOAL_WORD.test(heading[1]) || /:\s*$|^\s*[#[]/.test(raw)) && ['accepted', 'completed', 'failed'].includes(VERBS[heading[1].toLowerCase()])) { list = { verb: heading[1], depth: Infinity }; continue; }
+    if (list && depth <= list.depth && !LISTED.test(plain) && !labelOf(plain.split(':')[0])) { list.depth = depth; plain = `${list.verb}: ${plain}`; }
     const { line, kind: lineKind, loose } = echo ? { line: plain } : withVerb(plain);
     // "Slay the wolves: Completed (all dead)" says it the other way round.
-    const after = VERB.test(line) ? null : STATUS_AFTER.exec(line), match = VERB.exec(after && !labelOf(after[1]) ? `${after[2]}: ${after[1]} ${after[3]}` : line);
+    const last = echo ? null : STATUS_LAST.exec(line), said = last && !(entry && GOAL_WORD.test(last[2])) ? last : STATUS_AFTER.exec(line);
+    const after = VERB.test(line) ? null : said, match = VERB.exec(after && !labelOf(after[1]) ? `${after[2]}: ${after[1]} ${after[3]}` : line);
     if (!match) {
       // A field on its own line belongs to the entry above it.
       const pair = /^([^:|]{1,30}?)\s*:\s*(.*)$/.exec(line);
@@ -232,7 +272,7 @@ function questOps(body, dropped, echo = false) {
     // "Offered: Quest: Deliver a letter"
     const within = KIND_ONLY.exec(head);
     if (within) { op.kind ??= kindOf(within[1]) || undefined; head = squash(within[2]); }
-    if (op.op === 'updated') { const steps = head.split(/\s*(?:→|➔|➜|[-=]>|\brenamed (?:to|as)\b)\s*/i).filter(Boolean); if (steps.length === 2) { head = steps[0]; op.to = clip(unquote(steps[1]), QUEST_LIMITS.title); } }
+    if (op.op === 'updated') { const steps = head.split(/\s*(?:→|➔|➜|[-=]>|\brenamed (?:to|as)\b)\s*/i).filter(Boolean); if (steps.length === 2) { head = steps[0]; if (WORD.test(steps[1])) op.status = steps[1]; else op.to = clip(unquote(steps[1]), QUEST_LIMITS.title); } }
     const reason = /^(.+?)\s*\(([^()]*)\)\s*\.?$/.exec(head);
     if (reason && !/^\d[\d,]*\s*\/\s*\d/.test(reason[2]) && !named(op.op, squash(reason[2]))) { head = squash(reason[1]); op.reason = clip(reason[2], QUEST_TRACK_LIMITS.reason); }
     // "Progress: Kill 5 goblins 3/5" and "Progress: Kill 5 goblins: goblins defeated 3/5".
@@ -240,17 +280,20 @@ function questOps(body, dropped, echo = false) {
       const counted = /^(.{2,140}?)(?:\s*[:–—]\s*(.*?))?[\s(]+(\d[\d,]*\s*\/\s*\d[\d,]*)\)?$/.exec(head);
       if (counted) { const goal = parseGoal(`${counted[2] ?? ''} ${counted[3]}`); if (goal) { op.goals.push(goal); head = squash(counted[1]); } }
     }
+    // "Updated: Goblin hunt (completed)"
+    if (op.op === 'updated' && WORD.test(op.reason)) op.status = op.reason;
+    // "[Goblin hunt]", where "[quest title]" was never filled in.
+    if (/^\[[^[\]]+\]$/.test(head) && !/\b(?:title|name|quest)\b/i.test(head)) head = squash(head.slice(1, -1));
     op.title = clip(unquote(head), QUEST_LIMITS.title);
+    if (EMPTY_LINE.test(op.title) || /^(?:yes|no|unknown)$/i.test(op.title)) continue;
     for (const part of parts) readPart(op, part);
     if (!op.title || PLACEHOLDER.test(op.title) || !/\p{L}/u.test(op.title)) { dropped.count++; continue; }
-    if (op.op === 'offered' && /\b(?:accepted|active|in progress|started)\b/i.test(op.status ?? '')) op.op = 'accepted';
-    // "Updated: Slay the wolves | Status: Completed" ends it.
-    const ended = (loose || ['updated', 'progress'].includes(op.op)) && /^(?:completed|failed|abandoned|declined)\b/i.exec(op.status ?? '');
-    if (ended) op.op = VERBS[ended[0].toLowerCase()] ?? op.op;
-    delete op.status;
+    entry = !after;
+    if (/^(?:in progress|active|ongoing|under ?way)$/i.test(match[1])) op.taken = true;
     ops.push(op);
   }
-  return ops;
+  // Only now, as the status may stand on a line of its own.
+  return ops.map(settle);
 }
 // What a reply changed in the journal, or null when it has no quest update.
 export function parseQuestsReply(text) {
@@ -294,6 +337,7 @@ const goalsFit = (quest, goals) => !goals.length || goals.some(goal => {
   const said = stems(goal.text || quest.title);
   return [quest.title, ...quest.objectives.map(item => item.text)].some(text => { const words = stems(text); return fold(text) === fold(goal.text) || holds(words, said) || holds(said, words) || overlap(words, said) >= 0.5; });
 });
+const coreOf = title => stems(title).filter(word => !/^(?:quest|task|job|mission|contract|bounty|errand)$/.test(word)).sort().join(' ');
 // The quest a reply means: the same title, an open one first; then the only one
 // whose title says the same. A new request (define) joins an open one only when it is
 // surely the same: one title holds every word of the other, the numbers agree, the goals
@@ -302,6 +346,9 @@ const goalsFit = (quest, goals) => !goals.length || goals.some(goal => {
 export function findQuest(records, title, { define = false, taking = false, giver = '', goals = [] } = {}) {
   const exact = records.filter(quest => fold(quest.title) === fold(title));
   if (exact.length) return exact.find(isOpen) ?? exact[0];
+  // "Hunt the goblins" and "Goblin Hunting Quest" are "Goblin hunt" as well.
+  const core = coreOf(title), alike = records.filter(quest => core && coreOf(quest.title) === core && (!define || sameGiver(quest, giver)));
+  if (alike.length) return alike.find(isOpen) ?? alike[0];
   const said = keyWords(title);
   if (!said.length) return null;
   const open = records.filter(isOpen), holding = quest => { const words = keyWords(quest.title); return holds(words, said) || holds(said, words); };
@@ -338,9 +385,13 @@ function shareOf(objectives, { text, share, said }) {
 }
 const goalText = item => item.target === 1 ? item.text : `${item.text} ${item.current}/${item.target}`;
 
+// The entries that take a quest on or end it; one that is given up or turned down is over without a turn.
+const TURNS = { 'Taken on': 'accepted', 'Taken up again': 'accepted', Completed: 'completed', Failed: 'failed', 'Given up': '', 'Turned down': '' };
+// The latest entries, but never without the ones that took it on or ended it: the notices of old replies are read from those.
+const shortLog = log => { let over = log.length - QUEST_LIMITS.log; return log.filter(entry => entry.reply || over-- <= 0).slice(-QUEST_LIMITS.log); };
 // timeAt: the story time at a message, from which a deadline counts.
 export function projectQuests(records, replies, { absorbed = [], tail = null, playerNames = [], timeAt = null } = {}) {
-  const view = { records: normalizeQuests(Array.isArray(records) ? records : []), events: [], lastUpdate: null, dropped: 0 };
+  const view = { records: normalizeQuests(Array.isArray(records) ? records : []), events: [], turns: [], lastUpdate: null, dropped: 0 };
   const list = Array.isArray(replies) ? replies : [];
   const skip = takenIn(absorbed, list);
   const names = (Array.isArray(playerNames) ? playerNames : []).filter(item => typeof item === 'string' && item.trim());
@@ -377,11 +428,39 @@ export function projectQuests(records, replies, { absorbed = [], tail = null, pl
     return { mode: 'specified', text: settle && before.mode === 'specified' ? before.text : text, received: settle && reward.received ? true : before.mode === 'specified' && before.received };
   };
   // "Completed: Goblin hunt, Mend the fence" ends both when the journal lists each of them.
+  // With a remark behind each, "Goblin hunt (all dead), Mend the fence (nailed)", the one kept is the last one's.
   const eachQuest = op => {
-    if (typeof op?.title !== 'string' || !/[;,&+]|\band\b/i.test(op.title) || view.records.some(quest => fold(quest.title) === fold(op.title))) return [op];
-    const parts = op.title.split(/\s*(?:[;,&+]|\band\b)\s*/i).filter(Boolean);
-    return parts.length > 1 && parts.every(part => view.records.some(quest => fold(quest.title) === fold(part))) ? parts.map(title => ({ ...op, title })) : [op];
+    if (typeof op?.title !== 'string' || !/[;,&+]| \/ |\band\b/i.test(op.title) || view.records.some(quest => fold(quest.title) === fold(op.title))) return [op];
+    for (const text of new Set([op.title, op.title.replace(/\s*\([^()]*\)/g, '')])) {
+      const parts = text.split(/\s*(?:[;,&+]| \/ |\band\b)\s*/i).filter(Boolean);
+      if (parts.length > 1 && parts.every(part => view.records.some(quest => fold(quest.title) === fold(part)))) return parts.map((title, n) => ({ ...op, title, reason: text === op.title || n === parts.length - 1 ? op.reason : '' }));
+    }
+    return [op];
   };
+  // Where a quest stands after a reply that took it on or ended it, for the notices under the replies.
+  // One that was closed and opened again within the reply counts as that reply left it.
+  // An offer that lapses before you take it on is over too, but you have not failed it.
+  const turned = (quest, at, lines, held) => {
+    const line = lines.findLast(line => line in TURNS), way = line === 'Failed' && !held ? '' : TURNS[line];
+    if (!line) return;
+    view.turns = view.turns.filter(turn => turn.at !== at || turn.id !== quest.id);
+    if (way) view.turns.push({ at, id: quest.id, title: quest.title, kind: quest.kind, way });
+  };
+  // Replies the author's own change took in are told by the entries they left. An entry knows its reply, as
+  // messages before it may be gone by now; one from before entries did has only its number.
+  const told = list.filter(reply => skip.has(reply?.key)), places = new Map(told.map(reply => [reply.key, reply.index + 1])), numbers = new Set(places.values());
+  for (const quest of [...view.records].reverse()) {
+    let held = true;
+    for (const entry of quest.log ?? []) {
+      const lines = entry.text.split('. '), at = entry.reply ? places.get(entry.reply) : numbers.has(entry.at) && entry.at;
+      if (lines[0] === 'Offered') held = false;
+      if (lines.some(line => TURNS[line] === 'accepted')) held = true;
+      if (at) turned(quest, at, lines, held);
+    }
+  }
+  // The journal has the latest changed quest first; a reply's notices keep the order it told them in.
+  const nth = turn => told.flatMap(reply => reply.index + 1 === turn.at && Array.isArray(reply.ops) ? reply.ops : []).findIndex(op => op.op === turn.way && fold(op.title) === fold(turn.title));
+  view.turns.sort((a, b) => a.at - b.at || nth(a) - nth(b));
   // Said again in other words, the request itself is not a change worth telling.
   const FACTS = [['location', 'location', 'place'], ['deadline', 'deadline', 'deadline'], ['description', 'description', ''], ['info', 'additionalInfo', '']];
 
@@ -452,8 +531,6 @@ export function projectQuests(records, replies, { absorbed = [], tail = null, pl
           else if (filled.length && before.status === 'offered' && op.op === 'offered') lines.push(`Added: ${filled.join(', ')}`);
         }
         if (op.op === 'accepted' && (before.status === 'offered' || closed)) { next.status = 'active'; lines.unshift(closed ? 'Taken up again' : 'Taken on'); }
-        // Moving a quest nobody recorded as accepted means it was taken on.
-        if (op.op === 'progress' && before.status === 'offered') { next.status = 'active'; lines.push('Taken on'); }
         if (['progress', 'updated', 'accepted', 'completed'].includes(op.op)) {
           if (goals.some(goal => goal.all)) for (const item of next.objectives) if (item.current < item.target) { item.current = item.target; lines.push(item.target === 1 ? `Done: ${item.text}` : goalText(item)); }
           for (let goal of goals) {
@@ -495,6 +572,10 @@ export function projectQuests(records, replies, { absorbed = [], tail = null, pl
             else if (item.current !== was || item.target !== target) lines.push(item.target === 1 ? `${item.current ? 'Done' : 'Not done after all'}: ${item.text}` : goalText(item));
           }
         }
+        // Moving a quest nobody recorded as accepted means it was taken on. A goal that stands where it
+        // stood does not, nor does word of it in the very reply that offers it.
+        const moved = next.objectives.some((item, n) => item.current > (before.objectives[n]?.current ?? 0));
+        if (before.status === 'offered' && (op.taken || op.op === 'progress' && (moved || !goals.length && before.log?.at(-1)?.at !== at))) { next.status = 'active'; lines.unshift('Taken on'); }
         if (overwrite && op.to && fold(op.to) !== fold(next.title) && !view.records.some(quest => quest.id !== next.id && fold(quest.title) === fold(op.to))) { lines.push(`Now called: ${op.to}`); next.title = op.to; }
         if (overwrite && op.lifted && next.deadline) { next.deadline = ''; next.dueFrom = ''; lines.push('No deadline any more'); }
         for (const text of overwrite ? op.ungoals ?? [] : []) {
@@ -503,7 +584,7 @@ export function projectQuests(records, replies, { absorbed = [], tail = null, pl
         }
         // What happened on the way is worth keeping even when no goal moved by it.
         const latestLog = (before.log ?? []).slice(-3);
-        if (op.op === 'held') { if (latestLog.at(-1)?.text !== 'On hold') lines.push('On hold'); } else if (!lines.length && !goals.length && op.reason && op.op === 'progress' && !latestLog.some(entry => entry.reason === op.reason)) lines.push('In progress');
+        if (op.op === 'held') { if (latestLog.at(-1)?.text !== 'On hold') lines.push('On hold'); } else if (!lines.length && !goals.length && op.reason && op.op === 'progress' && next.status !== 'offered' && !latestLog.some(entry => entry.reason === op.reason)) lines.push('In progress');
         if (op.op === 'completed') {
           // Handed in: whatever was still open on the list was settled by it.
           next.objectives = next.objectives.map(item => ({ ...item, current: item.target }));
@@ -525,16 +606,21 @@ export function projectQuests(records, replies, { absorbed = [], tail = null, pl
       // One entry for each message, however many lines it used.
       const same = next.log.at(-1)?.at === at ? next.log.at(-1) : null;
       const said = [same?.reason, op.reason].filter(Boolean).map(squash), reason = said.join(/[.!?…]$/.test(said[0] ?? '') ? ' ' : '; ');
-      const entry = { at, text: clip([same?.text, ...lines].filter(Boolean).join('. '), QUEST_LIMITS.logText), ...(reason ? { reason: clip(reason, QUEST_LIMITS.logText) } : {}) };
-      next.log = [...(same ? next.log.slice(0, -1) : next.log), entry].slice(-QUEST_LIMITS.log);
+      // Of a long entry the end is what counts: "Completed" stays when the goals before it are cut short.
+      const news = lines.join('. '), room = QUEST_LIMITS.logText - news.length - 2;
+      const entry = { at, text: clip([same && room > 0 ? clip(same.text, room) : same?.text, news].filter(Boolean).join('. '), QUEST_LIMITS.logText), ...(reason ? { reason: clip(reason, QUEST_LIMITS.logText) } : {}), ...(lines.some(line => line in TURNS) ? { reply: reply.key } : same?.reply ? { reply: same.reply } : {}) };
+      next.log = shortLog([...(same ? next.log.slice(0, -1) : next.log), entry]);
       const [clean] = normalizeQuests([next]);
       if (!clean) { view.dropped++; continue; }
       // The latest changed quest comes first, as with the author's own changes.
       view.records = [clean, ...view.records.filter(item => item.id !== clean.id)];
+      turned(clean, at, lines, !quest || quest.status !== 'offered');
       changed = true;
     }
     if (changed) view.lastUpdate = at;
   }
+  // A quest that got another name or type has it in its notices too, as in the journal.
+  for (const turn of view.turns) { const now = view.records.find(quest => quest.id === turn.id); if (now) { turn.title = now.title; turn.kind = now.kind; } }
   // What the author's own change took in still counts as the story's last change.
   if (view.lastUpdate === null) view.lastUpdate = view.records.flatMap(quest => quest.log ?? []).reduce((last, entry) => Math.max(last, entry.at), 0) || null;
   return view;

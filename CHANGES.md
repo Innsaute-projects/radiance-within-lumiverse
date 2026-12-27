@@ -1,7 +1,7 @@
 # Changes from the original
 
 Everything that differs between this port and the original
-[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.8 (commit `6d8aa3e`).
+[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.16 (commit `a1555ce`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
 seemed nicer.
