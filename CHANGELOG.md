@@ -9,7 +9,7 @@ Moved to Radiance Within 0.6.17, which repairs two things in Fame & Infamy. Its 
   added yourself stay apart, and "Join with…" on the page is there for those the names do not tell.
 - **An evil deed no longer brings fame.** A divisive deed counts for neither side, so a title that came only from such deeds goes away; the
   deeds stay listed, and you can set one to Condemned or Admired. In one reply a group is told of on one side only.
-- **Groups that see one deed in different ways each keep their own view,** so a headline can stand on the page more than once.
+- **Groups that see one deed in different ways each keep their own view,** so the same deed can be admired by one and condemned by another.
 - **More wordings are understood,** such as "far from heroic" or "he lost their trust". The view of a deed already in a chat can change with it.
 
 The instructions cost about 45 tokens more in each reply, with Fame & Infamy off none.

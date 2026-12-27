@@ -219,3 +219,5 @@
 2026-12-27 10:29:44	orch	note	baseline moved from 2918ba5 to 585fca2
 2026-12-27 21:09:20	18	built	0.7.0 = the original's 0.6.17 (D-47); full check running
 2026-12-27 21:10:52	18	verify	CONCERNS 2
+2026-12-27 21:25:24	18	verify	CONCERNS 1
+2026-12-27 21:28:32	18	done	0.7.0 = the original's 0.6.17; verify: 3 small concerns, all mended; checks in tasks/upstream-0.6.17.report.md

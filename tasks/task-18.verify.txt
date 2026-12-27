@@ -24,3 +24,20 @@ Design choices (all the original's, taken over with D-47, unless noted):
 - Word that reaches a new group while others disagree, with no view or carrier named, counts as neutral there.
 - About 45 more tokens a reply with Fame & Infamy on.
 - Version 0.7.0; main pushed after the full check, no tags (D-47).
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed cfeb261..2a6e85f
+
+Earlier concerns:
+1. Resolved. By reading (not run), the test shows what it claims: stored doubles show as one group; the later prompt has the fifth line and only the joined name; the notice names the joined group, and a divisive deed brings none; takenIn stores one group and moves the selected one; the swipe drops the replaced deed and counts the new one; the branch has one group. Two limits:
+   - The branch is made after the join was stored, and only its group names are checked, not its deeds. A branch from a chat still stored double is not played.
+   - The edit is takenIn() called directly, not the page's own action, so renaming a group (renoted, bounties) is not covered.
+   The new line in tasks/upstream-0.6.17.md is true.
+2. Resolved but for concern 3. "A join cannot be taken back" and "More wordings are understood" are true.
+
+New concern:
+3. (low) CHANGELOG.md 0.7.0, "so a headline can stand on the page more than once": the page shows one group at a time (reputationView), and the separate accounts of a deed never share a group (accountsOf). So the headline stands once under each group, with that group's view, not twice in one list. The wording came from my round 1, which was wrong on this.
+
+Design choices: none new.
+Scope: 8 areas, all prompts, 4 lines each, as the account says. dist/ is unchanged since cfeb261, and so is everything it is built from.
