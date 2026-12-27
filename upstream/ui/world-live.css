@@ -37,10 +37,11 @@
 :is(#radiance-hud-window, .w-live) .rp-drawer-count.is-accent { background: #e7bf6820; color: #efcc85; }
 :is(#radiance-hud-window, .w-live) .rp-drawer-preview { min-width: 0; overflow: hidden; color: #9fb3c2; font-size: .8125rem; white-space: nowrap; text-overflow: ellipsis; }
 :is(#radiance-hud-window, .w-live) .rp-drawer[open] .rp-drawer-preview { display: none; }
+@media (max-width: 600px) { .w-live .rp-drawer.is-changes .rp-drawer-preview { display: none; } }
 :is(#radiance-hud-window, .w-live) .rp-drawer-body { padding: 2px 14px 14px; }
 :is(#radiance-hud-window, .w-live) .rp-drawer-empty { color: #a8bdce; font-size: .8125rem; line-height: 1.7; }
 :is(#radiance-hud-window, .w-live) .rp-drawers { margin-top: 16px; }
-:is(#radiance-hud-window, .w-live) .rp-reply-changes { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(260px, calc((100% - 20px) / 2)), 1fr)); gap: 6px 20px; }
+:is(#radiance-hud-window, .w-live) .rp-reply-changes { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(260px, 100%), calc((100% - 20px) / 2)), 1fr)); gap: 6px 20px; }
 :is(#radiance-hud-window, .w-live) .rp-reply-changes > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; min-width: 0; padding: 5px 0 5px 10px; border-left: 2px solid #dce6ef26; font-size: .8125rem; line-height: 1.55; overflow-wrap: anywhere; }
 :is(#radiance-hud-window, .w-live) .rp-reply-changes > li.is-up { border-left-color: #a3dac58c; }
 :is(#radiance-hud-window, .w-live) .rp-reply-changes > li.is-down { border-left-color: #e7a59a8c; }
@@ -103,7 +104,7 @@
 :is(#radiance-hud-window, .w-live) .rp-scene-box.is-coin.is-empty strong { color: #7f97a8; }
 :is(#radiance-hud-window, .w-live) .rp-inv-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr)); align-items: start; gap: 12px; }
 /* On the Inventory page each item has its edit buttons beside the name. */
-:is(#radiance-hud-window, .w-live) .rp-inv-groups:has(.w-item-tools) { grid-template-columns: repeat(auto-fill, minmax(max(330px, calc((100% - 24px) / 3)), 1fr)); }
+:is(#radiance-hud-window, .w-live) .rp-inv-groups:has(.w-item-tools) { grid-template-columns: repeat(auto-fill, minmax(max(min(330px, 100%), calc((100% - 24px) / 3)), 1fr)); }
 :is(#radiance-hud-window, .w-live) .rp-inv-group { display: flex; flex-direction: column; min-width: 0; border: 1px solid #dce6ef22; border-radius: 9px; background: linear-gradient(150deg, #dce9ef05, transparent), #0c1a26; }
 :is(#radiance-hud-window, .w-live) .rp-inv-group > header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #dce6ef13; }
 :is(#radiance-hud-window, .w-live) .rp-inv-group > header .icon { width: 15px; height: 15px; color: #d9c79f; flex: none; }

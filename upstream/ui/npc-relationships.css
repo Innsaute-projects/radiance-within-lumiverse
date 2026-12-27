@@ -39,6 +39,8 @@
 .nr-map-panel h3{display:flex;align-items:center;gap:9px;font-size:1rem;line-height:1.5;font-weight:600;margin:0 0 4px}
 .nr-map-panel h3>.icon{width:18px;height:18px;color:#d8c392}
 .nr-map-panel p{font-size:.875rem;line-height:1.75;color:#aac2d5;margin:0}
+.nr-map-swipe,.nr-map-panel.is-wider .nr-map-how{display:none}
+.nr-map-panel.is-wider .nr-map-swipe{display:inline}
 .nr-map-panel>header>span{font-size:.875rem;line-height:1.6;color:#aec3d2;white-space:nowrap;padding:2px 7px;background:#c9deec0a;border-radius:5px}
 .nr-map-scroll{overflow:auto;max-height:480px;scrollbar-width:thin}
 .nr-map-canvas{position:relative;width:100%;min-width:480px;background-image:radial-gradient(#c0d7e51c .7px,transparent .7px);background-size:19px 19px}
@@ -205,6 +207,11 @@
 .nr-person-card>footer{flex-wrap:wrap;gap:12px 16px}
 .nr-person-card>footer>.nr-danger{margin-left:auto}
 @media(max-width:560px){.nr-event-remove{margin-top:2px}}
+@media(max-width:520px){.nr-map-panel>header{flex-direction:column;gap:10px}.nr-map-canvas{min-width:440px}.nr-map-person{width:116px}
+  /* Two people fit side by side, each at an edge of the map, with their bond between them. */
+  .nr-map-canvas.is-pair{min-width:0}.is-pair>.nr-map-person{width:27vw;left:calc(13.5vw + 8px)!important}.is-pair>.nr-map-person~.nr-map-person{left:calc(100% - 13.5vw - 8px)!important}.is-pair>.nr-map-bond{font-size:.75rem}.is-pair>.nr-map-bond>span{font-size:inherit}
+}
+@media(hover:none){.nr-map-how{display:none}}
 /* Package A (December 2026): readable at full size, clear errors, wrapping text. */
 .nr-editor [aria-invalid="true"]{border-color:#f0a08c;box-shadow:0 0 0 1px #f0a08c66}
 .nr-toolbar{flex-wrap:wrap;justify-content:flex-end}

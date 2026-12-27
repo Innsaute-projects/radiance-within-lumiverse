@@ -13,7 +13,7 @@ import {renderReputation,handleReputationAction,handleReputationKeydown,handleRe
 import {handleCurrencyAction,invalidateCurrencySuggestions,renderCurrencyCard} from './world-currency.js';
 import {renderQuests,handleQuestAction,invalidateQuestTransientState,installQuestInteractions,measureQuestFolds,releaseQuestOrder} from './quest-state.js';
 import {renderRivals,handleRivalAction,handleRivalInput,rivalDiscardCheck,invalidateRivalTransientState,invalidateRivalDialogState} from './rivals.js';
-import {renderNPCRelationships,handleNPCRelationshipAction,handleRelationshipChange,handleRelationshipInput,handleRelationshipKeydown,installRelationshipInteractions,invalidateNPCRelationshipTransientState,invalidateNPCRelationshipDialogState} from './npc-relationships.js';
+import {renderNPCRelationships,handleNPCRelationshipAction,handleRelationshipChange,handleRelationshipInput,handleRelationshipKeydown,installRelationshipInteractions,mountRelationshipMap,invalidateNPCRelationshipTransientState,invalidateNPCRelationshipDialogState} from './npc-relationships.js';
 import {renderDevMode,handleDevAction,handleDevChange,primeDevMode} from './dev-mode.js';
 import {getTokenSummary,renderTokenBreakdown} from './token-breakdown.js';
 import {createTokenPopover} from './token-popover.js';
@@ -322,6 +322,7 @@ function render(){
  if(returnFocus)lastFocus=restoreControlFocus(app,returnFocus,false)||lastFocus;
  if(away)return;
  if(tab.id==='family')mountFamilyTree(app);
+ if(tab.id==='relationships')mountRelationshipMap(app);
  if(tab.id==='quests')measureQuestFolds(app);
  if(tab.id==='layout')showCurrentRoom(app);
 }

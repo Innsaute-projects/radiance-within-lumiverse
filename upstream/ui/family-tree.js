@@ -80,6 +80,16 @@ function renderKeepingTreePosition(api, scale = 1) {
   }
   api.render();
 }
+// On a phone few people fit beside each other: the tree is moved as little as it takes to show as many
+// whole relatives as possible, with the person it is centred on among them. EDGE: the empty rim of a person.
+const PHONE = 600, EDGE = 13, usualZoom = () => (globalThis.innerWidth || PHONE) < PHONE ? .9 : 1;
+function showRelatives(region, node) {
+  const box = region.getBoundingClientRect(), spotOf = el => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left: left - box.left + EDGE, right: right - box.left - EDGE, top, bottom }; };
+  const own = spotOf(node), spots = [...region.querySelectorAll('.fd-node')].map(spotOf).filter(spot => spot.bottom > box.top && spot.top < box.bottom);
+  const seen = by => own.left >= by && own.right <= by + box.width ? spots.filter(spot => spot.left >= by - 1 && spot.right <= by + box.width + 1).length : 0;
+  const best = [0, ...spots.flatMap(spot => [spot.left, spot.right - box.width])].reduce((a, b) => seen(b) > seen(a) || (seen(b) === seen(a) && Math.abs(b) < Math.abs(a)) ? b : a);
+  region.scrollLeft += best;
+}
 // Called after every render. The tree keeps the place it was scrolled to, and
 // a family opened for the first time is centred on You (or the person chosen).
 export function mountFamilyTree(root = globalThis.document) {
@@ -93,6 +103,7 @@ export function mountFamilyTree(root = globalThis.document) {
       const box = region.getBoundingClientRect(), spot = node.getBoundingClientRect();
       region.scrollLeft += spot.left + spot.width / 2 - (box.left + box.width / 2);
       region.scrollTop += spot.top + spot.height / 2 - (box.top + box.height / 2);
+      if (region.clientWidth < PHONE) showRelatives(region, node);
     }
   }
   region.addEventListener('scroll', () => treeViews.set(id, { left: region.scrollLeft, top: region.scrollTop }), { passive: true });
@@ -170,7 +181,7 @@ function renderWorkbench(state, bot, hint, footer) {
   // The tree calls you by your persona's name, unless you gave yourself another here.
   const user = familyHost(state).user, self = personFor(bot, bot.rootId);
   if (user && self?.name === 'You') bot = { ...bot, members: bot.members.map(item => item === self ? { ...item, name: user } : item) };
-  const member = selectedMember(bot), zoom = zooms.get(bot.id) || 1;
+  const member = selectedMember(bot), zoom = zooms.get(bot.id) || usualZoom();
   const pets = bot.members.filter(item => item.kind === 'pet').length, membersFull = bot.members.length >= FAMILY_LIMITS.members;
   return `<div class="ft-workspace">
     <div class="ft-toolbar"><div class="ft-bot-scope"><span class="ft-bot-symbol">${icon('book')}</span><div><span>${state.nativeMode ? 'Family' : 'Bot family'}</span>${btn(esc(bot.name) + icon('down'), 'bot-picker', 'aria-label="Choose a family. Current family: ' + esc(bot.name) + '"', 'ft-bot-picker')}</div>${badge(state.nativeMode ? 'This chat' : 'Local preview')}</div><div class="ft-tree-actions">${btn(icon('link') + ' Connections', 'relations', data(bot), 'btn btn-sm btn-subtle')}${btn(icon('sliders') + ' Template', 'template', data(bot), 'btn btn-sm btn-subtle')}${btn(icon('plus') + ' Add member', 'add-menu', data(bot) + (membersFull ? ' disabled aria-describedby="ft-member-limit"' : ''), 'btn btn-sm btn-primary')}</div></div>${membersFull ? `<p class="ft-limit-note" id="ft-member-limit">${icon('info')}<span>This family has ${FAMILY_LIMITS.members} people and pets, the most it can hold. Remove someone to add another.</span></p>` : ''}
@@ -415,7 +426,7 @@ export async function handleFamilyAction(name, el, api) {
     const bot = requireBot(api, el.dataset.botId || ''); if (!bot) return true;
     if (action === 'select') { const keyboard = keyboardSelect; keyboardSelect = false; if (personFor(bot, el.dataset.id)) { selection.set(bot.id, el.dataset.id); renderKeepingTreePosition(api); if (!keyboard) revealDetails(); } }
     else if (action === 'detail-tab') { const member = selectedMember(bot); if (member?.id === el.dataset.id && availableDetailTabs(member).some(tab => tab.id === el.dataset.panel)) { detailTabs.set(portraitKey(bot.id, member.id), el.dataset.panel); renderKeepingTreePosition(api); } }
-    else if (['zoom-in', 'zoom-out', 'zoom-reset'].includes(action)) { const value = zooms.get(bot.id) || 1, next = action === 'zoom-reset' ? 1 : Math.max(.65, Math.min(1.5, Math.round((value + (action === 'zoom-in' ? .1 : -.1)) * 100) / 100)); zooms.set(bot.id, next); renderKeepingTreePosition(api, next / value);
+    else if (['zoom-in', 'zoom-out', 'zoom-reset'].includes(action)) { const value = zooms.get(bot.id) || usualZoom(), next = action === 'zoom-reset' ? 1 : Math.max(.65, Math.min(1.5, Math.round((value + (action === 'zoom-in' ? .1 : -.1)) * 100) / 100)); zooms.set(bot.id, next); renderKeepingTreePosition(api, next / value);
       const pressed = globalThis.document?.querySelector?.(`.ft-zoom [data-action="family:${action}"]`);
       if (pressed?.disabled) globalThis.document.querySelector(`.ft-zoom [data-action="family:${action === 'zoom-in' ? 'zoom-out' : 'zoom-in'}"]`)?.focus(); }
     else if (action === 'bot-edit') openBotEditor(api, bot);

@@ -526,3 +526,14 @@ test('The narrow layout is the window’s beside the chat alone, so the large wi
   const outer = text => { while (/\([^()]*\)/.test(text)) text = text.replace(/\([^()]*\)/g, ''); return text; };
   for (const list of selectors) for (const one of outer(list).split(',')) assert.match(one.trim(), /^#radiance-hud-window\.is-(docked|writing)\b/, list);
 });
+
+test('A phone’s keyboard that goes away leaves the Quick access menu open; turning the phone closes it', async () => {
+  const h = await open({ dock: { on: false } }), quick = h.find('radiance-within-quick-button'), menu = () => h.find('radiance-quick-menu');
+  try {
+    quick.click(); assert.ok(menu());
+    h.hostWindow.innerHeight += 280; h.resized();
+    assert.ok(menu(), 'only the height changed');
+    h.hostWindow.innerWidth += 300; h.resized();
+    assert.equal(menu(), null);
+  } finally { h.host.dispose(); }
+});

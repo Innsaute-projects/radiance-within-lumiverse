@@ -22,6 +22,8 @@
 .rp-drawer-body>.w-tools,.rp-drawer-body>.w-hint{margin-top:8px}
 #page-content .w-live .w-currency-fold{margin-bottom:16px}
 .w-item-tools{display:inline-flex;align-self:flex-start;flex-shrink:0;margin-right:-7px}
+/* For a finger: the buttons of an item stand apart, and one that stands alone hears a tap beside it. */
+@media(pointer:coarse){.w-item-tools{gap:3px}.w-item-tools .w-pen{width:34px;height:34px}.rp-scene-box .w-pen{position:relative}.rp-scene-box .w-pen::after{content:'';position:absolute;inset:-8px}}
 #page-content .rp-scene-box small.w-said{color:var(--subtle);font-size:.75rem}
 .w-live ul{margin:0;padding:0;list-style:none}
 .w-live li{margin-top:0}

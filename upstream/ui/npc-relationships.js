@@ -250,7 +250,7 @@ function renderMap(view, current) {
   const shown = mapPerson ? actorFor(view, mapPerson) : null;
   const choices = graphOrder({ ...view, connections: view.allConnections || view.connections });
   const showSelect = `<label class="nr-map-show"><span>Show</span><span class="select-wrap"><select name="nrMapPerson" aria-label="Show connections for"><option value="">Everyone</option>${choices.map(actor => `<option value="${esc(actor.id)}" ${actor.id === mapPerson ? 'selected' : ''}>${esc(actor.name)}</option>`).join('')}</select>${icon('down')}</span></label>`;
-  return `<section class="nr-map-panel"><header><div><h3>${icon('link')}Connection map</h3><p>${shown ? `Showing ${esc(shown.name)}’s love life. ` : ''}Choose a couple to follow their story. Point at a person to light up who they are linked to; arrow keys move between people.</p></div><div class="nr-map-tools">${choices.length > 2 ? showSelect : ''}<span>${actors.length} ${actors.length === 1 ? 'person' : 'people'}</span></div></header><div class="nr-map-scroll"><div class="nr-map-canvas is-${layout}" style="height:${height}px"><svg class="nr-map-edges" viewBox="0 0 600 ${height}" preserveAspectRatio="none" aria-hidden="true">${edges}</svg>${actors.map(actor => { const p = positions.get(actor.id), involved = current && [current.aId, current.bId].includes(actor.id); return button(`${avatar(actor)}<strong>${esc(actor.name)}</strong><span>${esc(actor.role)}</span>`, 'actor-details', `data-id="${esc(actor.id)}" ${focusKey('person', actor.id)} style="left:${p.x / 6}%;top:${p.y}px" aria-label="View ${esc(actor.name)}" title="${esc(actor.name)} · ${esc(actor.role)}"`, `nr-map-person ${involved ? 'is-involved' : ''} ${actor.id === centre ? 'is-centre' : ''}`); }).join('')}${bondLabels}</div></div><div class="nr-map-legend"><span><i></i>Connection</span><span><i class="is-conflict"></i>Strained or in conflict</span><span>${icon('user')}Recurring cast only</span>${shown ? button('Show everyone', 'map-person', `data-id="" ${focusKey('map-everyone')}`, 'nr-text-button') : ''}</div></section>`;
+  return `<section class="nr-map-panel"><header><div><h3>${icon('link')}Connection map</h3><p>${shown ? `Showing ${esc(shown.name)}’s love life. ` : ''}Choose a couple to follow their story. <span class="nr-map-how">Point at a person to light up who they are linked to; arrow keys move between people.</span><span class="nr-map-swipe">Swipe the map sideways to see everyone.</span></p></div><div class="nr-map-tools">${choices.length > 2 ? showSelect : ''}<span>${actors.length} ${actors.length === 1 ? 'person' : 'people'}</span></div></header><div class="nr-map-scroll"><div class="nr-map-canvas is-${layout}${layout === 'circle' && actors.length === 2 ? ' is-pair' : ''}" style="height:${height}px"><svg class="nr-map-edges" viewBox="0 0 600 ${height}" preserveAspectRatio="none" aria-hidden="true">${edges}</svg>${actors.map(actor => { const p = positions.get(actor.id), involved = current && [current.aId, current.bId].includes(actor.id); return button(`${avatar(actor)}<strong>${esc(actor.name)}</strong><span>${esc(actor.role)}</span>`, 'actor-details', `data-id="${esc(actor.id)}" ${focusKey('person', actor.id)} style="left:${p.x / 6}%;top:${p.y}px" aria-label="View ${esc(actor.name)}" title="${esc(actor.name)} · ${esc(actor.role)}"`, `nr-map-person ${involved ? 'is-involved' : ''} ${actor.id === centre ? 'is-centre' : ''}`); }).join('')}${bondLabels}</div></div><div class="nr-map-legend"><span><i></i>Connection</span><span><i class="is-conflict"></i>Strained or in conflict</span><span>${icon('user')}Recurring cast only</span>${shown ? button('Show everyone', 'map-person', `data-id="" ${focusKey('map-everyone')}`, 'nr-text-button') : ''}</div></section>`;
 }
 // Story overview only: how your character's view differs from the truth.
 function belief(connection, known) {
@@ -486,6 +486,16 @@ function highlight(doc, target) {
     if (related) { partners.add(node.dataset.a); partners.add(node.dataset.b); }
   }
   for (const node of canvas.querySelectorAll('.nr-map-person')) node.classList.toggle('is-related', partners.has(node.dataset.id));
+}
+// Called after every render. A map wider than the screen opens on the chosen couple, and says that it can be swiped.
+export function mountRelationshipMap(root = globalThis.document) {
+  const view = root?.querySelector?.('.nr-map-scroll'), wider = !!view && view.scrollWidth > view.clientWidth + 1;
+  view?.closest('.nr-map-panel').classList.toggle('is-wider', wider);
+  if (!wider) return;
+  const couple = [...view.querySelectorAll('.nr-map-person.is-involved')], people = (couple.length ? couple : [...view.querySelectorAll('.nr-map-person')]).map(node => node.getBoundingClientRect());
+  if (!people.length) return;
+  const box = view.getBoundingClientRect();
+  view.scrollLeft += (Math.min(...people.map(spot => spot.left)) + Math.max(...people.map(spot => spot.right))) / 2 - (box.left + box.width / 2);
 }
 export function installRelationshipInteractions() {
   const doc = globalThis.document;

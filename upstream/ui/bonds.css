@@ -45,6 +45,13 @@
 .b-tracker-row .b-tracker-about:not(.is-needed):not(:hover):not(:focus):not([aria-invalid]){background:transparent;border-color:transparent}
 .b-tracker-row:not(:has(option[value="meter"]:checked)) [name="tracker-max"]{visibility:hidden}
 .b-tracker-row [aria-invalid="true"]{border-color:var(--amber)}
+/* On a phone the fixed columns leave no room for the words: what a tracker measures, and its name in the editor, get a line of their own. */
+@media(max-width:600px){
+  .b-tracker{grid-template-columns:minmax(0,1fr) auto}
+  .b-tracker>span{grid-column:1/-1}
+  .b-tracker-labels,.b-tracker-row{grid-template-columns:minmax(0,1fr) 84px 32px}
+  .b-tracker-labels>:first-child,.b-tracker-row>:first-child{grid-column:1/-1}
+}
 /* Standing (standing.js), on the page and in the bar under a reply: the title stands still over the
    middle, red to the left and blue to the right, with a cut where each title begins. Only the dot
    moves; from the middle to it the track is bright, the rest is dimmed. */
@@ -69,6 +76,7 @@
 .b-titles strong{font-family:var(--heading);font-size:.8125rem;font-weight:650;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
 .b-titles small{font-size:.75rem;color:var(--subtle);font-variant-numeric:tabular-nums}
 @container standing (max-width:980px){.b-titles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container standing (max-width:420px){.b-titles{grid-template-columns:minmax(0,1fr);gap:5px}.b-titles li{grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:12px;padding:6px 11px;border-top:1px solid var(--border-subtle);border-left:3px solid var(--tone)}}
 .b-standing-part .w-hint{margin-top:12px}
 .b-title-rows{display:grid;gap:8px}
 .b-title-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center;padding-left:11px;border-left:3px solid var(--tone);font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}

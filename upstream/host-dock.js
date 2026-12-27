@@ -36,7 +36,7 @@ export function watchDock({ document, hostWindow, changed }) {
   // The part of the column that holds messages or the message box, and the chat's scroll bar.
   function middle(box) {
     const area = chat?.getBoundingClientRect(), typed = form?.getBoundingClientRect(), style = area && hostWindow.getComputedStyle?.(chat);
-    if (!style || !(area.right > area.left) || !(typed?.right > typed.left)) return { left: box.left, right: box.right, bars: null };
+    if (!style || !(area.right > area.left) || !(typed?.right > typed?.left)) return { left: box.left, right: box.right, bars: null };
     const bars = Math.max(0, (chat.offsetWidth || 0) - (chat.clientWidth || 0) - px(style.borderLeftWidth) - px(style.borderRightWidth));
     const left = Math.min(typed.left, area.left + px(style.borderLeftWidth) + px(style.paddingLeft)), right = Math.max(typed.right, area.right - px(style.borderRightWidth) - bars - px(style.paddingRight));
     // An ordinary column has its messages from edge to edge.

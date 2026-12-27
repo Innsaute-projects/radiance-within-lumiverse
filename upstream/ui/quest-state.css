@@ -168,7 +168,7 @@
  .qt-objective-copy>div:first-child{flex-wrap:wrap;gap:4px 8px}
  .qt-objective-copy strong{margin-left:auto}
  .qt-reward{gap:9px;align-items:flex-start;flex-wrap:wrap}
- .qt-reward-state{margin-left:43px;flex-basis:100%}
+ .qt-reward-state{margin-left:43px;flex-basis:calc(100% - 43px)}
  .qt-card-actions .qt-action-spacer{display:none}
  .qt-card-actions>.btn{width:100%;justify-content:center}
  .qt-empty{padding:30px 17px;min-height:240px}

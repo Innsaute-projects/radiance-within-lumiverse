@@ -419,6 +419,72 @@ async function run() {
     return {first:first.value, second:second.value, members, groups};
   });
   await routes(390);
+  await check('Bonds trackers have room for their words on a phone', async () => {
+    await nav('extension','bonds');
+    const share = el => el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width;
+    const meanings = all('.b-tracker > span').map(share);
+    expect(meanings.length && meanings.every(part => part > .8), 'What a tracker measures is squeezed: ' + meanings.join(', '));
+    await click('[data-action="bonds:trackers"]');
+    const names = all('dialog .b-tracker-row [name="tracker-label"]').map(share);
+    expect(names.length && names.every(part => part > .8), 'The name in the editor is squeezed: ' + names.join(', '));
+    await click('dialog [data-action="close-modal"]');
+    return {meanings:meanings.length, names:names.length};
+  });
+  // What did not fit on a phone (report 6): every part has to stand inside the screen, and inside its own frame.
+  const inside = (el, holder) => { const a = el.getBoundingClientRect(), b = holder.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; };
+  const onScreen = el => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.right <= win().innerWidth; };
+  const linesOf = el => { const range = page().createRange(); range.selectNodeContents(el); return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size; };
+  for (const width of [390, 360]) if (!baseline) await check(width + 'px: nothing is cut off, squeezed or split', async () => {
+    await resize(width, 844);
+    // Opened anew, as on a phone: the Family Tree keeps the place it was left at.
+    await act('save');
+    const before = page();
+    win().location.reload();
+    await ready(() => page() !== before && page()?.querySelector('.nav-link'));
+    await nav('extension','inventory');
+    expect(all('.rp-inv-group').length && all('.rp-inv-group').every(card => inside(card, card.parentElement)), 'An item card sticks out of its panel.');
+    await nav('extension','reputation');
+    await click('.rp-audience-menu > summary');
+    expect(onScreen(one('.rp-menu')), 'The "as seen by" list is cut off.');
+    expect(page().documentElement.scrollWidth <= win().innerWidth, 'The open list makes the page slide sideways.');
+    await click('.rp-audience-menu > summary');
+    const word = one('.rp-title-value'), said = word.textContent; word.textContent = 'Appreciated';
+    const fame = linesOf(word); word.textContent = said;
+    expect(fame === 1, 'A title of Fame is split in the middle.');
+    await nav('extension','bonds');
+    expect(all('.b-titles strong').length === 9 && all('.b-titles strong').every(title => linesOf(title) === 1), 'A title of Bonds is split in the middle.');
+    await nav('settings','settings');
+    expect(all('.sys-list .setting-label').every(label => label.getBoundingClientRect().height < 60), 'The names of the systems are squeezed.');
+    // The choices of "Open in the Background" need SillyTavern; their styles do not.
+    const rig = page().createElement('div'); rig.className = 'panel sys-switch'; rig.style.width = (width - 34) + 'px';
+    rig.innerHTML = '<div class="panel-body"><div class="dock-choices"><div class="dock-choice"><label>Size</label><input type="range"><output>140%</output><button class="btn btn-sm btn-ghost">Back to 100%</button></div></div></div>';
+    one('#page-content').append(rig);
+    const back = onScreen(rig.querySelector('button')); rig.remove();
+    expect(back, '"Back to 100%" is off the screen.');
+    await nav('extension','family');
+    const tree = one('.fd-scroll-region'), you = one('.fd-node.is-root');
+    expect(inside(you, tree), 'You are cut off in the Family Tree.');
+    const row = all('.fd-node').filter(node => Math.abs(node.getBoundingClientRect().top - you.getBoundingClientRect().top) < 4).length;
+    const seen = all('.fd-node').filter(node => { const a = node.getBoundingClientRect(), b = tree.getBoundingClientRect(); return node !== you && Math.abs(a.top - you.getBoundingClientRect().top) < 4 && a.left + 14 >= b.left && a.right - 14 <= b.right; }).length;
+    expect(row < 2 || seen, 'Everyone beside you in the Family Tree starts out cut off.');
+    await act('search');
+    const place = one('.search-result .search-category');
+    expect(place.nextElementSibling.getBoundingClientRect().top >= place.getBoundingClientRect().bottom - 1, 'The category runs into the description.');
+    await click('dialog [data-action="close-modal"]');
+    return {family:row, beside:seen};
+  });
+  if (!baseline) await check('The connection map opens on the chosen couple on a phone', async () => {
+    await resize(390, 844);
+    await nav('extension','relationships');
+    await click('[data-action="relationship:example"]');
+    const map = one('.nr-map-scroll'), couple = all('.nr-map-person.is-involved');
+    expect(couple.length === 2, 'No couple is chosen.');
+    const middle = box => (box.left + box.right) / 2, box = map.getBoundingClientRect();
+    expect(couple.every(person => { const at = middle(person.getBoundingClientRect()); return at > box.left + 24 && at < box.right - 24; }), 'One of the couple is off the screen.');
+    const wider = map.scrollWidth > map.clientWidth + 1;
+    expect(getComputedStyle(one('.nr-map-swipe')).display === (wider ? 'inline' : 'none'), 'The word on swiping does not fit the map.');
+    return {wider};
+  });
   await check('Narrow approved artwork stacks above heading', async () => {
     await nav('preset','preset');
     return artwork();

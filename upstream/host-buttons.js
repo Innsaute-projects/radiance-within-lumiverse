@@ -715,7 +715,7 @@ export function attachHostButtons({document, hostWindow, local, readValues = () 
   }
 
   // --------------------------------------------------------- Quick access --
-  let menu = null;
+  let menu = null, menuWidth = 0;
   function openMenu() {
     if (menu) return;
     let values = {};
@@ -772,12 +772,16 @@ export function attachHostButtons({document, hostWindow, local, readValues = () 
       else if (event.key === 'Tab') closeMenu({focus: false});
     });
     body.append(menu);
-    const box = quickButton.getBoundingClientRect(), height = hostWindow.innerHeight || 800;
-    menu.style.left = `${Math.max(4, Math.round(box.left))}px`;
-    menu.style.bottom = `${Math.max(4, Math.round(height - box.top + 6))}px`;
+    menuWidth = hostWindow.innerWidth;
+    placeMenu();
     quickButton.setAttribute('aria-expanded', 'true');
     quickButton.classList.add('is-open');
     menu.querySelector('.radiance-quick-item')?.focus({preventScroll: true});
+  }
+  function placeMenu() {
+    const box = quickButton.getBoundingClientRect(), height = hostWindow.innerHeight || 800;
+    menu.style.left = `${Math.max(4, Math.round(box.left))}px`;
+    menu.style.bottom = `${Math.max(4, Math.round(height - box.top + 6))}px`;
   }
   // Leaves the focus where it is: the World State window has this button too, and hears Escape
   // only while the focus is in it.
@@ -797,7 +801,8 @@ export function attachHostButtons({document, hostWindow, local, readValues = () 
     if (focus) quickButton.focus({preventScroll: true});
   }
   listen(document, 'pointerdown', event => { if (menu && !menu.contains(event.target) && !quickButton.contains(event.target)) closeMenu({focus: false}); }, true);
-  listen(hostWindow, 'resize', () => { closeMenu({focus: false}); if (hud.open) keepOnScreen(); });
+  // A phone's keyboard goes away as the menu opens: only the height changes, and the menu moves with its button.
+  listen(hostWindow, 'resize', () => { if (menu && hostWindow.innerWidth === menuWidth) placeMenu(); else closeMenu({focus: false}); if (hud.open) keepOnScreen(); });
   setDock();
 
   return {

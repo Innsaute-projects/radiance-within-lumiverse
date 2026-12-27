@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.19 (2026-12-27)
+
+Repairs for phone screens. Everything here was found by [Innsaute-glitch](https://github.com/Innsaute-glitch), thank you. On a computer the pages look as before.
+
+- **Bonds** ([pull request 5](https://github.com/stalinjozef346-cmyk/RadianceWithin/pull/5) by Innsaute-glitch): what a tracker measures no longer stands one letter to a line, and "Edit trackers" has room for the names. The nine titles of Standing stand in a list, so no word is split.
+- **World State:** "Back to 100%" is in reach at every size of "Open in the Background". "Changed this reply" leaves out its preview where there is no room for it.
+- **Fame & Infamy:** the "as seen by" list stays on the screen, and long titles such as Appreciated stay whole.
+- **Inventory:** the item cards stay inside their panel. The buttons of an item are larger and stand apart on a touch screen.
+- **NPC Relationships:** two people fit on the connection map side by side. A larger map opens on the chosen couple and says that you can swipe it.
+- **Family Tree:** it opens a little smaller, and so that as many of your relatives as possible are whole beside you.
+- **Quick access** stays open when the phone's keyboard goes away.
+- **Settings:** the systems stand in one column.
+- **Search:** the category has a line of its own, on a computer too.
+
+Checked with 1,264 automated tests, four of them new and one from the pull request, and at 390 and 360 pixels in Chrome on a model of SillyTavern's page. All 18 pages were compared with 0.6.18 at two computer sizes. Not tested on a real phone, nor yet in a running SillyTavern.
+
 ## 0.6.18 (2026-12-27)
 
 Body State now tells you under the reply when your body needs you.
