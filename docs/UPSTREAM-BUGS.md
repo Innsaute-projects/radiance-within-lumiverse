@@ -33,7 +33,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    phone had never switched to the test branch.
 8. **On a phone, Bonds writes what a tracker measures one letter to a line**, and "Edit trackers" cuts off their names (at 360 pixels nothing is left for them). `ui/bonds.css`, `.b-tracker` and
    `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.16. Mended in the port with 0.6.1
-   (`src/workspace/frame.css`); the same fix for the original is ready in `~/radiance-pr/bonds-phone`, text in `~/radiance-pr/bonds-phone-body.md`.
+   (`src/workspace/frame.css`); the same fix for the original is its pull request 5, open.
 
 9. **More that does not fit on a phone.** All pages were opened at 390 and 360 pixels on 27 December, in the port and in the original 0.6.16; each of these was seen in the original. Run.
    - World State: with Open in the Background on and a size other than 100%, "Back to 100%" is off the screen and out of reach (`ui/radiance.css`, `.dock-choice`).
@@ -42,7 +42,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    - Settings, Systems: 76 pixels for a name, five lines each. Words split in two: "Acquaintance" (Bonds), "Appreciated" (Fame).
    - World State, "Changed this reply": the preview has 7 pixels. The map of NPC Relationships and the Family Tree open with people out of sight (a swipe shows them).
    - The buttons of an item are 24 by 24. In the search results no space stands between the category and the description.
-   Issue text, not posted: `~/radiance-pr/phone-review/issue.md`, pictures beside it.
+   Posted as its issue 6, with 5 (Quick access) in it. Text and pictures: `~/radiance-pr/phone-review`.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.
