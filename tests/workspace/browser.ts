@@ -51,8 +51,14 @@ async function visit(side: Side = 'port', size = { width: 1440, height: 900 }, q
     },
     async open(id?: string) { await at.press(id); await frame.locator('.app-shell').waitFor(); if (id && side === 'original') await at.go(id); },
     async go(id: string) {
-      if (await frame.locator(`.nav-link[data-nav="${id}"]`).count() === 0) await frame.locator(`.rail-button[data-nav="${id === 'settings' ? 'settings' : ['preset', 'addons', 'writing'].includes(id) ? 'preset' : 'blocks'}"]`).click();
-      await frame.locator(`.nav-link[data-nav="${id}"]`).click();
+      // On a narrow screen the navigation stands behind a button, and closes with each choice.
+      const choose = async (selector: string) => {
+        const menu = frame.locator('[data-action="mobile-nav"]');
+        if (await menu.isVisible() && await menu.getAttribute('aria-expanded') !== 'true') await menu.click();
+        await frame.locator(selector).click();
+      };
+      if (await frame.locator(`.nav-link[data-nav="${id}"]`).count() === 0) await choose(`.rail-button[data-nav="${id === 'settings' ? 'settings' : ['preset', 'addons', 'writing'].includes(id) ? 'preset' : 'blocks'}"]`);
+      await choose(`.nav-link[data-nav="${id}"]`);
       await frame.locator(`body[data-view="${id}"]`).waitFor({ state: 'attached' });
     },
     status: page.locator('#radiance-within-status'),
