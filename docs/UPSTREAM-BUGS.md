@@ -49,6 +49,7 @@ The fix for 6 and 7 was the port's own, given to the original as pull request 4 
 6. **A preset an extension adds is missing from the Loom list until the page is reloaded**, and the list shows "-- Select Preset --" though the preset is in use:
    every player sees it after their first "Use this preset". `createPreset` in `src/db/preset-operations.ts` announces nothing, unlike an update or a
    deletion. Also for a preset made on another device. Fix ready on 26 December: `~/lumiverse-pr/preset-created` (branch
-   `fix/announce-created-presets`, pushed to the fork; the user opens the pull request), text in `~/lumiverse-pr/preset-created-body.md`. Run.
+   `fix/announce-created-presets`, merged as #599), text in `~/lumiverse-pr/preset-created-body.md`. Run.
 
-Pull requests of 26 December, against `staging`: 2 is #596, 3 is #597, 4 is #598. Item 1 is #590. Item 5 has none yet.
+Pull requests against `staging`, as of 27 December: item 1 (#590), 2 (#596) and 6 (#599) are merged there, not yet in `main`; 3 (#597) and 4 (#598) are
+open, without a review, their test runs waiting for the maintainer's approval. Item 5 has none yet.
