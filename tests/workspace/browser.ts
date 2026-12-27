@@ -23,7 +23,7 @@ const browser = await launch();
 // Two things Playwright's WebKit does on any page, also without the extension. scripts/check.sh shows the lines.
 const webkit = BROWSER === 'webkit';
 if (webkit) console.log(`exception: webkit: pages are compared without their spaces: its innerText leaves out the space where a line wraps before an inline box
-exception: webkit: a download's name has _ for each space: Playwright's Linux build writes it so`);
+exception: webkit: a download's name may have _ for each space: some of Playwright's Linux builds write it so, on any page`);
 const unspaced = (text: string) => webkit ? text.replaceAll(' ', '') : text, saved = (name: string) => webkit ? name.replaceAll(' ', '_') : name;
 const problems: string[] = [];
 let failed = 0;
@@ -432,7 +432,7 @@ await check('the fixed presets can be downloaded', async ({ page, frame, open })
   await open('preset');
   for (const name of ['Radiance Within Holo Alpha 1', 'Radiant Rays V3.4', 'Radiance Within Holo Alpha 1 Experimental']) {
     const [download] = await Promise.all([page.waitForEvent('download'), frame.locator('.s-release-fallback').getByRole('link', { name, exact: true }).click()]);
-    assert.equal(download.suggestedFilename(), saved(`${name}.json`));
+    assert.equal(saved(download.suggestedFilename()), saved(`${name}.json`));
     assert.ok(Buffer.from(await Bun.file(await download.path()).arrayBuffer()).equals(Buffer.from(await Bun.file(join(import.meta.dir, `../../upstream/release/${name}.json`)).arrayBuffer())), 'byte for byte');
   }
 });

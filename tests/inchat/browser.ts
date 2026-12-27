@@ -289,13 +289,36 @@ await check('a wound has its pane of glass, which moves under the newest message
   await row(third).scrollIntoViewIfNeeded();
   await shot('body-notice-3');
   assert.deepEqual([...new Set(pictures)].sort(), [1, 2, 3].flatMap(stage => [`body-pane-${stage} 200`, `body-title-${stage} 200`]).sort());
+  // Scrolled away and back, it goes on as before and does not come in again.
+  await cameIn(page);
+  await page.evaluate((id: string) => { window.rwLab.chatView.unmount(id); }, third);
+  await pause();
+  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.mount(back.chat().at(-1)!); });
+  await pause(300);
+  assert.deepEqual([await moves(third), await cameIn(page)], [['radiance-body-beat'], []]);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.deepEqual(await moves(third), []);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Another version of the reply has a notice of its own.
+  const swipe = async (at: number, line: string) => { await page.evaluate(([at, line]: any) => { const { put, back, story } = window.rwLab, chat = back.chat(), old = chat.at(-1)!; put(chat.length - 1, [{ ...old, swipe_id: at, mes: `She waits.\n\n${story.hidden({ Body_Update: [line] })}` }]); }, [at, line]); await pause(1000); };
+  await swipe(1, 'Thorax: severe | bleeding | a deep cut');
+  assert.deepEqual(await moves(third), ['radiance-body-drop']);
+  await swipe(2, 'Thorax: critical | bleeding | run through');
+  assert.deepEqual(await moves(third), ['radiance-body-beat']);
   // Your own message is the newest too.
   await page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'I fall.')]); });
   await pause(300);
   assert.deepEqual([await noticesIn(page, third), await moves(third)], [['body-notice'], []]);
+  // Deleted, the one before it is; and a reply on its way takes its place with its first words.
+  await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length - 1, []); });
+  await pause(300);
+  assert.deepEqual(await moves(third), ['radiance-body-beat']);
+  await page.evaluate(() => { const { chatView, back, story } = window.rwLab, next = story.reply('Morning.', {}); (window as any).next = next; back.generating(true, 'normal', next.lumiId); chatView.show([...back.chat(), { ...next, mes: '' }]); });
+  await pause(300);
+  assert.deepEqual(await moves(third), ['radiance-body-beat'], 'no words yet');
+  await page.evaluate(() => { window.rwLab.chatView.mount((window as any).next, 'Morn', true); });
+  await pause(300);
+  assert.deepEqual(await moves(third), []);
   await row(third).locator('.radiance-body-notice [data-nav]').click();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['body']);
 });

@@ -1,5 +1,6 @@
 // Everything this extension draws in a chat stands in a shadow root, so its styles never reach Lumiverse and
-// Lumiverse's never reach it. The upstream stylesheets are used as they are, in upstream's order.
+// Lumiverse's never reach it. The upstream stylesheets come in upstream's order and as they are, but for the three patches in
+// scripts/patches.ts and the addresses of their pictures (below).
 import type { SpindleFrontendAssetsAPI } from 'lumiverse-spindle-types';
 import host from '#up/host.css' with { type: 'text' };
 import worldState from '#up/ui/world-state.css' with { type: 'text' };

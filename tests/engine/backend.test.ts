@@ -205,6 +205,10 @@ describe('a story', () => {
     expect(view.core.services.body.turns()).toBeNull();
     await change(view.client, host, values => { values['bodyState.notices'] = true; });
     expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
+    // Looked after, it is not brought up again.
+    await table.play(chat, 'Seven.', `G.${wound('Left arm: severe | bandaged, treated | drained and bound')}`);
+    for (const says of ['Eight.', 'Nine.', 'Ten.', 'Eleven.', 'Twelve.', 'Thirteen.']) await table.play(chat, says, 'H.');
+    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
   });
 
   test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {

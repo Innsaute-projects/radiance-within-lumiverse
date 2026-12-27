@@ -503,6 +503,8 @@ describe('users and pages', () => {
 describe('what only the backend can do', () => {
   test('the pages that show a chat hear of a tracker’s news', async () => {
     const { host, chat, view } = await reported(1);
+    // The digests are worked out beside everything else.
+    await host.settle(100);
     const news = view.page.seen.filter((message: any) => message.type === 'rw:updated');
     expect(news.length).toBeGreaterThan(0);
     expect(news.every((message: any) => message.chatId === chat)).toBe(true);
@@ -518,7 +520,9 @@ describe('what only the backend can do', () => {
     expect(reports()).toBe(0); // the first look only works out the digests, as upstream
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(reports()).toBe(1); // it is there...
-    expect(updates).toBe(1); // ...and the page was told to draw again
+    // ...and the page was told to draw again: once, or once for each of the two messages when the second digest takes longer than
+    // upstream's timer waits (story-runtime-requests.js, receiptFor).
+    expect([1, 2]).toContain(updates);
     frame.dispose(); view.dispose();
   });
 
