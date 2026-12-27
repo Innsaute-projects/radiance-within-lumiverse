@@ -19,7 +19,8 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    button. To see it: select another preset, open World State, press the button in its note, press Escape. The window stays open. Run. The
    port does not do this. **Mended in 0.6.8.**
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
-   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Read. The port has the same code. Still in 0.6.16.
+   goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Run on 27 December
+   in the port, in a real Lumiverse at phone size with the keyboard simulated by a lower window: the menu is gone. Not on a real phone. Still in 0.6.16.
 6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
    a golden button. A `background-color` under the gradient mends it. Run. `host.css` has no hover rule for
@@ -33,6 +34,15 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
 8. **On a phone, Bonds writes what a tracker measures one letter to a line**, and "Edit trackers" cuts off their names (at 360 pixels nothing is left for them). `ui/bonds.css`, `.b-tracker` and
    `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.16. Mended in the port with 0.6.1
    (`src/workspace/frame.css`); the same fix for the original is ready in `~/radiance-pr/bonds-phone`, text in `~/radiance-pr/bonds-phone-body.md`.
+
+9. **More that does not fit on a phone.** All pages were opened at 390 and 360 pixels on 27 December, in the port and in the original 0.6.16; each of these was seen in the original. Run.
+   - World State: with Open in the Background on and a size other than 100%, "Back to 100%" is off the screen and out of reach (`ui/radiance.css`, `.dock-choice`).
+   - Fame & Infamy: the list of audiences runs off the right edge, by 51 pixels at 390, and the page scrolls sideways (`ui/reputation.css`, `.rp-menu`).
+   - Inventory: the cards are 330 pixels wide at least, 20 more than their column at 390, and cut off at 360 (`ui/world-live.css`, `.rp-inv-groups:has(.w-item-tools)`).
+   - Settings, Systems: 76 pixels for a name, five lines each. Words split in two: "Acquaintance" (Bonds), "Appreciated" (Fame).
+   - World State, "Changed this reply": the preview has 7 pixels. The map of NPC Relationships and the Family Tree open with people out of sight.
+   - The buttons of an item are 24 by 24. In the search results no space stands between the category and the description.
+   Issue text, not posted: `~/radiance-pr/phone-review/issue.md`, pictures beside it.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.
