@@ -110,6 +110,7 @@ saved state after the story
  "systems.left": [],
  "bodyState.enabled": true,
  "bodyState.tracking": true,
+ "bodyState.notices": true,
  "bodyState.trackersSet": false,
  "bodyState.absorbed": [],
  "bodyState.tailIndex": -1,

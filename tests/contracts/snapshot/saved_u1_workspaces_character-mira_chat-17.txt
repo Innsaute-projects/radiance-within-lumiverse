@@ -25,6 +25,7 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.bodyState.armor[]: empty
 <json>.value<json>.values.bodyState.before: null
 <json>.value<json>.values.bodyState.enabled: boolean
+<json>.value<json>.values.bodyState.notices: boolean
 <json>.value<json>.values.bodyState.organs[].conditions[]: empty
 <json>.value<json>.values.bodyState.organs[].id: string
 <json>.value<json>.values.bodyState.organs[].note: string

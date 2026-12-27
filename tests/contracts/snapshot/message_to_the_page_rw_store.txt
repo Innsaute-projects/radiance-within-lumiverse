@@ -24,6 +24,7 @@ entries[].value<json>.values.bodyState.absorbed[]: empty
 entries[].value<json>.values.bodyState.armor[]: empty
 entries[].value<json>.values.bodyState.before: null
 entries[].value<json>.values.bodyState.enabled: boolean
+entries[].value<json>.values.bodyState.notices: boolean
 entries[].value<json>.values.bodyState.organs[].conditions[]: empty
 entries[].value<json>.values.bodyState.organs[].id: string
 entries[].value<json>.values.bodyState.organs[].note: string
