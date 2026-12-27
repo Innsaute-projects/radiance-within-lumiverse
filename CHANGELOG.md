@@ -2,7 +2,8 @@
 
 ## 0.6.1
 
-- Fixed: on a phone, the Bonds page wrote what each tracker measures one letter to a line, and "Edit trackers" showed only one letter of each name.
+- Fixed: on a phone, the Bonds page wrote what each tracker measures one letter to a line, and "Edit trackers" cut off their names.
+- One of the port's own tests ("the drawer tab") waits for the text it reads, instead of for a fixed time.
 
 ## 0.6.0
 
