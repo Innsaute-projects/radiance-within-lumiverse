@@ -1,0 +1,360 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,3436] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,3436] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,3572] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,3572] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -87,5 +87,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,3436] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,3572] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -100,5 +100,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,3374] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,3510] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,35,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -145,10 +145,10 @@
+        button.btn.secondary [36,921,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+         svg [52,933,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    section.panel [16,1005,356,1313] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++    section.panel [16,1005,356,1448] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+      header.panel-head [17,1006,354,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div [36,1025,316,101] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        h2 [36,1025,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Trackers · 4
+        p [36,1055,316,71] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px What the story keeps for every character, about you. All of them move by the same rule: what happens between you.
+-     div.panel-body [17,1147,354,1170] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div.panel-body [17,1147,354,1306] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div.b-trackers [36,1166,316,288] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 16px 
+        div.b-tracker [37,1167,314,66] rgb(248, 245, 236) rgb(33, 53, 73) 13px 
+@@ -172,5 +172,5 @@
+         svg [52,1484,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+       p.w-hint [36,1524,316,104] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px Each character starts at numbers of their own. A small moment moves one by 1 or 2, a reply by 5 at most, and about ten replies by 12. Only a turning point, such as a rescue or a betrayal, goes further, by up to 15. The higher a meter is, the harder it rises.
+-      div.b-standing-part [36,1648,316,591] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.b-standing-part [36,1648,316,727] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div.setting-row [36,1667,316,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         div.setting-copy [36,1667,256,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -179,159 +179,159 @@
+         button.switch.on [310,1738,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+          span [331,1742,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       ol.b-titles [36,1849,316,212] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        li [36,1849,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [48,1860,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Nemesis
+-         small [48,1880,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −100
+-        li [144,1849,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [156,1860,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Hateful
+-         small [156,1880,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −99 to −75
+-        li [252,1849,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [264,1860,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Distrusted
+-         small [264,1880,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −74 to −50
+-        li [36,1916,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [48,1927,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Disliked
+-         small [48,1947,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −49 to −25
+-        li [144,1916,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [156,1927,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Stranger
+-         small [156,1947,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −24 to 24
+-        li [252,1916,100,59] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [264,1927,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Familiar
+-         small [264,1947,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 25 to 49
+-        li [36,1983,100,78] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [48,1994,76,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Acquaintance
+-         small [48,2033,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 50 to 74
+-        li [144,1983,100,78] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [156,1994,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trusted
+-         small [156,2014,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 75 to 99
+-        li [252,1983,100,78] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-         strong [264,1994,76,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Devoted
+-         small [264,2014,76,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 100
+-       p.w-hint [36,2073,316,166] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px One reply moves Standing by 3 at most, and about ten replies together raise it by 8 or lower it by 12 at most. A great deed, such as saving their life, adds up to 25. Serious harm costs 20 to 30 at once, and something that cannot be forgiven costs two titles. From 50 up, a rise counts for less. When somebody’s title changes, a notice under that reply says so.
+-      div.s-card-actions [36,2258,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       button.btn [36,2258,121,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit titles
+-        svg [52,2269,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-    section.panel [16,2342,356,954] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,2343,354,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,2362,316,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,2362,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px People · 2
+-       p [36,2392,316,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Everyone you have met, people in the scene first.
+-     div.panel-body [17,2459,354,835] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.b-people [36,2478,316,739] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       article.b-person [36,2478,316,397] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-        header [55,2495,278,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.w-initial [55,2504,34,34] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px M
+-         div [100,2495,163,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          h4 [100,2495,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Mira
+-          span.b-here [100,2522,88,25] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px In the scene
+-         span.w-updated [274,2512,59,19] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px Reply 2
+-          svg [274,2515,13,13] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px 
+-        div.rw-standing.is-unset [55,2562,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.rw-standing-title [55,2562,278,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
+-         span.rw-standing-track [60,2584,268,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span.rw-standing-tick [93,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [126,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [160,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick.is-middle [193,2581,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [227,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [260,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [294,2584,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-        div.b-meters [55,2609,278,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.b-meter [55,2609,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [55,2609,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [55,2612,55,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Affection
+-           strong [149,2609,37,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 1
+-            small [155,2614,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
+-          div.b-track [55,2639,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
+-           span [55,2639,1,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.b-meter [202,2609,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [202,2609,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [202,2612,30,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Trust
+-           strong [293,2609,40,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 2
+-            small [302,2614,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
+-          div.b-track [202,2639,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
+-           span [202,2639,3,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.b-meter.b-plain [55,2655,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [55,2655,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [55,2655,38,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Desire
+-           strong.b-unset [145,2656,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
+-         div.b-meter.b-plain [202,2655,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [202,2655,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [202,2655,46,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Tension
+-           strong.b-unset [292,2656,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
+-        div.b-recent [55,2690,278,120] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span [55,2690,278,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Recent changes
+-         ul [55,2717,278,93] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-          li.b-change.is-up [55,2717,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span.b-at [67,2717,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
+-           div [139,2717,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-            strong [139,2717,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Affection +1
+-            span [139,2739,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you came through the rain
+-          li.b-change.is-up [55,2767,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span.b-at [67,2767,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
+-           div [139,2767,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-            strong [139,2767,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trust +2
+-            span [139,2790,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you kept your word
+-        div.w-actions [55,2824,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         button.btn.small [55,2824,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
+-          svg [66,2832,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         button.btn.small [134,2824,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
+-         button.btn.small.text-danger [231,2824,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
+-       article.b-person [36,2889,316,328] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
+-        header [55,2906,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.w-initial [55,2906,34,34] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px T
+-         div [100,2911,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          h4 [100,2911,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Tomas
+-         span.w-updated [274,2913,59,19] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px Reply 2
+-          svg [274,2917,13,13] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px 
+-        div.rw-standing.is-unset [55,2954,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.rw-standing-title [55,2954,278,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
+-         span.rw-standing-track [60,2977,268,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span.rw-standing-tick [93,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [126,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [160,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick.is-middle [193,2974,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [227,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [260,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-          span.rw-standing-tick [294,2977,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
+-        div.b-meters [55,3002,278,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.b-meter.b-plain [55,3002,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [55,3002,131,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [55,3002,55,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Affection
+-           strong.b-unset [145,3003,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
+-         div.b-meter [202,3002,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [202,3002,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [202,3005,30,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Trust
+-           strong [296,3002,37,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 1
+-            small [302,3007,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
+-          div.b-track [202,3032,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
+-           span [202,3032,1,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.b-meter.b-plain [55,3048,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [55,3048,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [55,3048,38,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Desire
+-           strong.b-unset [145,3049,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
+-         div.b-meter.b-plain [202,3048,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.b-meter-head [202,3048,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span [202,3048,46,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Tension
+-           strong.b-unset [292,3049,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
+-        div.b-recent [55,3082,278,69] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span [55,3082,278,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Recent changes
+-         ul [55,3110,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-          li.b-change.is-up [55,3110,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-           span.b-at [67,3110,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
+-           div [139,3110,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
+-            strong [139,3110,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trust +1
+-            span [139,3132,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you paid for his drink
+-        div.w-actions [55,3166,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         button.btn.small [55,3166,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
+-          svg [66,3175,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         button.btn.small [134,3166,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
+-         button.btn.small.text-danger [231,3166,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
+-      div.s-card-actions [36,3235,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       button.btn.secondary [36,3235,146,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Add a person
+-        svg [52,3247,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    footer.content-footer [16,3331,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,3355,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,3358,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,3355,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,3386,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,3388,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++       ol.b-titles [36,1849,316,348] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        li [36,1849,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,1856,251,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Nemesis
++         small [313,1857,27,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −100
++        li [36,1888,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,1895,219,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Hateful
++         small [281,1896,59,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −99 to −75
++        li [36,1928,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,1935,219,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Distrusted
++         small [281,1936,59,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −74 to −50
++        li [36,1967,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,1974,218,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Disliked
++         small [280,1975,60,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −49 to −25
++        li [36,2006,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,2013,225,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Stranger
++         small [287,2014,53,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px −24 to 24
++        li [36,2045,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,2052,231,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Familiar
++         small [293,2053,47,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 25 to 49
++        li [36,2084,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,2091,231,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Acquaintance
++         small [293,2092,47,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 50 to 74
++        li [36,2124,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,2131,232,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trusted
++         small [294,2132,47,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 75 to 99
++        li [36,2163,316,34] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++         strong [50,2170,258,19] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Devoted
++         small [320,2171,20,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px 100
++       p.w-hint [36,2209,316,166] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px One reply moves Standing by 3 at most, and about ten replies together raise it by 8 or lower it by 12 at most. A great deed, such as saving their life, adds up to 25. Serious harm costs 20 to 30 at once, and something that cannot be forgiven costs two titles. From 50 up, a rise counts for less. When somebody’s title changes, a notice under that reply says so.
++      div.s-card-actions [36,2393,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.btn [36,2393,121,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit titles
++        svg [52,2405,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++    section.panel [16,2478,356,954] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,2479,354,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,2498,316,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,2498,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px People · 2
++       p [36,2528,316,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Everyone you have met, people in the scene first.
++     div.panel-body [17,2595,354,835] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.b-people [36,2614,316,739] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       article.b-person [36,2614,316,397] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++        header [55,2631,278,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.w-initial [55,2640,34,34] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px M
++         div [100,2631,163,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          h4 [100,2631,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Mira
++          span.b-here [100,2658,88,25] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px In the scene
++         span.w-updated [274,2648,59,19] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px Reply 2
++          svg [274,2651,13,13] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px 
++        div.rw-standing.is-unset [55,2697,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.rw-standing-title [55,2697,278,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
++         span.rw-standing-track [60,2720,268,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span.rw-standing-tick [93,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [126,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [160,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick.is-middle [193,2717,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [227,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [260,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [294,2720,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++        div.b-meters [55,2745,278,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.b-meter [55,2745,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [55,2745,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [55,2748,55,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Affection
++           strong [149,2745,37,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 1
++            small [155,2750,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
++          div.b-track [55,2775,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
++           span [55,2775,1,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.b-meter [202,2745,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [202,2745,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [202,2748,30,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Trust
++           strong [293,2745,40,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 2
++            small [302,2750,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
++          div.b-track [202,2775,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
++           span [202,2775,3,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.b-meter.b-plain [55,2791,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [55,2791,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [55,2791,38,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Desire
++           strong.b-unset [145,2792,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
++         div.b-meter.b-plain [202,2791,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [202,2791,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [202,2791,46,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Tension
++           strong.b-unset [292,2792,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
++        div.b-recent [55,2826,278,120] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span [55,2826,278,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Recent changes
++         ul [55,2853,278,93] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++          li.b-change.is-up [55,2853,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span.b-at [67,2853,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
++           div [139,2853,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++            strong [139,2853,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Affection +1
++            span [139,2875,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you came through the rain
++          li.b-change.is-up [55,2903,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span.b-at [67,2903,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
++           div [139,2903,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++            strong [139,2903,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trust +2
++            span [139,2925,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you kept your word
++        div.w-actions [55,2959,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         button.btn.small [55,2959,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
++          svg [66,2968,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++         button.btn.small [134,2959,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
++         button.btn.small.text-danger [231,2959,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
++       article.b-person [36,3025,316,328] rgb(248, 245, 236) rgb(33, 53, 73) 16px 
++        header [55,3042,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.w-initial [55,3042,34,34] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px T
++         div [100,3047,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          h4 [100,3047,163,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Tomas
++         span.w-updated [274,3049,59,19] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px Reply 2
++          svg [274,3052,13,13] rgb(163, 218, 197) rgba(0, 0, 0, 0) 12px 
++        div.rw-standing.is-unset [55,3090,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.rw-standing-title [55,3090,278,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
++         span.rw-standing-track [60,3112,268,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span.rw-standing-tick [93,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [126,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [160,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick.is-middle [193,3109,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [227,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [260,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++          span.rw-standing-tick [294,3112,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 16px 
++        div.b-meters [55,3137,278,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.b-meter.b-plain [55,3137,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [55,3137,131,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [55,3137,55,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Affection
++           strong.b-unset [145,3138,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
++         div.b-meter [202,3137,131,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [202,3137,131,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [202,3140,30,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Trust
++           strong [296,3137,37,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 1
++            small [302,3142,31,16] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px / 100
++          div.b-track [202,3167,131,6] rgb(248, 245, 236) rgb(48, 70, 92) 16px 
++           span [202,3167,1,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.b-meter.b-plain [55,3183,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [55,3183,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [55,3183,38,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Desire
++           strong.b-unset [145,3184,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
++         div.b-meter.b-plain [202,3183,131,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.b-meter-head [202,3183,131,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span [202,3183,46,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Tension
++           strong.b-unset [292,3184,41,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Not set
++        div.b-recent [55,3218,278,69] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span [55,3218,278,19] rgb(151, 171, 193) rgba(0, 0, 0, 0) 12px Recent changes
++         ul [55,3245,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++          li.b-change.is-up [55,3245,278,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++           span.b-at [67,3245,62,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px Reply 2
++           div [139,3245,194,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px 
++            strong [139,3245,194,20] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Trust +1
++            span [139,3267,194,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px you paid for his drink
++        div.w-actions [55,3302,278,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         button.btn.small [55,3302,73,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Edit
++          svg [66,3310,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++         button.btn.small [134,3302,91,34] rgb(248, 245, 236) rgb(33, 53, 73) 14px Join with…
++         button.btn.small.text-danger [231,3302,75,34] rgb(239, 188, 173) rgba(0, 0, 0, 0) 14px Remove
++      div.s-card-actions [36,3371,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.btn.secondary [36,3371,146,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Add a person
++        svg [52,3383,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++    footer.content-footer [16,3466,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,3490,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,3494,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,3490,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,3522,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,3524,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

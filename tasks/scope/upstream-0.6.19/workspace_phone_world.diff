@@ -1,0 +1,9 @@
+--- baseline
++++ now
+@@ -139,6 +139,4 @@
+         span.rp-drawer-title [82,536,128,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Changed this reply
+         span.rp-drawer-count.is-accent [220,535,73,23] rgb(239, 204, 133) rgba(231, 191, 104, 0.125) 12px 5 changes
+-        span.rp-drawer-preview [303,537,7,21] rgb(159, 179, 194) rgba(0, 0, 0, 0) 13px Location · Time · left · 2 more
+-         bdi [404,538,39,17] rgb(159, 179, 194) rgba(0, 0, 0, 0) 13px Tomas
+         svg [320,540,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+        div.rp-drawer-body [42,569,306,292] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 

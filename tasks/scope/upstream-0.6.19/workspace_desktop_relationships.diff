@@ -1,0 +1,15 @@
+--- baseline
++++ now
+@@ -165,9 +165,10 @@
+           h3 [360,738,470,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Connection map
+            svg [360,741,18,18] rgb(216, 195, 146) rgba(0, 0, 0, 0) 16px 
+-          p [360,766,470,49] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Choose a couple to follow their story. Point at a person to light up who they are linked to; arrow keys move between people.
++          p [360,766,470,49] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Choose a couple to follow their story.
++           span.nr-map-how [360,769,454,43] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Point at a person to light up who they are linked to; arrow keys move between people.
+          div.nr-map-tools [845,738,71,26] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+           span [845,738,71,26] rgb(174, 195, 210) rgba(201, 222, 236, 0.04) 14px 2 people
+         div.nr-map-scroll [339,833,598,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         div.nr-map-canvas.is-circle [339,833,598,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         div.nr-map-canvas.is-circle.is-pair [339,833,598,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+           svg [339,833,598,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+           button.nr-map-person.is-involved [418,895,142,96] rgb(223, 232, 236) rgb(23, 48, 68) 14px 

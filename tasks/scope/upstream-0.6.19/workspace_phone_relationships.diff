@@ -1,0 +1,239 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,2679] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,2679] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,2691] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,2691] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -87,5 +87,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,2679] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,2691] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -100,5 +100,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,2617] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,2629] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,101,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -122,5 +122,5 @@
+        button.switch.on [305,294,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+         span [326,298,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    section.nr-workspace [16,372,356,2167] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++    section.nr-workspace [16,372,356,2179] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+      header.nr-workspace-header [16,372,356,249] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+       div [16,374,356,164] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+@@ -152,105 +152,106 @@
+       div.nr-view-meta [16,865,356,35] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+        span [16,865,52,22] rgb(158, 183, 201) rgba(0, 0, 0, 0) 14px 1 couple
+-     div.nr-workbench [16,926,356,1203] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-      div [16,926,356,542] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-       section.nr-map-panel [16,926,356,448] rgb(232, 237, 240) rgb(15, 39, 59) 16px 
+-        header [17,927,354,161] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         div [34,944,234,126] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-          h3 [34,944,234,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Connection map
++     div.nr-workbench [16,926,356,1215] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++      div [16,926,356,554] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++       section.nr-map-panel [16,926,356,460] rgb(232, 237, 240) rgb(15, 39, 59) 16px 
++        header [17,927,354,173] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         div [34,944,320,102] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++          h3 [34,944,320,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Connection map
+            svg [34,947,18,18] rgb(216, 195, 146) rgba(0, 0, 0, 0) 16px 
+-          p [34,972,234,98] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Choose a couple to follow their story. Point at a person to light up who they are linked to; arrow keys move between people.
+-         div.nr-map-tools [283,944,71,26] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-          span [283,944,71,26] rgb(174, 195, 210) rgba(201, 222, 236, 0.04) 14px 2 people
+-        div.nr-map-scroll [17,1088,354,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         div.nr-map-canvas.is-circle [17,1088,580,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-          svg [17,1088,580,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-          button.nr-map-person.is-involved [91,1150,142,96] rgb(223, 232, 236) rgb(23, 48, 68) 14px 
+-           span.nr-avatar [144,1164,37,39] rgb(235, 217, 180) rgba(0, 0, 0, 0) 14px M
+-           strong [146,1209,32,23] rgb(223, 232, 236) rgba(0, 0, 0, 0) 15px Mira
+-           span [162,1231,0,0] rgb(169, 194, 211) rgba(0, 0, 0, 0) 14px 
+-          button.nr-map-person.is-involved [381,1150,142,96] rgb(223, 232, 236) rgb(23, 48, 68) 14px 
+-           span.nr-avatar [434,1164,37,39] rgb(235, 217, 180) rgba(0, 0, 0, 0) 14px T
+-           strong [429,1209,47,23] rgb(223, 232, 236) rgba(0, 0, 0, 0) 15px Tomas
+-           span [452,1231,0,0] rgb(169, 194, 211) rgba(0, 0, 0, 0) 14px 
+-          button.nr-map-bond.is-center.is-selected [248,1184,119,29] rgb(235, 215, 174) rgb(24, 48, 68) 14px 
+-           svg [259,1191,13,13] rgb(226, 197, 138) rgba(0, 0, 0, 0) 14px 
+-           span [278,1189,78,19] rgb(235, 215, 174) rgba(0, 0, 0, 0) 13px Love interest
+-        div.nr-map-legend [17,1298,354,75] rgb(232, 237, 240) rgba(8, 28, 43, 0.25) 16px 
+-         span [32,1311,97,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Connection
+-          i [32,1321,16,1] rgb(150, 176, 195) rgb(138, 170, 187) 14px 
+-         span [142,1311,161,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Strained or in conflict
+-          i.is-conflict [142,1321,16,1] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px 
+-         span [32,1340,143,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Recurring cast only
+-          svg [32,1344,13,13] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px 
+-       section.nr-connection-list [16,1389,356,79] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        button.nr-connection-row.is-selected [16,1389,356,79] rgb(220, 230, 237) rgb(23, 47, 67) 14px 
+-         span.nr-pair-avatars [30,1407,57,43] rgb(220, 230, 237) rgba(0, 0, 0, 0) 14px 
+-          span.nr-avatar [30,1411,30,34] rgb(235, 217, 180) rgb(41, 66, 82) 14px M
+-          span.nr-avatar [52,1416,30,34] rgb(235, 217, 180) rgb(46, 60, 73) 14px T
+-         span.nr-connection-copy [100,1403,228,51] rgb(220, 230, 237) rgba(0, 0, 0, 0) 14px 
+-          strong [100,1403,228,24] rgb(220, 230, 237) rgba(0, 0, 0, 0) 16px Mira & Tomas
+-          span [100,1430,228,24] rgb(173, 196, 213) rgba(0, 0, 0, 0) 14px Love interest Warm
+-           span [187,1432,11,18] rgb(130, 159, 179) rgba(0, 0, 0, 0) 14px ·
+-         svg [341,1420,17,17] rgb(158, 183, 199) rgba(0, 0, 0, 0) 14px 
+-      aside.nr-detail [16,1488,356,642] rgb(232, 237, 240) rgb(20, 43, 63) 16px 
+-       header [36,1509,316,22] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        span.nr-eyebrow [36,1509,146,22] rgb(216, 193, 149) rgba(0, 0, 0, 0) 14px How they stand today
+-        span.nr-origin [238,1509,114,22] rgb(158, 184, 202) rgba(0, 0, 0, 0) 14px From the story
+-         svg [238,1513,13,13] rgb(158, 184, 202) rgba(0, 0, 0, 0) 14px 
+-       div.nr-detail-pair [36,1552,316,112] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        div [36,1555,130,91] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         span.nr-avatar.is-large [74,1555,54,58] rgb(235, 217, 180) rgba(0, 0, 0, 0) 19.2px M
+-         strong [84,1622,34,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Mira
+-        span [185,1574,19,27] rgb(185, 189, 171) rgba(0, 0, 0, 0) 16px 
+-         svg [185,1580,19,19] rgb(185, 189, 171) rgba(0, 0, 0, 0) 16px 
+-        div [223,1555,130,91] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         span.nr-avatar.is-large [260,1555,54,58] rgb(235, 217, 180) rgba(0, 0, 0, 0) 19.2px T
+-         strong [262,1622,50,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Tomas
+-       div.nr-current-badges [36,1664,316,30] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        span.nr-bond [97,1664,127,30] rgb(228, 205, 163) rgba(211, 188, 140, 0.043) 14px Love interest
+-         svg [107,1672,14,14] rgb(228, 205, 163) rgba(0, 0, 0, 0) 14px 
+-        span.nr-tone.is-warm [233,1664,58,30] rgb(183, 211, 194) rgba(155, 200, 174, 0.035) 14px Warm
+-       p.nr-current-summary [36,1713,316,30] rgb(192, 208, 220) rgba(0, 0, 0, 0) 16px He saves her the seat by the fire.
+-       p.nr-belief.is-same [36,1762,316,44] rgb(169, 194, 209) rgba(11, 34, 55, 0.25) 14px Your character’s view matches this.
+-        svg [50,1777,14,14] rgb(169, 194, 209) rgba(0, 0, 0, 0) 14px 
+-       div.nr-find-out [36,1826,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        button.nr-text-button [36,1826,275,24] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px Your character does not know after all
+-         svg [36,1830,15,15] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px 
+-       dl.nr-current-meta [36,1868,316,145] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        div [36,1886,316,49] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         dt [36,1886,316,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Since
+-         dd [36,1910,316,25] rgb(201, 214, 223) rgba(0, 0, 0, 0) 14px 3 October 1204 · 23:40
+-        div [36,1946,316,49] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         dt [36,1946,316,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Source
+-         dd [36,1970,316,25] rgb(201, 214, 223) rgba(0, 0, 0, 0) 14px Reply 4
+-       div.nr-detail-footer [36,2013,316,74] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        button.btn.btn-sm [36,2032,158,36] rgb(232, 237, 240) rgb(33, 53, 73) 14px Record a change
+-         svg [47,2041,17,17] rgb(232, 237, 240) rgba(0, 0, 0, 0) 14px 
+-       div.nr-detail-remove [36,2086,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        button.nr-text-button [36,2086,73,24] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px Correct
+-         svg [36,2091,15,15] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px 
+-        button.nr-text-button.nr-danger [277,2086,75,24] rgb(217, 170, 165) rgba(0, 0, 0, 0) 14px Remove
+-         svg [277,2091,15,15] rgb(217, 170, 165) rgba(0, 0, 0, 0) 14px 
+-     section.panel.nr-story-card [16,2157,356,382] rgb(232, 237, 240) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,2158,354,63] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-       div [36,2177,108,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        h2 [36,2177,108,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 17px Story tracking
+-      div.panel-body [17,2221,354,317] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row [36,2240,316,162] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2240,256,144] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2240,256,24] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story keep them
+-         p [36,2269,256,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px In the background, people who keep coming back meet someone, fall in love, date, marry, quarrel and break up, step by step as story time passes. You see every change here.
+-        button.switch.on [310,2300,42,25] rgb(232, 237, 240) rgb(226, 199, 149) 14px 
+-         span [331,2304,17,17] rgb(232, 237, 240) rgb(68, 54, 33) 14px 
+-       p.nr-status [36,2416,316,43] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        svg [36,2419,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        span [57,2416,295,43] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive these love lives and move them on: the last change was in reply 4.
+-       div.s-card-actions [36,2477,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
+-        button.btn.secondary [36,2477,220,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+-         svg [52,2490,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    footer.content-footer [16,2574,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,2598,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,2602,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,2598,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,2630,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,2632,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++          p [34,972,320,74] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Choose a couple to follow their story.
++           span.nr-map-how [34,975,305,67] rgb(170, 194, 213) rgba(0, 0, 0, 0) 14px Point at a person to light up who they are linked to; arrow keys move between people.
++         div.nr-map-tools [34,1055,71,26] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++          span [34,1055,71,26] rgb(174, 195, 210) rgba(201, 222, 236, 0.04) 14px 2 people
++        div.nr-map-scroll [17,1100,354,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         div.nr-map-canvas.is-circle.is-pair [17,1100,354,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++          svg [17,1100,354,210] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++          button.nr-map-person.is-involved [25,1162,105,96] rgb(223, 232, 236) rgb(23, 48, 68) 14px 
++           span.nr-avatar [59,1176,37,39] rgb(235, 217, 180) rgba(0, 0, 0, 0) 14px M
++           strong [62,1221,32,23] rgb(223, 232, 236) rgba(0, 0, 0, 0) 15px Mira
++           span [77,1243,0,0] rgb(169, 194, 211) rgba(0, 0, 0, 0) 14px 
++          button.nr-map-person.is-involved [258,1162,105,96] rgb(223, 232, 236) rgb(23, 48, 68) 14px 
++           span.nr-avatar [292,1176,37,39] rgb(235, 217, 180) rgba(0, 0, 0, 0) 14px T
++           strong [287,1221,47,23] rgb(223, 232, 236) rgba(0, 0, 0, 0) 15px Tomas
++           span [311,1243,0,0] rgb(169, 194, 211) rgba(0, 0, 0, 0) 14px 
++          button.nr-map-bond.is-center.is-selected [138,1196,113,27] rgb(235, 215, 174) rgb(24, 48, 68) 12px 
++           svg [149,1203,13,13] rgb(226, 197, 138) rgba(0, 0, 0, 0) 12px 
++           span [168,1201,72,17] rgb(235, 215, 174) rgba(0, 0, 0, 0) 12px Love interest
++        div.nr-map-legend [17,1310,354,75] rgb(232, 237, 240) rgba(8, 28, 43, 0.25) 16px 
++         span [32,1323,97,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Connection
++          i [32,1333,16,1] rgb(150, 176, 195) rgb(138, 170, 187) 14px 
++         span [142,1323,161,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Strained or in conflict
++          i.is-conflict [142,1333,16,1] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px 
++         span [32,1352,143,21] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px Recurring cast only
++          svg [32,1356,13,13] rgb(150, 176, 195) rgba(0, 0, 0, 0) 14px 
++       section.nr-connection-list [16,1401,356,79] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        button.nr-connection-row.is-selected [16,1401,356,79] rgb(220, 230, 237) rgb(23, 47, 67) 14px 
++         span.nr-pair-avatars [30,1419,57,43] rgb(220, 230, 237) rgba(0, 0, 0, 0) 14px 
++          span.nr-avatar [30,1423,30,34] rgb(235, 217, 180) rgb(41, 66, 82) 14px M
++          span.nr-avatar [52,1428,30,34] rgb(235, 217, 180) rgb(46, 60, 73) 14px T
++         span.nr-connection-copy [100,1415,228,51] rgb(220, 230, 237) rgba(0, 0, 0, 0) 14px 
++          strong [100,1415,228,24] rgb(220, 230, 237) rgba(0, 0, 0, 0) 16px Mira & Tomas
++          span [100,1442,228,24] rgb(173, 196, 213) rgba(0, 0, 0, 0) 14px Love interest Warm
++           span [187,1444,11,18] rgb(130, 159, 179) rgba(0, 0, 0, 0) 14px ·
++         svg [341,1432,17,17] rgb(158, 183, 199) rgba(0, 0, 0, 0) 14px 
++      aside.nr-detail [16,1500,356,642] rgb(232, 237, 240) rgb(20, 43, 63) 16px 
++       header [36,1521,316,22] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        span.nr-eyebrow [36,1521,146,22] rgb(216, 193, 149) rgba(0, 0, 0, 0) 14px How they stand today
++        span.nr-origin [238,1521,114,22] rgb(158, 184, 202) rgba(0, 0, 0, 0) 14px From the story
++         svg [238,1525,13,13] rgb(158, 184, 202) rgba(0, 0, 0, 0) 14px 
++       div.nr-detail-pair [36,1564,316,112] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        div [36,1567,130,91] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         span.nr-avatar.is-large [74,1567,54,58] rgb(235, 217, 180) rgba(0, 0, 0, 0) 19.2px M
++         strong [84,1634,34,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Mira
++        span [185,1586,19,27] rgb(185, 189, 171) rgba(0, 0, 0, 0) 16px 
++         svg [185,1591,19,19] rgb(185, 189, 171) rgba(0, 0, 0, 0) 16px 
++        div [223,1567,130,91] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         span.nr-avatar.is-large [260,1567,54,58] rgb(235, 217, 180) rgba(0, 0, 0, 0) 19.2px T
++         strong [262,1634,50,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px Tomas
++       div.nr-current-badges [36,1676,316,30] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        span.nr-bond [97,1676,127,30] rgb(228, 205, 163) rgba(211, 188, 140, 0.043) 14px Love interest
++         svg [107,1684,14,14] rgb(228, 205, 163) rgba(0, 0, 0, 0) 14px 
++        span.nr-tone.is-warm [233,1676,58,30] rgb(183, 211, 194) rgba(155, 200, 174, 0.035) 14px Warm
++       p.nr-current-summary [36,1724,316,30] rgb(192, 208, 220) rgba(0, 0, 0, 0) 16px He saves her the seat by the fire.
++       p.nr-belief.is-same [36,1774,316,44] rgb(169, 194, 209) rgba(11, 34, 55, 0.25) 14px Your character’s view matches this.
++        svg [50,1789,14,14] rgb(169, 194, 209) rgba(0, 0, 0, 0) 14px 
++       div.nr-find-out [36,1838,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        button.nr-text-button [36,1838,275,24] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px Your character does not know after all
++         svg [36,1842,15,15] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px 
++       dl.nr-current-meta [36,1880,316,145] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        div [36,1898,316,49] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         dt [36,1898,316,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Since
++         dd [36,1922,316,25] rgb(201, 214, 223) rgba(0, 0, 0, 0) 14px 3 October 1204 · 23:40
++        div [36,1958,316,49] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         dt [36,1958,316,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Source
++         dd [36,1982,316,25] rgb(201, 214, 223) rgba(0, 0, 0, 0) 14px Reply 4
++       div.nr-detail-footer [36,2025,316,74] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        button.btn.btn-sm [36,2044,158,36] rgb(232, 237, 240) rgb(33, 53, 73) 14px Record a change
++         svg [47,2053,17,17] rgb(232, 237, 240) rgba(0, 0, 0, 0) 14px 
++       div.nr-detail-remove [36,2098,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        button.nr-text-button [36,2098,73,24] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px Correct
++         svg [36,2103,15,15] rgb(226, 199, 149) rgba(0, 0, 0, 0) 14px 
++        button.nr-text-button.nr-danger [277,2098,75,24] rgb(217, 170, 165) rgba(0, 0, 0, 0) 14px Remove
++         svg [277,2103,15,15] rgb(217, 170, 165) rgba(0, 0, 0, 0) 14px 
++     section.panel.nr-story-card [16,2169,356,382] rgb(232, 237, 240) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,2170,354,63] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++       div [36,2189,108,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        h2 [36,2189,108,24] rgb(232, 237, 240) rgba(0, 0, 0, 0) 17px Story tracking
++      div.panel-body [17,2233,354,317] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++       div.setting-row [36,2252,316,162] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2252,256,144] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2252,256,24] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story keep them
++         p [36,2281,256,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px In the background, people who keep coming back meet someone, fall in love, date, marry, quarrel and break up, step by step as story time passes. You see every change here.
++        button.switch.on [310,2312,42,25] rgb(232, 237, 240) rgb(226, 199, 149) 14px 
++         span [331,2316,17,17] rgb(232, 237, 240) rgb(68, 54, 33) 14px 
++       p.nr-status [36,2428,316,43] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++        svg [36,2431,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++        span [57,2428,295,43] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive these love lives and move them on: the last change was in reply 4.
++       div.s-card-actions [36,2489,316,42] rgb(232, 237, 240) rgba(0, 0, 0, 0) 16px 
++        button.btn.secondary [36,2489,220,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
++         svg [52,2502,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++    footer.content-footer [16,2586,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,2610,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,2614,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,2610,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,2642,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,2644,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

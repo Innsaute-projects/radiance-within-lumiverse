@@ -1,0 +1,9 @@
+--- baseline
++++ now
+@@ -196,5 +196,5 @@
+          span [74,1340,283,21] rgb(164, 187, 206) rgba(0, 0, 0, 0) 14px Reward
+          strong [74,1364,283,25] rgb(234, 212, 167) rgba(0, 0, 0, 0) 16px 20 silver
+-        span.qt-reward-state [74,1398,326,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Not received
++        span.qt-reward-state [74,1398,283,21] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px Not received
+          svg [74,1402,13,13] rgb(159, 184, 202) rgba(0, 0, 0, 0) 14px 
+        footer.qt-card-actions [31,1437,326,81] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 

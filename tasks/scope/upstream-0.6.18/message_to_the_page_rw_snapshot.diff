@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -36,4 +36,5 @@
+ snapshot.fresh<json>.values.bodyState.before: null
+ snapshot.fresh<json>.values.bodyState.enabled: boolean
++snapshot.fresh<json>.values.bodyState.notices: boolean
+ snapshot.fresh<json>.values.bodyState.organs[].conditions[]: empty
+ snapshot.fresh<json>.values.bodyState.organs[].id: string

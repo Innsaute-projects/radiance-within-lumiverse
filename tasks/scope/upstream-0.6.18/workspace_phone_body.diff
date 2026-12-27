@@ -1,0 +1,97 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,2725] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,2725] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,2844] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,2844] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -87,5 +87,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,2725] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,2844] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -100,5 +100,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,2663] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,2782] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,61,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -122,5 +122,5 @@
+        button.switch.on [305,280,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+         span [326,284,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    div.bs-workspace [16,346,356,2239] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.bs-workspace [16,346,356,2359] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.bs-live [16,346,356,1923] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div.bs-live-col.is-gear [16,346,356,245] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -200,12 +200,14 @@
+          li [256,1489,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Infection
+           svg [256,1491,15,15] rgb(224, 180, 143) rgba(0, 0, 0, 0) 12.48px 
+-         li.is-care [31,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Bandaged
+-          svg [31,1519,15,15] rgb(169, 217, 195) rgba(0, 0, 0, 0) 12.48px 
+-         li.is-care [144,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Healing
++         li [31,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Poisoned
++          svg [31,1519,15,15] rgb(224, 180, 143) rgba(0, 0, 0, 0) 12.48px 
++         li.is-care [144,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Bandaged
+           svg [144,1519,15,15] rgb(169, 217, 195) rgba(0, 0, 0, 0) 12.48px 
+-         li [256,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Burn
+-          svg [256,1519,15,15] rgb(224, 180, 143) rgba(0, 0, 0, 0) 12.48px 
+-         li.is-care [31,1545,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Treated
+-          svg [31,1547,15,15] rgb(169, 217, 195) rgba(0, 0, 0, 0) 12.48px 
++         li.is-care [256,1517,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Healing
++          svg [256,1519,15,15] rgb(169, 217, 195) rgba(0, 0, 0, 0) 12.48px 
++         li [31,1545,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Burn
++          svg [31,1547,15,15] rgb(224, 180, 143) rgba(0, 0, 0, 0) 12.48px 
++         li.is-care [144,1545,101,20] rgb(197, 208, 215) rgba(0, 0, 0, 0) 12.48px Treated
++          svg [144,1547,15,15] rgb(169, 217, 195) rgba(0, 0, 0, 0) 12.48px 
+       div.bs-live-col.is-side [16,1594,356,675] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        section.bs-live-card.bs-live-rings [16,1594,356,217] rgb(248, 245, 236) rgb(12, 26, 38) 16px 
+@@ -301,9 +303,9 @@
+                span [83,2205,48,18] rgb(241, 163, 168) rgba(0, 0, 0, 0) 12px Bleeding
+              span.bs-history-note [56,2228,290,19] rgb(185, 201, 214) rgba(0, 0, 0, 0) 12.48px a deep cut
+-     section.panel.bs-tracking [16,2292,356,268] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     section.panel.bs-tracking [16,2292,356,388] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+       header.panel-head [17,2293,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div [36,2312,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         h2 [36,2312,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story tracking
+-      div.panel-body [17,2356,354,203] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.panel-body [17,2356,354,323] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div.setting-row [36,2375,316,74] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         div.setting-copy [36,2375,256,74] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -312,14 +314,20 @@
+         button.switch.on [310,2399,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+          span [331,2403,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       p.bs-preview-note [36,2459,316,23] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px 
+-        svg [36,2463,15,15] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px 
+-        span [59,2459,286,23] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px The story last changed your body in message 4.
+-       div.s-card-actions [36,2500,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        button.btn.secondary [36,2500,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+-         svg [52,2512,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    footer.content-footer [16,2619,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,2643,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,2647,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,2643,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,2675,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,2677,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++       div.setting-row [36,2449,316,120] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2449,256,120] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2449,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Body State notices
++         p [36,2476,256,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A reply that wounds you shows a panel under it, more broken the graver the wound is. A serious wound comes up again until it is treated.
++        button.switch.on [310,2496,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [331,2500,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       p.bs-preview-note [36,2578,316,23] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px 
++        svg [36,2582,15,15] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px 
++        span [59,2578,286,23] rgb(145, 168, 186) rgba(0, 0, 0, 0) 13px The story last changed your body in message 4.
++       div.s-card-actions [36,2620,316,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        button.btn.secondary [36,2620,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
++         svg [52,2632,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++    footer.content-footer [16,2739,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,2763,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,2767,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,2763,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,2795,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,2797,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

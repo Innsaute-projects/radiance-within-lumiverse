@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -27,4 +27,5 @@
+ value<json>.values.bodyState.before: null
+ value<json>.values.bodyState.enabled: boolean
++value<json>.values.bodyState.notices: boolean
+ value<json>.values.bodyState.organs[].conditions[]: empty
+ value<json>.values.bodyState.organs[].id: string

@@ -1,0 +1,59 @@
+# upstream-0.6.18: 1a7f780 against 4732588 (4732588)
+# source  package.json                                 |   2 +-
+# source  scripts/build.ts                             |   9 ++++--
+# source  scripts/patches.ts                           |  13 +++++---
+# source  spindle.json                                 |   2 +-
+# source  src/frontend/inchat/character-bar.ts         |  26 +++++++++-------
+# source  src/frontend/inchat/styles.ts                |  14 ++++++---
+# source  src/shared/pictures.ts                       |   5 +++
+# source  upstream/CHANGELOG.md                        |  17 +++++++++++
+# source  upstream/NOTICE.md                           |   1 +
+# source  upstream/dev/docs/body-state.md              |  17 ++++++++++-
+# source  upstream/dev/host-tests/body-notice.test.mjs | 104 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/host-tests/body-page.test.mjs   |   4 ++-
+# source  upstream/dev/tests/blocks.test.mjs           |   2 +-
+# source  upstream/dev/tests/body-notice.test.mjs      |  99 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/host-character-state.css            |  32 +++++++++++++++++++-
+# source  upstream/host-character-state.js             |  19 ++++++------
+# source  upstream/index.js                            |   2 +-
+# source  upstream/manifest.json                       |   2 +-
+# source  upstream/native-body.js                      |  14 ++++++++-
+# source  upstream/native-scene.js                     |   4 +--
+# source  upstream/preferences.js                      |   2 +-
+# source  upstream/ui/assets/body-pane-1.webp          | Bin 0 -> 19784 bytes
+# source  upstream/ui/assets/body-pane-2.webp          | Bin 0 -> 62196 bytes
+# source  upstream/ui/assets/body-pane-3.webp          | Bin 0 -> 58708 bytes
+# source  upstream/ui/assets/body-title-1.webp         | Bin 0 -> 10308 bytes
+# source  upstream/ui/assets/body-title-2.webp         | Bin 0 -> 24878 bytes
+# source  upstream/ui/assets/body-title-3.webp         | Bin 0 -> 23684 bytes
+# source  upstream/ui/body-alerts.js                   | 111 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/body-diagram.js                  |   3 +-
+# source  upstream/ui/body-notice.js                   |  14 +++++++++
+# source  upstream/ui/body-state-model.js              |   2 ++
+# source  upstream/ui/body-state.css                   |   2 +-
+# source  upstream/ui/body-state.js                    |   6 ++--
+# source  upstream/ui/body-tracking.js                 | 111 ++++++++++++++++++++++++++++++++++++-------------------------------
+# source  upstream/ui/main.js                          |   2 +-
+World_State_window_desktop_tab_5_Body_State_2: 9 lines came, 7 went   tasks/scope/upstream-0.6.18/World_State_window_desktop_tab_5_Body_State_2.diff
+World_State_window_phone_tab_5_Body_State_2: 9 lines came, 7 went   tasks/scope/upstream-0.6.18/World_State_window_phone_tab_5_Body_State_2.diff
+chat_desktop_Character_State: 225 lines came, 220 went   tasks/scope/upstream-0.6.18/chat_desktop_Character_State.diff
+chat_desktop_page: 108 lines came, 103 went   tasks/scope/upstream-0.6.18/chat_desktop_page.diff
+chat_phone_Character_State: 190 lines came, 185 went   tasks/scope/upstream-0.6.18/chat_phone_Character_State.diff
+chat_phone_page: 108 lines came, 103 went   tasks/scope/upstream-0.6.18/chat_phone_page.diff
+message_to_the_backend_rw_store-set: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/message_to_the_backend_rw_store-set.diff
+message_to_the_page_rw_snapshot: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/message_to_the_page_rw_snapshot.diff
+message_to_the_page_rw_store: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/message_to_the_page_rw_store.diff
+prompt_after_a_change_on_the_page: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_after_a_change_on_the_page.diff
+prompt_branch: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_branch.diff
+prompt_continue: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_continue.diff
+prompt_first_reply: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_first_reply.diff
+prompt_regenerate: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_regenerate.diff
+prompt_second_reply: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_second_reply.diff
+prompt_swipe: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_swipe.diff
+prompt_third_reply: 2 lines came, 2 went   tasks/scope/upstream-0.6.18/prompt_third_reply.diff
+saved_state_after_the_story: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/saved_state_after_the_story.diff
+saved_u1_workspaces_character-mira_chat-1: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/saved_u1_workspaces_character-mira_chat-1.diff
+saved_u1_workspaces_character-mira_chat-17: 1 lines came, 0 went   tasks/scope/upstream-0.6.18/saved_u1_workspaces_character-mira_chat-17.diff
+workspace_desktop_body: 34 lines came, 26 went   tasks/scope/upstream-0.6.18/workspace_desktop_body.diff
+workspace_phone_body: 34 lines came, 26 went   tasks/scope/upstream-0.6.18/workspace_phone_body.diff
+CHANGED 22 areas

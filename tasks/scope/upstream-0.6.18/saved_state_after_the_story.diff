@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -110,4 +110,5 @@
+  "bodyState.enabled": true,
+  "bodyState.tracking": true,
++ "bodyState.notices": true,
+  "bodyState.trackersSet": false,
+  "bodyState.absorbed": [],

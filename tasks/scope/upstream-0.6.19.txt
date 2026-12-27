@@ -1,0 +1,32 @@
+# upstream-0.6.19: f583dbe against 1a7f780 (1a7f780)
+# source  package.json                          |  2 +-
+# source  spindle.json                          |  2 +-
+# source  src/frontend/inchat/buttons.ts        | 17 +++++++++++------
+# source  src/frontend/inchat/styles.ts         |  3 ++-
+# source  src/workspace/frame.css               |  8 --------
+# source  upstream/CHANGELOG.md                 | 16 ++++++++++++++++
+# source  upstream/dev/browser-tests/checks.js  | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/host-tests/dock.test.mjs | 11 +++++++++++
+# source  upstream/host-buttons.js              | 15 ++++++++++-----
+# source  upstream/host-dock.js                 |  2 +-
+# source  upstream/manifest.json                |  2 +-
+# source  upstream/ui/bonds.css                 |  8 ++++++++
+# source  upstream/ui/family-tree.js            | 15 +++++++++++++--
+# source  upstream/ui/main.js                   |  3 ++-
+# source  upstream/ui/npc-relationships.css     |  7 +++++++
+# source  upstream/ui/npc-relationships.js      | 12 +++++++++++-
+# source  upstream/ui/quest-state.css           |  2 +-
+# source  upstream/ui/radiance.css              |  4 +++-
+# source  upstream/ui/reputation.css            |  2 ++
+# source  upstream/ui/world-live.css            |  5 +++--
+# source  upstream/ui/world-state.css           |  2 ++
+workspace_desktop_relationships: 3 lines came, 2 went   tasks/scope/upstream-0.6.19/workspace_desktop_relationships.diff
+workspace_phone_bonds: 164 lines came, 164 went   tasks/scope/upstream-0.6.19/workspace_phone_bonds.diff
+workspace_phone_family: 80 lines came, 80 went   tasks/scope/upstream-0.6.19/workspace_phone_family.diff
+workspace_phone_inventory: 46 lines came, 46 went   tasks/scope/upstream-0.6.19/workspace_phone_inventory.diff
+workspace_phone_quests: 1 lines came, 1 went   tasks/scope/upstream-0.6.19/workspace_phone_quests.diff
+workspace_phone_relationships: 108 lines came, 107 went   tasks/scope/upstream-0.6.19/workspace_phone_relationships.diff
+workspace_phone_reputation: 90 lines came, 90 went   tasks/scope/upstream-0.6.19/workspace_phone_reputation.diff
+workspace_phone_settings: 185 lines came, 185 went   tasks/scope/upstream-0.6.19/workspace_phone_settings.diff
+workspace_phone_world: 0 lines came, 2 went   tasks/scope/upstream-0.6.19/workspace_phone_world.diff
+CHANGED 9 areas

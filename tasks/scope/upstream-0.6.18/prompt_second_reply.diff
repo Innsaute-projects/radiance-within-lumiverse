@@ -1,0 +1,16 @@
+--- baseline
++++ now
+@@ -57,5 +57,5 @@
+ Resources: Blood 5000/5000 mL, Mana 100/100, Stamina 100/100
+ </Current_Body>
+-When this reply changes Ari's body (a blow or wound that lands, a burn, a fall, a treatment, healing over time, a resource spent or recovered), add this right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, one line for each part or resource that changed, with its complete new state:
++When this reply changes Ari's body (a blow or wound that lands, a burn, a fall, poison, a treatment, healing over time, a resource spent or recovered), add this right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, one line for each part or resource that changed, with its complete new state:
+ <!--
+ <Body_Update>
+@@ -65,5 +65,5 @@
+ -->
+ Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.
+-Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.
++Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, poisoned, burn, bandaged, treated, healing, or none.
+ Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.
+ Only Ari's own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.

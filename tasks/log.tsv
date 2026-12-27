@@ -225,3 +225,7 @@
 2026-12-27 23:03:41	19	built	0.8.0 = the original's 0.6.18 (D-48), in a cloud session; full check running
 2026-12-27 23:12:55	19	verify	CONCERNS 4
 2026-12-27 23:12:55	20	built	0.9.0 = the original's 0.6.19 (D-48)
+2026-12-27 23:38:31	20	verify	CONCERNS 3, then 1, then none
+2026-12-27 23:38:31	19	done	0.8.0 = the original's 0.6.18; verify: 4 concerns, all mended; checks in tasks/upstream-0.6.18.report.md
+2026-12-27 23:38:31	20	done	0.9.0 = the original's 0.6.19; verify: 4 concerns, all mended; checks in tasks/upstream-0.6.19.report.md
+2026-12-27 23:38:31	orch	note	the tag baseline is not in the cloud's clone: to be moved to f583dbe on the user's machine

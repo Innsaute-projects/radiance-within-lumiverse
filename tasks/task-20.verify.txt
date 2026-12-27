@@ -1,0 +1,101 @@
+
+CONCERNS 3
+Reviewed 1a7f780..4c4db7f (round 2)
+
+**CHANGES.md, the push question: no.** I found no new difference that a player notices in 4732588..4c4db7f, written down or missing. This rests on reading the code and on my round 1 Chrome runs of 0.8.0, not on a side-by-side run of the chat page.
+- One such row is gone (the Bonds trackers), because the original now has the same fix.
+- The three additions are not visible to a player: where the glass pictures are served from, the stylesheet patches, and the counts.
+- The new pane falls under two rows that were already there: notices stand under the reply and not in its card, and they follow Font Scale from 14 pixels.
+- Concern 3 is about something a player may see, but it is older than this range.
+
+Concerns:
+1. (low) `tests/engine/sessions.test.ts:71`, "two pages that ask at once after a restart both get every receipt", can still fail on timing. In round 1 it failed once in nine runs of the base under load (one page had 14 receipts, not 15). It waits a fixed 200 ms and was not touched. The commit title speaks of "two tests"; this is a third. If the gate fails there, look at this first. I ran it only in round 1 and did not look for the cause.
+2. (low) `tasks/upstream-0.6.19.md`, Part 7, says `world-live.css` and `quest-state.css` "also reach the World State window and the bars". By `src/frontend/inchat/styles.ts`, `quest-state.css` reaches only the window. `bonds.css`, which also changed, reaches both and is not named. Nothing breaks. Read only.
+3. (low) `CHANGELOG.md` 0.9.0 says Quick access "moves with the message box" on a phone. That holds where the keyboard makes the browser send `resize`, as on Android, where Lumiverse asks for it (`interactive-widget=resizes-content`, `main.tsx`).
+   - On an iPhone, Lumiverse leaves that out and lifts the message box with `--app-keyboard-inset-bottom`. `buttons.ts` listens only to the window's `resize`. So the menu probably stays open but hangs above the box by the keyboard's height once the keyboard is gone.
+   - It was so before this range too. The new tests only change the window's size and cannot show it.
+   - Read only, not tried on an iPhone. Either limit the sentence, or note it as untested on iPhone.
+
+Your four points:
+1. **Mended, not hidden.**
+   - `sessions.test.ts`, 1 or 2 updates: I tried to prove your reasoning wrong and could not. In a scratch copy I delayed the second digest by 30 ms. Both updates then came from the original's own `receiptFor`: the first with 0 reports readable, the second with 1. Each digest schedules only once, so a third is not possible there. A stricter check is available if you want it: at the last update the report must be readable.
+   - "hear of a tracker's news": only a longer wait; what it asserts is the same.
+   - WebKit's download names: the log of the 1a7f780 run shows the real name was right (`Radiance Within Holo Alpha 1.json`) and the old test wrongly wanted underscores. Chrome and Firefox still compare exactly.
+2. **Mended.** `docs/UPSTREAM-BUGS.md` and `tasks/outside-bugs.md` are right. Each part of item 9 has its fix in the original's diff.
+3. **Mended.** The treated wound is followed for six more replies, past the point where the reminder was due. A row put back, another version of the reply, a deletion and a reply's first words are now played. The swipe there only replaces the message; it does not play the time while it is being written, nor regenerate or continue. I ran swipe and continue for 0.8.0 in round 1, and that code has not changed.
+4. **Mended.** The comment in `styles.ts` is true.
+
+Looked at without finding anything:
+- **`upstream/`:** byte for byte 130a4a8, apart from `.gitattributes` and `.gitignore` (run).
+- **`buttons.ts`:** `menuWidth`, `placeMenu` and `resized` follow `host-buttons.js`, in the same order and with the same condition. Leaving out `keepOnScreen()` is right.
+- **`host-dock.js` guard:** confirmed unused. `src/` takes only `dockSpot` and `heldReads` from that file, never `watchDock`, where the guard stands.
+- **`frame.css`:** the removed Bonds rules are the same as the original's new ones.
+- **Account:** every changed file outside the original's own tests (`dev/`) is accounted for. Only the sentence in concern 2 is wrong.
+- **Numbers:** 138 of 143 files, 56 patches in 19 scripts and one stylesheet. Versions are 0.9.0 in both places.
+- **`dist/`:** a build of 4c4db7f in a scratch copy gives exactly the committed files.
+- **Contracts:** no snapshot changed in this range, and "instructions the same" is right.
+- **New phone test:** it opens all 17 pages in both and compares the numbers. It is a real comparison by reading.
+
+Not checked:
+- `check.sh`, browsers and e2e on 4c4db7f: not run, as you asked. So the new browser and phone tests are read only.
+- The run of 1a7f780 ends in FAIL whatever comes last: `unit-sessions` and `webkit-workspace-3`, the two you changed. `e2e-full`, `e2e-groups` and `e2e-inchat-2` passed; `e2e-inchat-1` had not finished when I looked.
+- A real phone. On an installed Android app, Lumiverse animates the box's bottom padding after the keyboard goes, so the menu could end a little too low. That is a guess from the stylesheet.
+- That the user set the new conditions in D-48. I have only your word and the file for it.
+
+What I ran: the comparison with the original, one build, the two counts, and one single test in a changed copy (directly with bun, not through `check.sh`). The checkout is clean and still at 4c4db7f.
+
+Still to come by steps 8 and 9, not counted: the passing full run, `tasks/scope`, the reports, the tag, and HANDOFF.md, which still says 0.7.0 and calls pull request 5 open.
+
+Design choices an owner should know of (all the original's):
+- On a phone the Family Tree opens at 90%.
+- The search category has a line of its own on a computer too.
+- Any resize that changes only the height now leaves Quick access open, on a computer as well.
+
+--- Next round ---
+CONCERNS 1
+Reviewed 4c4db7f..a5c28bc (round 3)
+
+1. (high) `tests/engine/sessions.test.ts:16`: the mended receipts test now fails every time, so **the gate now running will end in FAIL**. `.check/unit-sessions.exit` in the check-080 folder, written 17:51:55, is already 1.
+   - The error is `TypeError: null is not an object (evaluating 'client.core.snapshot')`, in "two pages that ask at once after a restart both get every receipt".
+   - A new page's `client.core` is null until its first snapshot is in, and `arrived()` now looks at once. The `?.` stands one step too late: `client.core.snapshot?.store` guards `snapshot`, but it is `core` that is null. The flat 200 ms used to hide this.
+   - Run: 4 of 4 failed in an unchanged copy of a5c28bc, one test at a time.
+   - With `client.core?.snapshot.store` instead, in my scratch copy, it passed 2 of 2.
+   - It is a fault of the test, not of the port. The gate has to run again after the fix.
+
+**Your question: does it still fail when a receipt is really lost? Yes** (run in scratch copies):
+- One receipt never written, before the restart: fails, with your version as it stands.
+- One receipt left out of the snapshot after the restart: fails, with the corrected `?.`. Without that fix the test never gets this far.
+- Both end as "timed out after 5000ms" and not as "14 instead of 15": each wait can last 2 seconds or more, and bun stops the test at 5. So a real loss is caught, but the message does not say what is missing. A shorter bound would let the `expect` speak. This is a suggestion, not a concern.
+
+Your finding on the cause is right, and my round 2 was wrong on one detail. "Received: 14" came from the helper's own check before the restart, not from a page after it.
+
+Mended:
+- **Point 2:** the sentence in `tasks/upstream-0.6.19.md` now agrees with `styles.ts`.
+- **Point 3:** `CHANGELOG.md` limits the claim to Android and says the iPhone was not tried.
+- **`go()` in `tests/workspace/browser.ts`:** sound by reading. It opens the navigation only where its button is visible, does the same in the original and the port, and drops no comparison.
+
+My answer on CHANGES.md stands: no new difference that a player notices. This range changes only two tests, `CHANGELOG.md` and the account; `src/` and `dist/` are untouched.
+
+Not checked: the browser checks and the rest of the gate. That the phone check passed in three browsers is your word. I ran only that one test, directly with bun, and changed nothing in either checkout.
+
+--- Next round ---
+NO CONCERNS
+Reviewed a5c28bc..f583dbe (round 4)
+
+**I found nothing that should hold back the push of f583dbe.**
+
+- **The point of round 3 is mended.** In a scratch copy the receipts test passed 3 of 3. With one receipt left out of the snapshot after the restart it failed with "Expected: 15, Received: 14", in 2 seconds and without a timeout. The two `expect` lines that went are not a loss: `arrived()` now checks the same count for every reply and for each page.
+- **The gate:** the log ends in PASS. The check folder was at f583dbe from 17:54:04, the groups ended between 17:54:06 and 18:06:58, and every exit is 0. No failed check stands in any log, and the folder has no changed files, so the build gave the committed `dist/`. I count **49** groups, not 50, in the log and in the exit files alike; put 49 in the report.
+- **The code is what I reviewed in round 2:** `src/`, `dist/`, `upstream/`, `scripts/` and the version numbers are unchanged since 4c4db7f.
+- **The conditions as D-48 has them:** every test passes, my points are mended, and `CHANGES.md` has no new difference that a player notices. My answer from round 2 stands, with its limits: it rests on reading and on my Chrome runs of 0.8.0.
+- **The push itself:** `origin/main` is at 4732588 and f583dbe follows straight from it, nine commits. A simple search for keys and tokens in them found none.
+
+Not reviewed: what is not committed yet, which is `HANDOFF.md`, the reports for 0.6.18 and 0.6.19, and the two verify files. They are not part of f583dbe. If they are to be pushed too, that is a commit after the one that was checked, and it should hold records only. `tasks/scope` for the two versions (step 8) is not in f583dbe either. That is a record, not a fault.
+
+Still untested, and worth telling the owner:
+- a real phone, above all Quick access on an iPhone
+- a real model's replies with Poisoned
+
+That the user set the conditions in D-48 I know only from you and the file.
+
+What I ran: that one test directly with bun, and a dry-run fetch from GitHub, which only read. I changed no file in either checkout.
