@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+Moved to Radiance Within 0.6.18: Body State tells you under the reply when your body needs you. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Body State notices.** A pane of glass under the reply that hurt you, with one line of how it feels and a line that opens the Body State page.
+  The graver the wound, the more broken the glass: blue for one worth knowing of, blue running into red for a serious one, red splinters for
+  one that can kill. Small cuts and bruises bring none.
+  - It comes when a wound is new or gets worse. While you leave it untreated, a serious one comes back every 5 replies and a deadly one every 2.
+  - A reply has one pane, for the worst wound. Only a rival's notice stands above it.
+  - Under the newest message of the chat a drop of blood falls now and then, or the pane beats like a heart. Both stay still if your system is set to
+    reduce motion.
+  - Chats you already have show them too, under the replies that hurt you.
+  - "Body State notices" on the Body State page switches them off.
+- **Poisoned** is a new condition on the Body State page. The story can report it, and you can set it yourself.
+
+The instructions cost about 5 tokens more in each reply, with Body State off none.
+
 ## 0.7.0
 
 Moved to Radiance Within 0.6.17, which repairs two things in Fame & Infamy. Its own words are in `upstream/CHANGELOG.md`.

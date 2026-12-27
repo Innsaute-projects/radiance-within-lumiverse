@@ -3,12 +3,12 @@
 export function watchNotices(): void {
   const seen = new Set<Element>(), page = window as any;
   page.cameIn = [] as string[];
-  /** For each time they came to rest: whether something in them was still moving. */
+  /** For each time they came to rest: whether something in them was still moving that would have ended. */
   page.cutOff = [] as boolean[];
   const remove = DOMTokenList.prototype.remove;
   let node: Element | null = null;
   DOMTokenList.prototype.remove = function (...names: string[]) {
-    if (names.includes('is-new')) { node = [...seen].find(one => one.classList === this) ?? null; if (node) page.cutOff.push(node.getAnimations({ subtree: true }).some(one => one.playState === 'running')); }
+    if (names.includes('is-new')) { node = [...seen].find(one => one.classList === this) ?? null; if (node) page.cutOff.push(node.getAnimations({ subtree: true }).some(one => one.playState === 'running' && one.effect!.getComputedTiming().endTime !== Infinity)); }
     return remove.apply(this, names);
   };
   const look = () => {

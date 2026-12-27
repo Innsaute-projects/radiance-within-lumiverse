@@ -1,5 +1,6 @@
 // Everything this extension draws in a chat stands in a shadow root, so its styles never reach Lumiverse and
 // Lumiverse's never reach it. The upstream stylesheets are used as they are, in upstream's order.
+import type { SpindleFrontendAssetsAPI } from 'lumiverse-spindle-types';
 import host from '#up/host.css' with { type: 'text' };
 import worldState from '#up/ui/world-state.css' with { type: 'text' };
 import bonds from '#up/ui/bonds.css' with { type: 'text' };
@@ -15,6 +16,7 @@ import characterState from '#up/host-character-state.css' with { type: 'text' };
 import own from './inchat.css' with { type: 'text' };
 import buttons from './buttons.css' with { type: 'text' };
 import drawer from './drawer.css' with { type: 'text' };
+import { PICTURE } from '../../shared/pictures.ts';
 
 const PANELS = [host, worldState, bonds, questState, bodyDiagram, bodyState, buildingDiagram, buildingLayout, livePanels, worldLive, hostDock, characterState];
 const TEXTS = {
@@ -33,15 +35,19 @@ function sheetOf(text: string): CSSStyleSheet {
   return sheet;
 }
 
-/** An open shadow root on `element` with one set of styles. */
-export function styledRoot(element: HTMLElement, kind: keyof typeof TEXTS): ShadowRoot {
+/**
+ * An open shadow root on `element` with one set of styles. `assets`: where Lumiverse serves the pictures, for a set that shows
+ * them; the page has no such address of its own. Each is fetched once something shows it, as in upstream.
+ */
+export function styledRoot(element: HTMLElement, kind: keyof typeof TEXTS, assets?: SpindleFrontendAssetsAPI): ShadowRoot {
+  const texts = TEXTS[kind].map(text => assets ? text.replace(PICTURE, (_, name) => `url('${assets.url(name)}')`) : text);
   const root = element.attachShadow({ mode: 'open' });
   try {
-    root.adoptedStyleSheets = TEXTS[kind].map(sheetOf);
+    root.adoptedStyleSheets = texts.map(sheetOf);
   } catch {
     // A browser without constructed stylesheets.
     const style = document.createElement('style');
-    style.textContent = TEXTS[kind].join('\n');
+    style.textContent = texts.join('\n');
     root.append(style);
   }
   return root;

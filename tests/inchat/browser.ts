@@ -200,15 +200,16 @@ await check('a reply that changed a title of Standing says so, above its bar', a
   assert.equal(await page.locator('.radiance-notices').count(), 0);
 });
 
-// Rivals, Infamy, Fame, quests and Standing in one reply: upstream's words in upstream's order, with your answer in the first.
+// Rivals, a wound, Infamy, Fame, quests and Standing in one reply: upstream's words in upstream's order, with your answer in the first.
 const TOLD = {
+  Body_Update: ['Thorax: critical | bleeding | run through'],
   Rivals_Update: ['Julius Juukulius.New: envious | Cause: declared | Tie: acquaintance | Said: "Next time I will be faster." | Wants: to prove himself', 'Kai.New: hostile | Cause: grudge | Tie: stranger | Said: "You took my place."'],
   Fame_Update: ['Deed: Robbed the granary | Among: Arlam villagers | Seen as: condemned | Weight: major | Source: the miller saw it', 'Deed: Carried the elder home | Among: Harrow townsfolk | Seen as: admired | Weight: major | Source: the elder'],
   Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'],
   Bonds_Update: ['Mira.Standing: +3 (you kept your word)'], NPC_Inner_Chatter: ['Mira: Well then.'],
 };
 const noticesIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-notices > *')]).map(node => node.className.split(' ')[0]!.replace('radiance-', '')), id);
-const ALL = ['rival-notice', 'rival-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
+const ALL = ['rival-notice', 'rival-notice', 'body-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
 /** The story goes on with this reply; first, Mira is met, so that her Standing can change, and people have heard of you: the first report is what they knew before. */
 async function tells(page: any, pause: Visit['pause'], told: Record<string, string[]>) {
   await page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She nods.', { Bonds_Update: ['Mira.Known: Standing 23 (old friends)'], Fame_Update: ['Known as: a traveller | Type: occupation | Among: Arlam villagers'] })]); });
@@ -258,6 +259,45 @@ await check('all notices of a reply, and your answer to a rival', async ({ page,
   await page.evaluate(() => { const { back } = window.rwLab; back.refuse(back.byHand[0]!); });
   await pause();
   assert.match(JSON.stringify(await page.evaluate(() => window.rwLab.back.calls.filter(call => call.method === 'toast'))), /were not saved/);
+});
+
+await check('a wound has its pane of glass, which moves under the newest message only', async ({ page, start, shot, pause }) => {
+  const pictures: string[] = [], moves = (id: string) => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)!.querySelectorAll('[data-spindle-inj-id] > div')].flatMap(host => host.shadowRoot!.querySelector('.radiance-notices')?.getAnimations({ subtree: true }) ?? []).map(one => (one as CSSAnimation).animationName), id);
+  page.on('response', (response: any) => { const name = /([\w-]+)\.webp$/.exec(response.url())?.[1]; if (name) pictures.push(`${name} ${response.status()}`); });
+  const last = () => page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId), told = (body: string[]) => tells(page, pause, { Body_Update: body });
+  await start();
+  assert.deepEqual([await noticesIn(page, 'm5'), await noticesIn(page, 'm7')], [['body-notice'], []], 'the cut at the ford, said once');
+  await page.locator('.row[data-message-id="m5"]').scrollIntoViewIfNeeded();
+  await pause(300);
+  assert.deepEqual([...new Set(pictures)].sort(), ['body-pane-1 200', 'body-title-1 200'], 'only what is shown is fetched');
+  await shot('body-notice-1');
+  await page.evaluate(watchNotices);
+  await told(['Right leg: severe | bleeding, fracture | the shin is broken']);
+  const second = await last(), row = (id: string) => page.locator(`.row[data-message-id="${id}"]`);
+  assert.deepEqual(await noticesIn(page, second), ['body-notice']);
+  assert.match(await row(second).locator('.radiance-body-notice.is-2').innerText(), /Check Body State\. You’re at risk of dying\./);
+  assert.deepEqual(await cameIn(page), [second]);
+  // The drop falls for good. The notice has come in all the same, and does not again when the row is put back.
+  await pause(1000);
+  assert.deepEqual([await moves(second), await page.locator('.radiance-notices.is-new').count()], [['radiance-body-drop'], 0]);
+  await row(second).scrollIntoViewIfNeeded();
+  await shot('body-notice-2');
+  await told(['Thorax: critical | bleeding | run through']);
+  await pause(1000);
+  const third = await last();
+  assert.deepEqual([await moves(second), await moves(third)], [[], ['radiance-body-beat']]);
+  await row(third).scrollIntoViewIfNeeded();
+  await shot('body-notice-3');
+  assert.deepEqual([...new Set(pictures)].sort(), [1, 2, 3].flatMap(stage => [`body-pane-${stage} 200`, `body-title-${stage} 200`]).sort());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepEqual(await moves(third), []);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Your own message is the newest too.
+  await page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'I fall.')]); });
+  await pause(300);
+  assert.deepEqual([await noticesIn(page, third), await moves(third)], [['body-notice'], []]);
+  await row(third).locator('.radiance-body-notice [data-nav]').click();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['body']);
 });
 
 await check('an answer that cannot be saved opens the Rivals page', async ({ page, start, pause }) => {

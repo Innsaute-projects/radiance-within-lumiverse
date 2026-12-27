@@ -4,14 +4,15 @@
 // reply's bar would show. A port of upstream's host-character-state.js. It is only a display and never part of the
 // message's text.
 // Above the bar, and without one too, a reply has its notices, in this order: somebody wants to be your rival, until you
-// answered (upstream's ui/rival-notice.js), people think worse of you, or better (ui/infamy-notice.js, ui/fame-notice.js), a
-// quest was taken on or ended (ui/quest-notice.js), a title of Standing changed (ui/standing-notice.js). Each is there while
-// its system is on and shown.
+// answered (upstream's ui/rival-notice.js), your body needs looking after (ui/body-notice.js), people think worse of you, or
+// better (ui/infamy-notice.js, ui/fame-notice.js), a quest was taken on or ended (ui/quest-notice.js), a title of Standing
+// changed (ui/standing-notice.js). Each is there while its system is on and shown.
 //
 // Lumiverse keeps what ctx.dom.inject() puts under a message through scrolling, so a bar is put in once and then only
 // changed. The notices stand in the same part, so the two never change places. It goes into the message's outer row, below the bubble, where Lumiverse's swipe gestures do not reach.
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import { bondsHere, senderOf, thinkerMoods } from '#up/host-world-card.js';
+import { renderBodyNotice } from '#up/ui/body-notice.js';
 import { renderFameNotice } from '#up/ui/fame-notice.js';
 import { renderInfamyNotice } from '#up/ui/infamy-notice.js';
 import { renderCharacterState } from '#up/ui/live-panels.js';
@@ -82,16 +83,16 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
   // ------------------------------------------------------- what replies say --
   // The replies' thoughts and bonds, read once for each change of the chat or the workspace.
   function read(chat: StMessage[]) {
-    const core = client.core!, scope = core.currentScope(), { scene, bonds, quests, rivals, fame, worldState, palette } = core.services;
+    const core = client.core!, scope = core.currentScope(), { scene, bonds, quests, rivals, fame, body, worldState, palette } = core.services;
     // Without the time of the save: every page opened in the workspace saves it anew.
     const state = scope ? `${scope}\n${core.storage.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null;
     const user = core.snapshot.context.userName, at = marks.of(chat), end = at.at(-1) ?? 0;
     const same = source?.state === state && source.user === user;
     if (same && source.last === end && source.size === chat.length) return source;
     const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
-    const turns = bar?.quests ? quests.turns() : null, asking = state === null ? null : rivals.waiting(), named = state === null ? null : fame.turns();
+    const turns = bar?.quests ? quests.turns() : null, asking = state === null ? null : rivals.waiting(), named = state === null ? null : fame.turns(), hurt = bar?.body ? body.turns() : null;
     return source = { state, last: end, user, size: chat.length, at, version: same ? source.version : marks.next(),
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, met: history ? worldState.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, met: history ? worldState.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing. Everything from a reply is escaped by upstream's renderer.
   function contents(message: StMessage, index: number, bondsAll = memory.get().bondsAll === true): string {
@@ -106,7 +107,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     let known = notices.get(id);
     if (known?.key !== key) notices.set(id, known = { key, html: source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '' });
     const at = index + 1;
-    return renderRivalNotices(source.asking?.get(at)) + renderInfamyNotice(source.named?.get(at)) + renderFameNotice(source.named?.get(at)) + renderQuestNotices(source.turns?.get(at)) + known.html;
+    return renderRivalNotices(source.asking?.get(at)) + renderBodyNotice(source.hurt?.get(at)) + renderInfamyNotice(source.named?.get(at)) + renderFameNotice(source.named?.get(at)) + renderQuestNotices(source.turns?.get(at)) + known.html;
   }
 
   /** The message a reply is being written into now: it has no bar until it is finished. */
@@ -142,7 +143,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     if (disposed) return;
     const core = client.core, chat: StMessage[] = core?.snapshot.context.chatId ? core.getContext().chat ?? [] : [];
     if (!core || !chat.length) { for (const bar of [...bars.values()]) drop(bar); if (core) seen = new Set(); return; }
-    const said = read(chat), on = said.on && !inWindow(), told = said.on || said.turns || said.asking || said.named, places = new Map(chat.map((message, index) => [message.lumiId, index]));
+    const said = read(chat), on = said.on && !inWindow(), told = said.on || said.turns || said.asking || said.named || said.hurt, places = new Map(chat.map((message, index) => [message.lumiId, index]));
     const writing = writingInto();
     // One that came at once was never seen being written.
     for (const { lumiId } of chat) if (seen && !seen.has(lumiId)) fresh.set(lumiId, Date.now() + ARRIVE);
@@ -191,6 +192,8 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
         if (!bar) continue;
       }
       if (bar.news !== news) { if (announce(bar, news)) opened = bar; moved = true; }
+      // The last message of the chat, yours too: only there a notice of Body State goes on moving.
+      bar.notices?.classList.toggle('is-last', id === (coming ? writing : last));
       if (!shows) { if (bar.key) { bar.box.remove(); bar.key = ''; bar.swipe = -1; moved = true; } continue; }
       if (known) continue;
       // Also when you swiped to another version of the reply.
@@ -224,7 +227,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     const host = wrapper.firstElementChild as HTMLElement, box = document.createElement('div');
     box.className = 'radiance-cstate rw-ext';
     box.innerHTML = `<button type="button" class="radiance-cstate-head" aria-expanded="false"><span>Character State</span>${icon('down')}</button><div class="radiance-cstate-body" hidden></div>`;
-    const bar: Bar = { wrapper, root: styledRoot(host, 'bar'), notices: null, news: '', box, head: box.querySelector<HTMLElement>('.radiance-cstate-head')!, body: box.querySelector<HTMLElement>('.radiance-cstate-body')!, id, key: '', colorOf: null, html: null, swipe: -1 };
+    const bar: Bar = { wrapper, root: styledRoot(host, 'bar', ctx.assets), notices: null, news: '', box, head: box.querySelector<HTMLElement>('.radiance-cstate-head')!, body: box.querySelector<HTMLElement>('.radiance-cstate-body')!, id, key: '', colorOf: null, html: null, swipe: -1 };
     box.addEventListener('click', event => {
       if (!(event.target instanceof Element)) return;
       if (event.target.closest('.radiance-cstate-head')) { toggle(bar); return; }
@@ -259,8 +262,9 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     if (!bar.notices) {
       bar.notices = document.createElement('div');
       // Or they would come in again whenever Lumiverse puts a reply that was scrolled away back on the page.
-      // Not before the last one ended: the light on a fame notice runs longer than the notice moves.
-      bar.notices.addEventListener('animationend', event => { const node = event.currentTarget as Element; if (!node.getAnimations({ subtree: true }).some(one => one.playState !== 'finished')) node.classList.remove('is-new'); });
+      // Not before the last one ended: the light on a fame notice runs longer than the notice moves. What a notice of Body
+      // State does goes on for good, and is not waited for.
+      bar.notices.addEventListener('animationend', event => { const node = event.currentTarget as Element; if (!node.getAnimations({ subtree: true }).some(one => one.playState !== 'finished' && one.effect?.getComputedTiming().endTime !== Infinity)) node.classList.remove('is-new'); });
       bar.notices.addEventListener('click', event => { answered(bar, event); });
       bar.notices.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
       bar.root.prepend(bar.notices);

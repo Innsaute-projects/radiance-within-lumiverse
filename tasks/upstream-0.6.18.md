@@ -147,3 +147,42 @@ ui/body-tracking.js:     `When this reply changes ${who}'s body (a blow or wound
  ui/main.js                  |   2 +-
  23 files changed, 271 insertions(+), 73 deletions(-)
 ```
+
+---
+
+# What became of it
+
+Port version 0.8.0.
+
+**Part 1**
+- `host-character-state.js`: ported to `src/frontend/inchat/character-bar.ts`:
+  - the comment about the order, the import, `body` among the services, `hurt` in `read()` (only while Body State has its block), its place in `noticesOf()` between a rival and Infamy, and `told.hurt` among what makes a reply worth a look: as there.
+  - Not in its diff, and needed here all the same: `is-last` on the notices of the chat's last message, which stands for SillyTavern's `.last_mes`. The last message is the one being written once words of it stand on the page, as for the bars.
+  - `is-new` went once every animation in the notices had ended. The drop and the heartbeat never end, so they are not waited for any more; otherwise a pane would come in again whenever Lumiverse puts the row back.
+- `index.js`: `body` is handed over; here `character-bar.ts` takes it from `core.services`, where it already was.
+
+**Part 2**
+- `ui/body-alerts.js`: comes along by itself, by `native-body.js`.
+- `ui/body-notice.js`: drawn by `character-bar.ts`. It names nothing Lumiverse does not have, and stores nothing.
+- The six pictures: `scripts/build.ts` copies the ones `host-character-state.css` names into `dist/assets`, and `styles.ts` writes Lumiverse's address for them into the sheet (`ctx.assets.url`), as an address relative to SillyTavern's stylesheet leads nowhere here. Each is fetched once it is shown, as there. `tests/workspace/build.test.ts` fails when a sheet of the chat page asks for any other file.
+
+**Part 3:** nothing.
+
+**Part 4:** nothing.
+
+**Part 4b:** taken as they are: the sayings and the line under them (`ui/body-alerts.js`, `ui/body-notice.js`), the switch and the words for a condition that ended (`ui/body-state.js`), and an instruction for the model (`ui/body-tracking.js`).
+
+**Part 5:** `host-state.js` is the same. `ui/main.js` only knows one more switch, `bodyState.notices`; it asks its host for nothing new.
+
+**Part 6:** nothing.
+
+**Part 7**
+- `host-character-state.css`: the panes. Three of its rules look for `#chat` or `.last_mes`, which a shadow root does not know: three patches in `scripts/patches.ts`, which now reads stylesheets too.
+- `native-body.js`: `turns()`, read by `character-bar.ts`. `native-scene.js`: `bar().body`. Both run as they are.
+- `preferences.js`: the new switch is among the settings that carry over.
+- `ui/body-tracking.js`, `ui/body-state-model.js`, `ui/body-diagram.js`, `ui/body-state.js`, `ui/body-state.css`: the condition Poisoned and the switch; run as they are.
+- `manifest.json`, `CHANGELOG.md`, `NOTICE.md`: number and words.
+
+**Contracts:** two lines of the Body State instruction in all eight prompts (`ui/body-tracking.js`), and the saved switch `bodyState.notices`, on by default (`ui/body-state-model.js`), in what is saved and sent.
+
+**Tests:** "a wound has a notice, which follows swipes, branches and its switch, and comes back until it is treated" (`tests/engine/backend.test.ts`); "a wound has its pane of glass, which moves under the newest message only", and its place among the others (`tests/inchat/browser.ts`); that a real Lumiverse serves the pictures (`tests/e2e/full.ts`). `tests/inchat/came-in.ts` does not take an animation without an end for one that was cut off.

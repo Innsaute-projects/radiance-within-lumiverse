@@ -156,6 +156,7 @@ export const ctx: any = {
     cleanup() { for (const { wrapper } of records.splice(0)) wrapper.remove(); },
   },
   events: { on(name: string, handler: Handler) { if (!events.has(name)) events.set(name, new Set()); events.get(name)!.add(handler); return () => events.get(name)!.delete(handler); }, emit },
+  assets: { url: (path: string) => `/frontend-assets/${path}` },
   messages: { registerTagInterceptor(options: Interceptor) { interceptors.add(options); return () => interceptors.delete(options); } },
   permissions: { request: async (names: string[]) => { for (const name of names) host.granted.add(name); return [...host.granted]; }, getGranted: async () => [...host.granted] },
   state: { get: () => ({ open: $('.drawer').classList.contains('open') }), subscribe(_id: string, handler: (state: { open: boolean }) => void) { host.drawer.add(handler); return () => host.drawer.delete(handler); } },

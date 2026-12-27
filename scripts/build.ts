@@ -5,6 +5,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildWorkspace } from './build-workspace';
+import { PICTURE } from '../src/shared/pictures';
 import { upstreamPatches } from './patches';
 
 const root = join(import.meta.dir, '..');
@@ -30,15 +31,17 @@ async function bundle(entry: string, target: 'bun' | 'browser', minify: boolean)
 }
 
 // Everything is built before anything is written, so a failure leaves the old dist/ whole.
-const files: [path: string, text: string][] = [
+const files: [path: string, content: string | ArrayBuffer][] = [
   ['dist/backend.js', await bundle('src/backend/index.ts', 'bun', false)],
   ['dist/frontend.js', await bundle('src/frontend/index.ts', 'browser', true)],
   ['dist/assets/workspace.html', await buildWorkspace()],
 ];
+// The notices' pictures, as they are.
+for (const [, name] of (await Bun.file(at('upstream/host-character-state.css')).text()).matchAll(PICTURE)) files.push([`dist/assets/${name}`, await Bun.file(at(`upstream/ui/assets/${name}`)).arrayBuffer()]);
 
 await rm(at('dist'), { recursive: true, force: true });
 await mkdir(at('dist/assets'), { recursive: true });
-for (const [path, text] of files) {
-  const size = await Bun.write(at(path), text);
+for (const [path, content] of files) {
+  const size = await Bun.write(at(path), content);
   console.log(`${path}  ${(size / 1024).toFixed(1)} KiB`);
 }

@@ -181,6 +181,32 @@ describe('a story', () => {
     expect(admirers()).toBe('girls');
   });
 
+  test('a wound has a notice, which follows swipes, branches and its switch, and comes back until it is treated', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), wound = (line: string) => hidden(['Body_Update', line]);
+    // By the number of the reply among the replies: how grave its notice is.
+    const stages = ({ core }: { core: any }) => core.services.scene.bar().body ? [...core.services.body.turns() ?? []].map(([at, alert]: any) => [core.snapshot.messages.slice(0, at).filter((message: any) => !message.is_user).length, alert.stage]) : null;
+    const before = stages(view)!.length;
+    expect(before).toBe(0);
+    const first = await table.play(chat, 'One.', `A.${wound('Left arm: severe | poisoned | black around the cut')}`);
+    // The new condition is read, and told to the model.
+    expect(first.told).toContain('infection, poisoned, burn');
+    const [[at]] = stages(view) as any;
+    expect(stages(view)).toEqual([[at, 2]]);
+    expect((await table.play(chat, 'Two.', 'B.')).told).toMatch(/Left arm[^\n]*[Pp]oisoned/);
+    const { messageId } = await table.play(chat, 'Three.', `C.${wound('Thorax: critical | bleeding | run through')}`);
+    expect(stages(view)).toEqual([[at, 2], [at + 2, 3]]);
+    await table.redo(chat, 'swipe', 'C again.');
+    expect(stages(view)).toEqual([[at, 2]]);
+    const branch = await table.view(host.branch(chat, messageId!)); await host.settle(20);
+    expect(stages(branch)).toEqual([[at, 2]]);
+    await table.play(chat, 'Four.', 'D.'); await table.play(chat, 'Five.', 'E.'); await table.play(chat, 'Six.', 'F.');
+    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
+    await change(view.client, host, values => { values['bodyState.notices'] = false; });
+    expect(view.core.services.body.turns()).toBeNull();
+    await change(view.client, host, values => { values['bodyState.notices'] = true; });
+    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
+  });
+
   test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {
     const RIVERS = 'Land of Rivers underworld', BROKERS = `${RIVERS} brokers`, people = `the people of the ${RIVERS}`;
     const deed = (title: string, among: string, seen: string) => hidden(['Fame_Update', `Deed: ${title} | Among: ${among} | Seen as: ${seen} | Weight: major | Source: witnesses`]);

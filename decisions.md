@@ -47,3 +47,4 @@
 2026-12-27  D-45: the repository goes to the organisation `Innsaute-projects` and becomes public, so that nobody needs a token to clone it; README, `spindle.json` and `dist/` name the new address (user). Done on 27 December, pushed with D-46
 2026-12-27  D-46: `main` is pushed to `Innsaute-projects` before the repository becomes public (user); only `main`, no tags; everything after that needs a new word
 2026-12-27  D-47: the port moves to the original's 0.6.17 as 0.7.0, and `main` is pushed once the full check passes (user); only `main`, no tags; everything after that needs a new word
+2026-12-27  D-48: the port moves to the original's 0.6.18 as 0.8.0 and its 0.6.19 as 0.9.0, and `main` is pushed once the full check passes; an agent reviews the work (user, from a cloud session: "push any updates"); only `main`, no tags; everything after that needs a new word

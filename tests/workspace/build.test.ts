@@ -3,6 +3,8 @@ import { buildWorkspace, presetSummaries } from '../../scripts/build-workspace';
 import { RELEASES } from '#up/release/contract.js';
 import { publicSectionSizes } from '#up/ui/token-breakdown.js';
 import { standIns } from './harness';
+import { join } from 'node:path';
+import { PICTURE } from '../../src/shared/pictures';
 
 test('the page is one file that loads nothing', async () => {
   const html = await buildWorkspace({ plugins: [standIns] });
@@ -18,6 +20,18 @@ test('the page is one file that loads nothing', async () => {
   for (const [, name, css] of styles) expect([name, css!.match(/url\((?!\s*['"]?(?:data:|#))[^)]{0,80}/)?.[0]]).toEqual([name, undefined]);
   expect(html).toContain('<div id="app"></div>');
 }, 60_000);
+
+test('the stylesheets of the chat page ask for no file but the pictures that Lumiverse serves', async () => {
+  const upstream = join(import.meta.dir, '../../upstream'), sheets = [...(await Bun.file(join(import.meta.dir, '../../src/frontend/inchat/styles.ts')).text()).matchAll(/from '#up\/([^']+\.css)'/g)].map(match => match[1]!);
+  expect(sheets).toContain('host-character-state.css');
+  for (const file of sheets) {
+    const css = await Bun.file(join(upstream, file)).text(), pictures = [...css.matchAll(PICTURE)].map(match => match[1]!);
+    expect([file, css.replace(PICTURE, '').match(/url\((?!\s*['"]?(?:data:|#|%23))[^)]{0,80}/)?.[0]]).toEqual([file, undefined]);
+    // scripts/build.ts takes those of this sheet along, and character-bar.ts is the one that asks for them.
+    if (file !== 'host-character-state.css') expect([file, pictures]).toEqual([file, []]);
+    else for (const name of pictures) expect([name, await Bun.file(join(upstream, 'ui/assets', name)).exists()]).toEqual([name, true]);
+  }
+});
 
 test('the presets are measured as upstream measures them, and as they are sent', async () => {
   const presets = await presetSummaries();

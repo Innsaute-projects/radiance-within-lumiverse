@@ -42,7 +42,9 @@ export async function serve() {
     <aside class="drawer" data-lumiverse-surface="viewport-drawer"><div class="drawer-title"></div><div class="drawer-body"></div></aside></div><script type="module" src="/page.js"></script></html>`;
   const files: Record<string, [string, string]> = { '/': [page, 'text/html'], '/page.js': [script, 'text/javascript'], '/favicon.ico': ['', 'image/x-icon'] };
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
-    const file = files[new URL(request.url).pathname];
+    const { pathname } = new URL(request.url), file = files[pathname], [, picture] = /^\/frontend-assets\/([\w-]+\.webp)$/.exec(pathname) ?? [];
+    // As the build puts them into dist/assets.
+    if (picture) return new Response(Bun.file(join(root, 'upstream', 'ui', 'assets', picture)));
     return file ? new Response(file[0], { headers: { 'Content-Type': `${file[1]}; charset=utf-8` } }) : new Response('Not found', { status: 404 });
   } });
   return { url: `http://127.0.0.1:${server.port}/`, stop: () => server.stop(true) };

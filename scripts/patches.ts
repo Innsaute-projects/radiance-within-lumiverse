@@ -172,6 +172,10 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
   say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
+  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the last message's.
+  { file: 'host-character-state.css', find: `#chat .last_mes .radiance-body-drop {`, replace: `.is-last .radiance-body-drop {`, why: 'the notices stand in a shadow root' },
+  { file: 'host-character-state.css', find: `#chat .last_mes .radiance-body-notice.is-3::before {`, replace: `.is-last .radiance-body-notice.is-3::before {`, why: 'the notices stand in a shadow root' },
+  { file: 'host-character-state.css', find: `#chat .radiance-body-drop, #chat .radiance-body-notice::before {`, replace: `.radiance-body-drop, .radiance-body-notice::before {`, why: 'the notices stand in a shadow root' },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
   say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
@@ -197,13 +201,14 @@ export function patchPlugin(applied = new Set<string>()): Bun.BunPlugin {
   return {
     name: 'radiance-upstream-patches',
     setup(build) {
-      build.onLoad({ filter: /[\\/]upstream[\\/].*\.js$/ }, async ({ path }) => {
+      build.onLoad({ filter: /[\\/]upstream[\\/].*\.(?:js|css)$/ }, async ({ path }) => {
         const file = relative(upstream, path).split(sep).join('/');
-        const text = await Bun.file(path).text();
-        if (!files.has(file)) return { contents: text, loader: 'js' };
+        // Stylesheets are bundled as text (src/frontend/inchat/css.d.ts).
+        const text = await Bun.file(path).text(), loader = path.endsWith('.css') ? 'text' : 'js';
+        if (!files.has(file)) return { contents: text, loader };
         const contents = applyPatches(file, text);
         applied.add(file);
-        return { contents, loader: 'js' };
+        return { contents, loader };
       });
     },
   };

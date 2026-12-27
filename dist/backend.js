@@ -7343,6 +7343,7 @@ var EXACT = new Set([
   "notebook.tracking",
   "bodyState.enabled",
   "bodyState.tracking",
+  "bodyState.notices",
   "questState.tracking",
   "familyTree.enabled",
   "familyTree.tracking",
@@ -8839,6 +8840,7 @@ var BODY_CONDITIONS = freezeMetadata([
   { id: "bleeding", label: "Bleeding" },
   { id: "fracture", label: "Fracture" },
   { id: "infection", label: "Infection" },
+  { id: "poisoned", label: "Poisoned" },
   { id: "bandaged", label: "Bandaged" },
   { id: "healing", label: "Healing" },
   { id: "burn", label: "Burn" },
@@ -8925,6 +8927,7 @@ var BODY_KEY = /^h[0-9a-f]{16}$/;
 var bodyDefaults = {
   "bodyState.enabled": true,
   "bodyState.tracking": true,
+  "bodyState.notices": true,
   "bodyState.trackersSet": false,
   "bodyState.absorbed": Object.freeze([]),
   "bodyState.tailIndex": -1,
@@ -9179,6 +9182,12 @@ var CONDITION_WORDS = {
   broken: "fracture",
   infection: "infection",
   infected: "infection",
+  poisoned: "poisoned",
+  poison: "poisoned",
+  poisoning: "poisoned",
+  envenomed: "poisoned",
+  envenomated: "poisoned",
+  venom: "poisoned",
   bandaged: "bandaged",
   bandage: "bandaged",
   splinted: "bandaged",
@@ -9255,7 +9264,7 @@ function levelOf(text) {
     }
   return best?.id ?? null;
 }
-var OVER = "(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed)";
+var OVER = "(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed|neutrali[sz]ed|purged|flushed)";
 var NOT_OVER = new RegExp(`\\b(?:not|never|cannot|cant|wont|(?:is|are|was|has|have|had|does|did)nt)(?: yet| be| been| fully| completely| entirely)* (?:stop|stopping|cease|clear|end|heal|${OVER})\\b`, "g");
 var DENIED = /\b(?:no|not|never|without|non|nor|neither|zero|free (?:of|from)|stopped|ceased|(?:is|are|was|were|has|have|had|does|do|did)nt)\b/;
 var OVER_AFTER = new RegExp(`^ (?:(?:has|have|had|is|was|been|now|finally|fully|completely|entirely|already) )*${OVER}\\b`);
@@ -9321,7 +9330,7 @@ var SAME2 = /^(?:(?:still |the )*same(?: as before)?|(?:still )?unchanged|no cha
 var NO_HARM = /^(?:no (?:new |visible |other )*(?:injur(?:y|ies)|wounds?|damage)|unhurt|uninjured|unharmed)\.?$/i;
 var WHOLE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:(?:whole|full|entire) body|body|all(?: (?:body )?parts)?|every(?:thing|where| part))$/i;
 var VAGUE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:overall|general|condition|health|state|status)(?: (?:condition|state|health))?$/i;
-var FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|state|notes?|looks?(?: like)?|appearance|description|now)\s*(?:[:=]\s*|\s+(?=(?:healthy|light|injured|severe|critical|lost|bleeding|fracture|infection|burn|bandaged|treated|healing|none)\b))/i;
+var FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|state|notes?|looks?(?: like)?|appearance|description|now)\s*(?:[:=]\s*|\s+(?=(?:healthy|light|injured|severe|critical|lost|bleeding|fracture|infection|burn|poisoned|bandaged|treated|healing|none)\b))/i;
 function partSaid(rest) {
   const [first = "", ...more] = rest.split("|").map((part) => squash5(part).replace(FIELD_NAME, ""));
   if (SAME2.test(first) && more.every((part) => !part || SAME2.test(part)))
@@ -9464,81 +9473,83 @@ function partAfter(op, record) {
   const own = (Array.isArray(op.conditions) ? op.conditions : []).filter((id) => Object.hasOwn(CONDITION2, id)), before = record?.conditions ?? [], ends = op.ends ?? [];
   return { severity: op.keep && isHurt(record) ? record.severity : op.severity, conditions: op.stay ? [...new Set([...before, ...own])].filter((id) => !ends.includes(id)) : own };
 }
+var bodyCopy = (base) => ({
+  regions: (base.regions || []).map((item) => ({ ...item, conditions: [...item.conditions] })),
+  organs: (base.organs || []).map((item) => ({ ...item, conditions: [...item.conditions] })),
+  trackers: (base.trackers || []).map((item) => ({ ...item })),
+  armor: (base.armor || []).map((item) => ({ ...item })),
+  lastUpdate: null,
+  dropped: 0,
+  events: []
+});
+function applyBodyReply(view, reply) {
+  const at = reply.index + 1;
+  let changed = false;
+  for (const op of reply.ops) {
+    if (op?.op === "part") {
+      const record = view[op.kind]?.find((item) => item.id === op.id);
+      if (!record || skipsPart(op, record))
+        continue;
+      const now = partAfter(op, record);
+      record.severity = now.severity;
+      record.conditions = now.conditions;
+      record.note = now.severity === "healthy" && !op.note ? "" : op.note || record.note;
+      record.updatedAt = at;
+      changed = true;
+    } else if (op?.op === "resource") {
+      const bare = op.label.replace(/\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]\s*$/, ""), tracker = view.trackers.find((item) => sameName2(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find((item) => sameName2(item.label, bare)) : null);
+      if (!tracker) {
+        view.events.push({ kind: "unknown-resource", at, name: op.label });
+        continue;
+      }
+      if (op.max && op.max > 0)
+        tracker.max = Math.min(1e9, op.max);
+      const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
+      const left = tracker.value;
+      tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
+      if (op.note)
+        tracker.note = op.note;
+      else if (tracker.value !== left)
+        delete tracker.note;
+      changed = true;
+    } else if (op?.op === "resource+") {
+      const known = view.trackers.find((item) => sameName2(item.label, op.label));
+      if (known) {
+        known.max = Math.min(1e9, op.max);
+        known.value = Math.max(0, Math.min(known.max, op.value));
+        if (op.note)
+          known.note = op.note;
+        else
+          delete known.note;
+        changed = true;
+        continue;
+      }
+      if (view.trackers.length >= 12) {
+        view.events.push({ kind: "resources-full", at, name: op.label });
+        continue;
+      }
+      let id = slug(op.label);
+      while (view.trackers.some((item) => item.id === id))
+        id += "_2";
+      view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === "blood" ? "mL" : op.unit.slice(0, 20), color: "#9CC5FF", ...op.note ? { note: op.note } : {} });
+      changed = true;
+    }
+  }
+  return changed;
+}
+function countedReplies(replies, { absorbed = [], tail = null } = {}) {
+  const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list), replacedAt = replacedTail(list, tail);
+  return list.filter((reply) => reply && Array.isArray(reply.ops) && Number.isSafeInteger(reply.index) && reply.index >= 0).map((reply) => ({ reply, counts: skip.has(reply.key) ? "taken" : reply.index !== replacedAt }));
+}
 function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
-  const base = stored && typeof stored === "object" ? stored : storedBody({});
-  const view = {
-    regions: (base.regions || []).map((item) => ({ ...item, conditions: [...item.conditions] })),
-    organs: (base.organs || []).map((item) => ({ ...item, conditions: [...item.conditions] })),
-    trackers: (base.trackers || []).map((item) => ({ ...item })),
-    armor: (base.armor || []).map((item) => ({ ...item })),
-    lastUpdate: null,
-    dropped: 0,
-    events: []
-  };
-  const list = Array.isArray(replies) ? replies : [];
-  const skip = takenIn(absorbed, list);
-  const replacedAt = replacedTail(list, tail);
-  for (const reply of list) {
-    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0)
+  const view = bodyCopy(stored && typeof stored === "object" ? stored : storedBody({}));
+  for (const { reply, counts } of countedReplies(replies, { absorbed, tail })) {
+    if (counts === "taken")
       continue;
-    const at = reply.index + 1;
     if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0)
       view.dropped += reply.dropped;
-    if (reply.index === replacedAt)
-      continue;
-    let changed = false;
-    for (const op of reply.ops) {
-      if (op?.op === "part") {
-        const record = view[op.kind]?.find((item) => item.id === op.id);
-        if (!record || skipsPart(op, record))
-          continue;
-        const now = partAfter(op, record);
-        record.severity = now.severity;
-        record.conditions = now.conditions;
-        record.note = now.severity === "healthy" && !op.note ? "" : op.note || record.note;
-        record.updatedAt = at;
-        changed = true;
-      } else if (op?.op === "resource") {
-        const bare = op.label.replace(/\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]\s*$/, ""), tracker = view.trackers.find((item) => sameName2(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find((item) => sameName2(item.label, bare)) : null);
-        if (!tracker) {
-          view.events.push({ kind: "unknown-resource", at, name: op.label });
-          continue;
-        }
-        if (op.max && op.max > 0)
-          tracker.max = Math.min(1e9, op.max);
-        const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
-        const left = tracker.value;
-        tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
-        if (op.note)
-          tracker.note = op.note;
-        else if (tracker.value !== left)
-          delete tracker.note;
-        changed = true;
-      } else if (op?.op === "resource+") {
-        const known = view.trackers.find((item) => sameName2(item.label, op.label));
-        if (known) {
-          known.max = Math.min(1e9, op.max);
-          known.value = Math.max(0, Math.min(known.max, op.value));
-          if (op.note)
-            known.note = op.note;
-          else
-            delete known.note;
-          changed = true;
-          continue;
-        }
-        if (view.trackers.length >= 12) {
-          view.events.push({ kind: "resources-full", at, name: op.label });
-          continue;
-        }
-        let id = slug(op.label);
-        while (view.trackers.some((item) => item.id === id))
-          id += "_2";
-        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === "blood" ? "mL" : op.unit.slice(0, 20), color: "#9CC5FF", ...op.note ? { note: op.note } : {} });
-        changed = true;
-      }
-    }
-    if (changed)
-      view.lastUpdate = { at, index: reply.index };
+    if (counts && applyBodyReply(view, reply))
+      view.lastUpdate = { at: reply.index + 1, index: reply.index };
   }
   return view;
 }
@@ -9616,9 +9627,146 @@ function bodyPrompt(view, { user = "", tracking = true } = {}) {
   if (!tracking)
     return lines.join(`
 `);
-  lines.push(`When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, a treatment, healing over time${trackers.length ? ", a resource spent or recovered" : ""}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? " or resource" : ""} that changed, with its complete new state:`, "<!--", "<Body_Update>", "Part: level | conditions | what it looks like now", ...trackers.length ? ["Resource name: new value/max | why it changed and how that shows, in a few words"] : [], "</Body_Update>", "-->", "Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.", "Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.", ...trackers.length ? ["Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max."] : [], `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`);
+  lines.push(`When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, poison, a treatment, healing over time${trackers.length ? ", a resource spent or recovered" : ""}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? " or resource" : ""} that changed, with its complete new state:`, "<!--", "<Body_Update>", "Part: level | conditions | what it looks like now", ...trackers.length ? ["Resource name: new value/max | why it changed and how that shows, in a few words"] : [], "</Body_Update>", "-->", "Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.", "Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, poisoned, burn, bandaged, treated, healing, or none.", ...trackers.length ? ["Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max."] : [], `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`);
   return lines.join(`
 `);
+}
+
+// upstream/ui/body-alerts.js
+var REMIND_AFTER = Object.freeze({ 2: 5, 3: 2 });
+var BLOOD_BELOW = Object.freeze([[0.6, 3], [0.7, 2], [0.85, 1]]);
+var RANK = Object.fromEntries(INJURY_LEVELS.map((level, rank) => [level.id, rank]));
+var PLACES2 = [...BODY_REGIONS.map((part) => ({ ...part, kind: "regions" })), ...BODY_ORGANS.map((part) => ({ ...part, kind: "organs" }))];
+var HARM = ["bleeding", "fracture", "infection", "poisoned", "burn"];
+var CARE = ["bandaged", "healing", "treated"];
+var VITAL = new Set(["head", "thorax", "stomach", "brain", "heart", "liver", "right_lung", "left_lung"]);
+var INSIDE = /\binternal(?:ly)?\b[^.;]*\bbleed|\bbleed\w*\b[^.;]*\b(?:inside|internally)\b|\bha?emorrhag/i;
+var OUT = /\bdislocat|\bout of (?:its |the |his |her |their |your )?(?:socket|joint|place)\b|\bpopped out\b/i;
+function woundStage({ kind, id, severity, conditions = [], note = "" }) {
+  const has = (condition) => conditions.includes(condition);
+  if (severity === "critical")
+    return 3;
+  if (severity === "lost")
+    return VITAL.has(id) || has("bleeding") ? 3 : tended(conditions) ? 0 : 2;
+  if (!(RANK[severity] > 0) || tended(conditions))
+    return 0;
+  if (severity === "severe" || ["fracture", "infection", "poisoned"].some(has))
+    return 2;
+  if (severity === "injured")
+    return kind === "organs" || INSIDE.test(note) ? 2 : 1;
+  return kind === "organs" ? 1 : 0;
+}
+var tended = (conditions) => !conditions.includes("bleeding") && CARE.some((id) => conditions.includes(id));
+var bloodOf = (view) => {
+  const blood = view.trackers.find((item) => item.id === "blood") ?? view.trackers.find((item) => /^blood$/i.test(item.label?.trim() ?? ""));
+  return blood?.max > 0 ? blood.value / blood.max : 1;
+};
+var bloodStage = (share) => BLOOD_BELOW.find(([below]) => share < below)?.[1] ?? 0;
+var worse = (now, was) => (RANK[now.severity] ?? 0) > (RANK[was?.severity] ?? 0) || HARM.some((id) => now.conditions.includes(id) && !was?.conditions.includes(id));
+var BODY_SAYINGS = Object.freeze({
+  1: [
+    ["You can taste your own blood.", "bleeding trunk"],
+    ["You can feel your {part} trying to refuse your commands.", "limb|organ"],
+    ["You start to feel like your blood is in a place it isn\u2019t supposed to be.", "bleeding"],
+    ["You\u2019re starting to feel nauseous.", "head|belly|poison|blood"],
+    ["Your body starts to feel heavier."],
+    ["Something in your {joint} isn\u2019t sitting where it should.", "out"],
+    ["Every breath comes a little shorter than the last.", "chest"],
+    ["Your vision blurs at the edges.", "head|eye"]
+  ],
+  2: [
+    ["You can feel blood streaming out of your body.", "bleeding"],
+    ["You can feel your {part} starting to fail you.", "limb|organ"],
+    ["Your consciousness fades in and out; you find it hard to focus.", "head|blood"],
+    ["Your whole body feels like it\u2019s about to collapse in on itself."],
+    ["The world around you starts to spin, and objects feel as if they could move.", "head|poison|blood"],
+    ["You feel like you could die at any moment."],
+    ["Bone grinds against bone every time you {move}.", "bone"],
+    ["Something foul is spreading through your veins.", "poison|infection"],
+    ["Each breath rattles, and none of them is enough.", "chest"]
+  ],
+  3: [
+    ["You are dying."],
+    ["Your heart stumbles, and every beat comes later than the last.", "chest|blood"],
+    ["You can\u2019t feel your {part} anymore.", "limb"],
+    ["All you can hear is your own blood leaving you.", "bleeding"],
+    ["Your sight narrows to a single point of light.", "head|eye"],
+    ["The poison has reached your heart.", "poison"],
+    ["The cold is already in your chest. There isn\u2019t much time."]
+  ]
+});
+var JOINTS = { head: /\b(jaw|neck)\b/i, arm: /\b(shoulder|elbow|wrist|thumb|fingers?|hand)\b/i, leg: /\b(hip|knee|ankle|toes?|foot)\b/i };
+var LIMB = /_(arm|leg)$/;
+var nameOf2 = (id) => (PLACES2.find((part) => part.id === id)?.label ?? "").toLowerCase();
+var PLAIN = { head: "head", thorax: "chest", stomach: "belly" };
+function saidOf(wound) {
+  const { kind, id, conditions = [], note = "" } = wound, limb = LIMB.exec(id ?? "")?.[1], has = new Set(wound.blood ? ["blood"] : []);
+  if (!id)
+    return { has, words: {} };
+  const joint = JOINTS[limb ?? id]?.exec(note)?.[1].toLowerCase(), area = { head: "head", brain: "head", thorax: "chest", right_lung: "chest", left_lung: "chest", heart: "chest" }[id] ?? (/_eye$/.test(id) ? "eye" : limb ? "limb" : "belly");
+  has.add(area);
+  has.add(limb ? "limb" : "trunk");
+  if (kind === "organs")
+    has.add("organ");
+  for (const [condition, word] of [["bleeding", "bleeding"], ["fracture", "bone"], ["infection", "infection"], ["poisoned", "poison"]])
+    if (conditions.includes(condition))
+      has.add(word);
+  if (OUT.test(note) && (limb || joint))
+    has.add("out");
+  const part = PLAIN[id] ?? nameOf2(id);
+  return { has, words: { part, joint: joint ?? part, move: limb ? `move your ${part}` : { head: "move your head", thorax: "breathe" }[id] ?? "move" } };
+}
+var fits3 = (needs, has) => !needs || needs.split("|").some((way) => way.split(" ").every((need) => has.has(need)));
+function sayingFor(stage, wound, heard) {
+  const { has, words } = saidOf(wound), at = (say) => heard.get(`${stage}:${say}`) ?? -1;
+  const say = BODY_SAYINGS[stage].map((_, index) => index).filter((index) => fits3(BODY_SAYINGS[stage][index][1], has)).sort((a, b) => at(a) - at(b) || !BODY_SAYINGS[stage][a][1] - !BODY_SAYINGS[stage][b][1] || a - b)[0];
+  heard.set(`${stage}:${say}`, heard.size ? Math.max(...heard.values()) + 1 : 0);
+  return BODY_SAYINGS[stage][say][0].replace(/\{(\w+)\}/g, (_, word) => words[word]);
+}
+var key = ({ kind, id }) => `${kind}:${id}`;
+var partsOf = (view) => [["regions", view.regions], ["organs", view.organs]].flatMap(([kind, list]) => list.map(({ id, severity, conditions, note }) => ({ kind, id, severity, conditions: [...conditions], note })));
+function bodyAlerts(stored, replies, { absorbed = [], tail = null, written = [] } = {}) {
+  const out = new Map, counted = countedReplies(replies, { absorbed, tail }).filter(({ counts }) => counts);
+  if (!counted.length)
+    return out;
+  const taken = counted.findLast(({ counts }) => counts === "taken")?.reply.index ?? -1, byPlace = new Map;
+  for (const { reply, counts } of counted) {
+    if (!byPlace.has(reply.index))
+      byPlace.set(reply.index, []);
+    byPlace.get(reply.index).push({ reply, counts });
+  }
+  const now = bodyCopy(stored && typeof stored === "object" ? stored : storedBody({})), heard = new Map, told = new Set;
+  let view = taken < 0 ? now : bodyCopy(storedBody({})), count = 0, last = 0;
+  for (const index of [...new Set([...written, ...byPlace.keys()])].sort((a, b) => a - b)) {
+    count++;
+    if (index > taken)
+      view = now;
+    const news = byPlace.get(index), before = news && { parts: new Map(partsOf(view).map((part) => [key(part), part])), blood: bloodOf(view) };
+    for (const { reply, counts } of news ?? []) {
+      if (view !== now)
+        applyBodyReply(view, reply);
+      if (counts === true)
+        applyBodyReply(now, reply);
+    }
+    if (!news && !told.size)
+      continue;
+    const parts = partsOf(view), share = bloodOf(view), lost = bloodStage(share), open = parts.map((part) => ({ ...part, stage: woundStage(part) })).filter((part) => part.stage > 0);
+    const fresh = news ? open.filter((part) => worse(part, before.parts.get(key(part)))) : [], bled = !!news && lost > bloodStage(before.blood) && share < before.blood;
+    for (const part of fresh)
+      told.add(key(part));
+    for (const id of told)
+      if (!open.some((part) => key(part) === id))
+        told.delete(id);
+    const left = open.filter((part) => told.has(key(part)) && !tended(part.conditions)), bleeding = left.some((part) => part.conditions.includes("bleeding"));
+    const wounds = [...new Set([...fresh, ...left])].map((part) => ({ ...part, blood: lost > 0 })).sort((a, b) => b.stage - a.stage || fresh.some((part) => key(part) === key(b)) - fresh.some((part) => key(part) === key(a)) || RANK[b.severity] - RANK[a.severity] || VITAL.has(b.id) - VITAL.has(a.id));
+    const stage = Math.max(wounds[0]?.stage ?? 0, bled || bleeding ? lost : 0), due = !!last && count - last >= (REMIND_AFTER[stage] ?? Infinity);
+    if (!stage || !(fresh.length || bled || due))
+      continue;
+    const wound = wounds[0]?.stage === stage ? wounds[0] : { blood: true, ...bleeding ? { conditions: ["bleeding"] } : {} };
+    out.set(index + 1, { stage, text: sayingFor(stage, wound, heard), again: !fresh.length && !bled });
+    last = count;
+  }
+  return out;
 }
 
 // upstream/ui/systems.js
@@ -10215,6 +10363,7 @@ function createBodyReader() {
 }
 var bodyOn = (values) => !!values && typeof values === "object" && values["bodyState.enabled"] !== false && inStack(values, "body");
 var bodyTracking = (values) => bodyOn(values) && values["bodyState.tracking"] !== false;
+var bodyNotices = (values) => bodyTracking(values) && values["bodyState.notices"] !== false;
 var absorbedTail = (values) => ({ index: Number.isSafeInteger(values?.["bodyState.tailIndex"]) ? values["bodyState.tailIndex"] : -1, keys: Array.isArray(values?.["bodyState.tailKeys"]) ? values["bodyState.tailKeys"] : [] });
 var from = (values, replies) => sinceLast(values, "bodyState", bodyTracking(values) ? replies : null);
 var bodyProjection = (values, replies) => {
@@ -10260,6 +10409,16 @@ function attachBody({ getContext, currentScope, storage, isReleaseSelected }) {
       const past = read(getContext().chat), replies = bodyTracking(v) ? past : [];
       const body = bodyProjection(v, replies), base = from(v, past);
       return { "bodyState.enabled": true, "bodyState.regions": body.regions, "bodyState.organs": body.organs, "bodyState.trackers": body.trackers, "bodyState.armor": body.armor, lastUpdate: body.lastUpdate, bodyHistory: bodyHistory(past, { stored: storedBody(base), absorbed: base["bodyState.absorbed"], tail: absorbedTail(base) }), bodyTracking: bodyTracking(v) };
+    },
+    turns() {
+      const v = values(currentScope());
+      if (!bodyNotices(v))
+        return null;
+      const chat = getContext().chat, replies = read(chat);
+      if (!replies.length)
+        return null;
+      const base = from(v, replies);
+      return bodyAlerts(storedBody(base), replies, { absorbed: base["bodyState.absorbed"], tail: absorbedTail(base), written: chat.flatMap((message, index) => isWrittenReply(message) ? [index] : []) });
     },
     dispose: slot.dispose
   };
@@ -12721,9 +12880,9 @@ var VERBS3 = {
   "not family": "removed"
 };
 var VERB_ALT3 = Object.keys(VERBS3).sort((a, b) => b.length - a.length).join("|");
-var PLAIN = new RegExp(`^()(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
+var PLAIN2 = new RegExp(`^()(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
 var NAMED3 = new RegExp(`^([^:|]{1,80}?)\\s*[.]\\s*(${VERB_ALT3})\\s*:\\s*(.*)$`, "i");
-var lineOf = (row) => PLAIN.exec(row) || NAMED3.exec(row);
+var lineOf = (row) => PLAIN2.exec(row) || NAMED3.exec(row);
 var LABELS3 = [
   ["tie", /^(?:tie|ties|relation|relations|relationship|role|connection|is)$/],
   ["kind", /^(?:kind|type|source|status)$/],
@@ -13931,10 +14090,10 @@ var APPROACH = [
 ];
 var ROLE2 = [["villain", /\bvillain\b/i], ["antagonist", /\b(?:antagonist|enemy|foe|opponent)\b/i], ["ally", /\b(?:ally|allied|friend|companion|partner in)\b/i], ["rival", /\brival\b/i]];
 var SPOUSE = "(?:wife|husband|spouse|lover|sweetheart|girlfriend|boyfriend|fianc[e\xE9]e?|betrothed|partner)";
-var CARE = "(?:infirmary|hospital|healers?|clinic|sickbed)";
+var CARE2 = "(?:infirmary|hospital|healers?|clinic|sickbed)";
 var CONDITION3 = [
   ["missing", /\b(?:missing|vanished|disappeared|whereabouts|captured|kidnapped|abducted|taken(?! (?:to|ill|care|aback))|lost(?=$| (?:in the|somewhere|without|since|contact|track|at sea)\b)|(?:presumed|believed|feared|maybe|possibly|thought|perhaps) (?:to be )?dead)\b/i],
-  ["injured", new RegExp(`\\b(?:injur\\w*|wound\\w*|hurt|crippled|maimed|sick|ill|unwell|poisoned|unconscious|bedridden|recovering|healing|bleeding|burn(?:ed|t)|broken|left for dead|lost (?:consciousness|blood|(?:an?|his|her|their|one|both|two) (?:\\w+ )?(?:arm|leg|hand|eye|finger|foot|feet|blood)s?)|(?:nearly|almost|half|barely|near)[- ](?:dead|died|killed|alive|death)|(?:close to|at) death|taken (?:ill|to (?:an? |the )?${CARE}))\\b`, "i")],
+  ["injured", new RegExp(`\\b(?:injur\\w*|wound\\w*|hurt|crippled|maimed|sick|ill|unwell|poisoned|unconscious|bedridden|recovering|healing|bleeding|burn(?:ed|t)|broken|left for dead|lost (?:consciousness|blood|(?:an?|his|her|their|one|both|two) (?:\\w+ )?(?:arm|leg|hand|eye|finger|foot|feet|blood)s?)|(?:nearly|almost|half|barely|near)[- ](?:dead|died|killed|alive|death)|(?:close to|at) death|taken (?:ill|to (?:an? |the )?${CARE2}))\\b`, "i")],
   ["deceased", /\b(?:dead(?! (?:tired|drunk|set|serious|end))|deceased|killed(?! (?:an?|his|her|their|the|someone|two|three|many)\b)|died|slain|murdered|executed|perished|death)\b/i],
   ["active", /\b(?:recovered|healed|cured|returned|revived|resurrected|alive|unharmed|unhurt|healthy|well again|fine|safe|active|found (?:alive|safe|well|unharmed)|back (?:in|on|at|to|from|home|again)|well)\b|^(?:is |was )?(?:found|back|ok(?:ay)?)$/i],
   ["retired", /\b(?:ended|settled|retired|gave up|given up|concluded|resolved|withdrew|finished|is over|all over|over for good)\b|^over\b(?![- ](?:work|exert|whelm))/i]
@@ -14721,17 +14880,17 @@ function findSpeaker(name, rows) {
   return close.length === 1 ? close[0] : null;
 }
 function nowCalled(name, picks) {
-  const said = foldSpeaker(name), given = [...picks.filter((item) => item?.was?.some((old) => foldSpeaker(old) === said)).map(nameOf2), ...(picks.named ?? []).filter((item) => foldSpeaker(item.name) === said).map((item) => squash12(item.to).slice(0, SPEAKER_LIMITS.name))];
+  const said = foldSpeaker(name), given = [...picks.filter((item) => item?.was?.some((old) => foldSpeaker(old) === said)).map(nameOf3), ...(picks.named ?? []).filter((item) => foldSpeaker(item.name) === said).map((item) => squash12(item.to).slice(0, SPEAKER_LIMITS.name))];
   return given.every((to) => sameSpeaker(to, given[0])) ? given[0] ?? "" : "";
 }
-var nameOf2 = (row) => squash12(row.name).slice(0, SPEAKER_LIMITS.name);
+var nameOf3 = (row) => squash12(row.name).slice(0, SPEAKER_LIMITS.name);
 function paletteRows(values, story = []) {
   const picks = Array.isArray(story) ? story : [];
-  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf2(row) && isHex(row.color)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: squash12(row.avoid).slice(0, 120), story: false })).map((row, at, all) => {
+  const chosen = (Array.isArray(values?.["dialogueColors.assignments"]) ? values["dialogueColors.assignments"] : []).filter((row) => row && typeof row === "object" && nameOf3(row) && isHex(row.color)).map((row) => ({ name: nameOf3(row), color: row.color.toUpperCase(), avoid: squash12(row.avoid).slice(0, 120), story: false })).map((row, at, all) => {
     const now = nowCalled(row.name, picks);
     return now && !findSpeaker(now, all.filter((other) => other !== row)) ? { ...row, name: now, was: row.name } : row;
   });
-  const picked = picks.filter((row) => row && nameOf2(row) && isHex(row.color) && !findSpeaker(row.name, chosen)).map((row) => ({ name: nameOf2(row), color: row.color.toUpperCase(), avoid: "", story: true, index: row.index, last: row.last ?? row.index }));
+  const picked = picks.filter((row) => row && nameOf3(row) && isHex(row.color) && !findSpeaker(row.name, chosen)).map((row) => ({ name: nameOf3(row), color: row.color.toUpperCase(), avoid: "", story: true, index: row.index, last: row.last ?? row.index }));
   return [...chosen, ...picked];
 }
 function speakerColors(values, story = []) {
@@ -17464,10 +17623,10 @@ function switchBodyTracking(state, on) {
   if (missed.length)
     v["bodyState.absorbed"] = [...new Set([...Array.isArray(v["bodyState.absorbed"]) ? v["bodyState.absorbed"] : [], ...missed])].slice(-BODY_ABSORBED_MAX);
 }
-var CARE2 = new Set(["bandaged", "healing", "treated"]);
+var CARE3 = new Set(["bandaged", "healing", "treated"]);
 var CONDITION_GROUPS = [
-  { label: "Injuries", ids: BODY_CONDITIONS.map((item) => item.id).filter((id) => !CARE2.has(id)) },
-  { label: "Care", ids: BODY_CONDITIONS.map((item) => item.id).filter((id) => CARE2.has(id)) }
+  { label: "Injuries", ids: BODY_CONDITIONS.map((item) => item.id).filter((id) => !CARE3.has(id)) },
+  { label: "Care", ids: BODY_CONDITIONS.map((item) => item.id).filter((id) => CARE3.has(id)) }
 ];
 var LEVEL_RANK = Object.fromEntries(INJURY_LEVELS.map((level, index) => [level.id, index]));
 
@@ -17981,7 +18140,7 @@ var BLUEPRINTS = [
   [/\b(cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|bunker|chalet)\b/, SMALL3],
   [/\b(house|home|townhouse|farmhouse|homestead|longhouse|parsonage|rectory|vicarage)\b/, { 1: list7("living kitchen dining storage"), 2: list7("bedroom bedroom study bath") }]
 ];
-var PLAIN2 = { 1: list7("room room room room") };
+var PLAIN3 = { 1: list7("room room room room") };
 var UPPER = list7("bedroom bedroom study bedroom");
 var LOWER = list7("storage storage");
 var GENERIC2 = list7("room room room room");
@@ -19173,7 +19332,7 @@ var OWNED = /^(?:(?:\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hun
 var headOf = (name) => name.split(/\s+(?:of|at|in|on|from|near|around|who|that)\s/i)[0];
 var isPlain = (name) => /^(?:whole|entire|local|nearby|neighbou?ring|surrounding|rest)\s/i.test(name);
 var withThe = (name) => /^the\s/i.test(name) ? `the ${name.slice(4)}` : (NEEDS_THE.test(headOf(name)) || PLAIN_PLACE.test(name) || isPlain(name)) && !OWNED.test(name) && !/^house\s(?!of\s)/i.test(name) ? `the ${isPlain(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name}` : name;
-var nameOf3 = (name) => [name, headOf(name)].some((part) => FOLK.test(part.split(/\s+/).at(-1))) && !/^the\s/i.test(name) && !OWNED.test(name) ? `the ${name}` : withThe(name);
+var nameOf4 = (name) => [name, headOf(name)].some((part) => FOLK.test(part.split(/\s+/).at(-1))) && !/^the\s/i.test(name) && !OWNED.test(name) ? `the ${name}` : withThe(name);
 function peopleOf(name) {
   if (/^the public$/i.test(name))
     return "people everywhere";
@@ -19239,7 +19398,7 @@ function turnLines(before, after, audiences, { isHere = () => false, admirers = 
     if (!fresh.length)
       continue;
     if (kind === "tie")
-      say({ kind, ...good ? { good } : {}, organization: nameOf3(organization) }, fresh, [warm ? "warm" : "known"]);
+      say({ kind, ...good ? { good } : {}, organization: nameOf4(organization) }, fresh, [warm ? "warm" : "known"]);
     else
       heard.set(`${good}${kind}`, { line: { kind, ...good ? { good } : {} }, ids: new Set([...heard.get(`${good}${kind}`)?.ids ?? [], ...fresh]) });
   }
@@ -19485,7 +19644,7 @@ function headWord(list) {
   return last && !last.body && last.proper && /^(?:house|clan|class)$/.test(rest[0].word) ? rest[0] : last;
 }
 var namesApart = new Map;
-function partsOf(name) {
+function partsOf2(name) {
   let known = namesApart.get(name);
   if (known)
     return known;
@@ -19551,7 +19710,7 @@ function partsOf(name) {
   namesApart.set(name, known);
   return known;
 }
-var core2 = (name) => partsOf(name).core;
+var core2 = (name) => partsOf2(name).core;
 var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:whole )?world|(?:all )?people|strangers)$/i;
 var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?)\b/i;
 var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b/i;
@@ -19559,11 +19718,11 @@ var groupKind = (name) => FACTION.test(name) ? "faction" : PLACE.test(name) ? "p
 var NAMED_AFTER = { "": /^(?:agent|operative|enforcer|executive|employee|organi[sz]ation)$/, the: /^(?:family|order|familia|syndicate|cartel|alliance|brotherhood|sisterhood|agent|operative|enforcer|executive|employee|organi[sz]ation)$/, member: BODY, household: /^family$/ };
 var isNamedAfter = (short, long, name) => short.bare && short.keys.length > 0 && long.keys.length === short.keys.length + 1 && !PLACE.test(name) && short.keys.every((word) => long.keys.includes(word)) && NAMED_AFTER[short.alone].test(long.keys.find((word) => !short.keys.includes(word)));
 var isCalled2 = (a, b) => {
-  const one = partsOf(a), two = partsOf(b);
+  const one = partsOf2(a), two = partsOf2(b);
   return isNamedAfter(one, two, a) || isNamedAfter(two, one, b);
 };
 var isSameName = (a, b) => {
-  const one = partsOf(a), two = partsOf(b);
+  const one = partsOf2(a), two = partsOf2(b);
   return one.key !== "" && one.key === two.key && (one.whole.length > 1 || !one.town || !two.town || one.town === two.town);
 };
 var sameGroup = (a, b) => fold15(a) === fold15(b) || isSameName(a, b) || isCalled2(a, b);
@@ -19600,9 +19759,9 @@ function findGroup(audiences, name) {
   const called = audiences.filter((item) => namesOf(item).some((own) => isCalled2(own, name)));
   if (called.length)
     return called.length === 1 ? called[0] : null;
-  const said = partsOf(name);
+  const said = partsOf2(name);
   if (said.whole.length) {
-    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && isShorter(said, partsOf(own))));
+    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && isShorter(said, partsOf2(own))));
     return fuller.length === 1 ? fuller[0] : null;
   }
   const roots = words7(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
@@ -19637,7 +19796,7 @@ function joinGroups({ audiences, records }, one, two, name, names = []) {
 }
 function isStoryNamed({ id, name, also = [] }) {
   const [from, seed] = id.split("_"), gave = (own) => hash3(fold15(own)) === seed;
-  return from === "group" && (gave(name) || !partsOf(name).part && also.some((own) => gave(own) && sameGroup(own, name)));
+  return from === "group" && (gave(name) || !partsOf2(name).part && also.some((own) => gave(own) && sameGroup(own, name)));
 }
 function tidyGroups(kept) {
   let result = kept;
@@ -19647,7 +19806,7 @@ function tidyGroups(kept) {
       const pair = [result.audiences[i], result.audiences[j]];
       if (!isOne(...pair) || !pair.some(isStoryNamed))
         continue;
-      const shown = pair.find((group) => !isStoryNamed(group)) ?? pair.find((group) => !partsOf(group.name).part) ?? pair[0];
+      const shown = pair.find((group) => !isStoryNamed(group)) ?? pair.find((group) => !partsOf2(group.name).part) ?? pair[0];
       result = joinGroups(result, pair[0].id, pair[1].id, shown.name, pair.map((group) => group.name));
       result.audiences[i].kind = shown.kind;
       for (const [from, to] of moved)
@@ -20104,7 +20263,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         audience = { id: freeId3("group", fold15(name), taken), name, kind: groupKind(name), description: "" };
         taken.add(audience.id);
         audiences.push(audience);
-      } else if (partsOf(audience.name).part && !partsOf(name).part && sameGroup(audience.name, name) && audience.id.split("_")[1] === hash3(fold15(audience.name))) {
+      } else if (partsOf2(audience.name).part && !partsOf2(name).part && sameGroup(audience.name, name) && audience.id.split("_")[1] === hash3(fold15(audience.name))) {
         for (const record of records)
           Object.assign(record, renamed(record, [audience.name], name));
         Object.assign(audience, withAlso({ ...audience, name, kind: groupKind(name) }, namesOf(audience), REPUTATION_LIMITS.name));
@@ -20472,7 +20631,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
 }
 var fameValues = (view) => ({ "reputation.audiences": view.audiences.map((item) => ({ ...item })), "reputation.records": structuredClone(view.records), "reputation.filled": view.started === true, "reputation.turns": normalizeTurns(view.turns) });
 var groupView = (view, id) => reputationView({ values: { "reputation.audiences": view.audiences, "reputation.records": view.records } }, id);
-var RANK = { major: 0, notable: 1, minor: 2 };
+var RANK2 = { major: 0, notable: 1, minor: 2 };
 function recordLine(record, view) {
   const about = clip10(record.summary, FAME_LIMITS.about), date = record.storyDate ? `, ${record.storyDate}` : "";
   if (record.kind === "bounty")
@@ -20490,7 +20649,7 @@ function groupBlock(view, audience, full) {
   if (!full)
     return head;
   const open = here.records.filter((record) => !(record.kind === "bounty" && record.bounty.status !== "active") && record.certainty !== "debunked");
-  const order = (record) => record.kind === "bounty" ? -1 : record.kind === "profile" ? 0.5 : RANK[record.significance] + (record.kind === "deed" ? 0 : 0.6);
+  const order = (record) => record.kind === "bounty" ? -1 : record.kind === "profile" ? 0.5 : RANK2[record.significance] + (record.kind === "deed" ? 0 : 0.6);
   const sorted = open.map((record, index) => ({ record, index })).sort((a, b) => order(a.record) - order(b.record) || b.index - a.index).map((item) => item.record);
   const shown = sorted.slice(0, FAME_LIMITS.perGroup), more = sorted.length - shown.length;
   return [head, ...shown.map((record) => recordLine(record, view)), ...more > 0 ? [`- and ${more} smaller ${more === 1 ? "thing" : "things"}`] : []].join(`
@@ -21136,7 +21295,7 @@ var FIXED = [
   new RegExp(`${START3}(?:wiek[u]?|edad|\xE2ge|et\xE0|idade|alter|leeftijd|\xE5lder|alder|\u0432\u043E\u0437\u0440\u0430\u0441\u0442|\u0432\u0456\u043A|\u05D1[\u05DF\u05EA]) ?:? ?(?<number>${some([TEENS])})${END2}`, "giu"),
   new RegExp(`(?:\u5E74[\u9F62\u9F84\u9F61]|\u0E2D\u0E32\u0E22\u0E38|\u4ECA\u5E74) ?:? ?\\D?${NUMBER3}(?!\\d)`, "gu")
 ];
-var PLAIN3 = [new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([YEARS2])})${END2}`, "giu"), new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u0E1B\u0E35)`, "gu")];
+var PLAIN4 = [new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([YEARS2])})${END2}`, "giu"), new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u0E1B\u0E35)`, "gu")];
 var TEEN = [
   new RegExp(`${START3}(?<number>${some([TEENS + TURKISH])})[ -]?(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
   new RegExp(`${START3}(?<number>${some([TEENS])})[ -]?(?!an${END2})(?<unit>${some([YEARS2])})${END2}`, "giu"),
@@ -21248,7 +21407,7 @@ function agesIn(text) {
   for (const part of segments(thousand(text))) {
     for (const pattern of FIXED)
       read(part, pattern, false);
-    for (const pattern of PLAIN3)
+    for (const pattern of PLAIN4)
       read(part, pattern, true);
     read(part, TEEN[0], false);
     for (const pattern of TEEN.slice(1))
@@ -21385,7 +21544,7 @@ function toneOf(text) {
   const said = squash16(text).replace(new RegExp(`\\b(?:distant|close)(?= (?:\\p{L}+ )?${KIN}\\b)`, "giu"), ""), not = /\b(?:no longer|not|never|less|hardly|far from)\s+(.+)$/i.exec(said), mood = not ? pick2(TONE_WORDS, not[1]) : "";
   return mood ? pick2(TONE_WORDS, said.slice(0, not.index)) || OPPOSITE[mood] : pick2(TONE_WORDS, said);
 }
-var worse = (one, two) => TONE_WORDS.find(([tone]) => tone === one || tone === two)[0];
+var worse2 = (one, two) => TONE_WORDS.find(([tone]) => tone === one || tone === two)[0];
 var usualTone = (bond) => ({ friends: "warm", close_friends: "warm", interest: "warm", courting: "warm", partners: "warm", engaged: "warm", married: "warm", enemies: "conflict", rivals: "strained", separated: "distant", former_partners: "distant" })[bond] || "steady";
 function afterTurn(said) {
   said = said.replace(/\s*\((?:from|was|were|previously|formerly|before|no longer|up from|after)\b[^()]*\)/gi, "").replace(/\([^()]*(?:\u2192|\u21D2|[-=]+>)[^()]*\)/gu, (inside) => bondOf(inside) || toneOf(inside) ? inside : "").trim();
@@ -21399,7 +21558,7 @@ function tieOf2(said) {
   for (const part of parts) {
     const count = part.split(" ").length, bond = bondOf(part), mood = toneOf(part);
     if (mood && count < 5 && (!bond || rest.length && !tone)) {
-      tone = worse(tone, mood);
+      tone = worse2(tone, mood);
       continue;
     }
     rest.push(part);
@@ -21462,7 +21621,7 @@ var labelOf7 = (raw) => {
 };
 var SELF = "\uE000";
 var KNOWS = "(?:knows?|knew|known|aware|saw|seen|witnessed|heard|told|learned|learnt|noticed|informed|present|there|found out)";
-var PLAIN4 = new Set(`${SELF} know knows knew known aware unaware unknown saw seen witnessed told heard informed found out there present been visible public publicly openly open secret hidden off screen offscreen off-screen yes no not never yet nothing true false it this that of about to from by is isn't are was were wasn't does doesn't doesnt do did didn't didnt has have hasn't still already now fully only the a knowledge common who anyone everyone everybody nobody none one all but except and`.split(" "));
+var PLAIN5 = new Set(`${SELF} know knows knew known aware unaware unknown saw seen witnessed told heard informed found out there present been visible public publicly openly open secret hidden off screen offscreen off-screen yes no not never yet nothing true false it this that of about to from by is isn't are was were wasn't does doesn't doesnt do did didn't didnt has have hasn't still already now fully only the a knowledge common who anyone everyone everybody nobody none one all but except and`.split(" "));
 var DENIED3 = /\b(?:no|not|never|nothing|unknown|unaware|secret|hidden|off-?screen|false|nobody|none|dont|doesnt|didnt|isnt|wasnt)\b|n['\u2019]t\b/;
 var HEDGED = /\b(?:cannot|can|could|might|may|would|will|should|must|suspects?|guess(?:es)?|unsure|maybe|perhaps|if|until|unless|soon|later|before|without)\b/;
 function selfIn(text, names) {
@@ -21472,7 +21631,7 @@ function selfIn(text, names) {
     const any = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
     said = raw.replace(new RegExp(`(?<!${letter})(?:${any})(?: (?:${any}))*(?!'s|${letter})`, "giu"), (word, at) => {
       const before = /(\S+) $/.exec(raw.slice(0, at))?.[1] || "", after = /^ ([\p{L}'-]+)/u.exec(raw.slice(at + word.length))?.[1] || "";
-      const other = (near) => /^\p{Lu}/u.test(near) && !/[,;:&()/]$/.test(near) && !PLAIN4.has(near.toLowerCase()) && !/^(?:does|can|to|yes|no)$/i.test(near) && !nameParts(`${near} X`).titled;
+      const other = (near) => /^\p{Lu}/u.test(near) && !/[,;:&()/]$/.test(near) && !PLAIN5.has(near.toLowerCase()) && !/^(?:does|can|to|yes|no)$/i.test(near) && !nameParts(`${near} X`).titled;
       if (other(before) || other(after))
         return word;
       return /^\p{Ll}/u.test(word) && before && !/^(?:to|by|from|only|does|but|except|and|&)$/i.test(before) ? word : SELF;
@@ -21482,7 +21641,7 @@ function selfIn(text, names) {
   return squash16(said.replaceAll(SELF, ` ${SELF} `));
 }
 var tokensOf3 = (said) => said.split(/[^\p{L}\p{N}'\ue000-]+/u).filter(Boolean);
-var othersIn = (said) => tokensOf3(said).filter((word) => !PLAIN4.has(word));
+var othersIn = (said) => tokensOf3(said).filter((word) => !PLAIN5.has(word));
 function plainly(said) {
   const self = said.includes(SELF);
   if (new RegExp(`\\b(?:but|except(?: for)?|besides|other than|than) ${SELF}`).test(said))
@@ -26140,7 +26299,7 @@ function attachScene({ getContext, currentScope, storage, isReleaseSelected, inn
       if (!v)
         return null;
       const ids = shownBlocks(v).map((block) => block.id), own = players(getContext().chat);
-      return { bonds: ids.includes("bonds"), quests: ids.includes("quests"), thoughts: ids.includes("chatter") ? (message, speaker) => replyThoughts(message, own, speaker) : null };
+      return { bonds: ids.includes("bonds"), quests: ids.includes("quests"), body: ids.includes("body"), thoughts: ids.includes("chatter") ? (message, speaker) => replyThoughts(message, own, speaker) : null };
     },
     read() {
       const v = values(currentScope()), chat = getContext().chat;
@@ -31229,7 +31388,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.7.0",
+  version: "0.8.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

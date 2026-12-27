@@ -212,15 +212,19 @@ await check('a rival asks under the reply, and your answer reaches the server an
   await lab.script(['She nods.', `Julius points at you.${hide({
     Rivals_Update: 'Julius Juukulius.New: envious | Cause: declared | Tie: acquaintance | Said: "Next time I will be faster." | Wants: to prove himself',
     Quests_Update: 'Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3',
+    Body_Update: 'Thorax: critical | bleeding | run through',
   })}`, 'He bows.']);
   await lab.send('I look around.', { chatId: chat });
   await go(chat);
   await page.evaluate(watchNotices);
+  // Lumiverse serves the pictures of a wound's pane, from the extension's own folder.
+  const pictures = ['body-pane-3', 'body-title-3'].map(name => page.waitForResponse((response: any) => response.url().includes(name)));
   await lab.send('I greet him.', { chatId: chat });
   const rival = page.locator('.radiance-rival-notice'), quest = page.locator('.radiance-quest-notice');
   await rival.waitFor(); await quest.waitFor();
   assert.match(await rival.innerText(), /Julius Juukulius would like to become your rival/);
   await page.waitForFunction(() => (window as any).cameIn.length > 0);
+  assert.deepEqual((await Promise.all(pictures)).map((response: any) => [response.status(), response.headers()['content-type']]), [[200, 'image/webp'], [200, 'image/webp']]);
   await shot('rival');
   // As large as the chat's text.
   const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);
