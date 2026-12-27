@@ -1,0 +1,22 @@
+# upstream-0.6.17: cfeb261 against bc2382d (bc2382d)
+# source  package.json                              |   2 +-
+# source  spindle.json                              |   2 +-
+# source  upstream/CHANGELOG.md                     |  15 ++++
+# source  upstream/dev/docs/fame-infamy.md          |   9 ++-
+# source  upstream/dev/tests/fame-currency.test.mjs |   9 ++-
+# source  upstream/dev/tests/fame-tracking.test.mjs | 103 ++++++++++++++++++++++++-
+# source  upstream/dev/tests/infamy-notice.test.mjs |  57 ++++++++++++++
+# source  upstream/manifest.json                    |   2 +-
+# source  upstream/ui/infamy.js                     |  23 ++++--
+# source  upstream/ui/reputation-model.js           |   9 ++-
+# source  upstream/ui/reputation-tracking.js        | 288 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++------------
+# source  upstream/ui/reputation.js                 |  28 ++++---
+prompt_after_a_change_on_the_page: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_after_a_change_on_the_page.diff
+prompt_branch: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_branch.diff
+prompt_continue: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_continue.diff
+prompt_first_reply: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_first_reply.diff
+prompt_regenerate: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_regenerate.diff
+prompt_second_reply: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_second_reply.diff
+prompt_swipe: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_swipe.diff
+prompt_third_reply: 4 lines came, 4 went   tasks/scope/upstream-0.6.17/prompt_third_reply.diff
+CHANGED 8 areas

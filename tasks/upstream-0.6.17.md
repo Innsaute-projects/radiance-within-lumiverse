@@ -51,4 +51,4 @@ Port version 0.7.0.
 - `ui/infamy.js`: one side for a group in one reply, also in saved replies.
 - `manifest.json`, `CHANGELOG.md`: number and words.
 
-**Contracts:** four lines of the Fame instruction, in all eight prompts; all from `ui/reputation-tracking.js`.
+**Contracts:** four lines of the Fame instruction, in all eight prompts; all from `ui/reputation-tracking.js`. A fifth changed line is sent only once groups are known, which no pinned prompt has: the test "one group under two names is one" in `tests/engine/backend.test.ts` looks for it, and plays joined groups through the port.

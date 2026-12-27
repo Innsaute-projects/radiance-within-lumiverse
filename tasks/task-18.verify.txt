@@ -1,0 +1,26 @@
+CONCERNS 2
+Reviewed bc2382d..cfeb261
+
+Concerns:
+1. (low) tests/contracts/snapshot and the "Contracts" line of tasks/upstream-0.6.17.md: the original changed five prompt lines, not four. The fifth ("a new group name only for people none of them covers") is sent only once groups are known, and all eight pinned prompts are the "Nothing is written down yet" form, so it is in none of them. A search of tests/ also found no port test with doubled groups or a divisive deed. So a green check says little about joined groups in the port (page edit, then swipe or branch); "nothing needs porting" rests on reading the code there.
+2. (low) CHANGELOG.md 0.7.0: what it says is true, but two changes a player can notice are missing. Groups that see one deed differently now keep an account each, so one headline can stand there more than once, and a changed view can apply to the named groups only. And more wordings are understood ("far from heroic", "he lost their trust"), so the view of a deed already in the chat can change.
+
+Claim 1, "nothing needs porting": no contradiction found by reading. Looked at beyond their own case:
+- character-bar.ts: uses only fame.turns(), whose shape is unchanged; group names are already the present ones. When a later reply renames a group, older notices are redrawn but do not move in again (only the newest, just-written reply does).
+- Memoised results: turnsOf() in native-reputation.js compares the whole saved text, read() in character-bar.ts the saved text without lastSaved. A join, rename or edit changes both. The new namesApart cache is shared by all users of the backend, but depends on the name alone and is emptied above 2000.
+- Store keys: none new. Joining and renaming write reputation.audiences, .records, .before and .activeAudienceId, all known to normalizeState.
+- reputation.activeAudienceId: nothing in src/ reads it; the page redirects it itself.
+- bridge.ts: readReputation has the same fields; host-state.js is unchanged. next-chat.ts and branches: both go through normalizeState or chat-branch.js, both unchanged; groups still stored double are joined when read there.
+- Backend prompt: goes through the same projectFame/famePrompt; no copy of the text in src/.
+Claim 2: the pinned lines (the same change in all eight prompts) are exactly the original's. The other lines of the account are true as far as read.
+Not checked: whether 136 used files is right (scripts/used.ts not run). The total, 141, is right, and was already 141 at the base, so the old "128 of 133" was out of date before this task.
+Still to come by UPDATING.md steps 8 and 9, not counted: tasks/scope for this version, the report, the tag, and HANDOFF.md, which still says 0.6.0 = 0.6.16.
+
+Design choices (all the original's, taken over with D-47, unless noted):
+- Doubled groups are joined without asking, unless you named both yourself. The page and prompt show it at once; your first edit on the page stores it. per plan, but doubtful: a join cannot be taken back, as the original says itself, and our CHANGELOG does not say so.
+- The name you gave stays, otherwise the whole group's; names that may be two groups stay two.
+- Divisive deeds count for neither side, also in existing chats, so titles can drop or go. The story is no longer offered "divisive"; the page still is.
+- One reply tells of a group on one side only: the higher title, the bad one on a tie; also in saved replies.
+- Word that reaches a new group while others disagree, with no view or carrier named, counts as neutral there.
+- About 45 more tokens a reply with Fame & Infamy on.
+- Version 0.7.0; main pushed after the full check, no tags (D-47).

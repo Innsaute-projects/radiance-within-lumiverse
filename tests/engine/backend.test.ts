@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FakeLumiverse } from './fake-spindle';
 import { Table, change, hidden, world } from './harness';
+import { fameView, takenIn } from '#up/ui/reputation.js';
 
 const scene = (place: string, clock = '18:00') => world(`Loc: ${place}\nClock: ${clock}`);
 const place = (view: { core: any }) => view.core.services.worldState.view()?.view.scene.location;
@@ -178,6 +179,43 @@ describe('a story', () => {
     expect(admirers()).toBe('men');
     await change(view.client, host, values => { values['story.pronouns'] = 'he'; });
     expect(admirers()).toBe('girls');
+  });
+
+  test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {
+    const RIVERS = 'Land of Rivers underworld', BROKERS = `${RIVERS} brokers`, people = `the people of the ${RIVERS}`;
+    const deed = (title: string, among: string, seen: string) => hidden(['Fame_Update', `Deed: ${title} | Among: ${among} | Seen as: ${seen} | Weight: major | Source: witnesses`]);
+    const table = new Table(), { host } = table;
+    // What the Fame & Infamy page works on.
+    const stateOf = ({ core }: { core: any }) => ({ ...JSON.parse(core.storage.getItem(core.workspaceScope())), nativeMode: true, host: { reputation: core.services.fame.read() } });
+    const groups = (of: { core: any }) => fameView(stateOf(of)).audiences.map((item: any) => item.name);
+    const titles = (of: { core: any }, chatId: string) => (of.core.services.fame.turns().get(host.last(chatId).index_in_chat + 1)?.lines ?? []).filter((line: any) => line.kind === 'title').map((line: any) => [!!line.good, line.group]);
+    // A group as the story makes it, for the workspace an older version left with two of them.
+    const made = async (name: string) => { const chat = host.newChat(), view = await table.view(chat); await table.play(chat, 'One.', `A.${deed('Robbed the bank', name, 'condemned')}`); return fameView(stateOf(view)).audiences[0]; };
+    const [one, two] = [await made(RIVERS), await made(BROKERS)];
+
+    const chat = host.newChat(), view = await table.view(chat);
+    await change(view.client, host, values => { Object.assign(values, { 'reputation.audiences': [one, two], 'reputation.activeAudienceId': two.id, 'reputation.filled': true }); });
+    expect(groups(view)).toEqual([RIVERS]);
+    const { messageId } = await table.play(chat, 'One.', `A.${deed('Burned the ledgers', BROKERS, 'condemned')}`);
+    expect(titles(view, chat)).toEqual([[false, people]]);
+    const second = await table.play(chat, 'Two.', `B.${deed('Shared the loot', RIVERS, 'divisive')}`);
+    // The instruction once groups are known: no pinned prompt has it.
+    expect(second.told).toContain('a new group name only for people none of them covers');
+    expect(second.told).toContain(RIVERS);
+    expect(second.told).not.toContain(BROKERS);
+    expect(titles(view, chat)).toEqual([]);
+    // An edit on the page stores the join and moves the group on view along; the reply can still be swiped away.
+    await change(view.client, host, values => { Object.assign(values, takenIn(stateOf(view))); });
+    expect(view.core.values()!['reputation.audiences']).toHaveLength(1);
+    expect(view.core.values()!['reputation.activeAudienceId']).toBe(view.core.values()!['reputation.audiences'][0].id);
+    await table.redo(chat, 'swipe', `C.${deed('Fed the orphans', BROKERS, 'admired')}`);
+    const told = fameView(stateOf(view));
+    expect(groups(view)).toEqual([RIVERS]);
+    expect(told.records.map((item: any) => item.title).sort()).toEqual(['Burned the ledgers', 'Fed the orphans']);
+    expect(titles(view, chat)).toEqual([[true, people]]);
+    const branch = host.branch(chat, messageId!); await host.settle(20);
+    expect(groups(await table.view(branch))).toEqual([RIVERS]);
+    expect(table.errors()).toEqual([]);
   });
 
   test('a group: the one who replies, and the settings of the group', async () => {
