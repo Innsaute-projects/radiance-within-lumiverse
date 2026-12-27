@@ -1222,6 +1222,20 @@ await check('on a phone', async ({ page, start, shot, bar, hud, dock, edge, worl
   await page.locator('.action', { hasText: 'Quick access: Radiance Within systems' }).tap();
   await page.locator('#radiance-quick-menu .radiance-quick-item').first().waitFor();
   await shot('phone-quick-menu');
+  // The keyboard goes away as the menu opens, and comes: it moves with the message box. Turning the phone closes it.
+  const menu = page.locator('#radiance-quick-menu'), gap = async () => { const [box, form] = [await menu.boundingBox(), await page.locator('.composer').boundingBox()]; return Math.round(form.y - box.y - box.height); };
+  const above = await gap();
+  for (const height of [520, 844]) {
+    await page.setViewportSize({ width: 390, height });
+    await pause();
+    assert.deepEqual([height, await menu.count(), await gap()], [height, 1, above]);
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  await pause();
+  assert.equal(await menu.count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pause();
+  await page.locator('.action', { hasText: 'Quick access: Radiance Within systems' }).tap();
   await page.locator('#radiance-quick-menu .radiance-quick-item', { hasText: 'Rivals' }).tap();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['rivals']);
   await bar('m7').scrollIntoViewIfNeeded();

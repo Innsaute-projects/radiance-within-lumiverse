@@ -93,3 +93,31 @@ ui/npc-relationships.js:   return `<section class="nr-map-panel"><header><div><h
  ui/world-state.css       |  2 ++
  14 files changed, 80 insertions(+), 15 deletions(-)
 ```
+
+---
+
+# What became of it
+
+Port version 0.9.0. Three commits of the original in one step: the port's own pull request 5, its merge, and 0.6.19. Only the last changes files written by hand.
+
+**Part 1**
+- `host-buttons.js`: `menuWidth`, `placeMenu()` and the `resize` handler ported to `src/frontend/inchat/buttons.ts`. While only the height changes, the menu is placed anew over its button (on a phone over the message box) instead of closed. `keepOnScreen()` after it is the World State window's, which Lumiverse keeps on the screen here.
+- `host-dock.js`: `typed?.left`, a guard in `middle()` for a page without a message box: left out, because that part of `watchDock()` is not used. `dock-room.ts` measures Lumiverse's column and already answers "none" without one.
+
+**Parts 2, 3 and 4:** nothing.
+
+**Part 4b:** `ui/npc-relationships.js`: taken as it is. "Swipe the map sideways to see everyone." shows when the map is wider than its frame, and "Point at a person…" is hidden without a pointer.
+
+**Part 5:** `host-state.js` is the same. `ui/main.js` calls `mountRelationshipMap()` after it has drawn that page, as it does for the Family Tree; it asks its host for nothing new.
+
+**Part 6:** nothing.
+
+**Part 7:** every file runs as it is.
+- `ui/bonds.css`: the fix for the trackers is the one the port had in `src/workspace/frame.css` (D-43), which is gone from there. The test for it stays. The list of titles is new.
+- `ui/family-tree.js`, `ui/npc-relationships.js`: measure their part of the page when it is drawn. That also holds in the sandbox frame: the new test compares the numbers with the original's.
+- `ui/npc-relationships.css`, `ui/quest-state.css`, `ui/radiance.css`, `ui/reputation.css`, `ui/world-live.css`, `ui/world-state.css`: rules for narrow or touch screens, and the line of its own for a search category. `world-live.css` and `quest-state.css` also reach the World State window and the bars, `world-state.css` too.
+- `manifest.json`, `CHANGELOG.md`: number and words.
+
+**Contracts:** nothing changed.
+
+**Tests:** "on a phone the pages fit, and the map and the tree open as in the original" (`tests/workspace/browser.ts`) opens all 17 pages at 390 pixels in both; the menu that stays when the keyboard goes away: "on a phone" in `tests/inchat/browser.ts` and in `tests/inchat/real.ts`, there in a real Lumiverse.

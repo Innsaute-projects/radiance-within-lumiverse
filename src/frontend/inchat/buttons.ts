@@ -61,7 +61,7 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
   const shown = (node: HTMLElement, open: boolean) => { node.classList.toggle('is-open', open); node.setAttribute('aria-expanded', String(open)); };
 
   // ------------------------------------------------------- Quick access --
-  let menu: HTMLElement | null = null;
+  let menu: HTMLElement | null = null, menuWidth = 0;
   function openMenu() {
     if (menu) return;
     menu = document.createElement('div');
@@ -113,13 +113,17 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
     });
     layer.root.append(menu);
     layer.raise(true);
+    menuWidth = window.innerWidth;
+    placeMenu();
+    shown(quick, true);
+    menu.querySelector<HTMLElement>('.radiance-quick-item')?.focus({ preventScroll: true });
+  }
+  function placeMenu() {
     // Over its button, or on a phone over the message box.
     const view = chatParts().view!.getBoundingClientRect(), scale = view.width / layer.element.offsetWidth || 1;
     const box = (quick.offsetWidth ? quick : document.querySelector('[data-component="InputArea"]') ?? quick).getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.round((box.left - view.left) / scale))}px`;
-    menu.style.bottom = `${Math.max(4, Math.round((view.bottom - box.top) / scale + 6))}px`;
-    shown(quick, true);
-    menu.querySelector<HTMLElement>('.radiance-quick-item')?.focus({ preventScroll: true });
+    menu!.style.left = `${Math.max(4, Math.round((box.left - view.left) / scale))}px`;
+    menu!.style.bottom = `${Math.max(4, Math.round((view.bottom - box.top) / scale + 6))}px`;
   }
   function closeMenu({ focus = true } = {}) {
     if (!menu) return;
@@ -149,7 +153,8 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
     host.style.display = now ? 'none' : '';
     for (const action of actions) action.setEnabled(now);
   }
-  const resized = () => { closeMenu({ focus: false }); fit(); };
+  // A phone's keyboard goes away as the menu opens: only the height changes, and the menu moves with its button.
+  const resized = () => { if (menu && window.innerWidth === menuWidth) placeMenu(); else closeMenu({ focus: false }); fit(); };
   window.addEventListener('resize', resized);
   fit();
 

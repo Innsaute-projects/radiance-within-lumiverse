@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0
+
+Moved to Radiance Within 0.6.19, which repairs what did not fit on a phone. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Quick access** stays open on a phone when the keyboard goes away, and moves with the message box. Turning the phone still closes it.
+- **Bonds:** the nine titles of Standing stand in a list on a phone, so no word is split. The port's own repair of the trackers is gone, as the
+  original has the same one now.
+- **World State:** "Back to 100%" is in reach at every size of "Open in the Background", and "Changed this reply" leaves out its preview where
+  there is no room for it.
+- **Fame & Infamy:** the "as seen by" list stays on the screen, and long titles stay whole.
+- **Inventory:** the item cards stay inside their panel, and an item's buttons are larger on a touch screen.
+- **NPC Relationships and Family Tree:** two people fit on the map side by side, a larger map opens on the chosen couple and says that you can
+  swipe it, and the tree opens with as many of your relatives in sight as fit.
+- **Settings and search:** the systems stand in one column on a phone. In the search results the category has a line of its own, on a computer too.
+
+The instructions sent to the AI are the same.
+
 ## 0.8.0
 
 Moved to Radiance Within 0.6.18: Body State tells you under the reply when your body needs you. Its own words are in `upstream/CHANGELOG.md`.

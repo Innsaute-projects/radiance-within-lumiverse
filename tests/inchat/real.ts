@@ -539,6 +539,14 @@ await check('phone', async ({ go, tab, page, shot, pause, extras, hud, bars, foc
   await extras('Quick access: Radiance Within systems');
   await page.locator('.radiance-quick-item').first().waitFor();
   await shot('phone-quick-menu');
+  // A phone's keyboard that goes away changes only the height, and leaves the menu open over the message box.
+  const { width, height } = page.viewportSize()!;
+  for (const high of [height - 280, height]) {
+    await page.setViewportSize({ width, height: high });
+    await pause(400);
+    const [menu, form] = [await page.locator('#radiance-quick-menu').boundingBox(), await page.locator('[data-component="InputArea"]').boundingBox()];
+    assert.ok(menu && form && menu.y + menu.height <= form.y + 1 && form.y - menu.y - menu.height < 20, `at ${high}: ${JSON.stringify([menu, form])}`);
+  }
   await page.keyboard.press('Escape');
   assert.equal(await focused(), 'Extras');
   await tab();

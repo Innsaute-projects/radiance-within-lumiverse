@@ -1,7 +1,7 @@
 # Bugs that are not the port's
 
 Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumiverse 1.3.0; the original mended 1 to 4 in its
-0.6.8 (its issues 1 to 3) and 6 and 7 in its 0.6.15 (pull request 4), and on 26 December 2026 none was fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
+0.6.8 (its issues 1 to 3), 6 and 7 in its 0.6.15 (pull request 4) and 5, 8 and 9 in its 0.6.19 (issue 6, pull request 5), and on 26 December 2026 none was fixed on Lumiverse's `staging`. Issue texts ready to post: `tasks/outside-bugs.md`. "Run" means tried with their own code, "read" only seen in it.
 
 ## In Radiance Within (the original)
 
@@ -20,7 +20,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    port does not do this. **Mended in 0.6.8.**
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
    goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Run on 27 December
-   in the port, in a real Lumiverse at phone size with the keyboard simulated by a lower window: the menu is gone. Not on a real phone. Still in 0.6.17.
+   in the port, in a real Lumiverse at phone size with the keyboard simulated by a lower window: the menu is gone. Not on a real phone. **Mended in 0.6.19,** and with it in the port.
 6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
    a golden button. A `background-color` under the gradient mends it. Run. `host.css` has no hover rule for
@@ -32,8 +32,8 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
 8. **On a phone, Bonds writes what a tracker measures one letter to a line**, and "Edit trackers" cuts off their names (at 360 pixels nothing is left for them). `ui/bonds.css`, `.b-tracker` and
-   `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.17. Mended in the port with 0.6.1
-   (`src/workspace/frame.css`); the same fix for the original is its pull request 5, open.
+   `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Mended in the port with 0.6.1,
+   and **in 0.6.19** by the same fix (its pull request 5), so the port's own is gone.
 
 9. **More that does not fit on a phone.** All pages were opened at 390 and 360 pixels on 27 December, in the port and in the original 0.6.16; each of these was seen in the original. Run.
    - World State: with Open in the Background on and a size other than 100%, "Back to 100%" is off the screen and out of reach (`ui/radiance.css`, `.dock-choice`).
@@ -42,7 +42,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    - Settings, Systems: 76 pixels for a name, five lines each. Words split in two: "Acquaintance" (Bonds), "Appreciated" (Fame).
    - World State, "Changed this reply": the preview has 7 pixels. The map of NPC Relationships and the Family Tree open with people out of sight (a swipe shows them).
    - The buttons of an item are 24 by 24. In the search results no space stands between the category and the description.
-   Posted as its issue 6, with 5 (Quick access) in it. Text and pictures: `~/radiance-pr/phone-review`.
+   All of it is **mended in 0.6.19.** Posted as its issue 6, with 5 (Quick access) in it. Text and pictures: `~/radiance-pr/phone-review`.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.

@@ -2,11 +2,3 @@
 :root { --radiance-background: url('RADIANCE_BACKGROUND'); }
 /* Lumiverse makes the frame's page transparent with !important; upstream's needs its own ground. */
 html:root { background: linear-gradient(125deg, #f4f6f315, transparent 50%) fixed, #0b1b2d !important; }
-/* Bonds on a phone: the fixed columns of a tracker took all the room, so its meaning stood one letter to a line, and the editor cut off
-   its name. Each gets a line of its own. The original has this too (docs/UPSTREAM-BUGS.md). */
-@media (max-width: 600px) {
-  .b-tracker { grid-template-columns: minmax(0, 1fr) auto; }
-  .b-tracker > span { grid-column: 1 / -1; }
-  .b-tracker-labels, .b-tracker-row { grid-template-columns: minmax(0, 1fr) 84px 32px; }
-  .b-tracker-labels > :first-child, .b-tracker-row > :first-child { grid-column: 1 / -1; }
-}

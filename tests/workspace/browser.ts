@@ -982,6 +982,35 @@ await check('on a phone the trackers of Bonds have room for their words', async 
   await shot('phone-tracker-editor');
 }, 'port', { width: 360, height: 780 });
 
+// What a page measures for a phone when it is drawn, it has to measure right in the sandbox frame too.
+await check('on a phone the pages fit, and the map and the tree open as in the original', async at => {
+  const look = async (side: Visit) => {
+    const { frame } = side, seen: Record<string, unknown> = {};
+    await side.open('inventory');
+    for (const id of PAGES) {
+      await side.go(id);
+      await side.page.waitForTimeout(100);
+      if (side.side === 'port' && ['inventory', 'bonds', 'relationships', 'family', 'reputation', 'settings'].includes(id)) await side.shot(`phone-fits-${id}`);
+      seen[id] = await frame.locator('body').evaluate((body: HTMLElement) => {
+        const map = body.querySelector<HTMLElement>('.nr-map-scroll'), tree = body.querySelector<HTMLElement>('.fd-scroll-region'), outside = [...body.querySelectorAll('.rp-inv-group, .dock-choice button, .sys-row, .b-titles li')].filter(node => { const { left, right } = node.getBoundingClientRect(); return left < 0 || right > innerWidth; });
+        return { sideways: document.documentElement.scrollWidth > innerWidth, outside: outside.length,
+          map: map && [map.clientWidth, map.scrollWidth, Math.round(map.scrollLeft), !!map.closest('.is-wider'), getComputedStyle(body.querySelector('.nr-map-swipe')!).display],
+          tree: tree && [tree.clientWidth, tree.scrollWidth, Math.round(tree.scrollLeft), Math.round(tree.scrollTop)] };
+      });
+    }
+    await side.go('reputation');
+    await frame.locator('.rp-audience-menu > summary').click();
+    seen.audiences = await frame.locator('.rp-menu').evaluate((menu: HTMLElement) => { const { left, right } = menu.getBoundingClientRect(); return left >= 0 && right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
+    return seen;
+  };
+  const original = await visit('original', { width: 390, height: 844 }), [theirs, ours] = [await look(original), await look(at)] as Record<string, any>[];
+  await original.context.close();
+  assert.deepEqual(ours, theirs);
+  for (const id of PAGES) assert.deepEqual([id, ours![id].sideways, ours![id].outside], [id, false, 0]);
+  assert.ok(ours!.relationships.map && ours!.family.tree);
+  assert.equal(ours!.audiences, true);
+}, 'port', { width: 390, height: 844 });
+
 await browser.close();
 site.stop();
 console.log(failed ? `${failed} failed` : 'All passed');

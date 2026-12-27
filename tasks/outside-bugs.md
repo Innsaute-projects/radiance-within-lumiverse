@@ -1,6 +1,6 @@
 # Bugs in other people's projects: checked, and ready to post
 
-**Later on 26 December:** Radiance Within 1 to 4 were posted (its issues 1 to 3) and are mended in its 0.6.8; 5 was not posted and is still there (also in 0.6.17). Lumiverse 2, 3 and 4 are its pull requests 596 to 598.
+**Later on 26 December:** Radiance Within 1 to 4 were posted (its issues 1 to 3) and are mended in its 0.6.8; 5 went into its issue 6 and is mended in its 0.6.19. Lumiverse 2, 3 and 4 are its pull requests 596 to 598.
 
 Checked on 26 December 2026. Nothing was posted then. Line numbers of Radiance Within are those of 0.6.4 (25 December); its version 0.6.6 still had all five; those of Lumiverse are 1.3.0, and the files concerned are the same on `staging` (c22db50).
 

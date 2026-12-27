@@ -54,7 +54,6 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| On a phone, what a tracker of Bonds measures and its name in the editor have a line of their own. | In the original the fixed columns leave them hardly any room; mended here at the owner's wish until it is mended there. |
 | Stories are saved by the server, not in the browser, so every device you use sees the same ones. The header says "Saved in Lumiverse", and messages about a save speak of Lumiverse, not of the browser's storage. | The server writes the prompt, so it needs them. |
 | A save that fails shows a moment later. The window can also say that a change is "not confirmed" or that Lumiverse "does not answer". The save is tried again for as long as Lumiverse runs. | Saves travel to the server. The browser's storage answers at once. |
 | The page behind the open workspace is slightly darker. | The window stands inside Lumiverse's own dialog. |
