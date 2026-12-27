@@ -20,7 +20,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    port does not do this. **Mended in 0.6.8.**
 5. **Quick access may close at once on a phone with the keyboard open.** `host-buttons.js`: opening moves the focus to the menu, the keyboard
    goes away, and the `resize` closes the menu. To try: Android, tap into the message box, then Quick access. Run on 27 December
-   in the port, in a real Lumiverse at phone size with the keyboard simulated by a lower window: the menu is gone. Not on a real phone. Still in 0.6.16.
+   in the port, in a real Lumiverse at phone size with the keyboard simulated by a lower window: the menu is gone. Not on a real phone. Still in 0.6.17.
 6. **Golden buttons flash dark when the pointer comes to them.** `ui/styles.css`, `.btn-primary`: it rests on a gradient over no colour and goes to the plain
    `#fff0c6` under the pointer with `transition: background .15s`. The gradient goes at once, the colour fades in from transparent. To see it: any page with
    a golden button. A `background-color` under the gradient mends it. Run. `host.css` has no hover rule for
@@ -32,7 +32,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
 8. **On a phone, Bonds writes what a tracker measures one letter to a line**, and "Edit trackers" cuts off their names (at 360 pixels nothing is left for them). `ui/bonds.css`, `.b-tracker` and
-   `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.16. Mended in the port with 0.6.1
+   `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.17. Mended in the port with 0.6.1
    (`src/workspace/frame.css`); the same fix for the original is its pull request 5, open.
 
 9. **More that does not fit on a phone.** All pages were opened at 390 and 360 pixels on 27 December, in the port and in the original 0.6.16; each of these was seen in the original. Run.

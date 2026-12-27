@@ -31,3 +31,24 @@ ui/reputation.js:   api.modal({ title: record.title, body: `<div class="rp-recor
  ui/reputation.js          |  28 ++++++---
  6 files changed, 300 insertions(+), 65 deletions(-)
 ```
+
+---
+
+# What became of it
+
+Port version 0.7.0.
+
+**Parts 1, 2, 3, 5 and 6:** nothing changed.
+
+**Part 4:** nothing.
+
+**Part 4b:** taken as they are. The two of `ui/reputation-tracking.js` are instructions for the model; those of `ui/reputation.js` are the Fame & Infamy page's own, and name nothing Lumiverse does not have.
+
+**Part 7:** every file runs as it is.
+- `ui/reputation-tracking.js`: which names are one group (`namesApart` and what follows it), and how a deed is seen. `projectFame` gives the notices the groups' present names, so `fame.turns()`, which `character-bar.ts` reads, has them without a change of ours.
+- `ui/reputation.js`: the page, and what an edit takes in. It saves through the same `host.state.values` as before.
+- `ui/reputation-model.js`: a divisive deed counts for neither side.
+- `ui/infamy.js`: one side for a group in one reply, also in saved replies.
+- `manifest.json`, `CHANGELOG.md`: number and words.
+
+**Contracts:** four lines of the Fame instruction, in all eight prompts; all from `ui/reputation-tracking.js`.

@@ -2944,6 +2944,25 @@ function takeReplies(values, name, replies, valuesOf, max = 20000) {
   const before = isNote(known) && keys.some((key) => known.keys.includes(key)) ? known : noteFrom(0, valuesOf(replies), TAKE_BACK_MAX);
   return { ...patch, [`${name}.absorbed`]: [...new Set([...Array.isArray(taken) ? taken : [], ...replies.map((reply) => reply.key)])].slice(-max), ...tailed(values, name) ? { [`${name}.tailIndex`]: index, [`${name}.tailKeys`]: keys } : {}, [`${name}.before`]: before };
 }
+function remade(values, name, remake) {
+  const now = remake(values);
+  const noteOf = (from, had) => {
+    const before = from[`${name}.before`];
+    if (!isNote(before))
+      return null;
+    const without = withoutLast(from, name), was = remake(without), notes = { ...before.values };
+    for (const part of PARTS3[name])
+      if (Object.hasOwn(had, part)) {
+        if (same3(had[part], was[part]))
+          delete notes[part];
+        else
+          notes[part] = structuredClone(changes(had[part], was[part]));
+      }
+    return { ...before, values: notes, ...before.earlier ? { earlier: noteOf(without, was) } : {} };
+  };
+  const before = noteOf(values, now);
+  return before ? { ...now, [`${name}.before`]: before } : now;
+}
 function forget(values, name) {
   if (!isNote(values?.[`${name}.before`]))
     return {};
@@ -19030,7 +19049,7 @@ var INFAMY_TITLES = Object.freeze(["No notoriety recorded", "Questioned", "Distr
 var titleRank = (score) => score >= 70 ? 4 : score >= 40 ? 3 : score >= 15 ? 2 : score > 0 ? 1 : 0;
 var fameLabel = (score) => FAME_TITLES[titleRank(score)];
 var infamyLabel = (score) => INFAMY_TITLES[titleRank(score)];
-var deedWeight = (record, impact) => record.kind !== "deed" ? 0 : record.impact === impact ? weights[record.significance] : record.impact === "mixed" ? weights[record.significance] / 2 : 0;
+var deedWeight = (record, impact) => record.kind === "deed" && record.impact === impact ? weights[record.significance] : 0;
 var deedFame = (record) => deedWeight(record, "positive");
 var deedInfamy = (record) => deedWeight(record, "negative");
 function reputationView(state, audienceId = "") {
@@ -19044,9 +19063,9 @@ function reputationView(state, audienceId = "") {
   for (const record of byKind.deed) {
     fameScore += deedFame(record);
     infamyScore += deedInfamy(record);
-    if (["positive", "mixed"].includes(record.impact))
+    if (record.impact === "positive")
       fameDeeds++;
-    if (["negative", "mixed"].includes(record.impact))
+    if (record.impact === "negative")
       infamyDeeds++;
   }
   fameScore = Math.min(100, fameScore);
@@ -19147,9 +19166,9 @@ function nextSaying(line, has, last) {
   const all = sayingsOf(line), fits = all.map((_, index) => index).filter((index) => (all[index][1] ?? "").split(" ").every((need) => !need || has.has(need)));
   return fits.find((index) => index > last) ?? fits[0];
 }
-var FOLK = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk)$/i;
-var NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press)$/i;
-var PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port)\s+of\s/i;
+var FOLK = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk|shinobi|ninjas?|samurai|brokers|dealers|informants|agents|clerks|receptionists|players|viewers|watchers|spectators|users|streamers|reporters|journalists)$/i;
+var NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press|group|familia|leadership|playerbase|fanbase|community|network|organi[sz]ation|black market)$/i;
+var PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port|land)\s+of\s/i;
 var OWNED = /^(?:(?:\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hunter|lord|emperor|dragon|adventurer|sinner|god|devil|demon|captain|elder|mansion|manor|castle|village|town|city|capital|kingdom|guild|church|academy|school)['\u2019]s\b)\S+['\u2019]s|my|his|her|their|our)\s/i;
 var headOf = (name) => name.split(/\s+(?:of|at|in|on|from|near|around|who|that)\s/i)[0];
 var isPlain = (name) => /^(?:whole|entire|local|nearby|neighbou?ring|surrounding|rest)\s/i.test(name);
@@ -19186,6 +19205,16 @@ function namesNow(records) {
   }
   return { fame, infamy, news };
 }
+var oneSide = (lines) => {
+  const rank = (line) => (line.good ? FAME_TITLES : INFAMY_TITLES).indexOf(line.title), did = lines.some((line) => line.kind === "deeds" && line.good);
+  const isOver = (other, line) => !other.good === !line.good ? rank(other) > rank(line) || rank(other) === rank(line) && lines.indexOf(other) < lines.indexOf(line) : other.good ? did && rank(other) > rank(line) : !did || rank(other) >= rank(line);
+  return lines.filter((line) => line.kind !== "title" || !lines.some((other) => other !== line && other.kind === "title" && other.group === line.group && isOver(other, line)));
+};
+var bareName2 = (text) => text.toLowerCase().replace(/^(?:the )?(?:people of )?(?:the )?/, "");
+function renamedTurns(turns, audiences) {
+  const names = new Map([...audiences.flatMap(({ name, also = [] }) => also.map((own) => [own, name])), ...audiences.map(({ name }) => [name, name])].map(([own, name]) => [bareName2(own), peopleOf(name)]));
+  return turns.map((turn) => ({ ...turn, lines: oneSide(turn.lines.map((line) => ({ ...line, group: names.get(bareName2(line.group)) ?? line.group }))) }));
+}
 function turnLines(before, after, audiences, { isHere = () => false, admirers = "", turns = [] } = {}) {
   const lines = [], groups = new Map(audiences.map((item) => [item.id, item]));
   for (const [scores, titles, good] of [["infamy", INFAMY_TITLES, false], ["fame", FAME_TITLES, true]])
@@ -19216,7 +19245,7 @@ function turnLines(before, after, audiences, { isHere = () => false, admirers = 
   }
   for (const { line, ids } of heard.values())
     say(line, [...ids]);
-  return lines.sort((a, b) => !!a.good - !!b.good || TURN_KINDS.indexOf(a.kind) - TURN_KINDS.indexOf(b.kind)).slice(0, LINES_MAX);
+  return oneSide(lines).sort((a, b) => !!a.good - !!b.good || TURN_KINDS.indexOf(a.kind) - TURN_KINDS.indexOf(b.kind)).slice(0, LINES_MAX);
 }
 function sexIn2(text) {
   for (const label of ["gender", "pronouns?", "sex"]) {
@@ -19255,7 +19284,7 @@ function normalizeTurns(value, isKey = () => true) {
       ...Number.isSafeInteger(say) ? { say } : {}
     })).filter((line) => line.kind === "title" ? line.title : sayingsOf(line)[line.say] && (line.kind !== "tie" || line.organization));
     if (lines.length)
-      turns.push({ key: turn.key, lines });
+      turns.push({ key: turn.key, lines: oneSide(lines) });
   }
   return turns.slice(-TURNS_MAX);
 }
@@ -19305,6 +19334,8 @@ var GENERIC4 = new Set([
   "city",
   "citizen",
   "inhabitant",
+  "dweller",
+  "populace",
   "local",
   "community",
   "member",
@@ -19326,17 +19357,216 @@ var GENERIC4 = new Set([
   "witnesse",
   "shopper"
 ]);
-var core2 = (name) => words7(name).map(stem3).filter((word) => !GENERIC4.has(word));
+var SAME_WORD = new Map(Object.entries({
+  criminal: "underworld",
+  crime: "underworld",
+  underground: "underworld",
+  leadership: "leader",
+  watch: "guard",
+  watchman: "guard",
+  watchmen: "guard",
+  guardsman: "guard",
+  guardsmen: "guard",
+  trader: "merchant",
+  nobility: "noble",
+  nobleman: "noble",
+  noblemen: "noble",
+  aristocrat: "noble",
+  aristocracy: "noble",
+  ninja: "shinobi",
+  playerbase: "player",
+  gamer: "player",
+  user: "player",
+  fanbase: "fan",
+  watcher: "viewer",
+  spectator: "viewer",
+  cop: "police",
+  policeman: "police",
+  policemen: "police",
+  pd: "police",
+  media: "press",
+  journalist: "press",
+  reporter: "press",
+  cultist: "cult",
+  senator: "senate",
+  regular: "patron",
+  customer: "patron"
+}));
+var PART3 = new Set([
+  "acolyte",
+  "advisor",
+  "agent",
+  "associate",
+  "believer",
+  "boss",
+  "broker",
+  "captain",
+  "chief",
+  "circle",
+  "clergy",
+  "clerk",
+  "command",
+  "commander",
+  "contact",
+  "courier",
+  "dealer",
+  "department",
+  "detective",
+  "developer",
+  "disciple",
+  "echelon",
+  "elder",
+  "element",
+  "elite",
+  "employee",
+  "enforcer",
+  "executive",
+  "fence",
+  "figure",
+  "follower",
+  "force",
+  "handler",
+  "head",
+  "headquarter",
+  "higher",
+  "informant",
+  "information",
+  "informer",
+  "inner",
+  "insider",
+  "investigator",
+  "kingpin",
+  "leader",
+  "leadership",
+  "lieutenant",
+  "lower",
+  "master",
+  "network",
+  "officer",
+  "official",
+  "operative",
+  "patrol",
+  "priest",
+  "priestess",
+  "rank",
+  "receptionist",
+  "recruit",
+  "representative",
+  "runner",
+  "scout",
+  "senior",
+  "smuggler",
+  "soldier",
+  "spy",
+  "thug",
+  "trader",
+  "trainee",
+  "troop",
+  "upper",
+  "ups",
+  "worker",
+  "worshipper"
+]);
+var BODY = /^(?:guild|order|knight|church|cult|clan|faction|army|company|house|family|court|council|guard|bandit|gang|crew|syndicate|police|agency|union|party|camp|corp|class|merchant|noble|temple|tribe|militia|adventurer|underworld|blackmarket|cartel|mafia|yakuza|mob|triad|familia|group|government|marine|forum|organi[sz]ation|association|alliance|brotherhood|sisterhood|legion|garrison|navy|fleet)$/;
+var NOT_ITS = /^(?!(?:underworld|blackmarket|cartel|mafia|yakuza|mob|triad|syndicate|gang) )\S+ inform\w+$|^(?:underworld|blackmarket) (?:investigator|detective|officer|official|patrol|department|force)$/;
+var ITS_OWN = /^(?:class student|familia adventurer|forum user|order knight)$/;
+var HEADS = /^(?:head|leader|master|chief|boss)$/;
+var LINK = /^(?:of|in|from|within|at)$/;
+var LINK_ABROAD = /^(?:de|du|des|del|d|der|von|vom|di|da|do|della|van|z|ze)$/;
+var LEADING = /^(?:der|die|das|les?|la|el|los|las|il|gli)\s+(?=\S)/i;
+var TOWN2 = { village: "village", villager: "village", town: "town", townsfolk: "town", townspeople: "town", city: "town" };
+function headWord(list) {
+  const link = list.findIndex((item) => item.link), first = list[link - 1], rest = list.filter((item) => !item.link && !item.generic), last = rest.at(-1);
+  if (link > 0 && !first.generic && (first.body || first.many))
+    return first;
+  const abroad = last?.body ? -1 : rest.findIndex((item) => LINK_ABROAD.test(item.word));
+  if (abroad > 0)
+    return rest[abroad - 1];
+  return last && !last.body && last.proper && /^(?:house|clan|class)$/.test(rest[0].word) ? rest[0] : last;
+}
+var namesApart = new Map;
+function partsOf(name) {
+  let known = namesApart.get(name);
+  if (known)
+    return known;
+  const plain = String(name ?? "").normalize("NFKD").replace(/\u0304/g, "").normalize("NFKC").replace(/(?<!\p{L})\p{L}(?:\.\p{L})+(?!\p{L})/gu, (said) => said.replaceAll(".", "")).replace(/(\d)[\s-]*(\p{L})(?!\p{L})/gu, "$1$2").replace(/[\u2019']s\b/gi, "").replace(/\bblack market\b/gi, "blackmarket").replace(/\b(?:(knight)s?|(pirate)s?) (?:order|crew)s?\b/gi, "$1$2s").replace(/\b(high) school\b|\b(?:royal|imperial) (capital)\b/gi, "$1$2").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const said = plain.replace(LEADING, "").split(" ").filter(Boolean), shouted = !/\p{Ll}/u.test(plain);
+  const list = said.map((raw, index) => {
+    const low = raw.toLowerCase(), base = stem3(low.replace(/sses$/, "ss")), word = SAME_WORD.get(base) ?? base, many = base !== low || /(?:men|children)$/.test(low) || word !== base;
+    return {
+      word,
+      base,
+      many,
+      link: LINK.test(low),
+      generic: base === "civilian" ? many : GENERIC4.has(base) && !(low === "a" && index === said.length - 1),
+      proper: /^[\p{Lu}\d]/u.test(raw),
+      body: BODY.test(word) || !shouted && /^\p{Lu}{3,}$/u.test(raw) && !/^(?:USA|UAE|NYC)$/.test(raw)
+    };
+  });
+  if (list.some((item) => /^(?:clan|family)$/.test(item.word))) {
+    for (const item of list)
+      if (item.base === "servant")
+        item.generic = false;
+  }
+  const isOwn = (word, owner) => ITS_OWN.test(`${owner?.word} ${word}`), parts = new Set;
+  for (let from = 0, to;from < list.length; from = to + 1) {
+    for (to = from;to < list.length && !list[to].link && (list[to].generic || PART3.has(list[to].base) || isOwn(list[to].base, headWord(list.slice(0, to))) || list[to + 1]?.link && isOwn(list[to].base, headWord(list.slice(to + 2)))); to++)
+      ;
+    const run = list.slice(from, to).filter((item) => !item.generic), before = list.slice(0, from), after = list.slice(to + 1);
+    if (!run.length || to < list.length && !list[to].link)
+      continue;
+    const named = before.some((item) => !item.generic);
+    const last = named && before.findLast((item) => item.link || !item.generic);
+    if (named && (last.link || !last.body && !run.at(-1).many && run.at(-1).proper && before.some((item) => item.link)))
+      continue;
+    const owner = headWord(named ? before : after);
+    if (!owner?.body)
+      continue;
+    const own = run.filter((item) => !NOT_ITS.test(`${owner.word} ${item.base}`)), others = (named ? before : after).filter((item) => !item.link && !item.generic);
+    if (others.length === 1 && !/^(?:underworld|blackmarket|mafia|yakuza|mob|triad)$/.test(owner.word) && own.some((item) => HEADS.test(item.base) && item.many))
+      continue;
+    for (const item of own)
+      parts.add(item);
+  }
+  const wordsOf = (items) => [...new Set(items.filter((item) => !item.link && !item.generic).map((item) => item.word))], kept = list.filter((item) => !parts.has(item));
+  const whole = wordsOf(kept), head = headWord(kept)?.word ?? "", towns = [...new Set(list.map((item) => Object.hasOwn(TOWN2, item.base) ? TOWN2[item.base] : "").filter(Boolean))];
+  const own = kept.filter((item) => !item.link && !item.generic), titled = own.length > 2 && own[0].proper && own[1].proper && !own[1].body;
+  const type = (word) => whole.length < 2 ? word : word === "house" || word === "clan" && !own.some((item) => item.base === "clan" && item.many) ? "family" : word === "camp" ? "faction" : titled && /^(?:gang|bandit|pirate)$/.test(word) ? "crew" : word;
+  const key = [...new Set(whole.filter((word) => !(word === "underworld" && whole.length > 2 && head !== word)).map(type))].sort(), link = list.findLastIndex((item) => item.link);
+  known = {
+    core: wordsOf(list),
+    whole,
+    key: key.join(" "),
+    keys: key,
+    part: parts.size > 0,
+    heads: [headWord(list)?.word ?? "", head],
+    town: towns.length === 1 ? towns[0] : "",
+    tail: link >= 0 ? wordsOf(list.slice(link)) : [],
+    alone: ["member", "household"].find((word) => list.some((item) => item.base === word)) ?? (/^[Tt]he \p{Lu}/u.test(plain) ? "the" : ""),
+    lone: said.length === 1 && !list[0]?.many && !list[0]?.body && plain === said[0],
+    bare: !list.some((item, index) => item.body || item.link && !list.slice(0, index).every((before) => before.generic) || PART3.has(item.base) || item.generic && !item.link && !/^(?:the|member|household)$/.test(item.base))
+  };
+  if (namesApart.size > 2000)
+    namesApart.clear();
+  namesApart.set(name, known);
+  return known;
+}
+var core2 = (name) => partsOf(name).core;
 var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:whole )?world|(?:all )?people|strangers)$/i;
 var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?)\b/i;
 var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b/i;
 var groupKind = (name) => FACTION.test(name) ? "faction" : PLACE.test(name) ? "place" : "circle";
-function sameGroup(a, b) {
-  if (fold15(a) === fold15(b))
-    return true;
-  const x = core2(a), y = core2(b);
-  return x.length > 0 && y.length > 0 && x.join(" ") === y.join(" ");
-}
+var NAMED_AFTER = { "": /^(?:agent|operative|enforcer|executive|employee|organi[sz]ation)$/, the: /^(?:family|order|familia|syndicate|cartel|alliance|brotherhood|sisterhood|agent|operative|enforcer|executive|employee|organi[sz]ation)$/, member: BODY, household: /^family$/ };
+var isNamedAfter = (short, long, name) => short.bare && short.keys.length > 0 && long.keys.length === short.keys.length + 1 && !PLACE.test(name) && short.keys.every((word) => long.keys.includes(word)) && NAMED_AFTER[short.alone].test(long.keys.find((word) => !short.keys.includes(word)));
+var isCalled2 = (a, b) => {
+  const one = partsOf(a), two = partsOf(b);
+  return isNamedAfter(one, two, a) || isNamedAfter(two, one, b);
+};
+var isSameName = (a, b) => {
+  const one = partsOf(a), two = partsOf(b);
+  return one.key !== "" && one.key === two.key && (one.whole.length > 1 || !one.town || !two.town || one.town === two.town);
+};
+var sameGroup = (a, b) => fold15(a) === fold15(b) || isSameName(a, b) || isCalled2(a, b);
 function isOneOf(name, people) {
   const said = words7(name);
   if (!said.length)
@@ -19352,18 +19582,85 @@ function isOneOf(name, people) {
   });
 }
 var isGroup2 = (item, name) => namesOf(item).some((own) => sameGroup(own, name));
+var OTHERS = /^(?:former|ex|retired|exiled|rogue|rival|enemy|foreign|lesser|other)$/;
+var OTHER_PLACE = /^(?:royal|imperial|palace|castle|prison|gate|night|honou?r|harbou?r|temple|camp|tower|bridge|caravan|upper|lower|inner|outer|north|south|east|west)$/;
+function isShorter(said, own) {
+  const added = own.core.filter((word) => !said.whole.includes(word));
+  if (said.lone || added.some((word) => OTHERS.test(word)) || said.key === "pirate" || added.includes(own.tail.at(-1)) && said.whole.some((word) => own.tail.includes(word)) || said.town && own.town && said.town !== own.town && said.whole.length === 1)
+    return false;
+  if (said.town && said.whole.length === 1 && !added.includes("capital") && added.some((word) => OTHER_PLACE.test(word)))
+    return false;
+  return [own.core, own.whole].some((words, index) => own.heads[index] === said.heads[1] && said.whole.every((word) => words.includes(word)));
+}
 function findGroup(audiences, name) {
-  const exact = audiences.find((item) => fold15(item.name) === fold15(name)) ?? audiences.find((item) => namesOf(item).some((own) => fold15(own) === fold15(name))) ?? audiences.find((item) => sameGroup(item.name, name)) ?? audiences.find((item) => isGroup2(item, name));
+  const by = (test) => audiences.find((item) => test(item.name)) ?? audiences.find((item) => namesOf(item).some(test));
+  const exact = by((own) => fold15(own) === fold15(name)) ?? by((own) => isSameName(own, name));
   if (exact)
     return exact;
-  const said = core2(name);
-  if (said.length) {
-    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && said.every((word) => core2(own).includes(word))));
+  const called = audiences.filter((item) => namesOf(item).some((own) => isCalled2(own, name)));
+  if (called.length)
+    return called.length === 1 ? called[0] : null;
+  const said = partsOf(name);
+  if (said.whole.length) {
+    const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && isShorter(said, partsOf(own))));
     return fuller.length === 1 ? fuller[0] : null;
   }
   const roots = words7(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
-  const near = audiences.filter((item) => namesOf(item).some((own) => words7(own).some((word) => roots.includes(word.slice(0, 6)))));
+  const isFolk = (own) => {
+    const list = words7(own), at = list.findIndex((word) => roots.includes(word.slice(0, 6))), end = list.findIndex((word, index) => index > at && LINK.test(word));
+    return at >= 0 && list.slice(at, end < 0 ? list.length : end).every((word) => GENERIC4.has(stem3(word)));
+  };
+  const near = audiences.filter((item) => namesOf(item).some(isFolk));
   return near.length === 1 ? near[0] : null;
+}
+var renamed = (record, names, name) => record.bounty?.jurisdiction && names.some((own) => fold15(own) === fold15(record.bounty.jurisdiction)) ? { ...record, bounty: { ...record.bounty, jurisdiction: name } } : record;
+var REACHED = "Reached ";
+function joinGroups({ audiences, records }, one, two, name, names = []) {
+  const found = audiences.filter((item) => [one, two].includes(item.id)), [kept, other] = found;
+  if (!kept || one === two)
+    return { audiences, records };
+  const joined = withAlso({ ...kept, name: clip10(name, REPUTATION_LIMITS.name), description: kept.description || other?.description || "" }, [...found.flatMap(namesOf), ...names], REPUTATION_LIMITS.name);
+  const next = audiences.flatMap((item) => item === kept ? [joined] : item === other ? [] : [item]);
+  if (!other)
+    return { audiences: next, records };
+  const latest = (record) => Math.max(record.at ?? 0, ...(record.log ?? []).map((entry) => entry.at ?? 0)), notice = (record) => fold15([record.bounty.issuer, record.bounty.jurisdiction, record.bounty.currency].join("|"));
+  const again = (a, b) => a.kind === b.kind && (fold15(a.title) === fold15(b.title) || a.eventId === b.eventId && (a.kind === "deed" || a.kind === "bounty" && notice(a) === notice(b)));
+  const moved = records.map((record) => ({ ...renamed(record, [...names, ...namesOf(joined)], joined.name), audienceIds: [...new Set(record.audienceIds.map((id) => id === other.id ? kept.id : id))] }));
+  for (const [index, record] of moved.entries()) {
+    const twin = moved.slice(0, index).find((item) => item.audienceIds.includes(kept.id) && again(item, record));
+    if (!twin || !record.audienceIds.includes(kept.id))
+      continue;
+    const old = latest(record) > latest(twin) ? twin : record;
+    old.audienceIds = old.audienceIds.filter((id) => id !== kept.id);
+  }
+  return { audiences: next, records: moved.filter((record) => record.audienceIds.length) };
+}
+function isStoryNamed({ id, name, also = [] }) {
+  const [from, seed] = id.split("_"), gave = (own) => hash3(fold15(own)) === seed;
+  return from === "group" && (gave(name) || !partsOf(name).part && also.some((own) => gave(own) && sameGroup(own, name)));
+}
+function tidyGroups(kept) {
+  let result = kept;
+  const moved = new Map, isOne = (one, two) => isSameName(one.name, two.name) || isCalled2(one.name, two.name) && !result.audiences.some((item) => item !== one && item !== two && (isCalled2(item.name, one.name) || isCalled2(item.name, two.name)));
+  for (let i = 0;i < result.audiences.length; i++)
+    for (let j = i + 1;j < result.audiences.length; j++) {
+      const pair = [result.audiences[i], result.audiences[j]];
+      if (!isOne(...pair) || !pair.some(isStoryNamed))
+        continue;
+      const shown = pair.find((group) => !isStoryNamed(group)) ?? pair.find((group) => !partsOf(group.name).part) ?? pair[0];
+      result = joinGroups(result, pair[0].id, pair[1].id, shown.name, pair.map((group) => group.name));
+      result.audiences[i].kind = shown.kind;
+      for (const [from, to] of moved)
+        if (to === pair[1].id)
+          moved.set(from, pair[0].id);
+      moved.set(pair[1].id, pair[0].id);
+      j = i;
+    }
+  return { ...result, moved };
+}
+function tidyValues(values) {
+  const audiences = normalizeReputationAudiences(values["reputation.audiences"] ?? []), next = tidyGroups({ audiences, records: normalizeReputationRecords(values["reputation.records"] ?? [], audiences) });
+  return { "reputation.audiences": next.audiences, "reputation.records": normalizeReputationRecords(next.records, next.audiences) };
 }
 var SMALL4 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
 var headlines = new Map;
@@ -19482,21 +19779,33 @@ var NONE2 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u
 var HAS_NONE2 = /^[^\p{L}]*(?:unknown|none|nothing(?! changed)|nobody|no (?:reputation|fame|one|group))/iu;
 var EMPTY_LINE5 = /^["'\u201C\u201D\u2018\u2019]*(?:unknown|none|nothing(?: (?:yet|changed|new))?|no changes?|unchanged|no (?:reputation|fame|infamy)(?: yet)?|no (?:one|group) (?:knows|has heard)\b.{0,60}|nobody (?:knows|has heard)\b.{0,60}|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
 var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|who|name)$/i;
-var TEMPLATE2 = /^(?:admired, condemned, divisive or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
+var TEMPLATE2 = /^(?:admired, condemned,? (?:divisive )?or neutral|minor, notable or major|who (?:saw or )?told it|one sentence|\d+ currency|who posted it|what it asks for|occupation, family or connection|how)$/i;
 var IMPACT = [
   ["mixed", /\b(?:divisive|divided|mixed|split|both)\b/i],
-  ["negative", /\b(?:condemn\w*|negative|bad|badly|fear\w*|hate[ds]?|hatred|shame\w*|infam\w*|notorious|disliked?|distrust\w*|scorn\w*|disgrace\w*|criminal|shock\w*|danger\w*|despis\w*|threat\w*|terrif\w*|horrif\w*|outrag\w*|mock\w*|ridicul\w*|suspicious|suspect\w*|revil\w*|loath\w*|abhor\w*|resent\w*|mistrust\w*|untrustworthy|disrespect\w*|disapprov\w*|disgust\w*|appall\w*|dishonou?r\w*|villain\w*|monst(?:er|rous)|ang(?:er\w*|ry)|furious|unpopular|unwelcome)\b/i],
-  ["positive", /\b(?:admir\w*|positive|good|prais\w*|respect\w*|heroi[cs]\w*|hero|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*|loved|ador(?:ed|ing|ation)|rever(?:ed|ence)|appreciat\w*|thank(?:s|ed|ful)|cheer(?:s|ed|ing)|applau\w*|acclaim\w*|worship\w*|esteem\w*|favou?rabl[ey]|positively|popular)\b/i],
+  ["negative", new RegExp(`\\b(?:condemn\\w*|negative(?:ly)?|bad(?![ -]?ass)|badly|fear(?!less)\\w*|hate[ds]?|hatred|shame\\w*|infam\\w*|notorious|disliked?|distrust\\w*|scorn\\w*|disgrace\\w*|criminal|shock\\w*|danger\\w*|despis\\w*|threat\\w*|terrif(?!ic\\b)\\w*|horr(?:if\\w*|or|ible)|outrag\\w*|mock\\w*|ridicul\\w*|suspicious|suspect\\w*|revil\\w*|loath\\w*|abhor\\w*|resent\\w*|mistrust\\w*|untrustworthy|disrespect\\w*|disapprov\\w*|disgust\\w*|appall\\w*|dishonou?r\\w*|villain\\w*|monst(?:er|rous)|ang(?:er\\w*|ry)|furious|unpopular|unwelcome` + `|unfavou?rabl[ey]|cruel\\w*|evil|wicked|vile|ruthless\\w*|merciless|heartless|brutal\\w*|savage(?:ry)?|barbar(?:ic|ous)|sadistic|inhuman|terror|dread(?:ed|ful)?|hostil\\w*|vilified|despicable|contempt\\w*|indignant|indignation|unforgivable|atrocious|enraged|treacherous|shunned|blamed|questioned|criticized|criticised|terrible|awful|revulsion|repulsed|betrayed|afraid|scared|frighten\\w*|(?:an? (?:[\\p{L}-]+ )?|^(?:as |public )?(?=\\p{L}+(?:\\W*$|,| of | and )))(?:tyrant|butcher|murderer|killer|traitor|coward|menace|demon|enemy))(?!\\p{L})`, "iu")],
+  ["positive", /\b(?:admir\w*|positive|good(?! (?:people|folks?|citizens|men|riddance)\b)|prais\w*|respect\w*|(?<!anti-?)heroi[cs]\w*|(?<!anti-?)hero(?!(?:['\u2019]s)? (?:party|guild|order)\b)|liked|approv\w*|celebrat\w*|gratitude|grateful|fame|famous|honou?r\w*|impress\w*|awe\w*|amaz\w*|proud\w*|trust\w*|belov\w*|welcom\w*|loved|ador(?:ed|ing|ation)|rever(?:ed|ence)|appreciat\w*|thank(?:s|ed|ful)|cheer(?:s|ed|ing)|applau\w*|acclaim\w*|worship\w*|esteem\w*|favou?rabl[ey]|positively|popular|fearless|renowned|venerated|cherished|relieved|courageous|well[ -]regarded|(?:an? (?:[\w-]+ )?|^(?:as )?(?=\w+(?:\W*$|,| of | and )))(?:saviou?r|saint|champion|protector|benefactor))\b/i],
   ["neutral", /\b(?:neutral|curious|curiosity|none|indifferent|amus\w*)\b/i]
 ];
+var sidesIn = (text) => IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
 var later = (value, read) => {
-  const text = squash15(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(\S+)\s+to\s+(.+)$/i.exec(text) : null);
+  const text = squash15(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(?!(?:threat|danger|hostil|cruel|shock|brutal|ruthless)\w*\s)(\S+)\s+to\s+(.+)$/i.exec(text) : null);
   return change && read(change[2]) || text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || "";
 };
-var REASON2 = /^(\W*(?:\p{L}+ly )?(?:admired|condemned|praised|respected|feared|hated))\s*(?:[([\u2014\u2013:;]|-\s|(?:for|because|after|despite)\b)(?!.*\b(?:but|yet|though|some|others?|by|admired|condemned|divi\w*|mixed)\b).*$/iu;
+var REASON2 = /^(\W*(?:\p{L}+ly )?(?:admired|condemned|praised|respected|feared|hated))\s*(?:[([\u2014\u2013:;]|-\s|(?:for|because|after|despite)\b)(.*)$/iu;
+var WHY = /^(.{4,60}?)\s+(?:for|because|after|since|who|that)\s(.*)$/iu;
+var SECOND = /\b(?:but|yet|though|some|others?|by|admired|condemned|divi\w*|mixed)\b|(?:[,;&]|\band)\s+(?:\p{L}+ly )?(?:feared|hated|loathed|reviled|despised|respected|praised|loved)\b/iu;
+var TAKEN_BACK = /\p{L}+ by (?:no one|nobody|none)\b|(?:\b(?:not|neither|nor|no longer|no one|no|nobody|none|never|hardly|barely|isn['\u2019]t|without|(?<!or )less|far from|anything but|false|fake|so-called|opposite of|lack(?:s|ing)?(?: of)?)|(?<!at )\bonce|\bformerly)\s+(?:(?:(?!only\b)\p{L}+ly|very|so|yet|any|all|an?|the|their|his|her)\s+)*[\p{L}-]+/giu;
+var FEW = /(?:\b\p{L}+ by |\b(?:even if|even though|though|although|but|while|with)\s+)?(?:\bonly )?(?<!quite )\b(?:a few|a handful)\b[^,;)]*/giu;
+var TRUST_LOST = /\b(?:lost|los(?:es|ing|s of)|broken?|shattered|betrayed)\s+(?:(?:all|any|the|their|his|her|its|your|much|of)\s+)*(?:trust|respect|honou?r|admiration)\b|\b(?:trust|respect|honou?r|admiration)\s+(?:(?:is|was|has been)\s+)?(?:lost|gone|broken|shattered|betrayed)\b/giu;
 var impactOf = (value) => later(value, (part) => {
-  const text = part.replace(REASON2, "$1").replace(/\b(?:not|no longer|never|hardly|barely|isn['\u2019]t|without)\s+(?:(?:very|really|so|yet|exactly|a|an|the)\s+)*[\p{L}-]+/giu, " "), found = IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
-  return found.includes("negative") && found.includes("positive") ? "mixed" : found[0] ?? "";
+  const most = part.replace(FEW, " "), said = sidesIn(most).length ? most : part;
+  const why = REASON2.exec(said) ?? WHY.exec(said), one = why && !SECOND.test(why[2]) && !/\bfam(?:e|ous)\b/i.test(why[1]) && sidesIn(why[1]).length === 1;
+  let less = false;
+  const found = sidesIn((one ? why[1] : said).replace(TRUST_LOST, " distrusted ").replace(TAKEN_BACK, (text) => {
+    less ||= sidesIn(text).length > 0;
+    return " ";
+  }));
+  return found.includes("negative") && found.includes("positive") ? "mixed" : found[0] ?? (less ? "neutral" : "");
 });
 var weightOf = (value) => later(value, weightIn);
 var weightIn = (value) => /\b(?:major|big|huge|great|legendary|high)\b/i.test(value) ? "major" : /\b(?:notable|medium|moderate|significant)\b/i.test(value) ? "notable" : /\b(?:minor|small|little|low|slight)\b/i.test(value) ? "minor" : "";
@@ -19588,7 +19897,7 @@ function fameOps(body, dropped) {
     }
     const verb = match[2].toLowerCase(), op = VERBS6[verb], fields = {}, groups = [];
     const parts = match[3].split("|").map(squash15);
-    let head = parts.shift() || "";
+    let head = parts.shift() || "", viewed = false;
     for (const part of parts) {
       const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash15(pair[2]) : "";
       if (!pair && part) {
@@ -19625,8 +19934,13 @@ function fameOps(body, dropped) {
         groups.push(...groupsOf(value));
       else if (key === "about" && fields.about)
         fields.about += ` ${value}`;
-      else
+      else if (key === "impact" && viewed)
+        fields.impact += `, ${value}`;
+      else {
         fields[key] = value;
+        if (key === "impact")
+          viewed = true;
+      }
     }
     if (match[1])
       groups.push(...groupsOf(match[1]));
@@ -19747,9 +20061,9 @@ function sideOf({ side = "", issuer = "" }) {
   return side && !isNobody(side) ? "lawful" : "";
 }
 function projectFame(stored, replies, { absorbed = [], tail = null, playerNames = [], people = [], currencies = [], filled = null, timeAt = null, placeAt = null, admirers = "", turns = [] } = {}) {
-  const audiences = normalizeReputationAudiences(stored?.audiences ?? []);
-  const records = normalizeReputationRecords(stored?.records ?? [], audiences).map((record) => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...record.bounty ? { bounty: { ...record.bounty } } : {}, ...record.log ? { log: [...record.log] } : {} }));
-  const view = { audiences, records, events: [], lastUpdate: null, dropped: 0 };
+  const groups = normalizeReputationAudiences(stored?.audiences ?? []), { audiences, records: kept, moved } = tidyGroups({ audiences: groups, records: normalizeReputationRecords(stored?.records ?? [], groups) });
+  const records = kept.map((record) => ({ ...record, audienceIds: [...record.audienceIds], source: { ...record.source }, ...record.bounty ? { bounty: { ...record.bounty } } : {}, ...record.log ? { log: [...record.log] } : {} }));
+  const view = { audiences, records, moved, events: [], lastUpdate: null, dropped: 0 };
   const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list);
   const names = (Array.isArray(playerNames) ? playerNames : []).filter((item) => typeof item === "string" && item.trim());
   const persons = (Array.isArray(people) ? people : []).filter((item) => typeof item === "string" && item.trim());
@@ -19790,6 +20104,10 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         audience = { id: freeId3("group", fold15(name), taken), name, kind: groupKind(name), description: "" };
         taken.add(audience.id);
         audiences.push(audience);
+      } else if (partsOf(audience.name).part && !partsOf(name).part && sameGroup(audience.name, name) && audience.id.split("_")[1] === hash3(fold15(audience.name))) {
+        for (const record of records)
+          Object.assign(record, renamed(record, [audience.name], name));
+        Object.assign(audience, withAlso({ ...audience, name, kind: groupKind(name) }, namesOf(audience), REPUTATION_LIMITS.name));
       }
       if (!ids.includes(audience.id))
         ids.push(audience.id);
@@ -19841,7 +20159,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         const rest = [...new Set(cells)].filter((cell) => cell !== group);
         op = { ...op, groups: [group], fields: { ...op.fields, about: rest.at(-1) ?? "", ...rest.length > 1 && !op.fields.source ? { source: rest[0] } : {} } };
       } else if (listed)
-        return ["confirmed", "disputed", "debunked"].includes(said) ? settle(listed, { ...op, op: said }, at) : change(listed, op, at);
+        return ["confirmed", "disputed", "debunked"].includes(said) ? inEach(listed, (item) => settle(item, { ...op, op: said }, at)) : inEach(listed, (item) => change(item, op, at));
     }
     const ids = reach(op.groups, at);
     if (!ids.length) {
@@ -19867,9 +20185,14 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     }
     const impact = impactOf(op.fields.impact || "") || "neutral";
     const side = kind === "bounty" ? sideOf(op.fields) : "", isOther = ({ bounty }) => !!side && !!bounty?.side && bounty.side !== side && fold15(bounty.issuer) !== fold15(op.fields.issuer);
-    const same = findRecord(records.filter((item) => !isOther(item)), op.title, { least: 0.67, kinds: [kind] });
+    let same = findRecord(records.filter((item) => !isOther(item)), op.title, { least: 0.67, kinds: [kind] }), heard = same && isTalk(same) ? accountsOf(same).filter((item) => item.kind === kind) : [same];
     if (same) {
-      const fresh = ids.filter((id) => !same.audienceIds.includes(id) && !(kind === "deed" && deedIn(same.eventId, id)));
+      const fresh = ids.filter((id) => !heard.some((item) => item.audienceIds.includes(id)) && !(kind === "deed" && deedIn(same.eventId, id)));
+      const other = { positive: "negative", negative: "positive" }[impact], torn = heard.filter((item) => other && isTalk(item) && item.at === at && item.impact === other).flatMap((item) => item.audienceIds.filter((id) => ids.includes(id)));
+      if (torn.length) {
+        changeFor(same, { ...op, op: "changed", groups: torn.map(nameOf), fields: { impact: "divisive" } }, at);
+        same = records.find((item) => item.id === same.id);
+      }
       if (kind === "bounty") {
         if (change(same, { ...op, fields: { ...op.fields, status: op.fields.status || "active" } }, at)) {
           if (fresh.length)
@@ -19878,8 +20201,8 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         }
       }
       if (!fresh.length)
-        return false;
-      const alike = kind === "profile" ? !op.fields.about || likeness(op.fields.about, same.profile.relation) >= 0.5 : kind !== "deed" || impact === same.impact;
+        return torn.length > 0;
+      const alike = kind === "profile" ? !op.fields.about || likeness(op.fields.about, same.profile.relation) >= 0.5 : !isTalk(same) || impact === same.impact || kind !== "deed" && !op.fields.impact;
       if (alike)
         return spread(same, fresh, at, op.reason);
       ids.splice(0, ids.length, ...fresh);
@@ -19942,8 +20265,52 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     if (!fresh.length)
       return false;
     record.audienceIds.push(...fresh);
-    note(record, at, `Reached ${fresh.map(nameOf).join(", ")}`, reason);
+    note(record, at, REACHED + fresh.map(nameOf).join(", "), reason);
     return true;
+  }
+  const isTalk = (record) => ["deed", "rumor", "news"].includes(record.kind);
+  const accountsOf = (record) => !isTalk(record) ? [record] : records.filter((item) => item === record || isTalk(item) && item.eventId === record.eventId && (headline(item.title).fold === headline(record.title).fold || likeness(item.title, record.title) >= 0.67) && !item.audienceIds.some((id) => record.audienceIds.includes(id)));
+  const inEach = (record, act) => accountsOf(record).map(act).includes(true);
+  const impactSaid = (record, op) => isTalk(record) && op.fields.impact ? impactOf(op.fields.impact) : "";
+  function apart(record, ids, impact, at, reason) {
+    const fresh = ids.filter((id) => !(record.kind === "deed" && deedIn(record.eventId, id, record)));
+    if (!fresh.length)
+      return false;
+    if (records.length >= REPUTATION_LIMITS.records) {
+      event("full", at, record.title);
+      return false;
+    }
+    const own = valid({ ...structuredClone(record), id: freeId3("story", `${record.id}|${impact}`, taken), impact, audienceIds: fresh, by: "story", at, log: [] });
+    if (!own)
+      return false;
+    records.push(own);
+    taken.add(own.id);
+    if (dated.has(record.id))
+      dated.set(own.id, dated.get(record.id));
+    note(own, at, `Seen as ${seenAs(impact)} by ${fresh.map(nameOf).join(", ")}`, reason);
+    return true;
+  }
+  function tell(record, ids, op, at) {
+    const accounts = accountsOf(record), left = ids.filter((id) => !accounts.some((item) => item.audienceIds.includes(id)));
+    if (!left.length)
+      return false;
+    const by = words7(op.reason).map(stem3), from = accounts.find((item) => item.audienceIds.some((id) => words7(nameOf(id)).some((word) => word.length > 3 && by.includes(stem3(word)))));
+    const impact = impactSaid(record, op) || (from ?? (accounts.some((item) => item.impact !== record.impact) ? { impact: "neutral" } : record)).impact;
+    const own = [from, record, ...accounts].find((item) => item?.impact === impact);
+    return own ? spread(own, left, at, op.reason) : apart(record, left, impact, at, op.reason);
+  }
+  function changeFor(record, op, at) {
+    const ids = op.groups.length ? reach(op.groups, at) : [], impact = impactSaid(record, op);
+    const done = inEach(record, (item) => {
+      const named = item.audienceIds.filter((id) => ids.includes(id));
+      if (!impact || impact === item.impact || !ids.length || named.length === item.audienceIds.length)
+        return change(item, op, at);
+      const split = named.length > 0 && apart(item, named, impact, at, op.reason);
+      if (split)
+        item.audienceIds = item.audienceIds.filter((id) => !named.includes(id));
+      return change(item, { ...op, fields: { ...op.fields, impact: "" } }, at) || split;
+    });
+    return tell(records.find((item) => item.id === record.id) ?? record, ids, op, at) || done;
   }
   function change(record, op, at) {
     const next = structuredClone(record), said = [];
@@ -20081,24 +20448,14 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         event("unknown", at, op.title);
         continue;
       }
-      if (op.op === "spread") {
-        if (!input.groups.every(isPerson) && spread(record, reach(input.groups, at), at, input.reason))
-          changed = true;
-      } else if (op.op === "confirmed" || op.op === "disputed" || op.op === "debunked") {
-        if (settle(record, input, at))
-          changed = true;
-      } else if (change(record, input, at))
+      if (op.op === "spread" ? !input.groups.every(isPerson) && tell(record, reach(input.groups, at), input, at) : ["confirmed", "disputed", "debunked"].includes(op.op) ? inEach(record, (item) => settle(item, input, at)) : op.op === "changed" ? changeFor(record, input, at) : change(record, input, at))
         changed = true;
-      if (op.op === "changed" && input.groups.length) {
-        const now = records.find((item) => item.id === record.id);
-        if (now && spread(now, reach(input.groups, at), at, op.reason))
-          changed = true;
-      }
     }
     if (changed)
       view.lastUpdate = at;
   }
   noteTurn();
+  view.turns = renamedTurns(view.turns, audiences);
   if (typeof timeAt === "function") {
     for (const record of records)
       if (dated.has(record.id) && !record.storyDate)
@@ -20143,12 +20500,12 @@ function famePrompt(view, { user = "", tracking = true, bonds = false, quests = 
   const who = squash15(user) || "{{user}}", groups = view?.audiences ?? [];
   const known = groups.filter((audience) => view.records.some((record) => record.audienceIds.includes(audience.id)));
   const template = [
-    `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
-    `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned, divisive or neutral | Source: who told it | About: one sentence`,
-    `Known as: role or tie | Type: occupation, family or connection${notices ? ` | Organization: one ${who} belongs to or works with, if any` : ""} | Among: every group that heard${notices ? " | Seen as: admired, condemned, divisive or neutral" : ""} | About: one sentence`,
+    `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence`,
+    `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned or neutral | Source: who told it | About: one sentence`,
+    `Known as: role or tie | Type: occupation, family or connection${notices ? ` | Organization: one ${who} belongs to or works with, if any` : ""} | Among: every group that heard${notices ? " | Seen as: admired, condemned or neutral" : ""} | About: one sentence`,
     `Bounty: Short headline | Among: every group that heard | Amount: 100 ${currencies[0] || "coins"} | Issuer: who posted it${notices ? " | Side: lawful, or criminals and enemies" : ""} | Terms: what it asks for`
   ];
-  const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? " (how one person feels belongs in Bonds)" : ""}. Name the lasting group, such as the villagers, not the crowd of the moment.`;
+  const counts = `A group is a village, a household, a guild, an order, never one person${bonds ? " (how one person feels belongs in Bonds)" : ""}. Name the lasting group, such as the villagers, not the crowd of the moment, nor the brokers of an underworld apart from it. Seen as is the side most of that group takes: people condemn cruelty and what harms them, even if a few admire it.`;
   const never = `A Bounty is a price on ${who}, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told.`;
   if (!known.length) {
     if (!tracking)
@@ -20197,7 +20554,7 @@ function famePrompt(view, { user = "", tracking = true, bonds = false, quests = 
     out.push(`Have heard nothing yet: ${unaware.map((audience) => audience.name).join(", ")}`);
   out.push("", "Rules:", `- A group knows only what is listed under it, and someone outside every group has heard nothing. Knowing the name is not knowing the face: a stranger connects them only when ${who} is named, described or recognized.`, `- Let it show in how members of a group greet, serve, trust, warn or avoid ${who}, more the better known it is, and without reciting it. Some believe a rumor and some doubt it. An active bounty tempts those who want the money.`);
   if (tracking)
-    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what is new in this reply. Leave the block out when nothing got around. Every reply, check: did something ${who} did, or was said to have done, reach a group, spread to another one, turn out true or false, or did a bounty change?`, "<!--<Fame_Update>", ...template, "Spread: the headline as listed -> another group (who carried it)", "Confirmed: the headline as listed (how)", "Disputed: the headline as listed (why)", "Debunked: the headline as listed (why)", "Changed: the headline as listed | Seen as: the new view | Why: what changed it", "Closed: the bounty as listed | Status: paid, withdrawn or expired", "</Fame_Update>-->", `- ${counts} Word needs someone to carry it: people who were not there hear of it in a later reply, once somebody reaches them. A Deed is known to be true and known to be ${who}'s; anything less sure is a Rumor. ${never}`, `- Report each thing once: use a listed headline and group name exactly as written, and Spread when another group hears of it.${quests ? ` A finished quest is a Deed only when a group hears of it.` : ""}${abilities ? ` An ability shown to a crowd belongs in Abilities_Update as well.` : ""}`);
+    out.push(`- ${BLOCK_PLACEMENT[0].toUpperCase() + BLOCK_PLACEMENT.slice(1)}, report only what is new in this reply. Leave the block out when nothing got around. Every reply, check: did something ${who} did, or was said to have done, reach a group, spread to another one, turn out true or false, or did a bounty change?`, "<!--<Fame_Update>", ...template, "Spread: the headline as listed -> another group (who carried it)", "Confirmed: the headline as listed (how)", "Disputed: the headline as listed (why)", "Debunked: the headline as listed (why)", "Changed: the headline as listed | Seen as: the new view | Why: what changed it", "Closed: the bounty as listed | Status: paid, withdrawn or expired", "</Fame_Update>-->", `- ${counts} Word needs someone to carry it: people who were not there hear of it in a later reply, once somebody reaches them. A Deed is known to be true and known to be ${who}'s; anything less sure is a Rumor. ${never}`, `- Report each thing once: use a listed headline and group name exactly as written, a new group name only for people none of them covers, and Spread when another group hears of it.${quests ? ` A finished quest is a Deed only when a group hears of it.` : ""}${abilities ? ` An ability shown to a crowd belongs in Abilities_Update as well.` : ""}`);
   out.push("</Player_Reputation>");
   return out.join(`
 `);
@@ -20234,9 +20591,12 @@ function fameView(state, replies = fameReplies(state)) {
     placeAt: (index) => typeof places?.[index] === "string" ? places[index] : ""
   });
 }
+var selected = ({ values }, view) => view.moved.has(values["reputation.activeAudienceId"]) ? { "reputation.activeAudienceId": view.moved.get(values["reputation.activeAudienceId"]) } : {};
 function takenIn3(state) {
-  const replies = fameReplies(state), patch = fameValues(fameView(state, replies));
-  return { ...takeReplies(state.values, "reputation", told6(state, replies), (list) => fameValues(fameView(state, list)), FAME_ABSORBED_MAX), ...patch };
+  const replies = fameReplies(state), view = fameView(state, replies), patch = { ...fameValues(view), ...selected(state, view) };
+  const tidy = view.moved.size ? remade(state.values, "reputation", tidyValues) : {};
+  state = { ...state, values: { ...state.values, ...tidy } };
+  return { ...tidy, ...takeReplies(state.values, "reputation", told6(state, replies), (list) => fameValues(fameView(state, list)), FAME_ABSORBED_MAX), ...patch };
 }
 var renderLinks = new Set;
 globalThis.document?.addEventListener?.("click", (event) => {
@@ -30869,7 +31229,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.6.1",
+  version: "0.7.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -31609,12 +31969,12 @@ class ChatSession {
 var isStopped = (error) => error instanceof Stopped;
 
 // src/shared/parts.ts
-var PART3 = 128 * 1024;
+var PART4 = 128 * 1024;
 var AHEAD = 3;
 function cut2(text) {
   const parts = [];
   for (let at = 0;at < text.length; ) {
-    let end = Math.min(text.length, at + PART3);
+    let end = Math.min(text.length, at + PART4);
     if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
       end--;
     parts.push(text.slice(at, end));
@@ -31681,7 +32041,7 @@ class PartSender {
   next() {
     while (!this.current && this.queue.length) {
       const message = this.queue.shift(), text = JSON.stringify(message);
-      if (text.length <= PART3)
+      if (text.length <= PART4)
         this.post(message);
       else
         this.begin(message, cut2(text));

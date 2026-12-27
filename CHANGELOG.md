@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+Moved to Radiance Within 0.6.17, which repairs two things in Fame & Infamy. Its own words are in `upstream/CHANGELOG.md`.
+
+- **One group under one name.** A group and its own people, such as "Land of Rivers underworld" and "Land of Rivers underworld brokers", are
+  one group now, with everything both had heard. Groups doubled earlier are joined too. Two groups you added yourself stay apart, and
+  "Join with…" on the page is there for those the names do not tell.
+- **An evil deed no longer brings fame.** A divisive deed counts for neither side, so a title that came only from such deeds goes away; the
+  deeds stay listed, and you can set one to Condemned or Admired. In one reply a group is told of on one side only.
+
+The instructions cost about 45 tokens more in each reply, with Fame & Infamy off none.
+
 ## 0.6.1
 
 - Fixed: on a phone, the Bonds page wrote what each tracker measures one letter to a line, and "Edit trackers" cut off their names.
