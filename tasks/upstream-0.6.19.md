@@ -115,7 +115,7 @@ Port version 0.9.0. Three commits of the original in one step: the port's own pu
 **Part 7:** every file runs as it is.
 - `ui/bonds.css`: the fix for the trackers is the one the port had in `src/workspace/frame.css` (D-43), which is gone from there. The test for it stays. The list of titles is new.
 - `ui/family-tree.js`, `ui/npc-relationships.js`: measure their part of the page when it is drawn. That also holds in the sandbox frame: the new test compares the numbers with the original's.
-- `ui/npc-relationships.css`, `ui/quest-state.css`, `ui/radiance.css`, `ui/reputation.css`, `ui/world-live.css`, `ui/world-state.css`: rules for narrow or touch screens, and the line of its own for a search category. `world-live.css` and `quest-state.css` also reach the World State window and the bars, `world-state.css` too.
+- `ui/npc-relationships.css`, `ui/quest-state.css`, `ui/radiance.css`, `ui/reputation.css`, `ui/world-live.css`, `ui/world-state.css`: rules for narrow or touch screens, and the line of its own for a search category. `world-live.css`, `world-state.css` and `bonds.css` also reach the World State window and the bars, `quest-state.css` only the window (`src/frontend/inchat/styles.ts`).
 - `manifest.json`, `CHANGELOG.md`: number and words.
 
 **Contracts:** nothing changed.

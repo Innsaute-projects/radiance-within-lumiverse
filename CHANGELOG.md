@@ -4,7 +4,8 @@
 
 Moved to Radiance Within 0.6.19, which repairs what did not fit on a phone. Its own words are in `upstream/CHANGELOG.md`.
 
-- **Quick access** stays open on a phone when the keyboard goes away, and moves with the message box. Turning the phone still closes it.
+- **Quick access** stays open on a phone when the keyboard goes away, and on Android moves with the message box. Turning the phone still closes it.
+  Not tried on an iPhone, where it may then hang above the box until you open it again.
 - **Bonds:** the nine titles of Standing stand in a list on a phone, so no word is split. The port's own repair of the trackers is gone, as the
   original has the same one now.
 - **World State:** "Back to 100%" is in reach at every size of "Open in the Background", and "Changed this reply" leaves out its preview where
