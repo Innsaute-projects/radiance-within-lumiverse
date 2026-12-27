@@ -221,3 +221,4 @@
 2026-12-27 21:10:52	18	verify	CONCERNS 2
 2026-12-27 21:25:24	18	verify	CONCERNS 1
 2026-12-27 21:28:32	18	done	0.7.0 = the original's 0.6.17; verify: 3 small concerns, all mended; checks in tasks/upstream-0.6.17.report.md
+2026-12-27 21:28:32	orch	note	baseline moved from 585fca2 to 932ebca
