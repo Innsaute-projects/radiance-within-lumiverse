@@ -34,11 +34,11 @@ function nextSaying(line, has, last) {
 }
 
 // ------------------------------------------------------------------ names --
-const FOLK = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk)$/i;
+const FOLK = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk|shinobi|ninjas?|samurai|brokers|dealers|informants|agents|clerks|receptionists|players|viewers|watchers|spectators|users|streamers|reporters|journalists)$/i;
 // Names that need "the" before them: the Adventurers' Guild, the capital.
-const NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press)$/i;
+const NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press|group|familia|leadership|playerbase|fanbase|community|network|organi[sz]ation|black market)$/i;
 // A place without a name of its own, or named after its kind: "the village", "the City of Priestella".
-const PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port)\s+of\s/i;
+const PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port|land)\s+of\s/i;
 // "Emilia's camp" and "Captain Holt's men" are somebody's own; "Witch's Cult" and "Adventurers' Guild" are what they are called.
 const OWNED = /^(?:(?:\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hunter|lord|emperor|dragon|adventurer|sinner|god|devil|demon|captain|elder|mansion|manor|castle|village|town|city|capital|kingdom|guild|church|academy|school)['’]s\b)\S+['’]s|my|his|her|their|our)\s/i;
 // The words that say what it is: "Order" of "Order of the Silver Rose".
@@ -76,6 +76,19 @@ export function namesNow(records) {
   }
   return { fame, infamy, news };
 }
+// A group is told of on one side in one reply: the higher title, and of two alike the bad one. Before 0.6.17 a
+// deed that divided a group brought both, and saved replies still have them: such a green title has no good deed beside it.
+const oneSide = lines => {
+  const rank = line => (line.good ? FAME_TITLES : INFAMY_TITLES).indexOf(line.title), did = lines.some(line => line.kind === 'deeds' && line.good);
+  const isOver = (other, line) => !other.good === !line.good ? rank(other) > rank(line) || (rank(other) === rank(line) && lines.indexOf(other) < lines.indexOf(line)) : other.good ? did && rank(other) > rank(line) : !did || rank(other) >= rank(line);
+  return lines.filter(line => line.kind !== 'title' || !lines.some(other => other !== line && other.kind === 'title' && other.group === line.group && isOver(other, line)));
+};
+// The lines with every group as it is called now, by any name it has or had.
+const bareName = text => text.toLowerCase().replace(/^(?:the )?(?:people of )?(?:the )?/, '');
+export function renamedTurns(turns, audiences) {
+  const names = new Map([...audiences.flatMap(({ name, also = [] }) => also.map(own => [own, name])), ...audiences.map(({ name }) => [name, name])].map(([own, name]) => [bareName(own), peopleOf(name)]));
+  return turns.map(turn => ({ ...turn, lines: oneSide(turn.lines.map(line => ({ ...line, group: names.get(bareName(line.group)) ?? line.group }))) }));
+}
 // What changed from one moment to a later one, line by line; [] for nothing.
 // audiences: the groups. isHere(group): whether the story is where that group is. admirers: 'girls',
 // 'men' or ''. turns: what earlier replies did, for the wording.
@@ -102,7 +115,7 @@ export function turnLines(before, after, audiences, { isHere = () => false, admi
     else heard.set(`${good}${kind}`, { line: { kind, ...(good ? { good } : {}) }, ids: new Set([...heard.get(`${good}${kind}`)?.ids ?? [], ...fresh]) });
   }
   for (const { line, ids } of heard.values()) say(line, [...ids]);
-  return lines.sort((a, b) => !!a.good - !!b.good || TURN_KINDS.indexOf(a.kind) - TURN_KINDS.indexOf(b.kind)).slice(0, LINES_MAX);
+  return oneSide(lines).sort((a, b) => !!a.good - !!b.good || TURN_KINDS.indexOf(a.kind) - TURN_KINDS.indexOf(b.kind)).slice(0, LINES_MAX);
 }
 
 // What the persona says of its own gender: 'he', 'she' or ''. "Non-binary" is an answer too, and another
@@ -143,7 +156,7 @@ export function normalizeTurns(value, isKey = () => true) {
     const lines = turn.lines.filter(line => isRecord(line) && TURN_KINDS.includes(line.kind) && short(line.group)).slice(0, LINES_MAX).map(({ kind, good, group, title, organization, say }) => ({
       kind, ...(good === true ? { good } : {}), group: short(group), ...((good === true ? FAME_TITLES : INFAMY_TITLES).includes(title) ? { title } : {}), ...(short(organization) ? { organization: short(organization) } : {}), ...(Number.isSafeInteger(say) ? { say } : {}) }))
       .filter(line => line.kind === 'title' ? line.title : sayingsOf(line)[line.say] && (line.kind !== 'tie' || line.organization));
-    if (lines.length) turns.push({ key: turn.key, lines });
+    if (lines.length) turns.push({ key: turn.key, lines: oneSide(lines) });
   }
   return turns.slice(-TURNS_MAX);
 }

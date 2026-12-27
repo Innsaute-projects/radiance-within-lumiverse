@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.17 (2026-12-27)
+
+Two reports about Fame & Infamy, both repaired. Thank you for the screenshots.
+
+- **One group under one name.** "Land of Rivers underworld" and "Land of Rivers underworld brokers" stood on the page as two groups. A group and its own people, such as its brokers, clerks or elders, are one group now, whichever the story names first, and so are names that differ only in their words, such as the City Watch and the city guards. Groups the story doubled earlier are joined when you open the chat, with everything both had heard. Two groups you added yourself stay as they are, and a village's leaders stay apart from its villagers.
+  - A name does not always tell. "Adventurers' Guild" followed by "Highmere Adventurers' Guild" stays two groups, because a wrong join cannot be taken back. If you see two that are one, use "Join with…" on the page.
+- **An evil deed no longer brings fame.** Under one reply stood both notices: the red one said that a group sees you as Notorious, the green one that it recognizes you as Celebrated. The story had called the deed divisive, and that counted half for each side.
+  - A divisive deed counts for neither side now, and the story is asked to say which side a group takes. Titles that came only from divisive deeds go away, and the deeds stay listed. If one of them was plainly evil or good, edit it and choose Condemned or Admired.
+  - In one reply a group is told of on one side only.
+  - More of what the story says about a deed is understood: "far from heroic" or "he lost their trust" counted as admired.
+  - When groups see one deed in different ways, each keeps its own view. Before, the first view counted for all of them.
+- The instructions sent to the story AI are about 45 tokens longer in chats that use Fame & Infamy.
+
+All tests passed on this version. In SillyTavern it was tried with two real story replies: a threat to burn a granary and a swindle in the underworld brought only the red notice, and "the underworld and its brokers" stood on the page as one group. Doubled groups from older chats, deeds told as divisive and the names of other stories were tested with written examples only.
+
 ## 0.6.16 (2026-12-26)
 
 One more look through every system. Two mistakes were found and repaired; nothing else changed.

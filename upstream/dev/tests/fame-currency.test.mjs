@@ -32,11 +32,12 @@ test('Fame, Infamy and Recognition render as titles with no /100 meters', async 
   invalidateReputationTransientState();
   const state = stateWith([deed('rescue'), deed('fight', { impact: 'mixed', significance: 'notable' })]);
   const view = reputationView(state, 'watch');
-  assert.equal(view.fameLabel, 'Respected'); // 25 + half of 12
-  assert.equal(view.infamyLabel, 'Questioned'); // 6
-  assert.equal(view.fameDeeds, 2); assert.equal(view.infamyDeeds, 1);
+  assert.equal(view.fameLabel, 'Respected'); // 25, and nothing for the deed that divides people
+  assert.equal(view.infamyLabel, 'No notoriety recorded');
+  assert.equal(view.fameDeeds, 1); assert.equal(view.infamyDeeds, 0);
+  assert.equal(reputationView(stateWith([deed('fight', { impact: 'mixed' })]), 'watch').fameLabel, 'No acclaim recorded');
   const html = renderReputation(state);
-  assert.match(html, /rp-title-card/); assert.match(html, /Respected/); assert.match(html, /Questioned/);
+  assert.match(html, /rp-title-card/); assert.match(html, /Respected/); assert.match(html, /No admired deeds|No condemned deeds/);
   assert.doesNotMatch(html, /\/\s*100|rp-meter|role="meter"|progressbar/);
   assert.match(html, />You</); // '{user}' reads as "You"
   const h = harness(state);

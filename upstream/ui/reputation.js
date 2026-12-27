@@ -2,9 +2,9 @@ import { badge, card, esc, field, get, icon } from './ui.js';
 import { systemOn } from './systems.js';
 import { currencyHint, currencyList, getCurrencies } from './world-currency.js';
 import { REPUTATION_LIMITS, RECORD_KINDS, SOURCE_KINDS, CHANNELS, normalizeReputationAudiences, normalizeReputationRecords, getReputationAudiences, getReputationRecords, getActiveReputationAudience, reputationView } from './reputation-model.js';
-import { FAME_ABSORBED_MAX, famePrompt, fameValues, joinGroups, projectFame } from './reputation-tracking.js';
+import { FAME_ABSORBED_MAX, famePrompt, fameValues, joinGroups, logText, projectFame, renamed, tidyValues } from './reputation-tracking.js';
 import { bondsTracked } from './bonds-model.js';
-import { remade, sinceLast, takeReplies } from './last-reply.js';
+import { remade, renoted, sinceLast, takeReplies } from './last-reply.js';
 import { alsoOf, namesOf, withAlso } from './story-names.js';
 import { alsoField, alsoKept, keptName, openJoinConfirm, openJoinPicker } from './join-entries.js';
 import { rivalNames } from './rivals-tracking.js';
@@ -79,15 +79,20 @@ export function fameView(state, replies = fameReplies(state)) {
     timeAt: index => times && typeof times === 'object' && typeof times[index] === 'string' ? times[index] : '',
     placeAt: index => typeof places?.[index] === 'string' ? places[index] : '' });
 }
+// The group on view, once it is one with another.
+const selected = ({ values }, view) => view.moved.has(values['reputation.activeAudienceId']) ? { 'reputation.activeAudienceId': view.moved.get(values['reputation.activeAudienceId']) } : {};
 // The same state with those reports counted in, for everything that only reads.
 function withStory(state, view = fameView(state)) {
-  return { ...state, values: { ...state.values, 'reputation.audiences': view.audiences, 'reputation.records': view.records } };
+  return { ...state, values: { ...state.values, ...selected(state, view), 'reputation.audiences': view.audiences, 'reputation.records': view.records } };
 }
 // What an own edit starts from: everything the story reported so far is taken
 // into the stored records. Those replies then count once, even after a swipe.
 export function takenIn(state) {
-  const replies = fameReplies(state), patch = fameValues(fameView(state, replies));
-  return { ...takeReplies(state.values, 'reputation', told(state, replies), list => fameValues(fameView(state, list)), FAME_ABSORBED_MAX), ...patch };
+  const replies = fameReplies(state), view = fameView(state, replies), patch = { ...fameValues(view), ...selected(state, view) };
+  // Groups that are one now are one in the notes of the newest replies too, so one that is swiped away takes its own along.
+  const tidy = view.moved.size ? remade(state.values, 'reputation', tidyValues) : {};
+  state = { ...state, values: { ...state.values, ...tidy } };
+  return { ...tidy, ...takeReplies(state.values, 'reputation', told(state, replies), list => fameValues(fameView(state, list)), FAME_ABSORBED_MAX), ...patch };
 }
 // Once you write something down yourself, no reply is asked for everything again on its own.
 const keep = (host, patch) => Object.assign(host.state.values, takenIn(host.state), { 'reputation.filled': true }, patch);
@@ -121,9 +126,9 @@ function storyCard(state, view) {
 }
 // Who wrote a record down, and everything that changed since, newest first.
 const origin = record => record.by === 'story' ? `From the story${Number.isSafeInteger(record.at) ? record.at < 0 ? ', in the chat before' : `, reply ${record.at}` : ''}` : 'Added by you';
-function recordHistory(record) {
+function recordHistory(record, audiences) {
   if (!record.log?.length) return '';
-  const rows = [...record.log].reverse().map(entry => `<li><span>${esc(entry.text)}</span><small>${Number.isSafeInteger(entry.at) ? placeText(entry.at) : 'Changed by you'}${entry.reason ? ` · ${esc(entry.reason.charAt(0).toUpperCase() + entry.reason.slice(1))}` : ''}</small></li>`).join('');
+  const rows = [...record.log].reverse().map(entry => `<li><span>${esc(logText(entry.text, audiences))}</span><small>${Number.isSafeInteger(entry.at) ? placeText(entry.at) : 'Changed by you'}${entry.reason ? ` · ${esc(entry.reason.charAt(0).toUpperCase() + entry.reason.slice(1))}` : ''}</small></li>`).join('');
   return `<section class="rp-detail-history"><h3>What changed</h3><ul class="w-log">${rows}<li><span>${esc(origin(record))}</span></li></ul></section>`;
 }
 const logged = (record, text, reason = '') => [...(record.log ?? []), { text, ...(reason ? { reason: reason.slice(0, 200) } : {}) }].slice(-REPUTATION_LIMITS.log);
@@ -254,7 +259,7 @@ globalThis.document?.addEventListener?.('click', event => {
 
 function openKnowledge(api) {
   drafts.clear();
-  api.modal({ title: 'How reputation becomes known', body: `<div class="rp-knowledge-guide"><p>The story reports what gets around, and you can add or correct it. Either way, an audience knows something only when a source vouches for it and someone carried it there.</p><ol><li><strong>Someone can know it.</strong> An identified witness, verified evidence or an official record establishes an account. Your own claim starts as a claim.</li><li><strong>The account reaches people.</strong> A conversation, notice, news report or other established channel carries it to specific audiences.</li><li><strong>Those people form a view.</strong> Different communities may admire or condemn the same action. Knowing a story locally does not make it world knowledge.</li></ol><div class="rp-knowledge-example">${icon('lock')}<p>Slaying a dragon alone is not automatically a famous feat. A later discovery or verified trophy can become evidence, but it still needs attribution and a reported path to an audience.</p></div><p><strong>Rumors stay uncertain.</strong> Disputed and debunked claims stay labeled. A confirmed bounty only confirms the notice exists, not guilt. Private family ties and Notebook secrets do not become public automatically.</p><details><summary>How titles are earned</summary><p>Each confirmed deed counts 4, 12 or 25 points for minor, notable or major significance, up to 100. Admired deeds count toward Fame, condemned deeds toward Infamy, and divisive deeds count half toward each. The two never cancel out. Rumors, bounties, public ties and repeated news never add Fame or Infamy.</p><dl class="rp-title-ladder"><div><dt>Fame</dt><dd>Appreciated (1+), Respected (15+), Celebrated (40+), Renowned (70+)</dd></div><div><dt>Infamy</dt><dd>Questioned (1+), Distrusted (15+), Notorious (40+), Widely condemned (70+)</dd></div><div><dt>Recognition</dt><dd>Known to a few (1+), Known locally (15+), Well known (40+), Famous here (70+)</dd></div></dl><p>One notable admired deed makes you Appreciated; two make you Respected. Recognition counts each confirmed public event once, using its attention level, whether it is a deed, a news story, a notice or a public tie. It is not a share of the world's population. These rules check the source that is named; they can't tell whether the account is true.</p></details></div>`, footer: '<button class="btn btn-primary" data-action="close-modal">Understood</button>' });
+  api.modal({ title: 'How reputation becomes known', body: `<div class="rp-knowledge-guide"><p>The story reports what gets around, and you can add or correct it. Either way, an audience knows something only when a source vouches for it and someone carried it there.</p><ol><li><strong>Someone can know it.</strong> An identified witness, verified evidence or an official record establishes an account. Your own claim starts as a claim.</li><li><strong>The account reaches people.</strong> A conversation, notice, news report or other established channel carries it to specific audiences.</li><li><strong>Those people form a view.</strong> Different communities may admire or condemn the same action. Knowing a story locally does not make it world knowledge.</li></ol><div class="rp-knowledge-example">${icon('lock')}<p>Slaying a dragon alone is not automatically a famous feat. A later discovery or verified trophy can become evidence, but it still needs attribution and a reported path to an audience.</p></div><p><strong>Rumors stay uncertain.</strong> Disputed and debunked claims stay labeled. A confirmed bounty only confirms the notice exists, not guilt. Private family ties and Notebook secrets do not become public automatically.</p><details><summary>How titles are earned</summary><p>Each confirmed deed counts 4, 12 or 25 points for minor, notable or major significance, up to 100. Admired deeds count toward Fame and condemned deeds toward Infamy. Divisive and neutral deeds count toward neither. The two never cancel out. Rumors, bounties, public ties and repeated news never add Fame or Infamy.</p><dl class="rp-title-ladder"><div><dt>Fame</dt><dd>Appreciated (1+), Respected (15+), Celebrated (40+), Renowned (70+)</dd></div><div><dt>Infamy</dt><dd>Questioned (1+), Distrusted (15+), Notorious (40+), Widely condemned (70+)</dd></div><div><dt>Recognition</dt><dd>Known to a few (1+), Known locally (15+), Well known (40+), Famous here (70+)</dd></div></dl><p>One notable admired deed makes you Appreciated; two make you Respected. Recognition counts each confirmed public event once, using its attention level, whether it is a deed, a news story, a notice or a public tie. It is not a share of the world's population. These rules check the source that is named; they can't tell whether the account is true.</p></details></div>`, footer: '<button class="btn btn-primary" data-action="close-modal">Understood</button>' });
 }
 function openAudiences(api) {
   drafts.clear();
@@ -308,7 +313,7 @@ function openRecordDetails(api, audience, record) {
   const extra = record.kind === 'bounty' ? `<section class="rp-detail-bounty"><strong>${esc(money(record.bounty.amount, record.bounty.currency))}</strong><span class="rp-status is-${esc(record.bounty.status)}">${esc(labelFor(BOUNTY_STATUSES, record.bounty.status))}</span><p>${esc(record.bounty.terms)}</p><dl><div><dt>Issued by</dt><dd>${esc(record.bounty.issuer)}</dd></div><div><dt>Jurisdiction</dt><dd>${esc(record.bounty.jurisdiction)}</dd></div></dl><p class="rp-editor-help">This records the notice. It does not establish guilt.</p></section>` : record.kind === 'profile' ? `<div class="rp-detail-tie"><span>${esc(labelFor(PROFILE_TYPES, record.profile.type))}</span><strong>${esc(record.profile.name)}</strong><p>${esc(record.profile.relation)}</p></div>` : '';
   const linkedHtml = linked.length ? `<div class="rp-detail-audiences rp-detail-linked"><span>Same event as</span>${linked.map(item => `<span class="rp-audience-chip">${esc(item.title)} · ${esc(KINDS[item.kind].label)}</span>`).join('')}</div>` : '';
   const correct = record.kind === 'deed' ? button('Dispute or debunk', 'record-correct', attrs(audience, record), 'btn') : '';
-  api.modal({ title: record.title, body: `<div class="rp-record-details"><div class="rp-detail-badges"><span class="rp-kind-label">${icon(KINDS[record.kind].icon)}${esc(KINDS[record.kind].label)}</span>${certaintyBadge(record)}${record.kind === 'deed' ? `<span class="rp-impact is-${esc(record.impact)}">${esc(labelFor(IMPACTS, record.impact))}</span>` : ''}</div>${record.summary ? `<p class="rp-detail-summary">${esc(record.summary)}</p>` : ''}${extra}<section class="rp-detail-source"><h3>Why this audience knows</h3><dl><div><dt>Source</dt><dd>${esc(record.source.name)}<small>${esc(labelFor(SOURCE_KINDS, record.source.kind))}</small></dd></div><div><dt>How it spread</dt><dd>${esc(labelFor(CHANNELS, record.source.channel))}</dd></div><div><dt>Attribution</dt><dd>${record.attribution === 'identified' ? 'Identified as you' : 'Alleged identity'}</dd></div>${record.storyDate ? `<div><dt>Story date</dt><dd>${esc(record.storyDate)}</dd></div>` : ''}<div><dt>Written down</dt><dd>${esc(origin(record))}</dd></div></dl><p>${esc(record.source.detail)}</p><div class="rp-detail-audiences"><span>Known to</span>${audiences.map(item => `<span class="rp-audience-chip">${esc(item.name)}</span>`).join('')}</div>${linkedHtml}</section>${recordHistory(record)}</div>`, footer: `${button('Remove', 'record-remove', attrs(audience, record), 'btn btn-danger rp-modal-secondary')}${correct}${button(icon('pen') + ' Edit record', 'record-edit', attrs(audience, record), 'btn')}<button class="btn btn-primary" data-action="close-modal">Done</button>` });
+  api.modal({ title: record.title, body: `<div class="rp-record-details"><div class="rp-detail-badges"><span class="rp-kind-label">${icon(KINDS[record.kind].icon)}${esc(KINDS[record.kind].label)}</span>${certaintyBadge(record)}${record.kind === 'deed' ? `<span class="rp-impact is-${esc(record.impact)}">${esc(labelFor(IMPACTS, record.impact))}</span>` : ''}</div>${record.summary ? `<p class="rp-detail-summary">${esc(record.summary)}</p>` : ''}${extra}<section class="rp-detail-source"><h3>Why this audience knows</h3><dl><div><dt>Source</dt><dd>${esc(record.source.name)}<small>${esc(labelFor(SOURCE_KINDS, record.source.kind))}</small></dd></div><div><dt>How it spread</dt><dd>${esc(labelFor(CHANNELS, record.source.channel))}</dd></div><div><dt>Attribution</dt><dd>${record.attribution === 'identified' ? 'Identified as you' : 'Alleged identity'}</dd></div>${record.storyDate ? `<div><dt>Story date</dt><dd>${esc(record.storyDate)}</dd></div>` : ''}<div><dt>Written down</dt><dd>${esc(origin(record))}</dd></div></dl><p>${esc(record.source.detail)}</p><div class="rp-detail-audiences"><span>Known to</span>${audiences.map(item => `<span class="rp-audience-chip">${esc(item.name)}</span>`).join('')}</div>${linkedHtml}</section>${recordHistory(record, getReputationAudiences(api.state))}</div>`, footer: `${button('Remove', 'record-remove', attrs(audience, record), 'btn btn-danger rp-modal-secondary')}${correct}${button(icon('pen') + ' Edit record', 'record-edit', attrs(audience, record), 'btn')}<button class="btn btn-primary" data-action="close-modal">Done</button>` });
 }
 function openCorrection(api, audience, record) {
   const names = getReputationAudiences(api.state).filter(item => record.audienceIds.includes(item.id)).map(item => item.name).join(', ');
@@ -366,6 +371,11 @@ export async function handleReputationAction(name, el, host) {
       const others = audiences.map(item => item.also && item.id !== id ? withAlso(item, item.also.filter(name => alsoOf([name], record.name).length), REPUTATION_LIMITS.name) : item);
       const next = normalizeReputationAudiences(before ? others.map(item => item.id === id ? saved : item) : [...others, saved], { strict: true });
       keep(host, { 'reputation.audiences': next, ...(draft.target.id ? {} : { 'reputation.activeAudienceId': id }) });
+      // Its bounties hold under the new name.
+      if (before && before.name !== saved.name) {
+        const anew = records => records.map(item => renamed(item, [before.name], saved.name));
+        Object.assign(host.state.values, { 'reputation.records': anew(host.state.values['reputation.records']) }, renoted(host.state.values, 'reputation', 'reputation.records', anew));
+      }
       if (!draft.target.id) contextVersion++;
       finish(host, draft.target.id ? 'Audience updated.' : 'Audience added. No reports have reached it yet.'); return true;
     }

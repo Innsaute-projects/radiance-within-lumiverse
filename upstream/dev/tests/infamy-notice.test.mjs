@@ -117,3 +117,60 @@ test('the organization and the view of a tie are asked for only while the notice
   assert.match(famePrompt(first, { notices: true }), /\| New: yes at its end when/);
   assert.doesNotMatch(famePrompt(first), /New: yes/);
 });
+test('an evil deed is never told as fame: what divides a group brings no title on either side', () => {
+  const among = 'S.A. Group, Satisfy playerbase, Unified Ranking watchers', deeds = as => [0, 1, 2, 3].map(n => `Deed: Slaughter ${'abcd'[n]}${n} | Among: ${among} | Seen as: ${as} | Weight: major | Source: witnesses`);
+  assert.deepEqual(lines([deeds('divisive')]), []);
+  assert.deepEqual(lines([deeds('condemned')]), [['Widely condemned', 'Widely condemned', 'Widely condemned', 'deeds']]);
+});
+test('one group is told of on one side in one reply, also in replies saved with both', () => {
+  const both = [0, 1].map(n => `Deed: Slaughter ${'ab'[n]}${n} | Among: Royal Knights | Seen as: condemned | Weight: major | Source: Petra`).concat([0, 1].map(n => `Deed: Rescue ${'cd'[n]}${n} | Among: Royal Knights, Arlam villagers | Seen as: admired | Weight: major | Source: Petra`));
+  const titles = lines([both])[0].filter(line => /^(?:good )?[A-Z]/.test(line));
+  assert.deepEqual(titles, ['Notorious', 'good Celebrated']);
+  const line = (group, title, good) => ({ kind: 'title', group, title, ...(good ? { good } : {}) });
+  assert.deepEqual(normalizeTurns([{ key: 'f', lines: [line('the S', 'Notorious'), line('the S', 'Celebrated', true), line('the T', 'Distrusted'), line('the T', 'Renowned', true), { kind: 'deeds', good: true, group: 'the T', say: 0 }] }])[0].lines, [line('the S', 'Notorious'), line('the T', 'Renowned', true), { kind: 'deeds', good: true, group: 'the T', say: 0 }]);
+  // As 0.6.16 saved a slaughter that divided a village which had admired you: no good deed in it, so the green title was never earned.
+  assert.deepEqual(normalizeTurns([{ key: 'f', lines: [line('the T', 'Distrusted'), line('the T', 'Renowned', true)] }])[0].lines, [line('the T', 'Distrusted')]);
+});
+const views = as => view([`Deed: Something was done | Among: Arlam villagers | Seen as: ${as} | Weight: major | Source: Petra`]).records[0].impact;
+test('how a deed is seen, in the words models use: nothing evil is admired, nothing good condemned', () => {
+  for (const as of ['condemned as a monster', 'condemned as a cruel tyrant', 'horror', 'with terror', 'cruel', 'ruthless and vile', 'a murderer', 'as a traitor', 'Traitor', 'an enemy', 'public enemy', 'negatively', 'very unfavorably', 'dreaded', 'despicable', 'he lost their trust', 'loss of respect', 'trust shattered', 'broken trust', 'threat to good people', 'dangerous to good people',
+    'hostile to heroes', 'condemned by all good people', 'condemned, no admiration', 'a monster who killed the hero', 'notorious for killing a hero', 'condemned, even if a few admire it', 'mostly condemned, though a few admire it', 'condemned by most, admired by a few', 'once admired, now condemned', 'admired to condemned']) assert.equal(views(as), 'negative', as);
+  for (const as of ['a hero who slew the monster', 'fearless', 'grateful that the tyrant is dead', 'relieved the murderer is gone', 'heroic for ending the cruel reign', 'as a savior', 'champion', 'courageous', 'renowned', 'admired, no longer feared', 'admired, even if a few condemn it', 'formerly condemned, now admired', 'good to the poor', 'more or less admired', 'a bad-ass hero']) assert.equal(views(as), 'positive', as);
+  // Taken back, or no word on a side at all.
+  for (const as of ['far from heroic', 'anything but heroic', 'not a hero', 'a false hero', 'an anti-hero', 'less trusted', 'not fully trusted', 'lack of respect', 'admired by no one', 'no longer trusted', 'up to no good', 'neither admired nor condemned', 'not condemned', 'no longer feared', 'terrific']) assert.equal(views(as), 'neutral', as);
+  for (const as of ['feared and respected', 'ruthless but respected', 'impressed by the cruelty', 'awe and terror', 'famous for his cruelty', 'admired for his courage and feared for his cruelty', 'horrified, though some admire him', 'admired by the bandits, feared by the guards', 'condemned | Seen as: admired']) assert.equal(views(as), 'mixed', as);
+  assert.deepEqual(view(['Deed: Burned the mill | Hero Party | condemned | major']).records.map(record => [record.title, record.impact]), [['Burned the mill', 'negative']]);
+});
+test('groups that see one deed in different ways keep their own side, however word of it goes on', () => {
+  const told = (what, group, as) => `${what} | Among: ${group} | Seen as: ${as} | Source: a drunk`, both = kind => [told(`${kind}: Burned the mill`, 'Black Fang bandits', 'admired'), told(`${kind}: Burned the mill`, 'Arlam villagers', 'condemned')];
+  const sides = (...replies) => { const now = view(replies); return Object.fromEntries(now.audiences.map(group => [group.name, now.records.filter(record => record.audienceIds.includes(group.id)).map(record => `${record.kind} ${record.impact}`).join(', ')])); };
+  const titles = (...replies) => lines(replies).at(-1), deeds = both('Deed').map(line => line.replace('a drunk', 'the miller | Weight: major')), [good, bad] = both('Rumor');
+  // A rumor the bandits cheer is no praise from the village, in one reply or in two, and not once it is confirmed.
+  for (const replies of [[[good, bad]], [good, bad]]) {
+    assert.deepEqual(sides(...replies), { 'Black Fang bandits': 'rumor positive', 'Arlam villagers': 'rumor negative' });
+    assert.deepEqual(sides(...replies, bad, 'Confirmed: Burned the mill (a guard found the torch)'), { 'Black Fang bandits': 'deed positive', 'Arlam villagers': 'deed negative' });
+  }
+  // What is true of it is true for both.
+  assert.deepEqual(sides(deeds, 'Debunked: Burned the mill (it was lightning)'), { 'Black Fang bandits': 'news positive', 'Arlam villagers': 'news negative' });
+  // It goes on as the line says, as those see it who carried it, and otherwise on neither side.
+  for (const list of [deeds, [...deeds].reverse()]) {
+    assert.equal(sides(list, 'Spread: Burned the mill -> Royal Knights (a villager told them)')['Royal Knights'], 'deed negative');
+    assert.equal(sides(list, 'Spread: Burned the mill -> Royal Knights (a courier)')['Royal Knights'], 'deed neutral');
+  }
+  assert.deepEqual(titles(deeds[0], 'Spread: Burned the mill -> Royal Knights | Seen as: condemned'), ['Distrusted', 'deeds']);
+  // A new view is that of the group it names, or of everybody.
+  const one = told('Deed: Burned the mill', 'Black Fang bandits, Arlam villagers', 'condemned | Weight: major');
+  assert.deepEqual(sides(one, 'Changed: Burned the mill | Among: Black Fang bandits | Seen as: admired | Why: they were paid'), { 'Black Fang bandits': 'deed positive', 'Arlam villagers': 'deed negative' });
+  assert.deepEqual(sides(deeds, 'Changed: Burned the mill | Among: Black Fang bandits | Seen as: condemned | Why: it was theirs'), { 'Black Fang bandits': 'deed negative', 'Arlam villagers': 'deed negative' });
+  assert.deepEqual(sides(deeds, 'Changed: Burned the mill | Seen as: condemned | Why: a child died in it'), { 'Black Fang bandits': 'deed negative', 'Arlam villagers': 'deed negative' });
+  assert.deepEqual(sides(deeds[0], 'Changed: Burned the mill | Seen as: no longer admired | Why: a child died in it'), { 'Black Fang bandits': 'deed neutral' });
+  // The story is asked for it that way: one line for each side.
+  assert.match(famePrompt(view([deeds])), /Seen as is the side most of that group takes: people condemn cruelty and what harms them/);
+  // One group on both sides in one reply is divided, whichever line comes first; in a later reply only Changed changes a view.
+  const praise = told('Deed: Burned the mill', 'Arlam villagers, Black Fang bandits', 'admired'), blame = told('Deed: Burned the mill', 'Arlam villagers, Royal Knights', 'condemned');
+  assert.deepEqual(sides([praise, blame]), { 'Arlam villagers': 'deed mixed', 'Black Fang bandits': 'deed positive', 'Royal Knights': 'deed negative' });
+  assert.deepEqual(sides([blame, praise]), { 'Arlam villagers': 'deed mixed', 'Royal Knights': 'deed negative', 'Black Fang bandits': 'deed positive' });
+  assert.deepEqual(sides(blame, praise), { 'Arlam villagers': 'deed negative', 'Royal Knights': 'deed negative', 'Black Fang bandits': 'deed positive' });
+  // Different groups on different sides are told of on both.
+  assert.deepEqual(lines([deeds]), [['Distrusted', 'deeds', 'good Respected', 'good deeds']]);
+});

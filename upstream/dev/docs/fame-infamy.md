@@ -49,11 +49,18 @@ All IDs are bounded, safe strings. Records and text lengths are bounded. Empty a
 8. Debunked and disputed reports remain labeled and do not contribute to confirmed reputation indices. Debunked reports leave the current uncertain-story count while remaining visible as labeled history. Manual deletion/editing must recompute projections from the surviving records.
    The player can join two audiences that are one group (`joinGroups`): the older one stays, `also` keeps the other names, up to 8, and what had reached both counts once.
 
+   The story's own names meet without that (`partsOf`, `sameGroup` and `findGroup` in `ui/reputation-tracking.js`):
+   - Words that only say that a group is a group (`GENERIC`) and words for some of its own people (`PART`: brokers, clerks, elders) are left out where the name also has a word for an organization (`BODY`): "Land of Rivers underworld brokers" is "Land of Rivers underworld". A place has none, so a village's leaders are not its villagers, and "the Guild of Smugglers" keeps its name.
+   - `SAME_WORD` holds words for the same people, and the order of words does not matter. A shorter name finds the one fuller name it fits, not rivals, victims or another place's people.
+   - When the story names some of a group first and the whole group later, the group takes the name of the whole; `also` keeps the old one. A name given by hand stays.
+   - Stored groups that are one by these rules are joined when a chat is read (`tidyGroups`), unless both were named by hand.
+   - A name alone cannot always tell. Two names that may be two groups stay two, because a join cannot be taken back; the player can join them on the page.
+
 These rules validate declared evidence and disclosure metadata. They cannot prove that a freely typed witness account is true. The native story adapter must establish and validate provenance before creating these records.
 
 ## Preview indices
 
-Derive scores separately for the selected audience. Confirmed deeds have local preview weights: minor 4, notable 12, major 25, capped at 100. Positive deeds add Fame; negative deeds add Infamy; mixed deeds add half to each. Neutral deeds add neither. Keep both indices visible; they do not cancel one another. Rumors, news repeats, profiles and bounties do not add Fame or Infamy.
+Derive scores separately for the selected audience. Confirmed deeds have local preview weights: minor 4, notable 12, major 25, capped at 100. Positive deeds add Fame; negative deeds add Infamy. Mixed (divisive) and neutral deeds add neither: until 0.6.16 a mixed deed added half to each, so one evil deed could bring both titles. The story is only offered admired, condemned and neutral, one side for a group. Keep both indices visible; they do not cancel one another. Rumors, news repeats, profiles and bounties do not add Fame or Infamy.
 
 Recognition is a separate audience-local index from distinct confirmed public eventIds, using the same weights and maximum weight per event; it is not a percentage of the world population. Label levels 0 Unknown here, 1–14 Known to a few, 15–39 Known locally, 40–69 Well known, 70–100 Famous here. When confirmed recognition is zero but this audience has unverified or disputed reports (including uncertain bounty notices), show “Only unconfirmed reports” instead of “Unknown here”; the index remains zero. Debunked-only history does not create recognition. Explain the manual preview scoring briefly in the knowledge-rules help, without presenting it as a live tracker.
 

@@ -27,14 +27,14 @@ test('A new chat asks once what people already know; any answer settles it, the 
   assert.match(asked, /write down what groups already know or say about Subaru/);
   assert.match(asked, /never one person \(how one person feels belongs in Bonds\)/);
   assert.match(asked, /A Bounty is a price on Subaru, never one on anybody else/);
-  assert.ok(asked.length < 1700, asked.length);
+  assert.ok(asked.length < 1720, asked.length);
   assert.equal(famePrompt(empty, { user: 'Subaru', tracking: false }), '');
   for (const line of ['Unknown', 'Unknown.', 'None', 'Deed: none', 'No one has heard of him yet']) assert.equal(story([line]).started, true, line);
   const template = asked.match(/<Fame_Update>\n([\s\S]*?)<\/Fame_Update>/)[1].trim().split('\n');
   assert.deepEqual([story(template).started, story(template).records], [false, []]);
   const settled = famePrompt(story(['Unknown']), { user: 'Subaru' });
   assert.match(settled, /No group has heard of Subaru yet, so strangers know nothing/);
-  assert.ok(settled.length < 1700, settled.length);
+  assert.ok(settled.length < 1720, settled.length);
 });
 
 test('A deed reaches the group that heard it, and only that group; another hears it when someone carries it there', () => {
@@ -317,4 +317,103 @@ test('Each side has its own switch for the notices, and an edited bounty stays w
   await p.act('record-edit', { id: record.id, audienceId: audience });
   await p.submit('record-save', { title: record.title, summary: 'Posted at the inn.', storyDate: '', attribution: 'identified', certainty: 'confirmed', significance: 'minor', sourceKind: 'official', sourceName: 'Elsa', sourceDetail: 'On the wall.', channel: 'word_of_mouth', scope: 'all', eventId: '', amount: '8', currency: 'gold', issuer: 'Elsa', jurisdiction: 'Arlam', terms: 'Alive', bountyStatus: 'active' }, [audience], { audienceId: audience });
   assert.deepEqual([p.state.values['reputation.records'][0].bounty.amount, p.state.values['reputation.records'][0].bounty.side], [8, 'enemies']);
+});
+
+const heardBy = (...names) => names.map((name, index) => `Rumor: Tale ${'abcdefgh'[index]}${index} | Among: ${name} | Source: a drunk`);
+test('A group and its own people are one group, whichever is named first', () => {
+  for (const names of [
+    ['Land of Rivers underworld', 'Land of Rivers underworld brokers'], ['Land of Rivers underworld brokers', 'Land of Rivers underworld'],
+    ['Land of Rivers underworld informants', 'Underworld of the Land of Rivers', 'Brokers of the Land of Rivers underworld', 'The Land of Rivers criminal underworld', 'Land of Rivers underground'],
+    ["Adventurers' Guild", "Adventurers' Guild clerks", 'Leaders of the Adventurers’ Guild'], ['Hyuga clan', 'Elders of the Hyuga clan', 'Hyuga clan leadership'], ['Soma Familia', 'Soma Familia executives'],
+    ['Lugunica City Watch', 'Lugunica city guards', 'Lugunica guardsmen'], ['Black market', 'Black market dealers'], ['Order of the Black Rose', 'Black Rose Order', 'Order of the Black Rose knights'], ['Galactic Senate', 'Galactic senators'], ['Capital nobility', 'Capital nobles'],
+  ]) assert.equal(story(heardBy(...names)).audiences.length, 1, `${names.join(' / ')}: ${groups(story(heardBy(...names)))}`);
+  // Until the whole group was named, its brokers gave the name; replies that use the old one still find it.
+  const view = story(heardBy('Land of Rivers underworld brokers', 'Land of Rivers underworld', 'Land of Rivers underworld brokers'));
+  assert.deepEqual([view.audiences[0].name, view.audiences[0].also, view.records.map(item => item.audienceIds.length)], ['Land of Rivers underworld', ['Land of Rivers underworld brokers'], [1, 1, 1]]);
+});
+test('Groups that only sound alike stay apart', () => {
+  for (const names of [
+    ['Konohagakure villagers', 'Konohagakure leadership'], ['Konohagakure leadership', 'Shinobi'], ['Bounty brokers', 'Land of Rivers underworld'], ["Smugglers' Guild", "Adventurers' Guild", "Couriers' Guild"],
+    ['Arlam villagers', 'Arlam guards', 'Arlam merchants'], ['Witch Cult', 'Witch Cult victims', 'Witch Cult hunters'], ['Royal Knights', 'Former Royal Knights', "Royal Knights' families"], ['Land of Rivers underworld', 'Land of Waves underworld'],
+    ['Hidden Leaf Academy students', 'Hidden Leaf Academy teachers'], ['Loki Familia', 'Freya Familia'], ['Hyuga clan', 'Hyuga clan servants of the branch house'],
+  ]) assert.equal(story(heardBy(...names)).audiences.length, names.length, `${names.join(' / ')}: ${groups(story(heardBy(...names)))}`);
+});
+// Each line: names of one group, or two groups, whichever of them is named first.
+const pairs = text => text.trim().split('\n').flatMap(line => line.split(' | ')).map(pair => pair.trim().split(' = '));
+test('Names a story really gives one group lead to one group, in either order', () => {
+  for (const [one, two] of pairs(`
+    Land of Rivers underworld = The Land of Rivers underworld network | Land of Rivers underworld = Land of Rivers crime bosses | Land of Rivers underworld = Informants in the Land of Rivers underworld | The underworld = Underworld bosses
+    Hyuga clan = The Hyuga | Hyuga clan = Hyūga family | Moretti crime family = Moretti family | Moretti family = The Morettis | House Valmont = Valmont household | House Stark = The Starks | Emilia's camp = Emilia's faction
+    Straw Hat crew = Straw Hat Pirates | Heart Pirates = Heart Pirates crew | Imperial Knights = Imperial Knight Order | Order of the Silver Dawn = Order of the Silver Dawn officers | Temple of Light = Temple of Light clergy
+    S.A. Group = SA Group | S.A. Group = S.A. Group executives | Satisfy players = Satisfy users | Satisfy forums = Satisfy forum users | Overgeared Guild = Overgeared members | Akatsuki = Akatsuki operatives | World Government = World Government officials
+    Class 1-A = Class 1A | Class 1-A = Students of Class 1-A | Loki Familia = Loki Familia adventurers | Loki Familia = Loki Familia lower ranks | The Guild = Guild advisors | Witch Cult = Witch Cultists | Royal Capital merchants = Merchants of the capital
+    LAPD = LAPD detectives | Chicago police = Chicago cops | Chicago police = Chicago Police Department | Local press = Local reporters | Marines = Marine officers | Konoha civilians = Konoha villagers | Tavern regulars = Tavern patrons | Stadtwache = Die Stadtwache`))
+    for (const names of [[one, two], [two, one]]) assert.equal(story(heardBy(...names)).audiences.length, 1, names.join(' / '));
+});
+test('Groups that a reader keeps apart are never made one by their names, in either order', () => {
+  for (const [one, two] of pairs(`
+    Class 1-A = Class 1-B | Class 1-A students = Class 1-A parents | Guild of Smugglers = Guild of Couriers | Order of the Inner Circle = Order of the Silver Dawn | Cult of the Dragon = Cult of the Dragon Priest | Smugglers' Guild = Smugglers
+    Loki Familia = Loki Familia rivals | Witch Cult = Witch Cult hunters | Order of the Silver Dawn = Order of the Silver Dawn victims | Red Hand gang = Survivors of the Red Hand gang | Student council = Student council critics | Whitebeard Pirates = Pirates
+    Royal Knights = Former Royal Knights | Shinobi = Rogue ninja | The Guild = Rival guilds | Hyuga clan = Clan heads | East Side gang = Gang leaders | Hyuga clan = Hyuga clan servants | Hyuga main family = Hyuga branch family
+    City Watch = Royal Guard | Royal Guard = Royal Capital guards | City guards = Palace guards | Village guards = City guards | Village elders = City elders | Villagers = Village elders | Villagers = Village guards | Villagers = Village council
+    Merchant district residents = Merchant district thugs | Chicago police = Police informants | The underworld = Underworld investigators | The underworld = Crime victims | Police = Police academy recruits | Academy students = Academy elite
+    Konohagakure = Konohagakure leadership | Oakvale = Oakvale bandits | Dragon Cult = The dragons | Dragon Cult = Dragon clan | Airship crew = Airship pirates | The Capital = Capital syndicate | Civilian Council = Shinobi Council | Oakvale = Straż Oakvale | Diebesgilde = Feinde der Diebesgilde`))
+    for (const names of [[one, two], [two, one]]) assert.equal(story(heardBy(...names)).audiences.length, 2, names.join(' / '));
+});
+const RIVERS = 'Land of Rivers underworld', BROKERS = `${RIVERS} brokers`;
+// A group as the story made it, one that you renamed, and one of your own.
+const made = name => story(heardBy(name)).audiences[0], calledAnew = (name, by) => ({ ...made(name), name: by }), own = (name, id = 'audience_9') => ({ id, name, kind: 'faction', description: '' });
+test('Two groups kept apart by an older version are one when the chat is read again; a name you gave stays, and two of yours stay two', () => {
+  const read = (one, two) => projectFame({ audiences: [one, two], records: [['Delivered the scroll', [one.id]], ['Paid the fee', [two.id]], ['Kept the secret', [one.id, two.id]]].map(([title, audienceIds], n) => ({ ...story([`Deed: ${title} | Among: Shinobi | Seen as: admired | Weight: notable | Source: Rin`]).records[0], id: `story_${n}`, eventId: `story_${n}`, audienceIds })) }, [], OPTIONS);
+  const joined = read(made(BROKERS), made(RIVERS)), id = made(BROKERS).id;
+  assert.deepEqual([groups(joined), joined.audiences[0].also, joined.records.map(item => item.audienceIds), [...joined.moved]], [[RIVERS], [BROKERS], [[id], [id], [id]], [[made(RIVERS).id, id]]]);
+  const mine = read(made(RIVERS), own(BROKERS));
+  assert.deepEqual(mine.audiences.map(item => [item.name, item.kind, item.also]), [[BROKERS, 'faction', [RIVERS]]]);
+  assert.deepEqual(groups(read(made(RIVERS), calledAnew('Riverside smugglers', 'Land of Rivers crime bosses'))), ['Land of Rivers crime bosses']);
+  for (const two of [[own(RIVERS, 'audience_8'), own(BROKERS)], [own(RIVERS), calledAnew('Riverside smugglers', BROKERS)]]) assert.equal(read(...two).audiences.length, 2);
+  // Which of the two is meant, nobody can tell.
+  assert.equal(story(heardBy('Moretti family', 'Moretti syndicate', 'The Moretti')).audiences.length, 3);
+});
+test('What names a group names it as it is called now: bounties, the history of a record and the notices', async () => {
+  const bounty = `Bounty: Price on Subaru | Among: ${BROKERS} | Amount: 5 silver | Issuer: Boss Goro`, spread = `Spread: Price on Subaru -> Hyuga clan elders (a courier)`;
+  const evil = [1, 2].map(n => `Deed: Slaughter ${'ab'[n - 1]}${n} | Among: ${BROKERS} | Seen as: condemned | Weight: major | Source: witnesses`);
+  const p = page([...entries('Unknown', 1), ...entries([bounty, ...evil], 3), ...entries([`Rumor: He paid well | Among: ${RIVERS}, Hyuga clan | Source: a drunk`, spread], 5)]), view = fameView(p.state), price = view.records.find(item => item.kind === 'bounty');
+  assert.deepEqual([groups(view), price.bounty.jurisdiction], [[RIVERS, 'Hyuga clan'], RIVERS]);
+  assert.deepEqual([...new Set(view.turns.flatMap(turn => turn.lines.map(line => line.group)))], [RIVERS, 'Hyuga clan'].map(name => `the people of the ${name}`));
+  await p.act('record-detail', { audienceId: view.audiences[0].id, id: price.id });
+  assert.match(p.modal.body, /<span>Reached Hyuga clan<\/span>/);
+  // Two groups of an older chat each had their notice under one reply.
+  const lines = ['the people of Land of Rivers underworld brokers', 'the people of the Land of Rivers underworld'].map(group => ({ kind: 'title', group, title: 'Notorious' }));
+  assert.deepEqual(projectFame({ audiences: [made(BROKERS), made(RIVERS)] }, [], { ...OPTIONS, turns: [{ key: 'f1', lines }] }).turns, [{ key: 'f1', lines: lines.slice(1) }]);
+});
+test('The page goes on with the group you look at when it is one with another, and a deleted reply takes its own along', async () => {
+  // An older version kept both, and the last reply told a deed to each.
+  const last = entries([`Deed: Robbed the bank | Among: ${RIVERS}, ${BROKERS} | Seen as: condemned | Weight: major | Source: Rin`], 3), first = entries([`Rumor: He paid well | Among: ${RIVERS} | Source: a drunk`], 1);
+  const [one, two] = [made(RIVERS), made(BROKERS)], heard = title => fameView({ ...page([...first, ...last]).state }).records.find(item => item.title === title), records = [{ ...heard('He paid well'), audienceIds: [one.id] }, { ...heard('Robbed the bank'), audienceIds: [one.id, two.id] }];
+  const p = page([...first, ...last], { 'reputation.audiences': [one, two], 'reputation.records': records, 'reputation.filled': true, 'reputation.activeAudienceId': two.id, 'reputation.absorbed': [...first, ...last].map(item => item.key),
+    'reputation.before': { index: 3, keys: last.map(item => item.key), values: { 'reputation.audiences': { had: [two], was: [] }, 'reputation.records': { had: [records[1]], was: [] } } } });
+  assert.match(renderReputation(p.state), /reputation-group_/);
+  await p.act('audience-new');
+  await p.submit('audience-save', { name: 'Arlam villagers', kind: 'place', description: '' });
+  assert.deepEqual(groups(fameView(p.state)), [RIVERS, 'Arlam villagers']);
+  p.state.host.reputation.replies = first;
+  assert.deepEqual([groups(fameView(p.state)), fameView(p.state).records.map(item => item.title)], [[RIVERS, 'Arlam villagers'], ['He paid well']]);
+  // A group of your own that is one of the story's: your name, and it is the one on view.
+  await p.act('audience-new'); await p.submit('audience-save', { name: BROKERS, kind: 'faction', description: 'Night people' });
+  const shown = () => fameView(p.state).audiences.map(item => [item.name, item.kind, item.description]), page1 = renderReputation(p.state);
+  assert.deepEqual(shown(), [[BROKERS, 'faction', 'Night people'], ['Arlam villagers', 'place', '']]);
+  assert.match(page1, new RegExp(`reputation-${one.id}-tab`)); assert.match(page1, /He paid well/);
+  // Removed by hand it stays away, also from the next change.
+  await p.act('audience-edit', { id: one.id }); await p.act('audience-remove', { id: one.id }); await p.submit('audience-remove-confirm', {}, []);
+  assert.deepEqual(shown(), [['Arlam villagers', 'place', '']]);
+});
+test('A group you give another name keeps it whatever the story says, with its bounties, and a deleted reply still takes its bounty along', async () => {
+  const p = page([...entries(`Rumor: He paid well | Among: ${BROKERS} | Source: a drunk`, 1), ...entries(`Bounty: Price on Subaru | Among: ${BROKERS} | Amount: 5 silver | Issuer: Boss Goro`, 3)]), id = made(BROKERS).id;
+  await p.act('audience-edit', { id }); await p.submit('audience-save', { name: `${RIVERS} informants`, kind: 'circle', description: '' });
+  assert.equal(fameView(p.state).records[1].bounty.jurisdiction, `${RIVERS} informants`);
+  assert.doesNotMatch(famePrompt(fameView(p.state)), /valid in/);
+  const replies = p.state.host.reputation.replies; p.state.host.reputation.replies = [...replies, ...entries(`Rumor: He is back | Among: ${RIVERS} | Source: a drunk`, 5)];
+  assert.deepEqual([groups(fameView(p.state)), fameView(p.state).records.length], [[`${RIVERS} informants`], 3]);
+  p.state.host.reputation.replies = replies.slice(0, 1);
+  assert.deepEqual([groups(fameView(p.state)), fameView(p.state).records.map(item => item.title)], [[`${RIVERS} informants`], ['He paid well']]);
 });

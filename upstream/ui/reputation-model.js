@@ -204,8 +204,9 @@ export const FAME_TITLES = Object.freeze(['No acclaim recorded', 'Appreciated', 
 export const INFAMY_TITLES = Object.freeze(['No notoriety recorded', 'Questioned', 'Distrusted', 'Notorious', 'Widely condemned']);
 export const titleRank = score => score >= 70 ? 4 : score >= 40 ? 3 : score >= 15 ? 2 : score > 0 ? 1 : 0;
 const fameLabel = score => FAME_TITLES[titleRank(score)], infamyLabel = score => INFAMY_TITLES[titleRank(score)];
-// What one record adds to the fame, or the infamy, of every group it reached.
-const deedWeight = (record, impact) => record.kind !== 'deed' ? 0 : record.impact === impact ? weights[record.significance] : record.impact === 'mixed' ? weights[record.significance] / 2 : 0;
+// What one record adds to the fame, or the infamy, of every group it reached. A deed that divides a group counts
+// for neither: half for each once gave one evil deed both titles.
+const deedWeight = (record, impact) => record.kind === 'deed' && record.impact === impact ? weights[record.significance] : 0;
 export const deedFame = record => deedWeight(record, 'positive');
 export const deedInfamy = record => deedWeight(record, 'negative');
 
@@ -223,8 +224,8 @@ export function reputationView(state, audienceId = '') {
   for (const record of byKind.deed) {
     fameScore += deedFame(record);
     infamyScore += deedInfamy(record);
-    if (['positive', 'mixed'].includes(record.impact)) fameDeeds++;
-    if (['negative', 'mixed'].includes(record.impact)) infamyDeeds++;
+    if (record.impact === 'positive') fameDeeds++;
+    if (record.impact === 'negative') infamyDeeds++;
   }
   fameScore = Math.min(100, fameScore); infamyScore = Math.min(100, infamyScore);
   const eventWeights = new Map();
