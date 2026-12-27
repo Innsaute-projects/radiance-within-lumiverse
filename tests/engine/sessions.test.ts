@@ -13,9 +13,13 @@ const place = (view: { core: any }) => view.core.services.worldState.view()?.vie
 const saved = (table: Table, part: string) => [...table.host.files.keys()].filter(name => name.includes(part)).sort();
 const requested = (prompt: string) => /JSON \["([0-9a-f]{32})"/.exec(prompt)?.[1] ?? '';
 const report = (prompt: string) => `Your left hand is bruised.\n<Blocks>\n<Body_State>${JSON.stringify([requested(prompt), [['left hand', 'bruised', 'Your left hand is bruised.']]])}</Body_State>\n</Blocks>`;
-const receipts = (client: any) => client.core.snapshot?.store.filter((entry: any) => entry.key.includes('hud-receipt')).length ?? 0;
-/** Until a page has this many receipts. Each is hashed first, which takes as long as the machine is busy; one that never comes ends the wait. */
-async function arrived(host: Table['host'], client: any, count: number) { for (let i = 0; i < 100 && receipts(client) < count; i++) await host.settle(20); }
+/** None before the page's first snapshot is in. */
+const receipts = (client: any) => client.core?.snapshot.store.filter((entry: any) => entry.key.includes('hud-receipt')).length ?? 0;
+/** Waits until a page has this many receipts. Each is hashed first, and on a busy machine that takes its time. One that never comes fails here. */
+async function arrived(host: Table['host'], client: any, count: number) {
+  for (const end = performance.now() + 1500; receipts(client) < count && performance.now() < end;) await host.settle(10);
+  expect(receipts(client)).toBe(count);
+}
 /** A chat in which `count` requested reports were answered, each with a receipt. */
 async function reported(count: number) {
   const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
@@ -25,7 +29,6 @@ async function reported(count: number) {
     host.say(chat, 'I look at my hands.');
     await host.generate(chat, 'normal', { answer: report }); await arrived(host, view.client, i + 1);
   }
-  expect(receipts(view.client)).toBe(count);
   return { table, host, chat, view };
 }
 const seeds = (core: any) => core.values()['seeds.enabled'];
@@ -75,7 +78,6 @@ describe('saving', () => {
     view.dispose(); await table.restart();
     const clients = [0, 1].map(() => createClient(host.page('u1', chat).ctx));
     for (const client of clients) await arrived(host, client, 15);
-    expect(clients.map(receipts)).toEqual([15, 15]);
     clients.forEach(client => client.dispose());
   });
 
