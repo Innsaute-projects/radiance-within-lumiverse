@@ -1,0 +1,269 @@
+--- baseline
++++ now
+@@ -5,5 +5,5 @@
+     div.inner [0,0,390,844] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+      div.scroller [0,0,390,717] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-      div.virtual [12,16,366,1958] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++      div.virtual [12,16,366,2018] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+        div.row [12,16,366,164] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+         div.card.character [12,16,366,156] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+@@ -23,5 +23,5 @@
+           p [84,221,277,67] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I shake the rain off my cloak and follow her in.
+            span._proseDialogue_x [84,247,224,38] rgb(213, 179, 255) rgba(0, 0, 0, 0) 14px "Of course I came. Where is your brother?"
+-       div.row [12,316,366,314] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++       div.row [12,316,366,374] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+         div.card.character [12,316,366,252] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+          div.name [29,329,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
+@@ -37,126 +37,130 @@
+            span [29,506,277,38] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px 
+             span._proseDialogue_x [29,506,277,38] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px "You can if somebody was waiting for them."
+-        div [12,575,366,46] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-         div [12,575,366,46] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
+-          div.radiance-cstate.rw-ext [12,575,366,46] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
+-           button.radiance-cstate-head [13,576,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
+-            span [140,588,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
+-            svg [345,589,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
+-       div.row [12,629,366,113] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-        div.card.user [67,629,311,105] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-         div.name [84,642,277,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
+-         div.content [84,670,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-          p [84,670,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I take the lantern and go down to the ford to look for tracks.
+-       div.row [12,742,366,314] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-        div.card.character [12,742,366,252] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-         div.name [29,755,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
+-         div.content [29,784,332,191] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-          p [29,784,332,90] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Your lantern finds the tracks where the bank is soft: wide wheels, heavily laden, turned off the road by someone who knew where the ground would hold.
+-           em [29,787,243,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The river has come up over the stones.
+-          p [29,879,332,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Then the reeds move. The blade is meant for your throat and finds your forearm instead.
+-          p [29,930,332,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px says Dorian, and the dark takes him again.
+-           span [29,933,172,16] rgb(224, 163, 90) rgba(0, 0, 0, 0) 14px 
+-            span._proseDialogue_x [29,933,172,16] rgb(224, 163, 90) rgba(0, 0, 0, 0) 14px "I will not lose to you twice,"
+-        div [12,1002,366,46] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-         div [12,1002,366,46] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
+-          div.radiance-cstate.rw-ext [12,1002,366,46] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
+-           button.radiance-cstate-head [13,1003,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
+-            span [140,1014,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
+-            svg [345,1016,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
+-       div.row [12,1056,366,113] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-        div.card.user [67,1056,311,105] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-         div.name [84,1069,277,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
+-         div.content [84,1097,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-          p [84,1097,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I tie off the arm and get back to the inn before I fall over.
+-       div.row [12,1169,366,805] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-        div.card.character [12,1169,366,156] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-         div.name [29,1182,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
+-         div.content [29,1210,332,96] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-          p [29,1210,332,67] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira has the door open before you reach it. She looks at the arm, and then at you, and says nothing at all until the water is hot.
+-          p [29,1283,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px she says.
+-           span [29,1286,30,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
+-            span._proseDialogue_x [29,1286,30,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Sit,"
+-           span [126,1286,130,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
+-            span._proseDialogue_x [126,1286,130,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Tell me while I sew."
+-        div [12,1333,366,634] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-         div [12,1333,366,634] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
+-          div.radiance-cstate.rw-ext.is-open [12,1333,366,634] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
+-           button.radiance-cstate-head [13,1334,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
+-            span [140,1345,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
+-            svg [345,1346,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
+-           div.radiance-cstate-body [13,1378,364,588] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-            section.rp-state-part [23,1388,344,169] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-             header [23,1388,344,32] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-              h3 [23,1393,172,22] rgb(245, 230, 201) rgba(0, 0, 0, 0) 16px Character thoughts
+-               svg [23,1396,16,16] rgb(241, 204, 131) rgba(0, 0, 0, 0) 16px 
+-             div.rp-thought-grid [23,1430,344,127] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-              article.rp-thought [23,1430,344,127] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
+-               header [36,1443,318,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                span.rp-initial [36,1449,27,27] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
+-                div [73,1443,137,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 h4 [73,1443,137,21] rgb(240, 230, 207) rgba(0, 0, 0, 0) 15px Mira
+-                 span.rp-thought-mood [73,1465,137,17] rgb(159, 179, 194) rgba(0, 0, 0, 0) 12px Frightened, hiding it badly
+-               blockquote [36,1492,318,52] rgb(236, 230, 214) rgba(0, 0, 0, 0) 15px If the blade had been a hand higher. <b>Stop it.</b> Sew.
+-            section.rp-state-part [23,1583,344,373] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-             header [23,1583,344,69] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-              h3 [23,1583,74,22] rgb(245, 230, 201) rgba(0, 0, 0, 0) 16px Bonds
+-               svg [23,1586,16,16] rgb(241, 204, 131) rgba(0, 0, 0, 0) 16px 
+-              div.rp-bonds-tools [23,1613,312,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-               div.segmented [23,1613,234,39] rgb(248, 245, 236) rgb(13, 29, 48) 15px 
+-                button.selected [27,1617,109,31] rgb(255, 243, 213) rgba(217, 225, 231, 0.13) 13px In this scene
+-                 b [118,1624,7,15] rgb(236, 199, 126) rgba(0, 0, 0, 0) 13px 1
+-                button [139,1617,115,31] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px All characters
+-                 b [235,1624,7,15] rgb(236, 199, 126) rgba(0, 0, 0, 0) 13px 2
+-               button.btn.btn-sm [267,1616,68,33] rgb(248, 245, 236) rgb(33, 53, 73) 13px Edit
+-                svg [278,1625,15,15] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px 
+-             div.rp-bond-rows [23,1662,344,294] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-              article.rp-bond-row.has-standing [23,1662,344,294] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
+-               div.rp-bond-side [24,1663,342,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                header [36,1673,69,29] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 span.rp-initial [36,1673,29,29] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
+-                 h4 [74,1677,31,21] rgb(240, 230, 207) rgba(0, 0, 0, 0) 15.2px Mira
+-                dl.rp-bond-words [36,1706,318,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 div [36,1706,192,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  dt [36,1711,37,18] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Mood
+-                  dd [79,1711,149,15] rgb(224, 231, 235) rgba(0, 0, 0, 0) 13px Frightened, hiding it badly
+-                 div [36,1732,295,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  dt [36,1737,80,18] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Sees you as
+-                  dd [122,1737,209,15] rgb(224, 231, 235) rgba(0, 0, 0, 0) 13px Reckless, and she is glad he is alive
+-               div.rw-standing.is-unset [36,1764,318,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                span.rw-standing-title [36,1764,318,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
+-                span.rw-standing-track [41,1786,308,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 span.rw-standing-tick [79,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick [117,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick [156,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick.is-middle [194,1783,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick [233,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick [271,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-                 span.rw-standing-tick [310,1786,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-               div.rp-bond-main [24,1797,342,157] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                div.rp-bond-grid [36,1807,318,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 div.rp-bond-meter [36,1807,151,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  span [36,1810,103,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Affection
+-                  strong [147,1807,40,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px 41
+-                   small [164,1813,23,14] rgb(149, 174, 194) rgba(0, 0, 0, 0) 12px /100
+-                  div.rp-meter-track [36,1836,151,6] rgb(248, 245, 236) rgba(189, 208, 223, 0.075) 15px 
+-                   span [36,1836,62,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 div.rp-bond-meter [203,1807,151,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  span [203,1810,90,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Trust
+-                  strong [301,1807,53,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px 54.3
+-                   small [331,1813,23,14] rgb(149, 174, 194) rgba(0, 0, 0, 0) 12px /100
+-                  div.rp-meter-track [203,1836,151,6] rgb(248, 245, 236) rgba(189, 208, 223, 0.075) 15px 
+-                   span [203,1836,82,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                 div.rp-bond-meter.is-plain [36,1854,151,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  span [36,1857,92,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Desire
+-                  strong [136,1854,51,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px Not set
+-                 div.rp-bond-meter.is-plain [203,1854,151,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-                  span [203,1857,92,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Tension
+-                  strong [303,1854,51,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px Not set
+-                p.rp-bond-last.is-up [36,1890,318,31] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px 
+-                 strong [36,1903,75,15] rgb(163, 218, 197) rgba(0, 0, 0, 0) 13px Affection +3
+-                 span [118,1903,149,15] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px you came back to her first
+-                p.rp-bond-last.is-up [36,1925,318,20] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px 
+-                 strong [36,1927,61,15] rgb(163, 218, 197) rgba(0, 0, 0, 0) 13px Trust +0.8
+-                 span [104,1927,146,15] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px you told her about Dorian
++        div [12,579,366,102] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++         div [12,579,366,102] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
++          div.radiance-notices.rw-ext [12,579,366,46] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++           p.radiance-quest-notice.is-accepted [12,579,366,46] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px 
++            span [83,592,224,20] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px You’ve accepted
++             b [181,593,126,16] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px The missing caravan
++          div.radiance-cstate.rw-ext [12,635,366,46] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
++           button.radiance-cstate-head [13,636,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
++            span [140,648,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
++            svg [345,649,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
++       div.row [12,689,366,113] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++        div.card.user [67,689,311,105] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++         div.name [84,702,277,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
++         div.content [84,730,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++          p [84,730,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I take the lantern and go down to the ford to look for tracks.
++       div.row [12,802,366,314] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++        div.card.character [12,802,366,252] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++         div.name [29,815,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
++         div.content [29,844,332,191] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++          p [29,844,332,90] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Your lantern finds the tracks where the bank is soft: wide wheels, heavily laden, turned off the road by someone who knew where the ground would hold.
++           em [29,847,243,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The river has come up over the stones.
++          p [29,939,332,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Then the reeds move. The blade is meant for your throat and finds your forearm instead.
++          p [29,990,332,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px says Dorian, and the dark takes him again.
++           span [29,993,172,16] rgb(224, 163, 90) rgba(0, 0, 0, 0) 14px 
++            span._proseDialogue_x [29,993,172,16] rgb(224, 163, 90) rgba(0, 0, 0, 0) 14px "I will not lose to you twice,"
++        div [12,1062,366,46] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++         div [12,1062,366,46] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
++          div.radiance-cstate.rw-ext [12,1062,366,46] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
++           button.radiance-cstate-head [13,1063,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
++            span [140,1074,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
++            svg [345,1076,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
++       div.row [12,1116,366,113] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++        div.card.user [67,1116,311,105] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++         div.name [84,1129,277,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
++         div.content [84,1157,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++          p [84,1157,277,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I tie off the arm and get back to the inn before I fall over.
++       div.row [12,1229,366,805] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++        div.card.character [12,1229,366,156] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++         div.name [29,1242,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
++         div.content [29,1270,332,96] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++          p [29,1270,332,67] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira has the door open before you reach it. She looks at the arm, and then at you, and says nothing at all until the water is hot.
++          p [29,1343,332,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px she says.
++           span [29,1346,30,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
++            span._proseDialogue_x [29,1346,30,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Sit,"
++           span [126,1346,130,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
++            span._proseDialogue_x [126,1346,130,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Tell me while I sew."
++        div [12,1393,366,634] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++         div [12,1393,366,634] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
++          div.radiance-cstate.rw-ext.is-open [12,1393,366,634] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
++           button.radiance-cstate-head [13,1394,364,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 
++            span [140,1405,111,21] rgb(245, 230, 201) rgba(0, 0, 0, 0) 15px Character State
++            svg [345,1406,18,18] rgb(241, 204, 131) rgba(0, 0, 0, 0) 15px 
++           div.radiance-cstate-body [13,1438,364,588] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++            section.rp-state-part [23,1448,344,169] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++             header [23,1448,344,32] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++              h3 [23,1453,172,22] rgb(245, 230, 201) rgba(0, 0, 0, 0) 16px Character thoughts
++               svg [23,1456,16,16] rgb(241, 204, 131) rgba(0, 0, 0, 0) 16px 
++             div.rp-thought-grid [23,1490,344,127] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++              article.rp-thought [23,1490,344,127] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
++               header [36,1503,318,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                span.rp-initial [36,1509,27,27] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
++                div [73,1503,137,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 h4 [73,1503,137,21] rgb(240, 230, 207) rgba(0, 0, 0, 0) 15px Mira
++                 span.rp-thought-mood [73,1525,137,17] rgb(159, 179, 194) rgba(0, 0, 0, 0) 12px Frightened, hiding it badly
++               blockquote [36,1552,318,52] rgb(236, 230, 214) rgba(0, 0, 0, 0) 15px If the blade had been a hand higher. <b>Stop it.</b> Sew.
++            section.rp-state-part [23,1643,344,373] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++             header [23,1643,344,69] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++              h3 [23,1643,74,22] rgb(245, 230, 201) rgba(0, 0, 0, 0) 16px Bonds
++               svg [23,1646,16,16] rgb(241, 204, 131) rgba(0, 0, 0, 0) 16px 
++              div.rp-bonds-tools [23,1673,312,39] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++               div.segmented [23,1673,234,39] rgb(248, 245, 236) rgb(13, 29, 48) 15px 
++                button.selected [27,1677,109,31] rgb(255, 243, 213) rgba(217, 225, 231, 0.13) 13px In this scene
++                 b [118,1684,7,15] rgb(236, 199, 126) rgba(0, 0, 0, 0) 13px 1
++                button [139,1677,115,31] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px All characters
++                 b [235,1684,7,15] rgb(236, 199, 126) rgba(0, 0, 0, 0) 13px 2
++               button.btn.btn-sm [267,1676,68,33] rgb(248, 245, 236) rgb(33, 53, 73) 13px Edit
++                svg [278,1685,15,15] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px 
++             div.rp-bond-rows [23,1722,344,294] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++              article.rp-bond-row.has-standing [23,1722,344,294] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
++               div.rp-bond-side [24,1723,342,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                header [36,1733,69,29] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 span.rp-initial [36,1733,29,29] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
++                 h4 [74,1737,31,21] rgb(240, 230, 207) rgba(0, 0, 0, 0) 15.2px Mira
++                dl.rp-bond-words [36,1766,318,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 div [36,1766,192,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  dt [36,1771,37,18] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Mood
++                  dd [79,1771,149,15] rgb(224, 231, 235) rgba(0, 0, 0, 0) 13px Frightened, hiding it badly
++                 div [36,1792,295,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  dt [36,1797,80,18] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Sees you as
++                  dd [122,1797,209,15] rgb(224, 231, 235) rgba(0, 0, 0, 0) 13px Reckless, and she is glad he is alive
++               div.rw-standing.is-unset [36,1824,318,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                span.rw-standing-title [36,1824,318,18] rgb(143, 166, 183) rgba(0, 0, 0, 0) 13px Not set
++                span.rw-standing-track [41,1846,308,8] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 span.rw-standing-tick [79,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick [117,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick [156,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick.is-middle [194,1843,2,14] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick [233,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick [271,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++                 span.rw-standing-tick [310,1846,2,8] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++               div.rp-bond-main [24,1857,342,157] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                div.rp-bond-grid [36,1867,318,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 div.rp-bond-meter [36,1867,151,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  span [36,1870,103,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Affection
++                  strong [147,1867,40,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px 41
++                   small [164,1873,23,14] rgb(149, 174, 194) rgba(0, 0, 0, 0) 12px /100
++                  div.rp-meter-track [36,1896,151,6] rgb(248, 245, 236) rgba(189, 208, 223, 0.075) 15px 
++                   span [36,1896,62,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 div.rp-bond-meter [203,1867,151,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  span [203,1870,90,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Trust
++                  strong [301,1867,53,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px 54.3
++                   small [331,1873,23,14] rgb(149, 174, 194) rgba(0, 0, 0, 0) 12px /100
++                  div.rp-meter-track [203,1896,151,6] rgb(248, 245, 236) rgba(189, 208, 223, 0.075) 15px 
++                   span [203,1896,82,6] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                 div.rp-bond-meter.is-plain [36,1914,151,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  span [36,1917,92,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Desire
++                  strong [136,1914,51,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px Not set
++                 div.rp-bond-meter.is-plain [203,1914,151,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++                  span [203,1917,92,21] rgb(158, 179, 195) rgba(0, 0, 0, 0) 13px Tension
++                  strong [303,1914,51,24] rgb(230, 236, 233) rgba(0, 0, 0, 0) 15px Not set
++                p.rp-bond-last.is-up [36,1950,318,31] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px 
++                 strong [36,1963,75,15] rgb(163, 218, 197) rgba(0, 0, 0, 0) 13px Affection +3
++                 span [118,1963,149,15] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px you came back to her first
++                p.rp-bond-last.is-up [36,1985,318,20] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px 
++                 strong [36,1987,61,15] rgb(163, 218, 197) rgba(0, 0, 0, 0) 13px Trust +0.8
++                 span [104,1987,146,15] rgb(174, 191, 206) rgba(0, 0, 0, 0) 13px you told her about Dorian
+      div.composer [0,717,390,127] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+       span [12,727,0,40] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 

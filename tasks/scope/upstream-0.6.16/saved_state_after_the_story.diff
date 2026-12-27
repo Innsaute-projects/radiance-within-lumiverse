@@ -1,0 +1,10 @@
+--- baseline
++++ now
+@@ -265,4 +265,7 @@
+  "reputation.tracking": true,
+  "reputation.filled": false,
++ "reputation.infamyNotices": true,
++ "reputation.fameNotices": true,
++ "reputation.turns": [],
+  "reputation.absorbed": [],
+  "reputation.tailIndex": -1,

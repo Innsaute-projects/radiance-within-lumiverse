@@ -1,0 +1,16 @@
+--- baseline
++++ now
+@@ -99,5 +99,7 @@
+ entries[].value<json>.values.reputation.before: null
+ entries[].value<json>.values.reputation.enabled: boolean
++entries[].value<json>.values.reputation.fameNotices: boolean
+ entries[].value<json>.values.reputation.filled: boolean
++entries[].value<json>.values.reputation.infamyNotices: boolean
+ entries[].value<json>.values.reputation.records[]: empty
+ entries[].value<json>.values.reputation.subjectName: string
+@@ -105,4 +107,5 @@
+ entries[].value<json>.values.reputation.tailKeys[]: empty
+ entries[].value<json>.values.reputation.tracking: boolean
++entries[].value<json>.values.reputation.turns[]: empty
+ entries[].value<json>.values.rivalState.absorbed[]: empty
+ entries[].value<json>.values.rivalState.before: null

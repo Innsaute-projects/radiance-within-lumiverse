@@ -63,6 +63,8 @@ async function check(name: string, run: (at: Visit) => Promise<unknown>, options
     await at.shot(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {});
   } finally { await at.context.close(); }
 }
+/** The messages whose notices came in moving since this was last asked; watchNotices() first. */
+const cameIn = (page: any): Promise<string[]> => page.evaluate(() => (window as any).cameIn.splice(0));
 const memory = (page: any) => page.evaluate(() => JSON.parse(localStorage.getItem('radiance-within:hud-window') ?? '{}'));
 
 // ------------------------------------------------------------ Character State --
@@ -205,8 +207,6 @@ const TOLD = {
   Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'],
   Bonds_Update: ['Mira.Standing: +3 (you kept your word)'], NPC_Inner_Chatter: ['Mira: Well then.'],
 };
-/** The messages whose notices came in moving since this was last asked; watchNotices() first. */
-const cameIn = (page: any): Promise<string[]> => page.evaluate(() => (window as any).cameIn.splice(0));
 const noticesIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-notices > *')]).map(node => node.className.split(' ')[0]!.replace('radiance-', '')), id);
 const ALL = ['rival-notice', 'rival-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
 /** The story goes on with this reply; first, Mira is met, so that her Standing can change, and people have heard of you: the first report is what they knew before. */

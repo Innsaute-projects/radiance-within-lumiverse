@@ -1,0 +1,153 @@
+# upstream-0.6.16: 95cc4e2 against 8c7596e (8c7596e)
+# source  package.json                                        |   2 +-
+# source  scripts/build-workspace.ts                          |   5 +-
+# source  scripts/patches.ts                                  |  22 +---
+# source  spindle.json                                        |   2 +-
+# source  src/backend/user-session.ts                         |   6 +-
+# source  src/compat/context.ts                               |   1 +
+# source  src/core/core.ts                                    |   7 +-
+# source  src/frontend/client.ts                              |   3 +-
+# source  src/frontend/inchat/character-bar.ts                |  92 ++++++++++----
+# source  src/frontend/inchat/inchat.css                      |   5 +-
+# source  src/frontend/index.ts                               |  12 +-
+# source  src/frontend/workspace-window.ts                    |   2 +
+# source  src/shared/contract.ts                              |   6 +-
+# source  src/workspace/boot.ts                               |   5 +-
+# source  src/workspace/draw.ts                               |  56 ---------
+# source  src/workspace/frame.css                             |   5 -
+# source  upstream/CHANGELOG.md                               | 121 ++++++++++++++++++
+# source  upstream/NOTICE.md                                  |   2 +-
+# source  upstream/chat-branch.js                             |  10 +-
+# source  upstream/dev/browser-tests/checks.js                |  91 +++++++++++++-
+# source  upstream/dev/browser-tests/serve.mjs                |   2 +-
+# source  upstream/dev/docs/abilities.md                      |   2 +-
+# source  upstream/dev/docs/bonds.md                          |   2 +-
+# source  upstream/dev/docs/building-layout.md                |   6 +
+# source  upstream/dev/docs/fame-infamy.md                    |  16 +++
+# source  upstream/dev/docs/feature-inventory.md              |   2 +-
+# source  upstream/dev/docs/integration-contract.md           |   2 +-
+# source  upstream/dev/docs/quests-tasks.md                   |  10 ++
+# source  upstream/dev/docs/rivals.md                         |  10 ++
+# source  upstream/dev/docs/world-state.md                    |  10 +-
+# source  upstream/dev/host-tests/dock.test.mjs               |   4 +-
+# source  upstream/dev/host-tests/going-back.test.mjs         |  68 ++++++++++
+# source  upstream/dev/host-tests/name-notices.test.mjs       | 167 +++++++++++++++++++++++++
+# source  upstream/dev/host-tests/next-chat.test.mjs          |  38 ++++++
+# source  upstream/dev/host-tests/quest-notice.test.mjs       | 409 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/host-tests/rival-notice.test.mjs       | 184 +++++++++++++++++++++++++++
+# source  upstream/dev/host-tests/st-page.mjs                 |   6 +
+# source  upstream/dev/host-tests/standing-notice.test.mjs    |  25 ++++
+# source  upstream/dev/host-tests/systems-off.test.mjs        |  17 +++
+# source  upstream/dev/tests/blocks.test.mjs                  |  10 ++
+# source  upstream/dev/tests/bonds.test.mjs                   |   8 ++
+# source  upstream/dev/tests/dialogue-palette.test.mjs        |  27 +++-
+# source  upstream/dev/tests/fame-notice.test.mjs             | 108 ++++++++++++++++
+# source  upstream/dev/tests/fame-tracking.test.mjs           |  17 ++-
+# source  upstream/dev/tests/infamy-notice.test.mjs           | 119 ++++++++++++++++++
+# source  upstream/dev/tests/last-reply.test.mjs              |  53 +++++++-
+# source  upstream/dev/tests/layout-people.test.mjs           |  54 ++++++++
+# source  upstream/dev/tests/quest-notice.test.mjs            | 113 +++++++++++++++++
+# source  upstream/dev/tests/quest-tracking.test.mjs          |   4 +-
+# source  upstream/dev/tests/rivals-tracking.test.mjs         |  14 +++
+# source  upstream/dev/tests/scene-people.test.mjs            |  14 +++
+# source  upstream/dev/tests/shell-fixture.mjs                |   5 +-
+# source  upstream/dev/tests/standing.test.mjs                |   1 +
+# source  upstream/dev/tests/world-checks.test.mjs            |   6 +
+# source  upstream/dev/tests/world-fixes.test.mjs             |  26 +++-
+# source  upstream/host-character-state.css                   |  69 +++++++++-
+# source  upstream/host-character-state.js                    |  89 ++++++++-----
+# source  upstream/host.css                                   |  15 ---
+# source  upstream/index.js                                   |  19 ++-
+# source  upstream/manifest.json                              |   2 +-
+# source  upstream/megumin-preset.js                          |   1 -
+# source  upstream/native-bonds.js                            |   4 +-
+# source  upstream/native-dialogue.js                         |   9 +-
+# source  upstream/native-quests.js                           |   8 ++
+# source  upstream/native-relations.js                        |   8 +-
+# source  upstream/native-reputation.js                       |  31 ++++-
+# source  upstream/native-rivals.js                           |  35 +++++-
+# source  upstream/native-scene.js                            |   4 +-
+# source  upstream/native-world-history.js                    |  11 +-
+# source  upstream/native-world.js                            |   8 +-
+# source  upstream/preferences.js                             |   2 +-
+# source  upstream/release/engine-format.js                   |   1 -
+# source  upstream/ui/abilities.js                            |   6 +-
+# source  upstream/ui/assets/radiance-background-clean.png    | Bin 1993497 -> 0 bytes
+# source  upstream/ui/assets/radiance-background-clean.webp   | Bin 0 -> 310064 bytes
+# source  upstream/ui/assets/radiance-sidebar-cat-doodle.png  | Bin 1642674 -> 0 bytes
+# source  upstream/ui/assets/radiance-sidebar-cat-doodle.webp | Bin 0 -> 315886 bytes
+# source  upstream/ui/blocks.js                               |   3 +-
+# source  upstream/ui/body-diagram.js                         |   1 -
+# source  upstream/ui/bonds-model.js                          |  39 ++++--
+# source  upstream/ui/bonds-panels.js                         |  13 +-
+# source  upstream/ui/bonds.css                               |   5 -
+# source  upstream/ui/building-diagram.css                    |   2 -
+# source  upstream/ui/building-layout.js                      |   4 +-
+# source  upstream/ui/building-people.js                      |  71 +++++++++--
+# source  upstream/ui/building-track.js                       |  25 +++-
+# source  upstream/ui/dialogue-colors.css                     |   3 -
+# source  upstream/ui/dialogue-colors.js                      |   8 +-
+# source  upstream/ui/draw.js                                 |  56 +++++++++
+# source  upstream/ui/fame-notice.js                          |  14 +++
+# source  upstream/ui/family-diagram.js                       |   1 -
+# source  upstream/ui/family-tree.css                         |   2 -
+# source  upstream/ui/infamy-notice.js                        |  33 +++++
+# source  upstream/ui/infamy.js                               | 149 ++++++++++++++++++++++
+# source  upstream/ui/last-reply.js                           |  94 +++++++++-----
+# source  upstream/ui/live-panels.css                         |   6 +-
+# source  upstream/ui/live-panels.js                          |   5 +-
+# source  upstream/ui/main.js                                 |  28 +++--
+# source  upstream/ui/message-place.js                        |  27 +++-
+# source  upstream/ui/npc-relationships.css                   |   6 +-
+# source  upstream/ui/quest-model.js                          |   3 +-
+# source  upstream/ui/quest-notice.js                         |  14 +++
+# source  upstream/ui/quest-state.js                          |   3 -
+# source  upstream/ui/quest-tracking.js                       | 140 +++++++++++++++++----
+# source  upstream/ui/radiance.css                            |  21 ++--
+# source  upstream/ui/remembered.js                           |  11 ++
+# source  upstream/ui/reputation-model.js                     |  24 ++--
+# source  upstream/ui/reputation-tracking.js                  | 114 +++++++++++++----
+# source  upstream/ui/reputation.css                          |  38 +-----
+# source  upstream/ui/reputation.js                           |  23 ++--
+# source  upstream/ui/rival-model.js                          |   3 -
+# source  upstream/ui/rival-notice.js                         |  13 ++
+# source  upstream/ui/rivals-own.js                           |  48 +++++++
+# source  upstream/ui/rivals-tracking.js                      |  26 +++-
+# source  upstream/ui/rivals.css                              |   6 -
+# source  upstream/ui/rivals.js                               |  53 ++------
+# source  upstream/ui/seeds.js                                |   2 +-
+# source  upstream/ui/speaker-colors.js                       |  11 +-
+# source  upstream/ui/standing-notice.js                      |   2 +-
+# source  upstream/ui/standing.js                             |   6 +-
+# source  upstream/ui/story-panels.css                        |  11 +-
+# source  upstream/ui/story-panels.js                         |   4 +-
+# source  upstream/ui/story-prose.js                          |   1 -
+# source  upstream/ui/styles.css                              |  12 +-
+# source  upstream/ui/system-switch.js                        |   2 +-
+# source  upstream/ui/workspace-state.js                      |  12 +-
+# source  upstream/ui/world-clock.js                          |   4 +-
+# source  upstream/ui/world-live.css                          |   2 +-
+# source  upstream/ui/world-model.js                          | 120 +++++++++++-------
+# source  upstream/ui/world-panels.js                         |  45 +++++--
+# source  upstream/ui/world-state.css                         |  22 ----
+chat_desktop_Character_State: 38 lines came, 34 went   tasks/scope/upstream-0.6.16/chat_desktop_Character_State.diff
+chat_desktop_page: 128 lines came, 124 went   tasks/scope/upstream-0.6.16/chat_desktop_page.diff
+chat_phone_Character_State: 38 lines came, 34 went   tasks/scope/upstream-0.6.16/chat_phone_Character_State.diff
+chat_phone_page: 128 lines came, 124 went   tasks/scope/upstream-0.6.16/chat_phone_page.diff
+message_to_the_backend_rw_store-set: 3 lines came, 0 went   tasks/scope/upstream-0.6.16/message_to_the_backend_rw_store-set.diff
+message_to_the_page_rw_snapshot: 4 lines came, 0 went   tasks/scope/upstream-0.6.16/message_to_the_page_rw_snapshot.diff
+message_to_the_page_rw_store: 3 lines came, 0 went   tasks/scope/upstream-0.6.16/message_to_the_page_rw_store.diff
+prompt_after_a_change_on_the_page: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_after_a_change_on_the_page.diff
+prompt_branch: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_branch.diff
+prompt_continue: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_continue.diff
+prompt_first_reply: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_first_reply.diff
+prompt_regenerate: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_regenerate.diff
+prompt_second_reply: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_second_reply.diff
+prompt_swipe: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_swipe.diff
+prompt_third_reply: 3 lines came, 3 went   tasks/scope/upstream-0.6.16/prompt_third_reply.diff
+saved_state_after_the_story: 3 lines came, 0 went   tasks/scope/upstream-0.6.16/saved_state_after_the_story.diff
+saved_u1_workspaces_character-mira_chat-1: 3 lines came, 0 went   tasks/scope/upstream-0.6.16/saved_u1_workspaces_character-mira_chat-1.diff
+saved_u1_workspaces_character-mira_chat-17: 3 lines came, 0 went   tasks/scope/upstream-0.6.16/saved_u1_workspaces_character-mira_chat-17.diff
+workspace_desktop_reputation: 160 lines came, 148 went   tasks/scope/upstream-0.6.16/workspace_desktop_reputation.diff
+workspace_phone_reputation: 156 lines came, 144 went   tasks/scope/upstream-0.6.16/workspace_phone_reputation.diff
+CHANGED 20 areas

@@ -1,0 +1,77 @@
+--- baseline
++++ now
+@@ -1,36 +1,40 @@
+-div.virtual [290,-822,860,1926] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+- div.row [290,-822,860,119] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-  div.card.character [290,-822,860,111] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-   div.name [307,-809,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
+-   div.content [307,-781,826,51] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-    p [307,-781,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-     em [307,-778,567,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The Copper Kettle stands where the north road meets the river, its windows gold in the rain.
+-    p [307,-752,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira says from the doorway. Tomas calls from inside.
+-     span [307,-749,125,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
+-      span._proseDialogue_x [307,-749,125,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "You came after all,"
+-     span [615,-749,126,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px 
+-      span._proseDialogue_x [615,-749,126,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px "Told you he would,"
+- div.row [290,-703,860,91] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-  div.card.user [419,-703,731,83] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-   div.name [436,-690,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
+-   div.content [436,-661,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-    p [436,-661,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I shake the rain off my cloak and follow her in.
+-     span._proseDialogue_x [724,-658,267,16] rgb(213, 179, 255) rgba(0, 0, 0, 0) 14px "Of course I came. Where is your brother?"
+- div.row [290,-612,860,846] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-  div.card.character [290,-612,860,184] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
+-   div.name [307,-599,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
+-   div.content [307,-571,826,124] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-    p [307,-571,826,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira steers you to the table by the hearth, where Tomas is already pouring. She waits until the serving girl has gone.
+-     em [307,-568,231,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The common room is loud and warm.
+-    p [307,-520,826,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px she says.
+-     span [307,-517,345,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
+-      span._proseDialogue_x [307,-517,345,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Nobody has seen Bram since the caravan left Harrow,"
+-     span [307,-517,786,38] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
+-      span._proseDialogue_x [307,-517,786,38] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Eleven wagons, Ari. You cannot lose eleven wagons on one road."
+-    p [307,-469,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Tomas turns his cup in his hands.
+-     span [518,-466,275,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px 
+-      span._proseDialogue_x [518,-466,275,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px "You can if somebody was waiting for them."
+-  div [290,-420,860,645] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
+-   div [290,-420,860,645] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
++div.virtual [290,-882,860,1986] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++ div.row [290,-882,860,119] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++  div.card.character [290,-882,860,111] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++   div.name [307,-869,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
++   div.content [307,-841,826,51] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++    p [307,-841,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++     em [307,-838,567,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The Copper Kettle stands where the north road meets the river, its windows gold in the rain.
++    p [307,-812,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira says from the doorway. Tomas calls from inside.
++     span [307,-809,125,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
++      span._proseDialogue_x [307,-809,125,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "You came after all,"
++     span [615,-809,126,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px 
++      span._proseDialogue_x [615,-809,126,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px "Told you he would,"
++ div.row [290,-763,860,91] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++  div.card.user [419,-763,731,83] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++   div.name [436,-750,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Ari
++   div.content [436,-721,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++    p [436,-721,697,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px I shake the rain off my cloak and follow her in.
++     span._proseDialogue_x [724,-718,267,16] rgb(213, 179, 255) rgba(0, 0, 0, 0) 14px "Of course I came. Where is your brother?"
++ div.row [290,-672,860,906] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++  div.card.character [290,-672,860,184] rgba(255, 255, 255, 0.9) rgba(35, 30, 48, 0.6) 14px 
++   div.name [307,-659,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira
++   div.content [307,-631,826,124] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++    p [307,-631,826,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Mira steers you to the table by the hearth, where Tomas is already pouring. She waits until the serving girl has gone.
++     em [307,-628,231,16] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px The common room is loud and warm.
++    p [307,-580,826,45] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px she says.
++     span [307,-577,345,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
++      span._proseDialogue_x [307,-577,345,16] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Nobody has seen Bram since the caravan left Harrow,"
++     span [307,-577,786,38] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px 
++      span._proseDialogue_x [307,-577,786,38] rgb(200, 181, 241) rgba(0, 0, 0, 0) 14px "Eleven wagons, Ari. You cannot lose eleven wagons on one road."
++    p [307,-529,826,22] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px Tomas turns his cup in his hands.
++     span [518,-526,275,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px 
++      span._proseDialogue_x [518,-526,275,16] rgb(95, 168, 255) rgba(0, 0, 0, 0) 14px "You can if somebody was waiting for them."
++  div [290,-476,860,701] rgba(255, 255, 255, 0.9) rgba(0, 0, 0, 0) 14px 
++   div [290,-476,860,701] rgb(242, 232, 206) rgba(0, 0, 0, 0) 16px 
++    div.radiance-notices.rw-ext [290,-476,860,46] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++     p.radiance-quest-notice.is-accepted [430,-476,580,46] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px 
++      span [608,-463,224,20] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px You’ve accepted
++       b [706,-462,126,16] rgb(44, 32, 19) rgba(0, 0, 0, 0) 14.28px The missing caravan
+     div.radiance-cstate.rw-ext.is-open [290,-420,860,645] rgb(248, 245, 236) rgb(13, 29, 47) 15px 
+      button.radiance-cstate-head [291,-419,858,44] rgb(245, 230, 201) rgb(8, 24, 38) 15px 

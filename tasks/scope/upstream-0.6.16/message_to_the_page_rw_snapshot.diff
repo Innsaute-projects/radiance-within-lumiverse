@@ -1,0 +1,22 @@
+--- baseline
++++ now
+@@ -8,4 +8,5 @@
+ snapshot.context.groupId: null
+ snapshot.context.personaId: string
++snapshot.context.personaText: string
+ snapshot.context.presetActive: boolean
+ snapshot.context.presetBound: boolean
+@@ -110,5 +111,7 @@
+ snapshot.fresh<json>.values.reputation.before: null
+ snapshot.fresh<json>.values.reputation.enabled: boolean
++snapshot.fresh<json>.values.reputation.fameNotices: boolean
+ snapshot.fresh<json>.values.reputation.filled: boolean
++snapshot.fresh<json>.values.reputation.infamyNotices: boolean
+ snapshot.fresh<json>.values.reputation.records[]: empty
+ snapshot.fresh<json>.values.reputation.subjectName: string
+@@ -116,4 +119,5 @@
+ snapshot.fresh<json>.values.reputation.tailKeys[]: empty
+ snapshot.fresh<json>.values.reputation.tracking: boolean
++snapshot.fresh<json>.values.reputation.turns[]: empty
+ snapshot.fresh<json>.values.rivalState.absorbed[]: empty
+ snapshot.fresh<json>.values.rivalState.before: null

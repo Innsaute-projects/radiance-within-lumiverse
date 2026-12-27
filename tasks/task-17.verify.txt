@@ -25,3 +25,20 @@ Design choices:
 - A notice's is-new is removed once its last animation ends, so it does not replay on scrolling back (owner).
 - The build keeps its own smaller pictures, made from the old PNGs, instead of the original's new WebPs (owner).
 - Version 0.6.0 (D-41).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 2dc5bfe..95cc4e2
+
+Earlier concerns:
+1. Resolved: Lumiverse is told only once the answer is saved, and stay() always follows; the refused path opens the Rivals page and does nothing else to the chat.
+2. Kept, and now described truly in the account, both halves. The behaviour is unchanged.
+3. Resolved: the contract story's persona has a description, and snapshot.context.personaText is pinned. No prompt snapshot moved with it.
+4. Resolved: named in the account with its reason (the 2.71 MB there is not checked by me).
+The two omissions under index.js are also in the account now (arrived()'s left-out types, workspaceOpen()).
+
+Looked at beyond their own case: answered() against the store's own refresh, which draws a frame later; came-in.ts against announce() and the animationend listener; the changed story in tests/scope/engine.ts, which the contracts read too.
+Note, not a concern: two "nothing moved" checks still look after a pause (tests/e2e/full.ts after the chat is opened again; tests/inchat/browser.ts before the regenerate). Too late a look there passes instead of failing. The opened chat is also covered by the frame-by-frame check in tests/inchat/browser.ts.
+
+New design choices:
+- The two small differences in when notices move are accepted and written down only in the account, not in CHANGES.md (owner).
