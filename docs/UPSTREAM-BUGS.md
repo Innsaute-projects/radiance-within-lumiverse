@@ -30,6 +30,12 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    World State (7 of 8 times). Run. Only what differs is replaced now (`ui/draw.js`). **Mended in 0.6.15.** On the user's phone (Android, Brave) nothing
    blanks any more with 0.4.2. An earlier note here said that the first flip after a pause still did: that video was most likely of 0.4.1, as the
    phone had never switched to the test branch.
+8. **On a phone, Bonds writes what a tracker measures one letter to a line**, and "Edit trackers" shows one letter of each name. `ui/bonds.css`, `.b-tracker` and
+   `.b-tracker-row`: the fixed columns take the room first. To see it: open Bonds at 390 pixels or less. Run. Still in 0.6.16. Mended in the port with 0.6.1
+   (`src/workspace/frame.css`); the same fix for the original is ready in `~/radiance-pr/bonds-phone`, text in `~/radiance-pr/bonds-phone-body.md`.
+
+Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
+the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.
 
 The fix for 6 and 7 was the port's own, given to the original as pull request 4 and taken out here with 0.6.0.
 

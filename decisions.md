@@ -42,3 +42,4 @@
 2026-12-26  D-40: the port moves to the original's 0.6.8 as 0.5.0, and `main` is pushed once the full check passes (user); 0.4.0 was up as the branch `old-0.4.0` for a video, deleted again
 2026-12-27  D-41: the port moves to the original's 0.6.16 as 0.6.0, all eight versions in one step; not pushed. The notices follow Lumiverse's Font Scale from 14px, the size of its chat text; who admires you is read from the Settings page, then from the persona's description, as Lumiverse gives extensions no pronouns (user). Our own copy of the flicker fix goes, as the original has it now (adds to D-36)
 2026-12-27  D-42: `main` with 0.6.0 is pushed (user); only `main`, no tags; everything after that needs a new word
+2026-12-27  D-43: the trackers of Bonds are made readable on a phone in the port, though the original has the fault too, and the original gets a pull request with the same fix (user; a third exception to D-3). Goes from the port once the original has it

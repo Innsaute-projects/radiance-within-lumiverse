@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Fixed: on a phone, the Bonds page wrote what each tracker measures one letter to a line, and "Edit trackers" showed only one letter of each name.
+
 ## 0.6.0
 
 Moved to Radiance Within 0.6.16, with everything from 0.6.9 on. All of its changes are in `upstream/CHANGELOG.md`.

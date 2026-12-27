@@ -966,6 +966,22 @@ await check('on a phone', async ({ page, frame, open, shot, closeButton, gone })
 // No deviceScaleFactor: Playwright's pretended one does not reach sandboxed frames, and they come out half size.
 }, 'port', { width: 390, height: 780 });
 
+await check('on a phone the trackers of Bonds have room for their words', async ({ frame, open, shot }) => {
+  await open('bonds');
+  const widths = (selector: string) => frame.locator(selector).evaluateAll((all: HTMLElement[]) => all.map(one => one.getBoundingClientRect().width / one.parentElement!.getBoundingClientRect().width));
+  const wide = (all: number[], what: string) => { assert.ok(all.length >= 4, what); for (const part of all) assert.ok(part > 0.8, `${what}: ${part}`); };
+  wide(await widths('.b-tracker > span'), 'what a tracker measures');
+  await frame.locator('.b-trackers').scrollIntoViewIfNeeded();
+  await shot('phone-trackers');
+  await frame.locator('[data-action="bonds:trackers"]').click();
+  wide(await widths('.b-tracker-row [name="tracker-label"]'), 'the name in the editor');
+  // The rest of a row stands side by side under it.
+  const tops = await frame.locator('.b-tracker-row').first().locator('select, [name="tracker-max"], button').evaluateAll((all: HTMLElement[]) => all.map(one => { const { top, height } = one.getBoundingClientRect(); return top + height / 2; }));
+  assert.equal(tops.length, 3);
+  assert.ok(Math.max(...tops) - Math.min(...tops) < 3, `${tops}`);
+  await shot('phone-tracker-editor');
+}, 'port', { width: 360, height: 780 });
+
 await browser.close();
 site.stop();
 console.log(failed ? `${failed} failed` : 'All passed');

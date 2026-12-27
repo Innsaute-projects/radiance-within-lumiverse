@@ -1115,8 +1115,9 @@ await check('the drawer tab', async ({ page, start, shot, drawer, pause, hud }) 
   await drawer();
   assert.match(await page.locator('.drawer .tab').innerText(), /Connecting/);
   await page.evaluate(() => { const { back, chatView } = window.rwLab; back.answers.missingPermissions = ['ui_panels', 'interceptor']; back.connect(); chatView.show(back.chat()); });
-  await pause(300);
   const tab = page.locator('.drawer .tab');
+  // A busy machine can need longer than any pause.
+  await tab.getByText('Without it nothing is tracked').first().waitFor();
   assert.match(await tab.innerText(), /On in this chat[\s\S]*Holo Alpha 1[\s\S]*ui_panels[\s\S]*interceptor[\s\S]*Without it nothing is tracked/);
   await shot('drawer');
   await page.evaluate(() => { document.documentElement.classList.add('light'); });
