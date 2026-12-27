@@ -4,8 +4,9 @@
 // Nothing is written back here: the workspace and the pop-up read the active
 // transcript, so swipes, edits and deleted replies count as shown.
 import { bodyHistory, bodyPrompt, bodyReplyEntries, parseBodyReply, projectBody, storedBody } from './ui/body-tracking.js';
+import { bodyAlerts } from './ui/body-alerts.js';
 import { inStack } from './ui/reply-panels.js';
-import { hiddenMark, isStoryReply } from './ui/reply-blocks.js';
+import { hiddenMark, isStoryReply, isWrittenReply } from './ui/reply-blocks.js';
 import { attachStorySlot } from './native-story-slot.js';
 import { sinceLast } from './ui/last-reply.js';
 
@@ -37,6 +38,8 @@ export function createBodyReader() {
 // Body State is on for a chat while it is switched on and in the block stack. A hidden block has no tab, but the story still keeps it.
 export const bodyOn = values => !!values && typeof values === 'object' && values['bodyState.enabled'] !== false && inStack(values, 'body');
 export const bodyTracking = values => bodyOn(values) && values['bodyState.tracking'] !== false;
+// Whether a reply that hurt the player has a notice under it.
+export const bodyNotices = values => bodyTracking(values) && values['bodyState.notices'] !== false;
 export const absorbedTail = values => ({ index: Number.isSafeInteger(values?.['bodyState.tailIndex']) ? values['bodyState.tailIndex'] : -1, keys: Array.isArray(values?.['bodyState.tailKeys']) ? values['bodyState.tailKeys'] : [] });
 // Paused, no reply counts and none is taken back either.
 const from = (values, replies) => sinceLast(values, 'bodyState', bodyTracking(values) ? replies : null);
@@ -72,6 +75,15 @@ export function attachBody({ getContext, currentScope, storage, isReleaseSelecte
       const past = read(getContext().chat), replies = bodyTracking(v) ? past : [];
       const body = bodyProjection(v, replies), base = from(v, past);
       return { 'bodyState.enabled': true, 'bodyState.regions': body.regions, 'bodyState.organs': body.organs, 'bodyState.trackers': body.trackers, 'bodyState.armor': body.armor, lastUpdate: body.lastUpdate, bodyHistory: bodyHistory(past, { stored: storedBody(base), absorbed: base['bodyState.absorbed'], tail: absorbedTail(base) }), bodyTracking: bodyTracking(v) };
+    },
+    // The notice under each reply that hurt the player or left a wound untreated, by the message's number; null while they are off.
+    turns() {
+      const v = values(currentScope());
+      if (!bodyNotices(v)) return null;
+      const chat = getContext().chat, replies = read(chat);
+      if (!replies.length) return null;
+      const base = from(v, replies);
+      return bodyAlerts(storedBody(base), replies, { absorbed: base['bodyState.absorbed'], tail: absorbedTail(base), written: chat.flatMap((message, index) => isWrittenReply(message) ? [index] : []) });
     },
     dispose: slot.dispose,
   };

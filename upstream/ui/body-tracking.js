@@ -42,7 +42,7 @@ const LEVEL_WORDS = [
   ['lost', 'lost'], ['missing', 'lost'], ['severed', 'lost'], ['destroyed', 'lost'], ['unresponsive', 'lost'],
   ['injured', 'injured'], ['hurt', 'injured'], ['moderate', 'injured'], ['wounded', 'injured'],
 ];
-const CONDITION_WORDS = { bleeding: 'bleeding', bleeds: 'bleeding', fracture: 'fracture', fractured: 'fracture', broken: 'fracture', infection: 'infection', infected: 'infection',
+const CONDITION_WORDS = { bleeding: 'bleeding', bleeds: 'bleeding', fracture: 'fracture', fractured: 'fracture', broken: 'fracture', infection: 'infection', infected: 'infection', poisoned: 'poisoned', poison: 'poisoned', poisoning: 'poisoned', envenomed: 'poisoned', envenomated: 'poisoned', venom: 'poisoned',
   bandaged: 'bandaged', bandage: 'bandaged', splinted: 'bandaged', healing: 'healing', recovering: 'healing', burn: 'burn', burned: 'burn', burnt: 'burn', treated: 'treated', stitched: 'treated' };
 const LABEL = Object.fromEntries([...BODY_REGIONS, ...BODY_ORGANS].map(item => [item.id, item.label]));
 const LEVEL = Object.fromEntries(INJURY_LEVELS.map(item => [item.id, item]));
@@ -105,7 +105,7 @@ function levelOf(text) {
 }
 // "No longer bleeding", "infection cleared" and "bleeding (stopped)" are no conditions;
 // "bleeding will not stop" still is one.
-const OVER = '(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed)';
+const OVER = '(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed|neutrali[sz]ed|purged|flushed)';
 const NOT_OVER = new RegExp(`\\b(?:not|never|cannot|cant|wont|(?:is|are|was|has|have|had|does|did)nt)(?: yet| be| been| fully| completely| entirely)* (?:stop|stopping|cease|clear|end|heal|${OVER})\\b`, 'g');
 const DENIED = /\b(?:no|not|never|without|non|nor|neither|zero|free (?:of|from)|stopped|ceased|(?:is|are|was|were|has|have|had|does|do|did)nt)\b/;
 const OVER_AFTER = new RegExp(`^ (?:(?:has|have|had|is|was|been|now|finally|fully|completely|entirely|already) )*${OVER}\\b`);
@@ -162,7 +162,7 @@ const TEMPLATE = /^\W*(?:(?:body )?part\s*:\s*level\b|resource(?: name)?\s*\+?\s
 const SAME = /^(?:(?:still |the )*same(?: as before)?|(?:still )?unchanged|no changes?|as before|stable)\.?$/i;
 const NO_HARM = /^(?:no (?:new |visible |other )*(?:injur(?:y|ies)|wounds?|damage)|unhurt|uninjured|unharmed)\.?$/i;
 const WHOLE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:(?:whole|full|entire) body|body|all(?: (?:body )?parts)?|every(?:thing|where| part))$/i, VAGUE = /^(?:(?:his|her|their|my|your|the)\s+)?(?:overall|general|condition|health|state|status)(?: (?:condition|state|health))?$/i;
-const FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|state|notes?|looks?(?: like)?|appearance|description|now)\s*(?:[:=]\s*|\s+(?=(?:healthy|light|injured|severe|critical|lost|bleeding|fracture|infection|burn|bandaged|treated|healing|none)\b))/i;
+const FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|state|notes?|looks?(?: like)?|appearance|description|now)\s*(?:[:=]\s*|\s+(?=(?:healthy|light|injured|severe|critical|lost|bleeding|fracture|infection|burn|poisoned|bandaged|treated|healing|none)\b))/i;
 // What a part's line says, whichever way its three fields are told apart: "light | healing | scab",
 // "light, healing, scab", "light (healing) - scab", "Level: light | Note: scab".
 function partSaid(rest) {
@@ -290,55 +290,62 @@ function partAfter(op, record) {
   const own = (Array.isArray(op.conditions) ? op.conditions : []).filter(id => Object.hasOwn(CONDITION, id)), before = record?.conditions ?? [], ends = op.ends ?? [];
   return { severity: op.keep && isHurt(record) ? record.severity : op.severity, conditions: op.stay ? [...new Set([...before, ...own])].filter(id => !ends.includes(id)) : own };
 }
-export function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
-  const base = stored && typeof stored === 'object' ? stored : storedBody({});
-  const view = {
-    regions: (base.regions || []).map(item => ({ ...item, conditions: [...item.conditions] })),
-    organs: (base.organs || []).map(item => ({ ...item, conditions: [...item.conditions] })),
-    trackers: (base.trackers || []).map(item => ({ ...item })), armor: (base.armor || []).map(item => ({ ...item })),
-    lastUpdate: null, dropped: 0, events: [],
-  };
-  const list = Array.isArray(replies) ? replies : [];
-  const skip = takenIn(absorbed, list);
-  const replacedAt = replacedTail(list, tail);
-  for (const reply of list) {
-    if (!reply || skip.has(reply.key) || !Array.isArray(reply.ops) || !Number.isSafeInteger(reply.index) || reply.index < 0) continue;
-    const at = reply.index + 1;
-    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0) view.dropped += reply.dropped;
-    if (reply.index === replacedAt) continue;
-    let changed = false;
-    for (const op of reply.ops) {
-      if (op?.op === 'part') {
-        const record = view[op.kind]?.find(item => item.id === op.id);
-        if (!record || skipsPart(op, record)) continue;
-        const now = partAfter(op, record);
-        record.severity = now.severity;
-        record.conditions = now.conditions;
-        record.note = now.severity === 'healthy' && !op.note ? '' : op.note || record.note;
-        record.updatedAt = at;
-        changed = true;
-      } else if (op?.op === 'resource') {
-        const bare = op.label.replace(/\s*[(（][^()（）]*[)）]\s*$/, ''), tracker = view.trackers.find(item => sameName(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find(item => sameName(item.label, bare)) : null);
-        if (!tracker) { view.events.push({ kind: 'unknown-resource', at, name: op.label }); continue; }
-        if (op.max && op.max > 0) tracker.max = Math.min(1e9, op.max);
-        // A share of the most there is, or a change to what was there.
-        const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
-        const left = tracker.value;
-        tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
-        // What was said of another amount no longer fits.
-        if (op.note) tracker.note = op.note; else if (tracker.value !== left) delete tracker.note;
-        changed = true;
-      } else if (op?.op === 'resource+') {
-        const known = view.trackers.find(item => sameName(item.label, op.label));
-        if (known) { known.max = Math.min(1e9, op.max); known.value = Math.max(0, Math.min(known.max, op.value)); if (op.note) known.note = op.note; else delete known.note; changed = true; continue; }
-        if (view.trackers.length >= 12) { view.events.push({ kind: 'resources-full', at, name: op.label }); continue; }
-        let id = slug(op.label);
-        while (view.trackers.some(item => item.id === id)) id += '_2';
-        view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === 'blood' ? 'mL' : op.unit.slice(0, 20), color: '#9CC5FF', ...(op.note ? { note: op.note } : {}) });
-        changed = true;
-      }
+// A body that can be changed without touching the record it came from.
+export const bodyCopy = base => ({
+  regions: (base.regions || []).map(item => ({ ...item, conditions: [...item.conditions] })),
+  organs: (base.organs || []).map(item => ({ ...item, conditions: [...item.conditions] })),
+  trackers: (base.trackers || []).map(item => ({ ...item })), armor: (base.armor || []).map(item => ({ ...item })),
+  lastUpdate: null, dropped: 0, events: [],
+});
+// What one reply does to a body (view); false when nothing in it counts.
+export function applyBodyReply(view, reply) {
+  const at = reply.index + 1;
+  let changed = false;
+  for (const op of reply.ops) {
+    if (op?.op === 'part') {
+      const record = view[op.kind]?.find(item => item.id === op.id);
+      if (!record || skipsPart(op, record)) continue;
+      const now = partAfter(op, record);
+      record.severity = now.severity;
+      record.conditions = now.conditions;
+      record.note = now.severity === 'healthy' && !op.note ? '' : op.note || record.note;
+      record.updatedAt = at;
+      changed = true;
+    } else if (op?.op === 'resource') {
+      const bare = op.label.replace(/\s*[(（][^()（）]*[)）]\s*$/, ''), tracker = view.trackers.find(item => sameName(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find(item => sameName(item.label, bare)) : null);
+      if (!tracker) { view.events.push({ kind: 'unknown-resource', at, name: op.label }); continue; }
+      if (op.max && op.max > 0) tracker.max = Math.min(1e9, op.max);
+      // A share of the most there is, or a change to what was there.
+      const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
+      const left = tracker.value;
+      tracker.value = Math.max(0, Math.min(tracker.max, op.percent || op.change ? Math.round(now * 100) / 100 : now));
+      // What was said of another amount no longer fits.
+      if (op.note) tracker.note = op.note; else if (tracker.value !== left) delete tracker.note;
+      changed = true;
+    } else if (op?.op === 'resource+') {
+      const known = view.trackers.find(item => sameName(item.label, op.label));
+      if (known) { known.max = Math.min(1e9, op.max); known.value = Math.max(0, Math.min(known.max, op.value)); if (op.note) known.note = op.note; else delete known.note; changed = true; continue; }
+      if (view.trackers.length >= 12) { view.events.push({ kind: 'resources-full', at, name: op.label }); continue; }
+      let id = slug(op.label);
+      while (view.trackers.some(item => item.id === id)) id += '_2';
+      view.trackers.push({ id, label: op.label.slice(0, 60), value: Math.max(0, Math.min(op.max, op.value)), max: Math.min(1e9, op.max), unit: id === 'blood' ? 'mL' : op.unit.slice(0, 20), color: '#9CC5FF', ...(op.note ? { note: op.note } : {}) });
+      changed = true;
     }
-    if (changed) view.lastUpdate = { at, index: reply.index };
+  }
+  return changed;
+}
+// The replies that can be read, oldest first, each with whether it counts now: true, or 'taken' for
+// one the author's record already holds, or false for a new version of the last of those.
+export function countedReplies(replies, { absorbed = [], tail = null } = {}) {
+  const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list), replacedAt = replacedTail(list, tail);
+  return list.filter(reply => reply && Array.isArray(reply.ops) && Number.isSafeInteger(reply.index) && reply.index >= 0).map(reply => ({ reply, counts: skip.has(reply.key) ? 'taken' : reply.index !== replacedAt }));
+}
+export function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
+  const view = bodyCopy(stored && typeof stored === 'object' ? stored : storedBody({}));
+  for (const { reply, counts } of countedReplies(replies, { absorbed, tail })) {
+    if (counts === 'taken') continue;
+    if (Number.isSafeInteger(reply.dropped) && reply.dropped > 0) view.dropped += reply.dropped;
+    if (counts && applyBodyReply(view, reply)) view.lastUpdate = { at: reply.index + 1, index: reply.index };
   }
   return view;
 }
@@ -424,7 +431,7 @@ export function bodyPrompt(view, { user = '', tracking = true } = {}) {
   ];
   if (!tracking) return lines.join('\n');
   lines.push(
-    `When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, a treatment, healing over time${trackers.length ? ', a resource spent or recovered' : ''}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? ' or resource' : ''} that changed, with its complete new state:`,
+    `When this reply changes ${who}'s body (a blow or wound that lands, a burn, a fall, poison, a treatment, healing over time${trackers.length ? ', a resource spent or recovered' : ''}), add this ${BLOCK_PLACEMENT}, one line for each part${trackers.length ? ' or resource' : ''} that changed, with its complete new state:`,
     '<!--',
     '<Body_Update>',
     'Part: level | conditions | what it looks like now',
@@ -432,7 +439,7 @@ export function bodyPrompt(view, { user = '', tracking = true } = {}) {
     '</Body_Update>',
     '-->',
     'Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.',
-    'Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, burn, bandaged, treated, healing, or none.',
+    'Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, poisoned, burn, bandaged, treated, healing, or none.',
     ...(trackers.length ? ['Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.'] : []),
     `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`,
   );

@@ -259,7 +259,7 @@ test('A new block does not begin with what a deleted one of the same tag held', 
   act('block-delete-confirm', { id: 'blk_1' });
   save({ 'block-name': '天気' });
   assert.equal(v['blockStack.custom'][0].tag, 'Block_2');
-  assert.doesNotMatch(JSON.stringify(readPanels(told, panelBlocks(v))) + panelPrompt(panelBlocks(v), { previous: readPanels(told, panelBlocks(v)) }), /12/);
+  assert.doesNotMatch(JSON.stringify(readPanels(told, panelBlocks(v))) + panelPrompt(panelBlocks(v), { previous: readPanels(told, panelBlocks(v)) }), /距離|: 12\b/);
   save({ 'block-name': 'Rumors', 'block-tag': 'Block' });
   assert.equal(v['blockStack.custom'][1].tag, 'Block', 'a tag typed by hand is kept');
 });

@@ -219,7 +219,7 @@ function liveRings(state, page) {
 
 // How a report changed a part's conditions: what began (new), what ended (in
 // words: "Bleeding stopped"), and what stayed. A first report lists them plainly.
-const CONDITION_ENDED = { bleeding: 'Bleeding stopped', fracture: 'Fracture mended', infection: 'Infection cleared', burn: 'Burn healed', bandaged: 'Bandages off', healing: 'Healing done', treated: 'Treatment over' };
+const CONDITION_ENDED = { bleeding: 'Bleeding stopped', fracture: 'Fracture mended', infection: 'Infection cleared', poisoned: 'Poison gone', burn: 'Burn healed', bandaged: 'Bandages off', healing: 'Healing done', treated: 'Treatment over' };
 const conditionTag = (id, kind = '') => `<span class="bs-condition-tag bs-condition-${esc(id)}${kind ? ` is-${kind}` : ''}">${conditionIcon(id)}<span>${esc(kind === 'ended' ? CONDITION_ENDED[id] || `${conditionLabel(id)} ended` : conditionLabel(id))}</span>${kind === 'new' ? '<em>new</em>' : ''}</span>`;
 function conditionChanges(entry) {
   const was = entry.from === null ? null : entry.was;
@@ -331,6 +331,8 @@ export function renderBodyState(state) {
   return `<div class="bs-workspace">${renderBodyHUD(state)}${trackingCard(state)}</div>`;
 }
 
+// Without reports from the story there is nothing to notice.
+const noticeSwitch = state => { const html = toggle('bodyState.notices', 'Body State notices', 'A reply that wounds you shows a panel under it, more broken the graver the wound is. A serious wound comes up again until it is treated.', state, true); return tracking(state) ? html : html.replace('<button', '<button disabled'); };
 // Whether the story may change the body, what it did last, and what it is told.
 function trackingCard(state) {
   const last = bodyView(state)?.lastUpdate?.at;
@@ -338,7 +340,7 @@ function trackingCard(state) {
     : state.host?.releaseStatus?.state === 'not-selected' ? 'The Radiance Within preset is not selected in SillyTavern, so story replies do not update your body yet.'
       : last ? `The story last changed your body in message ${last}.`
         : state.values?.['bodyState.absorbed']?.length ? 'Nothing new from the story since your last change.' : 'No reply has changed your body yet.';
-  return card('Story tracking', '', `${toggle('bodyState.tracking', 'Let the story update your body', 'Each reply is told your injuries and resources, and reports what changed.', state, true)}<p class="bs-preview-note" role="status">${icon('info')}<span>${esc(status)}</span></p><div class="s-card-actions">${button(`${icon('eye')} See what the AI receives`, 'prompt', 'data-focus-key="body:prompt"', 'btn secondary')}</div>`, 'bs-tracking');
+  return card('Story tracking', '', `${toggle('bodyState.tracking', 'Let the story update your body', 'Each reply is told your injuries and resources, and reports what changed.', state, true)}${noticeSwitch(state)}<p class="bs-preview-note" role="status">${icon('info')}<span>${esc(status)}</span></p><div class="s-card-actions">${button(`${icon('eye')} See what the AI receives`, 'prompt', 'data-focus-key="body:prompt"', 'btn secondary')}</div>`, 'bs-tracking');
 }
 
 function nativeSelect(name, options, value) {

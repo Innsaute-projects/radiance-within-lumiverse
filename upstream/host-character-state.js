@@ -5,15 +5,16 @@
 // The player may have it as a tab of the World State window instead (ui/world-dock.js): then no
 // reply has a bar, and panel() gives that tab what the newest reply's bar would show.
 // Above the bar, and without one too, a reply has its notices, in this order: somebody wants to be your
-// rival, until you answered (ui/rival-notice.js), people think worse of you, or better
-// (ui/infamy-notice.js, ui/fame-notice.js), a quest was taken on or ended (ui/quest-notice.js), a title of
-// Standing changed (ui/standing-notice.js). Each is there while its system is on and shown.
+// rival, until you answered (ui/rival-notice.js), your body needs looking after (ui/body-notice.js), people
+// think worse of you, or better (ui/infamy-notice.js, ui/fame-notice.js), a quest was taken on or ended
+// (ui/quest-notice.js), a title of Standing changed (ui/standing-notice.js). Each is there while its system is on and shown.
 //
 // All of it is only a display: it stands beside the message's text and never in it, so nothing that
 // SillyTavern copies, edits, exports, translates, reads out or sends has it.
 
 import { bondsHere, senderOf, thinkerMoods } from './host-world-card.js';
 import { PLACE_KEY } from './host-buttons.js';
+import { renderBodyNotice } from './ui/body-notice.js';
 import { renderFameNotice } from './ui/fame-notice.js';
 import { renderInfamyNotice } from './ui/infamy-notice.js';
 import { renderCharacterState } from './ui/live-panels.js';
@@ -35,10 +36,10 @@ const NEAR_BOTTOM = 40;
 const SETTLE = 1200;
 
 // readState(): the open chat's workspace as saved, with whose it is; null without a chat.
-// scene, bonds, quests, rivals, fame, world: what the replies say (native-scene.js, native-bonds.js, …).
+// scene, bonds, quests, rivals, fame, body, world: what the replies say (native-scene.js, native-bonds.js, …).
 // answerRival(id, accepted): saves the answer to a proposal; false sends you to the Rivals page.
 // palette: everyone's dialogue color as it is now, in older bars too (native-dialogue.js).
-export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, quests = null, rivals = null, fame = null, answerRival = () => false, world, palette = null, inWindow = () => false }) {
+export function attachCharacterState({ document, hostWindow, local, getContext, readState, openWorkspace = () => {}, scene, bonds, quests = null, rivals = null, fame = null, body = null, answerRival = () => false, world, palette = null, inWindow = () => false }) {
   const root = document.getElementById('chat');
   if (!root) return { refresh() {}, arrived() {}, dispose() {} };
   const saved = () => { try { const value = JSON.parse(local?.getItem(PLACE_KEY)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
@@ -69,10 +70,10 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   function read(context, chat) {
     const state = readState(), at = markAll(chat), last = at.at(-1) ?? 0;
     if (source && source.state === state && source.last === last && source.user === context?.name1 && source.size === chat.length) return source;
-    const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null, turns = bar?.quests ? quests?.turns() ?? null : null, asking = state === null ? null : rivals?.waiting() ?? null, named = state === null ? null : fame?.turns() ?? null;
+    const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null, turns = bar?.quests ? quests?.turns() ?? null : null, asking = state === null ? null : rivals?.waiting() ?? null, named = state === null ? null : fame?.turns() ?? null, hurt = bar?.body ? body?.turns() ?? null : null;
     const same = source?.state === state && source.user === context?.name1;
     return source = { state, last, user: context?.name1, size: chat.length, at, version: same ? source.version : ++count,
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette?.speakers() ?? null : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, met: history ? world.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette?.speakers() ?? null : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, met: history ? world.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing.
   function contents(message, index, bondsAll = saved().bondsAll === true) {
@@ -86,7 +87,7 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
   function noticesOf(message, index, key) {
     let known = notices.get(message);
     if (known?.key !== key) notices.set(message, known = { key, html: source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '' });
-    return renderRivalNotices(source.asking?.get(index + 1)) + renderInfamyNotice(source.named?.get(index + 1)) + renderFameNotice(source.named?.get(index + 1)) + renderQuestNotices(source.turns?.get(index + 1)) + known.html;
+    return renderRivalNotices(source.asking?.get(index + 1)) + renderBodyNotice(source.hurt?.get(index + 1)) + renderInfamyNotice(source.named?.get(index + 1)) + renderFameNotice(source.named?.get(index + 1)) + renderQuestNotices(source.turns?.get(index + 1)) + known.html;
   }
 
   // ------------------------------------------------------------ the replies --
@@ -140,7 +141,7 @@ export function attachCharacterState({ document, hostWindow, local, getContext, 
       newest = chat[last] ?? null; newestAt = last;
     }
     for (const row of rows) {
-      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), written = (told.on || told.turns || told.asking || told.named) && isWrittenReply(message), now = written && writing(context, chat, index), reply = on && written;
+      const index = Number(row.getAttribute('mesid')), message = chat[index], bar = barOf(row), written = (told.on || told.turns || told.asking || told.named || told.hurt) && isWrittenReply(message), now = written && writing(context, chat, index), reply = on && written;
       if (written && !now) finished.add(message);
       if (now) fresh.add(message);
       // The newest one also shows what you set by hand since, when the replies after it were deleted.

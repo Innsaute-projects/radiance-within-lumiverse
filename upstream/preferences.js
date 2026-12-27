@@ -15,7 +15,7 @@ const EXACT = new Set([
   'blockStack.order', 'blockStack.custom', 'blockFields.bonds', 'blockFields.sheet',
   'bonds.tracking', 'bonds.standing', 'world.tracking', 'inventory.tracking', 'world.off', 'world.clockRuns',
   'notebook.maxTruths', 'notebook.tracking',
-  'bodyState.enabled', 'bodyState.tracking', 'questState.tracking', 'familyTree.enabled', 'familyTree.tracking', 'npcRelations.enabled', 'npcRelations.tracking', 'abilities.enabled', 'abilities.tracking',
+  'bodyState.enabled', 'bodyState.tracking', 'bodyState.notices', 'questState.tracking', 'familyTree.enabled', 'familyTree.tracking', 'npcRelations.enabled', 'npcRelations.tracking', 'abilities.enabled', 'abilities.tracking',
   'reputation.enabled', 'reputation.tracking', 'reputation.infamyNotices', 'reputation.fameNotices', 'rivalState.enabled', 'rivalState.tracking',
   'seeds.enabled', 'seeds.planting', 'layout.enabled',
   'writing.enabled', 'writing.note', 'writing.window', 'writing.own',

@@ -67,7 +67,7 @@ Severity is an explicit recorded UI value. There is no automatic medical thresho
 | `critical` | Critical injury | Red `#F1656F` |
 | `lost` | Lost / unresponsive | Black `#111820` |
 
-Black anatomy must also carry a distinct cross and an explicit **Lost / unresponsive** marker. Do not rely on black fill alone. Condition icons are separate from severity and support `bleeding`, `fracture`, `infection`, `bandaged`, `healing`, `burn` and `treated`. Treatment notes record what happened without automatically clearing a wound or replenishing resources.
+Black anatomy must also carry a distinct cross and an explicit **Lost / unresponsive** marker. Do not rely on black fill alone. Condition icons are separate from severity and support `bleeding`, `fracture`, `infection`, `poisoned`, `bandaged`, `healing`, `burn` and `treated`. Treatment notes record what happened without automatically clearing a wound or replenishing resources.
 
 ## Local record schema
 
@@ -104,3 +104,18 @@ Verification for the current revision is recorded in [validation.md](validation.
 ## Pausing (2026-12-23)
 
 `switchBodyTracking(state, on)` in `ui/body-state.js`: switching "Let the story keep track" off first takes everything reported so far into the stored records, so the page, the pop-up and the AI keep the wounds. Reports that come while it is paused count for nothing when it is switched on again. The injury history stays visible.
+
+## The notices under a reply (2026-12-27)
+
+- `ui/body-alerts.js` finds them, `ui/body-notice.js` writes the pane, `host-character-state.js` puts it right below the rival notices and above every other one. One pane for a reply, for the gravest open wound. The story AI is asked for nothing more, apart from the word poison in the list of conditions.
+- `woundStage(id, record)` sorts a wound:
+  - Stage 1: an Injured region, light trouble in an organ, blood below 85%.
+  - Stage 2: a Severe region or organ, an Injured organ, a fracture, an infection, poison, bleeding inside, a part that is lost, blood below 70%.
+  - Stage 3: anything Critical, a part that is lost and still bleeds, a vital organ that is lost, blood below 60%.
+  - A Lightly injured region stays silent, and so does a wound that is treated and no longer bleeds, unless it is Critical.
+- A notice comes when a wound is new or gets worse. While nobody treats it, stage 2 returns after 5 replies and stage 3 after 2 (`REMIND_AFTER`). Blood loss is only told of again while something bleeds.
+- `BODY_SAYINGS` holds every line with what it needs (a limb, an organ, a break, poison, …). The line fits the wound and is never the same twice in a row. New lines go at the end of a list.
+- `native-body.js` projects them (`bodyNotices(values)`) from the same reports as the page, so a swipe, an edit or a deleted reply changes or removes its notice.
+- `'bodyState.notices'` (default true) is the switch, next to "Let the story update your body". With Body State off, paused or out of the block stack there are none.
+- The pictures are `ui/assets/body-pane-1..3.webp` and `body-title-1..3.webp`, cut from a picture by the owner of this project. The browser loads those of a stage only when it shows one. A pane is stretched when its text needs more room, the title never is.
+- Under the newest reply only (`.last_mes`): a drop falls from the second title, and the third pane pulses. The pulse is the same picture lit up red over the pane, and only its opacity changes. Both stand still with `prefers-reduced-motion`.

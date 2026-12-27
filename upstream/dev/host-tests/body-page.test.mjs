@@ -92,7 +92,8 @@ test('the Story tracking card: its switch, what the story did last, and the text
   resetBodySelection();
   const place = story(says('Left arm: injured | bleeding | a deep cut'));
   const page = place.page();
-  assert.equal(page.match(/role="switch"/g).length, 1, 'the page has no master switch of its own');
+  assert.deepEqual([...page.matchAll(/role="switch"[^>]*data-toggle="([^"]*)"/g)].map(match => match[1]), ['bodyState.tracking', 'bodyState.notices'], 'the page has no master switch of its own');
+  assert.doesNotMatch(page, /<button disabled/);
   assert.match(page, /<h2>Story tracking<\/h2>[\s\S]*data-toggle="bodyState\.tracking"[\s\S]*The story last changed your body in message 2\.[\s\S]*data-action="body:prompt"/);
   assert.doesNotMatch(page, /bodyState\.enabled|turned off/);
   let shown = '';
@@ -104,6 +105,7 @@ test('the Story tracking card: its switch, what the story did last, and the text
   // Paused, the AI is still told the body but not asked to report on it.
   switchBodyTracking(place.state, false);
   assert.match(place.page(), /still told your injuries and resources, but only you change them/);
+  assert.match(place.page(), /<button disabled[^>]*data-toggle="bodyState\.notices"/, 'with no reports from the story there is nothing to notice');
   handleBodyAction('body:prompt', { dataset: {} }, api);
   assert.equal(text(shown), await place.prompt());
   assert.doesNotMatch(shown, /Body_Update/);

@@ -25,7 +25,7 @@
 .bs-sev-chip.is-lost{color:#dbe4ec;background:#070d14;border:1px dashed #a9bcc58a}
 .bs-condition-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;font-size:.75rem;line-height:1.5;border:1px solid #d7c4a633;border-radius:999px;color:#dbc7a5;background:#c5a57409}
 .bs-condition-tag>svg{width:13px;height:13px}
-.bs-condition-bleeding,.bs-condition-infection,.bs-condition-burn{color:#f1a3a8;border-color:#f1a3a82a;background:#d7607208}
+.bs-condition-bleeding,.bs-condition-infection,.bs-condition-poisoned,.bs-condition-burn{color:#f1a3a8;border-color:#f1a3a82a;background:#d7607208}
 .bs-condition-healing,.bs-condition-bandaged,.bs-condition-treated{color:#b2dbc5;border-color:#b2dbc528;background:#99c9b708}
 .bs-treatment-note{display:flex;align-items:flex-start;gap:7px;font-size:.84rem;line-height:1.7;color:#afd8c1;margin-top:6px;overflow-wrap:anywhere}
 .bs-treatment-note>svg{width:15px;height:15px;margin-top:4px;flex-shrink:0}

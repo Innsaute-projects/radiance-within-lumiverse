@@ -36,6 +36,7 @@ export const BODY_CONDITIONS = freezeMetadata([
   { id: 'bleeding', label: 'Bleeding' },
   { id: 'fracture', label: 'Fracture' },
   { id: 'infection', label: 'Infection' },
+  { id: 'poisoned', label: 'Poisoned' },
   { id: 'bandaged', label: 'Bandaged' },
   { id: 'healing', label: 'Healing' },
   { id: 'burn', label: 'Burn' },
@@ -128,6 +129,7 @@ export const BODY_KEY = /^h[0-9a-f]{16}$/;
 export const bodyDefaults = {
   'bodyState.enabled': true,
   'bodyState.tracking': true,
+  'bodyState.notices': true,
   'bodyState.trackersSet': false,
   'bodyState.absorbed': Object.freeze([]),
   'bodyState.tailIndex': -1,

@@ -8,6 +8,7 @@ const CONDITION_ART = {
  bleeding:'<path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11Z"/><path d="M9 14c0 2 1 3 3 3"/>',
  fracture:'<path d="m4 4 5 4 1 4-4-1-4-5M20 20l-5-4-1-4 4 1 4 5M14 3l-3 5 5 2-5 6"/>',
  infection:'<circle cx="12" cy="12" r="5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M10 11h.01M14 13h.01M13 9h.01"/>',
+ poisoned:'<path d="M12 3.500a6.500 6.500 0 0 0-6.500 6.500c0 2 .9 3.500 2.300 4.500v2.500h8.400v-2.500c1.400-1 2.300-2.500 2.300-4.500A6.500 6.500 0 0 0 12 3.500ZM10.500 17v-1.800m3 1.800v-1.800M9.600 10.400h.01M14.400 10.400h.01M4.500 20.500l15-3m0 3-15-3"/>',
  bandaged:'<path d="m4 9 5-5a3 3 0 0 1 4 0l7 7a3 3 0 0 1 0 4l-5 5a3 3 0 0 1-4 0L4 13a3 3 0 0 1 0-4Z"/><path d="m8 7 9 9m-10-5 6 6M11 7l6 6"/>',
  healing:'<path d="m12 2 2.5 6.5L21 11l-6.5 2.5L12 20l-2.5-6.5L3 11l6.5-2.5Z"/><path d="M20 17v5m-2.5-2.5h5"/>',
  burn:'<path d="M13 2c2 7-5 7-3 12 2-1 3-3 3-5 5 4 7 6 5 10-2 4-10 4-12-1-2-5 1-9 7-16Z"/>',
@@ -15,7 +16,7 @@ const CONDITION_ART = {
  lost:'<path d="m6 6 12 12M6 18 18 6"/><circle cx="12" cy="12" r="10"/>',
 };
 // Badge glyph tints: injuries keep warm/alert tones, care conditions stay calm.
-const CONDITION_TINT = { bleeding:'#FF8E97', infection:'#D8BEFF', burn:'#FFB27A', fracture:'#F3DDB0', bandaged:'#C5E9F1', treated:'#C5E9F1', healing:'#C5EAAF' };
+const CONDITION_TINT = { bleeding:'#FF8E97', infection:'#D8BEFF', poisoned:'#B9E07A', burn:'#FFB27A', fracture:'#F3DDB0', bandaged:'#C5E9F1', treated:'#C5E9F1', healing:'#C5EAAF' };
 const conditionLabel = id => BODY_CONDITIONS.find(item => item.id === id)?.label || (id === 'lost' ? 'Lost / unresponsive' : 'Condition');
 export const injuryLevel = id => INJURY_LEVELS.find(item => item.id === id) || UNASSESSED;
 export function conditionIcon(id, cls = '') {

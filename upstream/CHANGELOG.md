@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.18 (2026-12-27)
+
+Body State now tells you under the reply when your body needs you.
+
+- **Body State notices.** A pane of glass under the reply that hurt you, with one line of how it feels and a line that opens your Body State page. The graver the wound, the more broken the glass and the letters are.
+  - **Stage 1, blue glass:** a wound worth knowing of, such as a light bleed, a dislocated shoulder or trouble breathing. Small cuts, bruises and sore spots bring none.
+  - **Stage 2, glass running into red:** a broken bone, a damaged organ, poison, an infection, bleeding inside, heavy blood loss.
+  - **Stage 3, red splinters:** a wound that can kill you within days or hours.
+  - Under the newest reply the title of stage 2 lets a drop of blood fall now and then, and stage 3 pulses red like a heartbeat. Your browser draws both, so they cost no tokens. They stay still if your system is set to reduce motion.
+  - It comes when a wound is new or gets worse. While you leave it untreated, stage 2 returns every 5 replies and stage 3 every 2. A treated wound that no longer bleeds is silent, unless it is critical.
+  - There is one pane for a reply, for the worst wound, and the line fits that wound. It stands above every other notice; only a rival's stays on top.
+  - "Body State notices" in the Story tracking card of the Body State page switches them off. With Body State off they are off as well.
+- **Poisoned** is a new condition on the Body State page, with its own mark on the body. The story can report it, and you can set it yourself.
+- The instructions sent to the story AI are about 5 tokens longer.
+
+Checked with 1,259 automated tests, with 1,500 random stories in a model of SillyTavern, and with real story replies in SillyTavern: a dislocated shoulder, a poisoned stab wound with a broken shin, the reminder, a healer's treatment, a broken wrist, a knife in the belly and a death with a return to the save point each brought the right pane or none. The look was checked at three widths of the message column. Not tested: group chats and phones.
+
 ## 0.6.17 (2026-12-27)
 
 Two reports about Fame & Infamy, both repaired. Thank you for the screenshots.

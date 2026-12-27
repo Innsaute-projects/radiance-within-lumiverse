@@ -588,7 +588,7 @@ export function mountHost({hostWindow, document, getContext, identityLoader = lo
     characterState = attachCharacterState({document, hostWindow, local: storage, getContext: storyContext,
       // Without the time of the save: every page opened in the workspace saves it anew.
       readState: () => { const scope = currentScope(); return scope ? `${scope}\n${settled.getItem(scope)?.replace(/"lastSaved":"[^"]*",?/, '')}` : null; },
-      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, quests, rivals, fame, world: worldState, palette, inWindow: () => peopleInWindow(dock()),
+      openWorkspace: (page, from) => { void openEditor(page, from); }, scene, bonds, quests, rivals, fame, body, world: worldState, palette, inWindow: () => peopleInWindow(dock()),
       // Your answer in a rival's notice. With the workspace open, that has the say.
       answerRival: (id, accepted) => { if (dialog || !rivals.answer(id, accepted)) return false; didSave(); return true; }});
     void versionStore.ensureLoaded();

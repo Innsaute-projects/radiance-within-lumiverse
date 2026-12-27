@@ -40,13 +40,13 @@ export function attachScene({ getContext, currentScope, storage, isReleaseSelect
       const chat = getContext().chat;
       return { blocks: shownBlocks(v), panels: readPanels(chat, panelBlocks(v).filter(block => !block.hidden), { players: players(chat), names: names() }) };
     },
-    // What the bar under each reply and its notices may show: whether Bonds and Quests have their block, and a reader of one
+    // What the bar under each reply and its notices may show: whether Bonds, Quests and Body State have their block, and a reader of one
     // reply's thoughts (speaker: its sender, when that is somebody of the story), or null while that block is off or hidden.
     bar() {
       const v = values(currentScope());
       if (!v) return null;
       const ids = shownBlocks(v).map(block => block.id), own = players(getContext().chat);
-      return { bonds: ids.includes('bonds'), quests: ids.includes('quests'), thoughts: ids.includes('chatter') ? (message, speaker) => replyThoughts(message, own, speaker) : null };
+      return { bonds: ids.includes('bonds'), quests: ids.includes('quests'), body: ids.includes('body'), thoughts: ids.includes('chatter') ? (message, speaker) => replyThoughts(message, own, speaker) : null };
     },
     // Every block a reply writes, with what the replies wrote so far, for the Blocks page.
     read() {

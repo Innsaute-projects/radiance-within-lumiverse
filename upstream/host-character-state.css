@@ -144,6 +144,36 @@ body.documentstyle #chat .radiance-notices { margin-left: 20px; margin-right: 0;
 .radiance-notices .radiance-rival-answers button:hover { background: #ffffff26; border-color: #d5d8de99; }
 .radiance-notices .radiance-rival-answers button:focus-visible { outline: 2px solid #eceae6; outline-offset: 2px; }
 
+/* Your body needs looking after (ui/body-notice.js): below a rival's notice and above every other. The
+   graver it is, the more broken the glass: blue with its first cracks, blue running into red with pieces
+   missing, red splinters. Each pane is one picture that keeps its shape until the text needs more room; it
+   is loaded once it is needed, and the text takes its color from the pane. */
+.radiance-notices .radiance-body-notice { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; margin: 6px 0; background: center / 100% 100% no-repeat; text-align: center; }
+.radiance-notices .radiance-body-notice > * { text-shadow: var(--dark); }
+.radiance-notices .radiance-body-head { position: relative; display: block; max-width: 60%; background: center / 100% 100% no-repeat; }
+.radiance-notices .radiance-body-notice p { max-width: 76%; margin: 0; font-size: 1.15em; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: balance; }
+.radiance-notices .radiance-body-notice button { max-width: 76%; margin-top: 7px; padding: 0; color: var(--link); background: none; border: 0; font: inherit; font-size: .9em; line-height: 1.35; text-align: center; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.radiance-notices .radiance-body-notice button:hover { text-decoration-thickness: 2px; }
+.radiance-notices .radiance-body-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
+.radiance-notices .radiance-body-notice.is-1 { --dark: 0 0 3px #0b1419, 0 0 7px #0b1419; --link: #8dbace; width: min(633px, 100%); padding: min(28px, 4.4%) 0 min(20px, 3.2%); color: #9fd0e6; background-image: url('ui/assets/body-pane-1.webp'); }
+.radiance-notices .radiance-body-notice.is-2 { --dark: 0 0 3px #1a0805, 0 0 7px #1a0805; --link: #ef936f; width: min(670px, 100%); padding: min(50px, 7.5%) 0 min(46px, 6.9%); color: #ffa579; background-image: url('ui/assets/body-pane-2.webp'); }
+.radiance-notices .radiance-body-notice.is-3 { --dark: 0 0 3px #0c0001, 0 0 7px #0c0001; --link: #f5554b; width: min(684px, 100%); padding: min(57px, 8.3%) 0 min(54px, 7.9%); color: #ff7368; background-image: url('ui/assets/body-pane-3.webp'); }
+.radiance-notices .radiance-body-notice.is-3 :is(p, button) { font-weight: 700; }
+.radiance-notices .radiance-body-notice.is-3 p { font-size: 1.25em; }
+.radiance-notices .is-1 > .radiance-body-head { width: 172px; margin-bottom: 9px; aspect-ratio: 186 / 46; background-image: url('ui/assets/body-title-1.webp'); }
+.radiance-notices .is-2 > .radiance-body-head { width: 248px; margin-bottom: 3px; aspect-ratio: 269 / 73; background-image: url('ui/assets/body-title-2.webp'); }
+.radiance-notices .is-3 > .radiance-body-head { width: 246px; margin-bottom: 1px; aspect-ratio: 267 / 80; background-image: url('ui/assets/body-title-3.webp'); }
+/* Under the newest reply only: a drop of blood falls from the second title now and then. */
+.radiance-notices .radiance-body-drop { position: absolute; top: 88%; left: 39.5%; width: 4px; height: 8px; background: #8c0c0a; border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%; opacity: 0; }
+#chat .last_mes .radiance-body-drop { animation: radiance-body-drop 6s 1.5s ease-in infinite; }
+@keyframes radiance-body-drop { 0% { opacity: 0; transform: none; } 3% { opacity: 1; transform: none; } 14% { opacity: 1; transform: translateY(74px); } 16%, 100% { opacity: 0; transform: translateY(80px); } }
+/* And the third pane beats like a heart: the same picture lit up red lies over it, and only its opacity
+   changes, so the pulse costs the browser next to nothing. */
+.radiance-notices .radiance-body-notice.is-3 { position: relative; isolation: isolate; }
+.radiance-notices .radiance-body-notice.is-3::before { content: ''; position: absolute; z-index: -1; inset: 0; background: inherit; filter: brightness(1.7) saturate(1.2) drop-shadow(0 0 3px #ff2a1c) drop-shadow(0 0 11px #ff1408); opacity: 0; pointer-events: none; }
+#chat .last_mes .radiance-body-notice.is-3::before { animation: radiance-body-beat 1.7s .7s ease-out infinite; }
+@keyframes radiance-body-beat { 0%, 44%, 100% { opacity: 0; } 8% { opacity: 1; } 18% { opacity: .25; } 26% { opacity: .75; } }
+
 /* What a reply did to your name. For the worse: a pane of glass broken by one blow from above, where the
    skull sits, with a bone at each side (ui/infamy-notice.js). For the better: a pane of polished glass
    with a shield on its edge (ui/fame-notice.js). Each pane is drawn twice, the brighter one behind it
@@ -191,4 +221,4 @@ body.documentstyle #chat .radiance-notices { margin-left: 20px; margin-right: 0;
 .radiance-notices .radiance-quest-notice.is-failed > span { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='90'%3E%3Cfilter id='a' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.34 .4' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -11 6.3'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23a)'/%3E%3C/svg%3E"), linear-gradient(#0009 0 0); }
 .radiance-notices.is-new > * { animation: radiance-notice-in .7s ease-out both; }
 @keyframes radiance-notice-in { from { opacity: 0; transform: translateY(5px); } }
-@media (prefers-reduced-motion: reduce) { .radiance-notices.is-new > *, .radiance-notices.is-new .radiance-fame-shine::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .radiance-notices.is-new > *, .radiance-notices.is-new .radiance-fame-shine::before { animation: none; } #chat .radiance-body-drop, #chat .radiance-body-notice::before { animation: none !important; } }

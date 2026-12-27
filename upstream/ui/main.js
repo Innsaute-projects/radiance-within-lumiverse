@@ -588,7 +588,7 @@ async function action(name,el={dataset:{}}){
  if(handleStoryAction(name,el,api))return;
  toast('This action is not available in the workspace.');
 }
-const FEATURE_SWITCHES=new Set(['bodyState.tracking','writing.note']);
+const FEATURE_SWITCHES=new Set(['bodyState.tracking','bodyState.notices','writing.note']);
 function isSetting(key){if(Object.hasOwn(defaultValues,key))return true;const match=/^blockStack\.overrides\.(.+)\.visibility$/.exec(key);return !!match&&['cyoa','world','inventory','quests','body','chatter','bonds','sheet',...state.values['blockStack.custom'].map(block=>block.id)].includes(match[1]);}
 document.addEventListener('click',async event=>{
  const target=event.target.closest('button,a,[data-action]');if(!target)return;

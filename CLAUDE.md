@@ -4,7 +4,7 @@ Project facts for every agent. The full contracts are in `plan.md`, section Cont
 
 - **No workarounds.** Fix the cause, everywhere it shows up. If the clean fix needs a frozen item changed, ask (log `question` with the change you propose); the user approves such changes readily. Never dodge the freeze with a narrower or unconventional patch. Frozen means guarded, not fixed in place: it exists so no change to those items slips in unnoticed; a deliberate, approved change is welcome. Choose the fix first as if nothing were frozen (the direct one a later reader would expect), then list the frozen items it touches and ask for them. A frozen item is never a reason to pick a different fix: if your reasoning reads "that would change frozen X, so the simpler route is Y", stop; that is the dodge, ask for X.
 
-- What it is: a port of a SillyTavern extension. **It behaves exactly like the original**, which stands in `upstream/` (0.6.17) and is never edited. How it fits together: `docs/ARCHITECTURE.md`. Known differences: `CHANGES.md`.
+- What it is: a port of a SillyTavern extension. **It behaves exactly like the original**, which stands in `upstream/` (0.6.18) and is never edited. How it fits together: `docs/ARCHITECTURE.md`. Known differences: `CHANGES.md`.
 - What the original changed since the port was made: `git diff ab254ed HEAD -- upstream/`, and `upstream/CHANGELOG.md`.
 - No saved chat message is ever written to. Nothing in `src/` may do it.
 - Runtime: Bun 1.5.0 through `scripts/bun.sh <args>`; never another bun.
