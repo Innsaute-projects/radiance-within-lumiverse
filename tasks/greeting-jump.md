@@ -1,18 +1,19 @@
-# Next: Lumiverse's jump while scrolling back, mended, and a copy for the user to try
+# Done: Lumiverse's jump while scrolling back, mended, and a copy for the user to try
 
-Asked for by the user on 28 December. **Both parts are done; the user is trying the copies.**
+Asked for by the user on 28 December. **Both parts are done, and the pull request is open: https://github.com/prolix-oc/Lumiverse/pull/602.** Below "What is known" stands the brief as it was.
 
 ## Where it stands
 
-- **Fix:** worktree `~/lumiverse-greeting`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one commit (`9e2305cd`), pushed to the fork (D-52); the user opens the pull request. Text: `~/lumiverse-pr/greeting-jump-body.md`
+- **Fix:** in `~/lumiverse-contrib`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one commit (`9e2305cd`), pushed to the fork (D-52). The worktree is gone; for changes a reviewer asks for, make one from the branch. Text: `~/lumiverse-pr/greeting-jump-body.md`
   (complete). Frontend tests 4444 pass, type check and lint pass. Measured: 5 jumps in 5 crossings before, 0 after.
 - **On the user's phone (USB debugging, 28 December):** they could not see the jump in the unfixed copy either. Measured there with real swipes: unfixed 10 jumps of about 37px counted in 12 crossings,
   fixed 0 in 6. It does not come the first time after the chat is opened (row 0 is not measured yet), and a fast flick hides it. Scripts: `~/lumiverse-pr/greeting-jump/phone.sh`, `phone.mjs`; log `phone.log`.
 - **Trap:** Lumiverse has a built `frontend/dist` in its repository, so `lab.ts prepare` does not build a copy of a branch. Run `bun run build` in the copy's `frontend/`, or it runs the old code.
-- **Copies:** `~/.cache/radiance-within-lumiverse/contrib/jump-fixed` (ports 7896, 7897; tailnet port 8443) and `jump-unfixed` (7898, 7899; tailnet port 10000), account in each one's `account.json`.
-  Up or down: `bash ~/lumiverse-pr/greeting-jump/lab.sh fixed bun lab/lab.ts up` (or `unfixed`, `down`). They do not come back by themselves after a restart of the computer.
-  The two share one sign-in cookie, as a cookie knows no port: the second one goes into a private tab.
-- **When the user is done:** `tailscale.exe serve --https=8443 off` and `--https=10000 off`, both labs down, the two folders deleted. The worktree goes once the pull request is posted.
+- **Review (Opus):** nothing that should stop it. Left as they are: the jump can still come when the character is not in the store at all (rare: opening the chat loads it), and a character
+  deleted while its chat is open can come back into lists for a moment (the message box's own loader can do the same).
+- **The copies for the user are deleted** and Tailscale's `serve` is off. How it was done: Tailscale on Windows reaches a port of WSL at `http://127.0.0.1:<port>`, so
+  `tailscale.exe serve --bg --https=8443 http://127.0.0.1:7896` is enough, with that address in `LAB_ORIGINS` for `lab/lab.ts`. Two copies share one sign-in cookie, as a cookie knows no port.
+- **Video:** `~/lumiverse-pr/greeting-jump/greeting-jump.mp4`. Brave blocks screen recording in a private tab (all black): record in a normal one, and cut off the status and address bars.
 
 ## What is known
 
