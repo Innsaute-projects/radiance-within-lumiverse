@@ -274,9 +274,10 @@ await check('all notices of a reply, and your answer to a rival', async ({ page,
 });
 
 await check('a wound has its notice, whose heart beats under the newest message only', async ({ page, start, shot, pause }) => {
-  const pictures: string[] = [], moves = (id: string) => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)!.querySelectorAll('[data-spindle-inj-id] > div')].flatMap(host => host.shadowRoot!.querySelector('.radiance-notices')?.getAnimations({ subtree: true }) ?? []).map(one => (one as CSSAnimation).animationName), id)
-    // Much moves at once; the beat tells which stage it is. Where none beats, nothing else may move either.
-    .then((names: string[]) => names.some(name => name.startsWith('radiance-body-beat')) ? names.filter(name => name.startsWith('radiance-body-beat')) : names);
+  const pictures: string[] = [], allMoves = (id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)!.querySelectorAll('[data-spindle-inj-id] > div')].flatMap(host => host.shadowRoot!.querySelector('.radiance-notices')?.getAnimations({ subtree: true }) ?? []).map(one => (one as CSSAnimation).animationName), id);
+  // Much moves at once; the beat tells which stage it is. Where none beats, nothing else may move either.
+  const moves = async (id: string) => { const names = await allMoves(id), beats = names.filter(name => name.startsWith('radiance-body-beat')); return beats.length ? beats : names; };
+  const parts = async (id: string) => [...new Set((await allMoves(id)).map(name => name.replace('radiance-body-', '')))].sort();
   page.on('response', (response: any) => { const name = /([\w-]+)\.webp$/.exec(response.url())?.[1]; if (name) pictures.push(`${name} ${response.status()}`); });
   const last = () => page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId), told = (body: string[]) => tells(page, pause, { Body_Update: body });
   await start();
@@ -294,12 +295,14 @@ await check('a wound has its notice, whose heart beats under the newest message 
   // The heart beats for good. The notice has come in all the same, and does not again when the row is put back.
   await pause(1000);
   assert.deepEqual([await moves(second), await page.locator('.radiance-notices.is-new').count()], [['radiance-body-beat-2'], 0]);
+  assert.deepEqual(await parts(second), ['beat-2', 'echo-2', 'flick-2', 'glow-2', 'part-2', 'pen', 'pump-2', 'slip-2', 'still', 'wave']);
   await row(second).scrollIntoViewIfNeeded();
   await shot('body-notice-2');
   await told(['Thorax: critical | bleeding | run through']);
   await pause(1000);
   const third = await last();
   assert.deepEqual([await moves(second), await moves(third)], [[], ['radiance-body-beat-3']]);
+  assert.deepEqual(await parts(third), ['beat-3', 'echo-3', 'flick-3', 'glow-3', 'jolt-3', 'part-3', 'pen', 'pump-3', 'slip-3', 'still', 'wave']);
   await row(third).scrollIntoViewIfNeeded();
   await shot('body-notice-3');
   assert.deepEqual([...new Set(pictures)].sort(), ['body-bleed-1 200', 'body-bleed-2 200', 'body-bleed-3 200', 'body-glow 200', 'body-heart 200', 'body-ink 200']);

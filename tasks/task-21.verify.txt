@@ -1,0 +1,34 @@
+CONCERNS 7
+Reviewed 95406e5..ca63a49
+
+Source is committed; only dist/ is uncommitted, as the ticket says. upstream/ is not in the diff. 1 and 2 apply to both diffs. Nothing was run or rendered: layout points are from reading the CSS.
+
+Concerns:
+1. What the notice says (both diffs: body-notice.css / host-character-state.css, .radiance-body-head): the old title picture showed the words "Body State"; the new head is only the trace, with "Body State" left as an aria-label. No visible title remains (the button still names Body State), against "what it says must not change", CHANGELOG 0.9.3 "The words ... are as before" and CHANGES.md "what it says is the same". Unless the user saw and chose this.
+2. Heart over the words (both diffs, all three layouts): the heart grows with the notice's height, the right padding is fixed, and the breakpoints follow the window, not the notice. By the CSS numbers it passes the padding above roughly 155-210px of height: a narrow chat in a wide window (drawers open, or SillyTavern's half-width chat at about 1000-1280px), or a large font scale on a phone with a long line. It also paints over the button, which unlike the line is not positioned.
+3. Phone glow (both diffs, max-width 600px): .radiance-body-heart relies on overflow-clip-margin, which as far as I know Safari does not support, so on an iPhone the glow is likely cut at a hard edge.
+4. character-bar.ts animationend (port): the button now has a CSS transition, which getAnimations() counts as unfinished and which ends with no animationend. Hover or focus on it as the last entrance animation ends (about 1.1s) would leave is-new on, so the entrance replays when the row is put back.
+5. HANDOFF.md claims ahead of the facts: "its pull request to the original is open" (the branch body-state-heartbeat shows no remote-tracking branch) and "the last push has 0.9.3" (main is 1 ahead of origin/main). CHANGELOG.md's "is offered to the original as a pull request" depends on the same.
+6. tests/inchat/browser.ts, moves(): whenever a beat is running every other animation name is dropped, so a missing or stray trace, wave, pump, glow, slip or flicker passes.
+7. (pull request) dev/docs/body-state.md: the unchanged line above the edits still says body-notice.js "writes the pane ... One pane for a reply"; the layout note names the 600px layout but not the one from 900px.
+
+Looked at beyond their own case, no concern seen: the lower specificity of ".is-last" (ties are won by order, reduced motion by !important); the is-new hand-over with the animation-list custom properties (names stay, so nothing restarts when is-last or is-new goes); is-last being set after announce() rewrites the class; data-said escaping (esc covers quotes); the glass cut in patches.ts; picture build and serving paths.
+
+Design choices:
+- Text sizes: line .9em (.82em / .77em on phones), button .68em down to .62em, about 8.7px at the port's 14px. Owner. Doubtful: hard to read, and CHANGES.md still says the notices are as large as the chat's text.
+- No visible "Body State" title, only the trace. Owner. Doubtful (concern 1).
+- The line is set in a serif, the link in the chat's font, faded until hover. Owner.
+- Up to 1000px wide, where the other notices stop at 580px. Owner (CHANGES.md).
+- Layouts switch at window widths 384/600/900, not at the notice's width. Owner. Doubtful (concern 2).
+- Several endless animations on the newest notice; older ones stand still; the signal slips only at stages 2 and 3, the ink jumps only at 3. Owner; D-51 names a heartbeat.
+
+## Pull request to the original
+Reviewed 130a4a8..b14eb58 (/home/claude/orig-src/rw, body-state-heartbeat)
+
+Concerns 1, 2, 3 and 7 above apply here. No version bump or changelog entry, on purpose.
+
+Looked at, no concern seen: #chat .last_mes and reduced-motion specificity; text-shadow on the line and button against SillyTavern's "*" rule (the slices inherit from the line); node.className never drops is-new here, and the animation names survive .last_mes moving; dev/tests and host-tests match the new markup; dev/extension is an ignored synced copy. Not checked: SillyTavern's own style.css and themes are not on this machine, so other page styles reaching the new p, button or i elements are unverified.
+
+Design choices:
+- .last_mes is the newest message, yours too, though the docs say "newest reply". As before.
+- The pictures are replaced, and the doc no longer says where they come from (the old line credited the project owner). Owner of the port. Doubtful for a contribution: the original's owner may want the source and rights stated.

@@ -7,14 +7,16 @@
    slow wave of red goes through the ink besides. The text only stirs when the signal slips (below). */
 /* The line is the story speaking, so it is set like the quest notices, in the serif of whatever device this is;
    the link is the extension speaking, and stays in the chat's own letters, small and quiet. */
-.radiance-notices .radiance-body-notice { --say: 500 .9em/1.42 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', 'Noto Serif', Georgia, serif; --black: .5; --faint: .78; --ghost: .62; --rest: .56; --dip: .13; --sweep: 3.8s; --tall: 40; position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; width: min(1000px, 100%); min-height: 126px; margin: 2px 0; padding: 21px 101px 27px 32px; color: var(--ink); text-align: center; }
+/* How wide the notices are decides the layout, not the window: a chat can be narrow in a wide one. */
+.radiance-notices { container: radiance-notices / inline-size; }
+.radiance-notices .radiance-body-notice { --heart-most: 116px; --say: 500 .9em/1.42 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', 'Noto Serif', Georgia, serif; --black: .5; --faint: .78; --ghost: .62; --rest: .56; --dip: .13; --sweep: 3.8s; --tall: 40; position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; width: min(1000px, 100%); min-height: 126px; margin: 2px 0; padding: 21px 101px 27px 32px; color: var(--ink); text-align: center; }
 .radiance-notices .radiance-body-notice i { display: block; }
 .radiance-notices .radiance-body-notice::before, .radiance-notices .radiance-body-notice::after { content: ''; position: absolute; z-index: -1; inset: var(--out, 0); background: center / 100% 100% no-repeat; pointer-events: none; }
 .radiance-notices .radiance-body-notice::before { background-image: url('ui/assets/body-ink.webp'); animation: var(--jolt, none), var(--in-ink, none); }
 .radiance-notices .radiance-body-notice::after { background-image: var(--bleed); opacity: var(--rest); animation: var(--beat, none), var(--jolt, none), var(--in, none); }
 .radiance-notices .radiance-body-notice > :is(p, button) { text-shadow: 0 0 3px #080405, 0 0 8px #080405; }
 .radiance-notices .radiance-body-notice p { max-width: 100%; margin: 0; font: var(--say); letter-spacing: .004em; overflow-wrap: anywhere; text-wrap: balance; }
-.radiance-notices .radiance-body-notice button { max-width: 100%; opacity: var(--faint, .7); transition: opacity .15s; margin-top: 6px; padding: 0; color: var(--link); background: none; border: 0; font: inherit; font-size: .68em; font-weight: 500; line-height: 1.35; letter-spacing: .015em; text-align: center; text-decoration: underline color-mix(in srgb, currentColor 38%, transparent) 1px; text-underline-offset: 4px; cursor: pointer; }
+.radiance-notices .radiance-body-notice button { max-width: 100%; opacity: var(--faint, .7); position: relative; margin-top: 6px; padding: 0; color: var(--link); background: none; border: 0; font: inherit; font-size: .68em; font-weight: 500; line-height: 1.35; letter-spacing: .015em; text-align: center; text-decoration: underline color-mix(in srgb, currentColor 38%, transparent) 1px; text-underline-offset: 4px; cursor: pointer; }
 .radiance-notices .radiance-body-notice button:is(:hover, :focus-visible) { opacity: 1; }
 .radiance-notices .radiance-body-notice button:hover { color: var(--ink); text-decoration-color: currentColor; }
 .radiance-notices .radiance-body-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
@@ -33,9 +35,9 @@
 /* The heart, at the far end, as tall as the stroke it is painted on, the brush running dry
    before it reaches the words. It swells slowly with the trace, on every other spike when they race and on
    the two strongest at the end, and its glow with it. The red dies away toward it, so it
-   stands in the dark, and the words keep to the left to leave it room. */
+   stands in the dark, and the words keep to the left to leave it room. In a tall notice it stops growing before it reaches them. */
 .radiance-notices .radiance-body-heart { position: absolute; inset: var(--out, 0); left: auto; aspect-ratio: 1; pointer-events: none; animation: var(--jolt, none), var(--rise, none); }
-.radiance-notices .radiance-body-heart > i { position: absolute; top: 16.6%; right: 7px; height: 66.1%; aspect-ratio: 430 / 530; opacity: var(--ghost); transform-origin: 48% 55%; animation: var(--pump, none); }
+.radiance-notices .radiance-body-heart > i { position: absolute; top: 49.6%; right: 7px; height: 66.1%; max-height: var(--heart-most); translate: 0 -50%; aspect-ratio: 430 / 530; opacity: var(--ghost); transform-origin: 48% 55%; animation: var(--pump, none); }
 .radiance-notices .radiance-body-heart > i::before, .radiance-notices .radiance-body-heart > i::after { content: ''; position: absolute; inset: 0; }
 .radiance-notices .radiance-body-heart > i::before { inset: -15.1% -18.6% -17%; background: url('ui/assets/body-glow.webp') center / 100% 100% no-repeat; opacity: .5; animation: var(--glow, none); }
 .radiance-notices .radiance-body-heart > i::after { background: url('ui/assets/body-heart.webp') center / 100% 100% no-repeat; }
@@ -82,18 +84,17 @@
 @keyframes radiance-body-glow-3 { 0% { opacity: .12; } 25.0% { opacity: .5; } 29.7% { opacity: 1; } 55.7% { opacity: .5; } 69.3% { opacity: .5; } 74.0% { opacity: 1; } 99.0% { opacity: .12; } 100% { opacity: .12; } }
 /* On a phone the stroke is squeezed and its torn ends eat into the words: there it is painted a little past the
    notice above and below, and the words are smaller, stand clear of the ends, and sit as near the middle as the heart allows. Wider, nothing changes. */
-@media (max-width: 600px) {
-  .radiance-notices .radiance-body-notice { --out: -9px -4px -11px -6px; --say-size: .82em; min-height: 116px; margin: 10px 0 12px; padding: 21px 96px 25px 62px; }
+@container radiance-notices (max-width: 560px) {
+  .radiance-notices .radiance-body-notice { --heart-most: 122px; --out: -9px -4px -11px -6px; --say-size: .82em; min-height: 116px; margin: 10px 0 12px; padding: 21px 96px 25px 62px; }
   .radiance-notices .radiance-body-screen { margin-inline: -34px -58px; }
-  .radiance-notices .radiance-body-heart { overflow: clip; overflow-clip-margin: 8px; }
-  .radiance-notices .radiance-body-heart > i { right: -1px; }
+  .radiance-notices .radiance-body-heart { right: -12px; overflow: clip; }
   .radiance-notices .radiance-body-notice p { font-size: var(--say-size); }
-  .radiance-notices .radiance-body-notice button { font-size: .65em; letter-spacing: 0; }
+  .radiance-notices .radiance-body-notice button { font-size: max(.65em, 9.5px); letter-spacing: 0; }
 }
-@media (max-width: 384px) { .radiance-notices .radiance-body-notice { --say-size: .77em; padding-inline: 49px 89px; } .radiance-notices .radiance-body-notice button { font-size: .62em; } }
+@container radiance-notices (max-width: 356px) { .radiance-notices .radiance-body-notice { --heart-most: 114px; --say-size: .77em; padding-inline: 49px 89px; } .radiance-notices .radiance-body-notice button { font-size: max(.62em, 9.5px); } }
 /* Where there is room it is as wide as the bar below it, and grows with that; the words stand in the middle. */
-@media (min-width: 900px) {
-  .radiance-notices .radiance-body-notice { --say-size: 1.06em; min-height: 160px; padding: 27px 128px 35px; }
+@container radiance-notices (min-width: 760px) {
+  .radiance-notices .radiance-body-notice { --heart-most: 136px; --say-size: 1.06em; min-height: 160px; padding: 27px 128px 35px; }
   .radiance-notices .radiance-body-notice p { font-size: var(--say-size); }
   .radiance-notices .radiance-body-notice button { font-size: .76em; }
   .radiance-notices .radiance-body-head { width: min(310px, 100%); }
