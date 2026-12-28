@@ -59,6 +59,6 @@ Written by scripts/upstream.sh. Account for every part below; the steps are in d
 - **2, 3:** *taken as they are.* The six new pictures are byte for byte those that stood in `src/frontend/inchat/pictures/`. `scripts/build.ts` copies the ones the stylesheet names, so the six old ones are gone from `dist/` too.
 - **4, 4b, 5, 6:** nothing.
 - **7:**
-  - `host-character-state.css`: *taken as it is*, with one patch for the shadow root. Compared rule by rule with the port's own `body-notice.css` of 0.9.3: only the names for "the newest message" differ (`#chat .last_mes` there, `.is-last` here). That file, its pictures and its three patches are gone.
+  - `host-character-state.css`: *taken as it is*, with one patch for the shadow root. Compared rule by rule with the port's own `body-notice.css` of 0.9.3: only the selectors differ: `#chat .last_mes` there is `.is-last` here, and the `#chat` before the rules for reduced motion is gone. That file, its pictures and its three patches are gone.
   - `ui/body-notice.js`, `ui/body-state.js`, `ui/body-tracking.js`: *taken as they are*. The first has the markup that two of our patches made before; the second a new sentence in the switch; the third is the repair of the notes.
   - `NOTICE.md`, `manifest.json`, `CHANGELOG.md`: the original's own records.

@@ -1,0 +1,9 @@
+--- baseline
++++ now
+@@ -317,5 +317,5 @@
+         div.setting-copy [36,2449,256,120] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          span.setting-label [36,2449,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Body State notices
+-         p [36,2476,256,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A reply that wounds you shows a panel under it, more broken the graver the wound is. A serious wound comes up again until it is treated.
++         p [36,2476,256,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A reply that wounds you shows a notice under it, redder the graver the wound is. A serious wound comes up again until it is treated.
+         button.switch.on [310,2496,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+          span [331,2500,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 

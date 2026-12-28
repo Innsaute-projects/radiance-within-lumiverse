@@ -5,8 +5,8 @@
 Moved to Radiance Within 0.6.20. Its own words are in `upstream/CHANGELOG.md`.
 
 - **Body State remembers how a wound was told.** One told in a single phrase, such as "deep stab wound bleeding between your fingers", kept its
-  bleeding but lost the phrase. And a new wound kept the old note of the healthy part, such as "back at the save point". The page and the AI now
-  get the right note.
+  bleeding but lost the phrase. And a new wound kept the old note of the healthy part, such as "back at the save point". For what the story
+  tells from now on, the page and the AI get the right note.
 - **The heartbeat notices** of 0.9.3 are in the original now, so the port uses the original's again. They look the same.
 
 The fixed instructions sent to the AI are the same; only the notes of your wounds in them can differ.

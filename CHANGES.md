@@ -159,7 +159,7 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
-| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself |
+| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets
 
