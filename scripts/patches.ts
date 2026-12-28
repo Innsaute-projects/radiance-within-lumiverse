@@ -20,8 +20,8 @@ function say(file: string, find: string, replace: string): Patch {
 }
 
 /** Upstream's rules for the Body State notices, from their comment to the next notice's. */
-const glass = /\/\* Your body needs looking after[^]*?body-pane-1\.webp[^]*?(?=\/\* What a reply did to your name)/.exec(readFileSync(join(upstream, 'host-character-state.css'), 'utf8'))?.[0]
-  ?? 'the glass of the Body State notices, which the original no longer has';
+const bodyNotices = /\/\* Your body needs looking after[^]*?(?=\/\* What a reply did to your name)/.exec(readFileSync(join(upstream, 'host-character-state.css'), 'utf8'))?.[0]
+  ?? 'the rules of the Body State notices, which no longer stand between these two comments';
 
 export const patches: readonly Patch[] = [
   // The page runs in a sandboxed frame: no query string, and no way to reach into the window around it.
@@ -177,16 +177,13 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
   say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
-  // The Body State notices have a look of the port's own: src/frontend/inchat/body-notice.css (decisions.md, D-51). Once the
-  // original has it, the pictures looked for here are gone, and this stops the build: take these three out with that file.
-  { file: 'host-character-state.css', find: glass, replace: '', why: 'the Body State notices have a look of their own here' },
+  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the last message's.
   {
-    file: 'ui/body-notice.js',
-    find: `<span class="radiance-body-head" role="img" aria-label="Body State">\${stage === 2 ? '<i class="radiance-body-drop"></i>' : ''}</span>`,
-    replace: `<i class="radiance-body-screen"></i><i class="radiance-body-heart"><i></i></i><span class="radiance-body-head" role="img" aria-label="Body State"><i><i></i></i></span><i class="radiance-body-wave"><i></i></i>`,
-    why: 'the parts that this look is drawn from',
+    file: 'host-character-state.css',
+    find: bodyNotices,
+    replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-last ').replaceAll('#chat ', ''),
+    why: 'the notices stand in a shadow root',
   },
-  { file: 'ui/body-notice.js', find: `<p>\${esc(text)}</p>`, replace: `<p data-said="\${esc(text)}">\${esc(text)}</p>`, why: 'the slices of the line that part when the signal slips' },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
   say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),

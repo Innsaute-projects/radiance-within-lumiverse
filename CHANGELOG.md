@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+Moved to Radiance Within 0.6.20. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Body State remembers how a wound was told.** One told in a single phrase, such as "deep stab wound bleeding between your fingers", kept its
+  bleeding but lost the phrase. And a new wound kept the old note of the healthy part, such as "back at the save point". The page and the AI now
+  get the right note.
+- **The heartbeat notices** of 0.9.3 are in the original now, so the port uses the original's again. They look the same.
+
+The fixed instructions sent to the AI are the same; only the notes of your wounds in them can differ.
+
 ## 0.9.3
 
 - **Body State notices have a new look.** Instead of a pane of breaking glass, the notice under a reply that hurt you is one smear of black ink with

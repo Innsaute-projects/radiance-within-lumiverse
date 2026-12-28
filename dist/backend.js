@@ -9343,6 +9343,8 @@ function partSaid(rest) {
   if (/^(?:none|n\/a|-+)$/i.test(note) || SAME2.test(note))
     note = "";
   const own = pieces.filter((piece) => !levelOf(piece) && !conditionsOf(piece).length && !conditionEnds(piece).length && !/^(?:none|no|clear|now)$/i.test(piece));
+  if (!note && more.length === 1 && listed.length && more[0].split(/[,;]/).some((piece) => piece.trim().split(" ").length > 3))
+    note = more[0];
   if (!note && level && own.length)
     note = own.join(", ");
   const ends = [...conditionEnds(first), ...conditionEnds(more[0] ?? "")], guess = level ? null : happenedTo(first);
@@ -9490,10 +9492,10 @@ function applyBodyReply(view, reply) {
       const record = view[op.kind]?.find((item) => item.id === op.id);
       if (!record || skipsPart(op, record))
         continue;
-      const now = partAfter(op, record);
+      const now = partAfter(op, record), over = record.severity === "healthy" || now.severity === "healthy";
       record.severity = now.severity;
       record.conditions = now.conditions;
-      record.note = now.severity === "healthy" && !op.note ? "" : op.note || record.note;
+      record.note = op.note || (over ? "" : record.note);
       record.updatedAt = at;
       changed = true;
     } else if (op?.op === "resource") {
@@ -31388,7 +31390,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.9.3",
+  version: "0.10.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

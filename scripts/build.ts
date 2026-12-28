@@ -36,9 +36,9 @@ const files: [path: string, content: string | ArrayBuffer][] = [
   ['dist/frontend.js', await bundle('src/frontend/index.ts', 'browser', true)],
   ['dist/assets/workspace.html', await buildWorkspace()],
 ];
-// The pictures of the Body State notices, as they are.
-const notice = await Bun.file(at('src/frontend/inchat/body-notice.css')).text();
-for (const name of new Set([...notice.matchAll(PICTURE)].map(match => match[1]!))) files.push([`dist/assets/${name}`, await Bun.file(at(`src/frontend/inchat/pictures/${name}`)).arrayBuffer()]);
+// The notices' pictures, as they are.
+const notices = await Bun.file(at('upstream/host-character-state.css')).text();
+for (const name of new Set([...notices.matchAll(PICTURE)].map(match => match[1]!))) files.push([`dist/assets/${name}`, await Bun.file(at(`upstream/ui/assets/${name}`)).arrayBuffer()]);
 
 await rm(at('dist'), { recursive: true, force: true });
 await mkdir(at('dist/assets'), { recursive: true });

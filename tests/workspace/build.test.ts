@@ -3,7 +3,6 @@ import { buildWorkspace, presetSummaries } from '../../scripts/build-workspace';
 import { RELEASES } from '#up/release/contract.js';
 import { publicSectionSizes } from '#up/ui/token-breakdown.js';
 import { standIns } from './harness';
-import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyPatches } from '../../scripts/patches';
 import { PICTURE } from '../../src/shared/pictures';
@@ -29,14 +28,14 @@ test('the stylesheets of the chat page ask for no file but the pictures that Lum
   for (const file of sheets) {
     const css = await Bun.file(join(upstream, file)).text(), pictures = [...css.matchAll(PICTURE)].map(match => match[1]!);
     expect([file, css.replace(PICTURE, '').match(/url\((?!\s*['"]?(?:data:|#|%23))[^)]{0,80}/)?.[0]]).toEqual([file, undefined]);
-    // The only ones of upstream's are those of the glass, which a patch takes out.
+    // scripts/build.ts takes those of this sheet along, and character-bar.ts is the one that asks for them.
     if (file !== 'host-character-state.css') expect([file, pictures]).toEqual([file, []]);
-    else expect([...applyPatches(file, css).matchAll(PICTURE)]).toEqual([]);
+    else for (const name of pictures) expect([name, await Bun.file(join(upstream, 'ui/assets', name)).exists()]).toEqual([name, true]);
   }
-  // scripts/build.ts takes those of this sheet along, and character-bar.ts is the one that asks for them.
-  const inchat = join(import.meta.dir, '../../src/frontend/inchat'), own = await Bun.file(join(inchat, 'body-notice.css')).text(), pictures = [...new Set([...own.matchAll(PICTURE)].map(match => match[1]!))].sort();
-  expect(own.replace(PICTURE, '')).not.toMatch(/url\((?!\s*['"]?data:)/);
-  expect(pictures).toEqual((await readdir(join(inchat, 'pictures'))).sort());
+  // A rule that still asks for the page's #chat never matches inside a shadow root: the heart would stand still.
+  const css = await Bun.file(join(upstream, 'host-character-state.css')).text(), notices = applyPatches('host-character-state.css', css).split('\n').filter(line => line.includes('radiance-body-'));
+  expect(notices.filter(line => line.includes('.is-last ')).length).toBeGreaterThan(0);
+  expect(notices.filter(line => line.includes('#chat'))).toEqual([]);
 });
 
 test('the presets are measured as upstream measures them, and as they are sent', async () => {

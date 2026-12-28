@@ -4,11 +4,11 @@ Everything that differs between this port and the original
 [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.20 (commit `cccee15`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
-seemed nicer, with one exception: the look of the Body State notices, which the owner of the port chose.
+seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 20 of them with
+- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 19 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -40,7 +40,6 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
-| A Body State notice is a smear of ink with a heartbeat on it, not a pane of breaking glass, and as wide as the bar below it (up to 1000 pixels). It has no title, and its words are a little smaller. When it comes, its line and its link are the same. | The owner of the port chose it. The same look is meant for the original too; this goes once it has it. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
 | Who admires you, for some lines of a Fame notice, is read from the Settings page and then from the persona's description, not from the pronouns in Lumiverse's persona editor. | The order is the original's. Lumiverse does not show those pronouns to extensions. |
 | When an answer to a rival is refused because the same workspace was changed somewhere else first, a notice says so and the question is back. | The original knows at once; here the answer goes to the server. |
@@ -145,12 +144,12 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 twice, and two windows that save the same story are told about it in the original's own words.
 
 **Pictures.** The background and the cat are the same pictures, 0.2 MB instead of 0.6 MB, with the cat scaled down to 480 pixels
-(it is shown at 198 at most). The pictures of the Body State notices are the port's own, in
-`src/frontend/inchat/pictures/`, copied by the build into `dist/assets`, where Lumiverse serves them to the page.
+(it is shown at 198 at most). The pictures of the Body State notices are the original's, copied by the build into `dist/assets`, where
+Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
 
-56 small text replacements in 20 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
+54 small text replacements in 19 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -159,8 +158,8 @@ is in `scripts/patches.ts`.
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
-| 32 in all but `host-state.js` and `ui/body-notice.js` | Lumiverse instead of SillyTavern in visible texts |
-| One in `host-character-state.css`, two in `ui/body-notice.js` | The Body State notices look different: an ink smear with a heartbeat in place of the glass (`src/frontend/inchat/body-notice.css`). They go once the original has the same look |
+| 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself |
 
 ### The message for `[[tags]]` presets
 

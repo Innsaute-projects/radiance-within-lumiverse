@@ -55,3 +55,4 @@
 2026-12-28  D-53: the branch `fix/greeting-button-scroll-jump` is pushed to the user's Lumiverse fork (user), who tried the fix and opens the pull request themselves
 2026-12-28  D-54: the user opened Lumiverse's pull request #602; the test copies are deleted and Tailscale's sharing is off (user); the local commits since D-50 stay local for now and are pushed later, on the user's word
 2026-12-28  D-55: `main` is merged with the cloud's 0.9.3 and pushed, the notes held back since D-50 with it (user); only `main`, no tags; everything after that needs a new word. The local decisions D-51 to D-53 became D-52 to D-54, as the cloud had given out D-51 too: commits up to `16d0f69` still name the old numbers
+2026-12-28  D-56: the port moves to the original's 0.6.20 as 0.10.0 (user). The original took the user's pull request 7, so the look of the port's own from D-51 is gone from here and the exception to D-3 with it. Not pushed
