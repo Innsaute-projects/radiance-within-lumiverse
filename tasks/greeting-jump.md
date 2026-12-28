@@ -6,6 +6,8 @@ Asked for by the user on 28 December. **Both parts are done; the user is trying 
 
 - **Fix:** worktree `~/lumiverse-greeting`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one local commit, not pushed. Text: `~/lumiverse-pr/greeting-jump-body.md`
   (its last box is ticked by the user after the try). Frontend tests 4444 pass, type check and lint pass. Measured: 5 jumps in 5 crossings before, 0 after.
+- **On the user's phone (USB debugging, 28 December):** they could not see the jump in the unfixed copy either. Measured there with real swipes: unfixed 10 jumps of about 37px counted in 12 crossings,
+  fixed 0 in 6. It does not come the first time after the chat is opened (row 0 is not measured yet), and a fast flick hides it. Scripts: `~/lumiverse-pr/greeting-jump/phone.sh`, `phone.mjs`; log `phone.log`.
 - **Trap:** Lumiverse has a built `frontend/dist` in its repository, so `lab.ts prepare` does not build a copy of a branch. Run `bun run build` in the copy's `frontend/`, or it runs the old code.
 - **Copies:** `~/.cache/radiance-within-lumiverse/contrib/jump-fixed` (ports 7896, 7897; tailnet port 8443) and `jump-unfixed` (7898, 7899; tailnet port 10000), account in each one's `account.json`.
   Up or down: `bash ~/lumiverse-pr/greeting-jump/lab.sh fixed bun lab/lab.ts up` (or `unfixed`, `down`). They do not come back by themselves after a restart of the computer.
