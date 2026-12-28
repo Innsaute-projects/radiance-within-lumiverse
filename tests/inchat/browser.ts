@@ -1265,6 +1265,12 @@ await check('on a phone', async ({ page, start, shot, bar, hud, dock, edge, worl
     await pause();
     assert.deepEqual([height, await menu.count(), await gap()], [height, 1, above]);
   }
+  // An iPhone lifts the message box without a word from the window.
+  for (const lifted of ['280px', '']) {
+    await page.evaluate((by: string) => { document.querySelector<HTMLElement>('.composer')!.style.marginBottom = by; }, lifted);
+    await pause();
+    assert.deepEqual([lifted, await gap()], [lifted, above]);
+  }
   await page.setViewportSize({ width: 844, height: 390 });
   await pause();
   assert.equal(await menu.count(), 0);

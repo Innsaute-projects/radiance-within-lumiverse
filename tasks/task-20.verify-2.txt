@@ -1,0 +1,33 @@
+CONCERNS 6
+Reviewed 4732588..f583dbe (tasks 19 and 20 together, from scratch; by reading only, nothing was run; 6ca2bfb / 0.9.1 not looked at)
+
+Result in short: nothing found that breaks 0.8.0 or 0.9.0, and nothing of the original's changes found missing. The concerns are one unproven phone case, one narrow failure path, and tests and documents that say more than they show.
+
+Concerns:
+1. Quick access on a phone (src/frontend/inchat/buttons.ts, placeMenu / resized): the menu moves only on a window resize. Installed on an iPhone, Lumiverse lifts and lowers the message box by its own keyboard inset, without that event and about 120 ms after the focus leaves the text. Sequence: type, Extras, Quick access; the box drops and the menu can stay hanging above it. CHANGELOG.md admits this, CHANGES.md does not, and nobody established whether the original does the same on an iPhone. D-48 allowed the push only without a new difference that a player notices.
+2. Quick access, same place: placeMenu() takes for granted that the chat view is on the page, and a resize now calls it, where it used to only close the menu. If the chat view goes away with the menu open (back button, another Lumiverse page) and a resize comes before the menu is told to close, the handler throws, and the switch between phone and computer buttons after it (fit) does not run. A narrow window; low.
+3. tests/engine/sessions.test.ts, loosened waits: "two pages that ask at once" went from 200 ms to as much as 1.5 s for each page, so a page that gets its receipts only by a late retry now passes. "the view of the workspace says when..." accepts 1 or 2 redraws. The reason given fits the original's receiptFor (one timer for each late digest), but a double redraw of the port's own would now pass too.
+4. Pictures of the notices: tests/inchat/serve.ts serves them from upstream/, and build.test.ts looks only for the files in upstream/. Only the e2e test asks for built ones, and only those of stage 3. A build that leaves out stage 1 or 2 would pass everything. At f583dbe all six are in dist/ and are the same size as the original's, so this hides a later fault, not a present one.
+5. The keyboard tests (tests/inchat/browser.ts, real.ts) make the window lower and higher with the menu already open. The reported sequence (text focused, keyboard up, menu opened, focus moves, keyboard goes) is not played. CHANGELOG.md says only "Not tried on an iPhone", which reads as if Android was tried; the 0.6.19 report says no real phone was.
+6. tasks/upstream-0.6.19.report.md, Scope: "nothing in the chat changed" is not true. Quick access is in the chat, and world-live.css, world-state.css and bonds.css reach the World State window and the bars, as tasks/upstream-0.6.19.md itself says. It holds only for what the scope script looks at, so those chat surfaces (narrow window, touch) were not compared by it.
+
+Checked and in order:
+- upstream/ at f583dbe is the original's 130a4a8 file for file, and at 7282de7 its e51c217. Only .gitattributes and .gitignore are left out, as scripts/upstream.sh does on purpose. No later commit edits upstream/.
+- Body State notices, against host-character-state.js and .css: same place in the order (after rivals, before Infamy), same condition (Body State has its block), counted among what makes a reply worth a look, the button opens the page. The mark for the newest message also goes to your own message, moves on with the first words of a new reply, and is set again after each redraw. Reduced motion stops drop and heartbeat. Leaving endless animations out of the wait for is-new is needed here, and came-in.ts leaves out only those.
+- Of the hand-ported files in the list only index.js, host-character-state.js, host-buttons.js and host-dock.js changed; host-character-state.css, which runs patched, changed too. The host-dock.js guard is rightly left out: dock-room.ts already answers "none".
+- Bonds: the rule taken out of src/workspace/frame.css stands in the original's bonds.css with the same effect; its test is still there.
+- Accounts (tasks/upstream-0.6.18.md, tasks/upstream-0.6.19.md): no false line and no missing part found. CHANGES.md: 56 patches in 19 scripts and one stylesheet, and 143 script files, are right; that 138 of them run was not recounted. Its line on the three stylesheet patches leaves out that the third is for reduced motion. CHANGELOG.md: true but for concerns 1 and 5.
+- tests/workspace/browser.ts: the download's name is loosened for WebKit only; the new phone test compares numbers with the original's and is not weak.
+- dist/ was last built at 6a5e9ed; after it only a comment in src/ changed.
+
+Design choices:
+- Body State notices are on by default, also in chats that exist already, under old replies too (the original).
+- A serious wound comes back every 5 replies, a deadly one every 2; one notice for each reply, for the worst wound (the original).
+- "Newest message" includes your own, so the movement stops when you send, before the reply comes (the original, by .last_mes; carried over by the owner of the task).
+- A reply on its way takes the movement over with its first words, not when it is asked for (the task's owner).
+- Quick access stays open whenever only the height changes, on a computer too, and closes when the width changes (the original).
+- On a phone the menu is placed over the message box, as there is no button of its own there (the port, from before).
+- The pictures are separate files that Lumiverse serves, fetched when first shown, not built into the script (the task's owner).
+- The port's own Bonds repair is dropped for the original's (the task's owner; follows from the rule to behave as the original).
+- The iPhone case is told in CHANGELOG.md and not in CHANGES.md (the task's owner; doubtful, see concern 1).
+- 0.6.18 and 0.6.19 went out as two versions, the middle number raised for each (D-48, docs/UPDATING.md).

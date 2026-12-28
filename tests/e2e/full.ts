@@ -225,6 +225,9 @@ await check('a rival asks under the reply, and your answer reaches the server an
   assert.match(await rival.innerText(), /Julius Juukulius would like to become your rival/);
   await page.waitForFunction(() => (window as any).cameIn.length > 0);
   assert.deepEqual((await Promise.all(pictures)).map((response: any) => [response.status(), response.headers()['content-type']]), [[200, 'image/webp'], [200, 'image/webp']]);
+  // Those of the lighter wounds are built too.
+  const sample: string = (await pictures[0]!).url();
+  assert.deepEqual(await page.evaluate((all: string[]) => Promise.all(all.map(async url => (await fetch(url)).status)), ['body-pane-1', 'body-pane-2', 'body-title-1', 'body-title-2'].map(name => sample.replace('body-pane-3', name))), [200, 200, 200, 200]);
   await shot('rival');
   // As large as the chat's text.
   const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+- **Quick access on an iPhone** no longer hangs above the message box once the keyboard is gone. While it is open it stays with the box, whatever
+  moves that. Tried with a simulated keyboard, not on a real iPhone.
+
 ## 0.9.1
 
 A repair of the port alone; the original does not have this fault.
@@ -14,7 +19,7 @@ The instructions sent to the AI are the same.
 Moved to Radiance Within 0.6.19, which repairs what did not fit on a phone. Its own words are in `upstream/CHANGELOG.md`.
 
 - **Quick access** stays open on a phone when the keyboard goes away, and on Android moves with the message box. Turning the phone still closes it.
-  Not tried on an iPhone, where it may then hang above the box until you open it again.
+  Not tried on a real phone. On an iPhone it could then hang above the box, which 0.9.2 mends.
 - **Bonds:** the nine titles of Standing stand in a list on a phone, so no word is split. The port's own repair of the trackers is gone, as the
   original has the same one now.
 - **World State:** "Back to 100%" is in reach at every size of "Open in the Background", and "Changed this reply" leaves out its preview where

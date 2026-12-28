@@ -536,12 +536,15 @@ await check('phone', async ({ go, tab, page, shot, pause, extras, hud, bars, foc
   assert.ok(await host() > 200);
   await hud.locator('.radiance-hud-close').tap();
   assert.equal(await focused(), 'Extras', 'the focus goes to what is still there');
+  // The keyboard is up when the menu is asked for, and goes away as it opens: only the height changes, and the menu stays over the message box.
+  const { width, height } = page.viewportSize()!;
+  await page.locator('[data-component="InputArea"] textarea').tap();
+  await page.setViewportSize({ width, height: height - 280 });
+  await pause();
   await extras('Quick access: Radiance Within systems');
   await page.locator('.radiance-quick-item').first().waitFor();
   await shot('phone-quick-menu');
-  // A phone's keyboard that goes away changes only the height, and leaves the menu open over the message box.
-  const { width, height } = page.viewportSize()!;
-  for (const high of [height - 280, height]) {
+  for (const high of [height, height - 280, height]) {
     await page.setViewportSize({ width, height: high });
     await pause(400);
     const [menu, form] = [await page.locator('#radiance-quick-menu').boundingBox(), await page.locator('[data-component="InputArea"]').boundingBox()];
