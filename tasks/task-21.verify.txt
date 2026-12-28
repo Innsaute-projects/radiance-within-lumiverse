@@ -32,3 +32,33 @@ Looked at, no concern seen: #chat .last_mes and reduced-motion specificity; text
 Design choices:
 - .last_mes is the newest message, yours too, though the docs say "newest reply". As before.
 - The pictures are replaced, and the doc no longer says where they come from (the old line credited the project owner). Owner of the port. Doubtful for a contribution: the original's owner may want the source and rights stated.
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed ca63a49..fd55d6b
+
+The one left is 5, which is waiting on the push and the pull request by decision. Nothing was run or rendered.
+
+Earlier concerns:
+1. Resolved: the user chose the notice without a title (as reported to me); CHANGELOG.md and CHANGES.md now say so, and the doc says screen readers still hear "Body State".
+2. Resolved by the CSS numbers: the layouts follow .radiance-notices' width; the capped heart reaches about 101 / 94 / 88 / 126px in from the edge against paddings of 101 / 96 / 89 / 128; the button is positioned, after the heart.
+3. Resolved: overflow-clip-margin is gone. At 560px and under every browser now cuts the glow at the box's edge, about 11px short of its right side by the numbers; whether that shows was not seen.
+4. Resolved: the transition is gone.
+5. Still open, as expected: HANDOFF.md is unchanged, main is ahead of origin/main, and the pull request is still to follow.
+6. Resolved for stages 2 and 3, where every animation is named. Stage 1's other animations (pen, wave, pump, glow) are still filtered out.
+7. Resolved.
+
+New concerns: none.
+
+The new container on .radiance-notices (both): no concern seen. Inline-size containment takes the content's width out of the box, but .radiance-cstate is already such a container in the same parent (.mes_block in SillyTavern, the shadow host in the port), so that parent is not sized by its content. Layout containment only adds a stacking context and containing block; the other notices position against themselves, percentages of width resolve as before, and nothing is clipped. Every @container rule targets descendants. The notices are drawn only in the chat. How Lumiverse's and SillyTavern's chat styles size that parent is inferred from the bar, not seen.
+
+Design choices:
+- Layouts switch at notice widths 356 / 560 / 760px (before: window widths 384 / 600 / 900). Owner.
+- The heart stops growing at 114 to 136px, by layout. Owner.
+- The link is never under 9.5px in the two narrow layouts; still small. Owner. CHANGES.md now says the words are smaller, while the row below still says the notices are as large as the chat's text.
+- The doc states the pictures were painted by a script and take nothing from another picture. Owner; I could not check it.
+
+## Pull request to the original
+Reviewed b14eb58..0b98b1e (amended commit)
+
+Concerns 2, 3 and 7 are resolved here as above; 1 is decided (no changelog entry in the pull request, on purpose). The CSS changes are the same as the port's. No new concerns.
