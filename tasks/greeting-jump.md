@@ -4,7 +4,7 @@ Asked for by the user on 28 December. **Both parts are done, and the pull reques
 
 ## Where it stands
 
-- **Fix:** in `~/lumiverse-contrib`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one commit (`9e2305cd`), pushed to the fork (D-52). The worktree is gone; for changes a reviewer asks for, make one from the branch. Text: `~/lumiverse-pr/greeting-jump-body.md`
+- **Fix:** in `~/lumiverse-contrib`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one commit (`9e2305cd`), pushed to the fork (D-53). The worktree is gone; for changes a reviewer asks for, make one from the branch. Text: `~/lumiverse-pr/greeting-jump-body.md`
   (complete). Frontend tests 4444 pass, type check and lint pass. Measured: 5 jumps in 5 crossings before, 0 after.
 - **On the user's phone (USB debugging, 28 December):** they could not see the jump in the unfixed copy either. Measured there with real swipes: unfixed 10 jumps of about 37px counted in 12 crossings,
   fixed 0 in 6. It does not come the first time after the chat is opened (row 0 is not measured yet), and a fast flick hides it. Scripts: `~/lumiverse-pr/greeting-jump/phone.sh`, `phone.mjs`; log `phone.log`.

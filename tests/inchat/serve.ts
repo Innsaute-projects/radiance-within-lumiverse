@@ -44,7 +44,7 @@ export async function serve() {
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
     const { pathname } = new URL(request.url), file = files[pathname], [, picture] = /^\/frontend-assets\/([\w-]+\.webp)$/.exec(pathname) ?? [];
     // As the build puts them into dist/assets.
-    if (picture) return new Response(Bun.file(join(root, 'upstream', 'ui', 'assets', picture)));
+    if (picture) return new Response(Bun.file(join(root, 'src/frontend/inchat/pictures', picture)));
     return file ? new Response(file[0], { headers: { 'Content-Type': `${file[1]}; charset=utf-8` } }) : new Response('Not found', { status: 404 });
   } });
   return { url: `http://127.0.0.1:${server.port}/`, stop: () => server.stop(true) };

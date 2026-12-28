@@ -77,7 +77,8 @@ async function script({ plugins = [] }: WorkspaceBuildOptions): Promise<string> 
     throw: false,
   });
   if (!result.success || result.outputs.length !== 1) throw new Error(`The workspace script did not build.\n${result.logs.map(String).join('\n')}`);
-  const unused = new Set(patches.map(patch => patch.file).filter(file => file.startsWith('ui/') && !applied.has(file)));
+  // The Body State notice is drawn in the chat only: src/frontend/inchat/character-bar.ts takes it in.
+  const unused = new Set(patches.map(patch => patch.file).filter(file => file.startsWith('ui/') && file !== 'ui/body-notice.js' && !applied.has(file)));
   if (unused.size) throw new Error(`Patched files are no longer part of the workspace: ${[...unused].join(', ')}`);
   // Inside a script element "</script" ends it, and "<!--" followed by "<script" keeps it from ending.
   // Both only occur in strings and patterns, where \x3C means the same.

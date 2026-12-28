@@ -1,5 +1,5 @@
 // Everything this extension draws in a chat stands in a shadow root, so its styles never reach Lumiverse and
-// Lumiverse's never reach it. The upstream stylesheets come in upstream's order and as they are, but for the three patches in
+// Lumiverse's never reach it. The upstream stylesheets come in upstream's order and as they are, but for the patch in
 // scripts/patches.ts and the addresses of their pictures (below).
 import type { SpindleFrontendAssetsAPI } from 'lumiverse-spindle-types';
 import host from '#up/host.css' with { type: 'text' };
@@ -14,6 +14,7 @@ import livePanels from '#up/ui/live-panels.css' with { type: 'text' };
 import worldLive from '#up/ui/world-live.css' with { type: 'text' };
 import hostDock from '#up/host-dock.css' with { type: 'text' };
 import characterState from '#up/host-character-state.css' with { type: 'text' };
+import bodyNotice from './body-notice.css' with { type: 'text' };
 import own from './inchat.css' with { type: 'text' };
 import buttons from './buttons.css' with { type: 'text' };
 import drawer from './drawer.css' with { type: 'text' };
@@ -24,7 +25,7 @@ const TEXTS = {
   panels: [...PANELS, own],
   layer: [host, buttons],
   buttons: [buttons],
-  bar: [host, worldState, bonds, livePanels, worldLive, characterState, own],
+  bar: [host, worldState, bonds, livePanels, worldLive, characterState, bodyNotice, own],
   drawer: [drawer],
 } as const;
 
