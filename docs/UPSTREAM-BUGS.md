@@ -66,6 +66,11 @@ The fix for 6 and 7 was the port's own, given to the original as pull request 4 
    every player sees it after their first "Use this preset". `createPreset` in `src/db/preset-operations.ts` announces nothing, unlike an update or a
    deletion. Also for a preset made on another device. Fix ready on 26 December: `~/lumiverse-pr/preset-created` (branch
    `fix/announce-created-presets`, merged as #599), text in `~/lumiverse-pr/preset-created-body.md`. Run.
+7. **The chat jumps while scrolling back, each time the first message comes back onto the page.** `GreetingNav.tsx` starts without its character and
+   fetches it each time it is mounted, so the greetings button comes late and the row grows. Rows above are not made up for while scrolling up.
+   To see it: a phone, a character with alternate greetings, a chat of 30 messages; scroll over the edge between the 11th and the 12th message and back.
+   5 of 5 times in the lab (36 pixels), the same without this extension; on the user's phone 44 pixels, three times in a recording of 28 December.
+   Still in `staging` on 28 December. Script: `~/lumiverse-pr/greeting-jump`. Run.
 
 Pull requests against `staging`, as of 27 December: item 1 (#590), 2 (#596) and 6 (#599) are merged there, not yet in `main`; 3 (#597) and 4 (#598) are
 open, without a review, their test runs waiting for the maintainer's approval. Item 5 has none yet.
