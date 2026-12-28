@@ -93,7 +93,8 @@ async function up(): Promise<void> {
     PORT: String(PORT),
     LUMIVERSE_HOST: HOST,
     FRONTEND_DIR: join(LUMIVERSE, 'frontend', 'dist'),
-    TRUSTED_ORIGINS: URL_BASE,
+    // LAB_ORIGINS: more addresses this lab is opened under, with commas between them (a phone over Tailscale).
+    TRUSTED_ORIGINS: [URL_BASE, process.env.LAB_ORIGINS].filter(Boolean).join(','),
     // Only read while the data folder has no owner.credentials yet.
     OWNER_USERNAME: owner.username,
     OWNER_PASSWORD: owner.password,

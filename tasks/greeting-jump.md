@@ -1,6 +1,16 @@
 # Next: Lumiverse's jump while scrolling back, mended, and a copy for the user to try
 
-Asked for by the user on 28 December. Two parts, in this order. Nothing is built yet.
+Asked for by the user on 28 December. **Both parts are done; the user is trying the copies.**
+
+## Where it stands
+
+- **Fix:** worktree `~/lumiverse-greeting`, branch `fix/greeting-button-scroll-jump` from `staging` `327fe94c`, one local commit, not pushed. Text: `~/lumiverse-pr/greeting-jump-body.md`
+  (its last box is ticked by the user after the try). Frontend tests 4444 pass, type check and lint pass. Measured: 5 jumps in 5 crossings before, 0 after.
+- **Trap:** Lumiverse has a built `frontend/dist` in its repository, so `lab.ts prepare` does not build a copy of a branch. Run `bun run build` in the copy's `frontend/`, or it runs the old code.
+- **Copies:** `~/.cache/radiance-within-lumiverse/contrib/jump-fixed` (ports 7896, 7897; tailnet port 8443) and `jump-unfixed` (7898, 7899; tailnet port 10000), account in each one's `account.json`.
+  Up or down: `bash ~/lumiverse-pr/greeting-jump/lab.sh fixed bun lab/lab.ts up` (or `unfixed`, `down`). They do not come back by themselves after a restart of the computer.
+  The two share one sign-in cookie, as a cookie knows no port: the second one goes into a private tab.
+- **When the user is done:** `tailscale.exe serve --https=8443 off` and `--https=10000 off`, both labs down, the two folders deleted. The worktree goes once the pull request is posted.
 
 ## What is known
 
