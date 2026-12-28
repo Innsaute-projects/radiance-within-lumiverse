@@ -1,7 +1,7 @@
 # Changes from the original
 
 Everything that differs between this port and the original
-[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.19 (commit `130a4a8`).
+[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.20 (commit `cccee15`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
 seemed nicer, with one exception: the look of the Body State notices, which the owner of the port chose.

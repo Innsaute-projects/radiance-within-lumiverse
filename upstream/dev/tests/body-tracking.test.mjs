@@ -190,3 +190,13 @@ test('a resource line is read whatever stands around its number', () => {
 test('a very long word in a note breaks inside the Selected part box, so its Edit button stays free', () => {
   assert.match(readFileSync(new URL('../extension/ui/body-state.css', import.meta.url), 'utf8'), /\.bs-live-picked p\{[^}]*overflow-wrap:anywhere/);
 });
+
+test('A wound told in one phrase keeps the phrase, and a new wound does not keep the note of a healthy part', () => {
+  assert.deepEqual(partOf('Part: Abdomen | critical | deep stab wound bleeding between your fingers'), ['critical', ['bleeding'], 'deep stab wound bleeding between your fingers']);
+  assert.deepEqual(partOf('Part: Abdomen | critical | bleeding heavily'), ['critical', ['bleeding'], '']);
+  assert.deepEqual(partOf('Part: Abdomen | severe | bleeding, infected'), ['severe', ['bleeding', 'infection'], '']);
+  const after = (...lines) => projectBody(storedBody({}), lines.map((line, index) => ({ key: `k${index}`, index, ops: opsOf(line) }))).regions.find(item => item.id === 'stomach').note;
+  assert.equal(after('Part: Abdomen | healthy | none | back to the save point', 'Part: Abdomen | critical | bleeding'), '');
+  assert.equal(after('Part: Abdomen | severe | bleeding | a long cut', 'Part: Abdomen | critical | bleeding'), 'a long cut');
+  assert.equal(after('Part: Abdomen | severe | bleeding | a long cut', 'Part: Abdomen | healthy | none'), '');
+});

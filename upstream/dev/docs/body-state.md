@@ -105,9 +105,14 @@ Verification for the current revision is recorded in [validation.md](validation.
 
 `switchBodyTracking(state, on)` in `ui/body-state.js`: switching "Let the story keep track" off first takes everything reported so far into the stored records, so the page, the pop-up and the AI keep the wounds. Reports that come while it is paused count for nothing when it is switched on again. The injury history stays visible.
 
+## Notes of a wound (2026-12-28)
+
+- A line with one field after its level, such as `Abdomen | critical | deep stab wound bleeding between your fingers`, gives the condition and, when the phrase has more than three words, the note as well (`partSaid`).
+- A part that was healthy, or becomes healthy, starts without its old note (`applyBodyReply`).
+
 ## The notices under a reply (2026-12-27)
 
-- `ui/body-alerts.js` finds them, `ui/body-notice.js` writes the pane, `host-character-state.js` puts it right below the rival notices and above every other one. One pane for a reply, for the gravest open wound. The story AI is asked for nothing more, apart from the word poison in the list of conditions.
+- `ui/body-alerts.js` finds them, `ui/body-notice.js` writes the notice, `host-character-state.js` puts it right below the rival notices and above every other one. One for a reply, for the gravest open wound. The story AI is asked for nothing more, apart from the word poison in the list of conditions.
 - `woundStage(id, record)` sorts a wound:
   - Stage 1: an Injured region, light trouble in an organ, blood below 85%.
   - Stage 2: a Severe region or organ, an Injured organ, a fracture, an infection, poison, bleeding inside, a part that is lost, blood below 70%.
@@ -117,5 +122,7 @@ Verification for the current revision is recorded in [validation.md](validation.
 - `BODY_SAYINGS` holds every line with what it needs (a limb, an organ, a break, poison, …). The line fits the wound and is never the same twice in a row. New lines go at the end of a list.
 - `native-body.js` projects them (`bodyNotices(values)`) from the same reports as the page, so a swipe, an edit or a deleted reply changes or removes its notice.
 - `'bodyState.notices'` (default true) is the switch, next to "Let the story update your body". With Body State off, paused or out of the block stack there are none.
-- The pictures are `ui/assets/body-pane-1..3.webp` and `body-title-1..3.webp`, cut from a picture by the owner of this project. The browser loads those of a stage only when it shows one. A pane is stretched when its text needs more room, the title never is.
-- Under the newest reply only (`.last_mes`): a drop falls from the second title, and the third pane pulses. The pulse is the same picture lit up red over the pane, and only its opacity changes. Both stand still with `prefers-reduced-motion`.
+- It is drawn as one smear of black ink with a heartbeat on it, the same at every stage; what changes is how much red is in it and how the heart goes: calm, racing, then wild with a stop in it. The pictures are `ui/assets/body-ink.webp` (the smear), `body-bleed-1..3.webp` (its red, one for each stage), `body-heart.webp` and `body-glow.webp`. The browser loads a bleed only when that stage shows. The smear is stretched when the text needs more room. The trace is a drawing inside the style sheet.
+- Under the newest reply only (`.last_mes`) it moves: the trace runs and wipes the last round ahead of itself, the red goes a shade darker on each spike, the heart swells slowly, and at stages 2 and 3 the signal slips now and then. The times in the `radiance-body-beat-*` and `radiance-body-pump-*` keyframes are the places of the spikes along the trace, so change them together. `--sweep` is the length of one round. With `is-new` the ink is painted in once. Everything stands still with `prefers-reduced-motion`.
+- It has a layout of its own up to 560px and up to 356px wide, and one from 760px (`@container radiance-notices`): the width of the notices counts, not the window's. `--heart-most` keeps the heart from growing into the words of a tall one.
+- The pictures were painted by a script for this look; nothing in them comes from another picture. The title of the old panes is gone; screen readers still hear "Body State".

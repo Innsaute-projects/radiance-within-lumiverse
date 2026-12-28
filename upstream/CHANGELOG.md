@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.20 (2026-12-28)
+
+A new look for the Body State notices, made by [Innsaute-glitch](https://github.com/Innsaute-glitch) ([pull request 7](https://github.com/stalinjozef346-cmyk/RadianceWithin/pull/7)), thank you.
+
+- **Body State notices.** One smear of black ink with a heartbeat running over it and a heart at its end, in place of the panes of glass. The graver the wound, the more red is in the ink and the wilder the heart beats: calm at stage 1, racing at stage 2, stumbling with a stop in it at stage 3.
+  - It moves under the newest reply only. At stages 2 and 3 the signal slips for a moment now and then. Your browser draws all of it, so it costs no tokens, and it stands still if your system is set to reduce motion.
+  - The lines, the links, the rules for when a notice comes and its place below a rival's notice are as before.
+- **Body State, fixed:** a wound the story told in one phrase, such as "deep stab wound bleeding between your fingers", kept its bleeding but lost the phrase. A new wound also kept the old note of the healthy part, such as "back at the save point". The page and the story AI now get the right note.
+
+If you copy the files by hand: `body-pane-1` to `3` and `body-title-1` to `3` in `ui/assets` are no longer used and can be deleted.
+
+Checked with 1,265 automated tests, one of them new, and with all 24 lines at 13 widths and four letter sizes in Chrome. Seen in a running SillyTavern on a computer at all three stages, in replies written before; a notice coming in under a fresh reply was only seen in a model of the page. Not tested on a real phone.
+
 ## 0.6.19 (2026-12-27)
 
 Repairs for phone screens. Everything here was found by [Innsaute-glitch](https://github.com/Innsaute-glitch), thank you. On a computer the pages look as before.

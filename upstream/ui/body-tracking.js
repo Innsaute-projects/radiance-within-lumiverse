@@ -176,6 +176,8 @@ function partSaid(rest) {
   let note = squash((isNote ? more : more.slice(1)).join(' | ')).replace(FIELD_NAME, '');
   if (/^(?:none|n\/a|-+)$/i.test(note) || SAME.test(note)) note = '';
   const own = pieces.filter(piece => !levelOf(piece) && !conditionsOf(piece).length && !conditionEnds(piece).length && !/^(?:none|no|clear|now)$/i.test(piece));
+  // A condition told in a whole phrase, "a deep stab wound bleeding between your fingers", is the look of it too.
+  if (!note && more.length === 1 && listed.length && more[0].split(/[,;]/).some(piece => piece.trim().split(' ').length > 3)) note = more[0];
   if (!note && level && own.length) note = own.join(', ');
   const ends = [...conditionEnds(first), ...conditionEnds(more[0] ?? '')], guess = level ? null : happenedTo(first);
   if (!level && !guess && !told.length && !ends.length && !as && !listed.length) return null;
@@ -305,10 +307,11 @@ export function applyBodyReply(view, reply) {
     if (op?.op === 'part') {
       const record = view[op.kind]?.find(item => item.id === op.id);
       if (!record || skipsPart(op, record)) continue;
-      const now = partAfter(op, record);
+      // What was said of a part while it was well says nothing about its new wound.
+      const now = partAfter(op, record), over = record.severity === 'healthy' || now.severity === 'healthy';
       record.severity = now.severity;
       record.conditions = now.conditions;
-      record.note = now.severity === 'healthy' && !op.note ? '' : op.note || record.note;
+      record.note = op.note || (over ? '' : record.note);
       record.updatedAt = at;
       changed = true;
     } else if (op?.op === 'resource') {

@@ -27,7 +27,7 @@ async function open(chat, values = {}) {
   };
   await visit(state => Object.assign(state.values, { 'blockStack.order': ['world', 'inventory', 'quests', 'body', 'bonds', 'chatter'], ...values }));
   const html = index => page.row(index).querySelector('.radiance-notices')?.innerHTML ?? '';
-  const notice = index => { const [, stage, text] = /radiance-body-notice is-(\d)".*?<p>([^<]*)<\/p>/.exec(html(index)) ?? []; return stage ? `${stage}: ${text}` : ''; };
+  const notice = index => { const [, stage, text] = /radiance-body-notice is-(\d)".*?<p[^>]*>([^<]*)<\/p>/.exec(html(index)) ?? []; return stage ? `${stage}: ${text}` : ''; };
   const all = () => Object.fromEntries(page.chat.children.map(row => row.getAttribute('mesid')).filter(notice).map(index => [index, Number(notice(index)[0])]));
   const done = () => { assert.deepEqual(st.errors, []); st.host.dispose(); };
   return { st, page, visit, html, notice, all, done, says: async text => { await st.userSays('Go on.'); await st.generate('normal', { text }); await settle(); } };

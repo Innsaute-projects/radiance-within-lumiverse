@@ -95,5 +95,7 @@ test('The notice names its stage, opens the Body State page and trusts no text',
   assert.equal(renderBodyNotice(undefined), '');
   const html = renderBodyNotice({ stage: 2, text: '<b>x</b>' });
   assert.match(html, /class="radiance-body-notice is-2"/); assert.match(html, /data-nav="body">Check Body State\. You’re at risk of dying\./); assert.ok(!html.includes('<b>'));
-  assert.match(html, /radiance-body-drop/); assert.ok(!renderBodyNotice({ stage: 3, text: 'x' }).includes('radiance-body-drop'), 'only the second title drips');
+// The slices that part when the signal slips are drawn from a copy of the line, which is trusted no more than the line.
+  assert.match(html, /<p data-said="&lt;b&gt;x&lt;\/b&gt;">&lt;b&gt;x&lt;\/b&gt;<\/p>/);
+  for (const stage of [1, 2, 3]) for (const part of ['screen', 'heart', 'head', 'wave']) assert.ok(renderBodyNotice({ stage, text: 'x' }).includes(`class="radiance-body-${part}"`), `${part} at ${stage}`);
 });

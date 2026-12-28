@@ -332,7 +332,7 @@ export function renderBodyState(state) {
 }
 
 // Without reports from the story there is nothing to notice.
-const noticeSwitch = state => { const html = toggle('bodyState.notices', 'Body State notices', 'A reply that wounds you shows a panel under it, more broken the graver the wound is. A serious wound comes up again until it is treated.', state, true); return tracking(state) ? html : html.replace('<button', '<button disabled'); };
+const noticeSwitch = state => { const html = toggle('bodyState.notices', 'Body State notices', 'A reply that wounds you shows a notice under it, redder the graver the wound is. A serious wound comes up again until it is treated.', state, true); return tracking(state) ? html : html.replace('<button', '<button disabled'); };
 // Whether the story may change the body, what it did last, and what it is told.
 function trackingCard(state) {
   const last = bodyView(state)?.lastUpdate?.at;

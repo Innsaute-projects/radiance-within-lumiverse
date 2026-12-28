@@ -1,6 +1,6 @@
 # Radiance Within for Lumiverse
 
-A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.19 to
+A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.20 to
 Lumiverse's extension system (Spindle). It keeps track of a roleplay story in the background: World State, Body State,
 Building Layout, Bonds, Quests, Inventory, Abilities, Fame & Infamy, Rivals, The Notebook, Planted Seeds, Family Tree,
 NPC Relationships, Blocks, Dialogue Colors and Writing Check.
