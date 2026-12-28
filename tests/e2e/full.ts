@@ -217,8 +217,8 @@ await check('a rival asks under the reply, and your answer reaches the server an
   await lab.send('I look around.', { chatId: chat });
   await go(chat);
   await page.evaluate(watchNotices);
-  // Lumiverse serves the pictures of a wound's pane, from the extension's own folder.
-  const pictures = ['body-pane-3', 'body-title-3'].map(name => page.waitForResponse((response: any) => response.url().includes(name)));
+  // Lumiverse serves the pictures of a wound's notice, from the extension's own folder.
+  const pictures = ['body-bleed-3', 'body-heart'].map(name => page.waitForResponse((response: any) => response.url().includes(name)));
   await lab.send('I greet him.', { chatId: chat });
   const rival = page.locator('.radiance-rival-notice'), quest = page.locator('.radiance-quest-notice');
   await rival.waitFor(); await quest.waitFor();
@@ -227,7 +227,7 @@ await check('a rival asks under the reply, and your answer reaches the server an
   assert.deepEqual((await Promise.all(pictures)).map((response: any) => [response.status(), response.headers()['content-type']]), [[200, 'image/webp'], [200, 'image/webp']]);
   // Those of the lighter wounds are built too.
   const sample: string = (await pictures[0]!).url();
-  assert.deepEqual(await page.evaluate((all: string[]) => Promise.all(all.map(async url => (await fetch(url)).status)), ['body-pane-1', 'body-pane-2', 'body-title-1', 'body-title-2'].map(name => sample.replace('body-pane-3', name))), [200, 200, 200, 200]);
+  assert.deepEqual(await page.evaluate((all: string[]) => Promise.all(all.map(async url => (await fetch(url)).status)), ['body-bleed-1', 'body-bleed-2', 'body-glow', 'body-ink'].map(name => sample.replace('body-bleed-3', name))), [200, 200, 200, 200]);
   await shot('rival');
   // As large as the chat's text.
   const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);

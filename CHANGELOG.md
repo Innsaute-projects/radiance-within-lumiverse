@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.3
+
+- **Body State notices have a new look.** Instead of a pane of breaking glass, the notice under a reply that hurt you is one smear of black ink with
+  a heart and its beat on it. The graver the wound, the more red is in the ink, and the worse the heart goes: calm, then racing, then wild with a
+  stop in it. A new one is painted in once. From stage 2 on the picture slips now and then. The words, and when a notice comes, are as before.
+  If your system is set to reduce motion, nothing moves. The same look is offered to the original as a pull request.
+
+The instructions sent to the AI are the same.
+
 ## 0.9.2
 
 - **Quick access on an iPhone** no longer hangs above the message box once the keyboard is gone. While it is open it stays with the box, whatever

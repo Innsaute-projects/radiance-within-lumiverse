@@ -1,6 +1,7 @@
 // Small text changes made to upstream's files while they are bundled. The files themselves stay as they are.
 // Each patch must match exactly once, so an upstream update that moves the text stops the build instead of
 // quietly dropping the change.
+import { readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 export interface Patch {
@@ -17,6 +18,10 @@ const upstream = join(import.meta.dir, '..', 'upstream');
 function say(file: string, find: string, replace: string): Patch {
   return { file, find, replace, why: 'names the app the reader is in' };
 }
+
+/** Upstream's rules for the Body State notices, from their comment to the next notice's. */
+const glass = /\/\* Your body needs looking after[^]*?body-pane-1\.webp[^]*?(?=\/\* What a reply did to your name)/.exec(readFileSync(join(upstream, 'host-character-state.css'), 'utf8'))?.[0]
+  ?? 'the glass of the Body State notices, which the original no longer has';
 
 export const patches: readonly Patch[] = [
   // The page runs in a sandboxed frame: no query string, and no way to reach into the window around it.
@@ -172,10 +177,16 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
   say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
-  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the last message's.
-  { file: 'host-character-state.css', find: `#chat .last_mes .radiance-body-drop {`, replace: `.is-last .radiance-body-drop {`, why: 'the notices stand in a shadow root' },
-  { file: 'host-character-state.css', find: `#chat .last_mes .radiance-body-notice.is-3::before {`, replace: `.is-last .radiance-body-notice.is-3::before {`, why: 'the notices stand in a shadow root' },
-  { file: 'host-character-state.css', find: `#chat .radiance-body-drop, #chat .radiance-body-notice::before {`, replace: `.radiance-body-drop, .radiance-body-notice::before {`, why: 'the notices stand in a shadow root' },
+  // The Body State notices have a look of the port's own: src/frontend/inchat/body-notice.css (decisions.md, D-51). Once the
+  // original has it, the pictures looked for here are gone, and this stops the build: take these three out with that file.
+  { file: 'host-character-state.css', find: glass, replace: '', why: 'the Body State notices have a look of their own here' },
+  {
+    file: 'ui/body-notice.js',
+    find: `<span class="radiance-body-head" role="img" aria-label="Body State">\${stage === 2 ? '<i class="radiance-body-drop"></i>' : ''}</span>`,
+    replace: `<i class="radiance-body-screen"></i><i class="radiance-body-heart"><i></i></i><span class="radiance-body-head" role="img" aria-label="Body State"><i><i></i></i></span><i class="radiance-body-wave"><i></i></i>`,
+    why: 'the parts that this look is drawn from',
+  },
+  { file: 'ui/body-notice.js', find: `<p>\${esc(text)}</p>`, replace: `<p data-said="\${esc(text)}">\${esc(text)}</p>`, why: 'the slices of the line that part when the signal slips' },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
   say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
