@@ -18,6 +18,7 @@ Project facts for every agent. The full contracts are in `plan.md`, section Cont
 - Text a player sees says Lumiverse, never SillyTavern. A changed upstream text goes through `scripts/patches.ts`; each patch must match exactly once.
 - Code style: comments say why, in plain words, like the ones around them. Names follow the original's, so the two can be compared.
 - Paths come from `lab/config.ts` and `scripts/env.sh`.
+- The agents and skills in `.claude/` are copies: never edit them here, run `scripts/claude-files.sh` (it says how).
 - A bug that the original has too is not fixed. Put it in your report under `Upstream bugs:` with where it is and how to reproduce it; no tests, no long search.
 - Decisions the user made that are not in `plan.md` are in `decisions.md`. Read it before deciding anything it might already cover.
 - Pushing, publishing, paid model calls and anything sent off this machine need the user's explicit OK first.
