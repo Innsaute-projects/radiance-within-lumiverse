@@ -55,7 +55,7 @@ for kind in chrome ${browsers:+firefox webkit}; do
 done
 if [ -n "$e2e" ]; then
   # Three labs side by side (more only slow each other down, until checks fail for it), each with fresh data: a lab has one queue of replies, so its tests cannot overlap.
-  # What comes fourth gets the first lab that is free again.
+  # What comes fourth gets the first lab that is free again. CHECK_LABS=2 leaves room for one of your own (scripts/try.sh).
   cat >"$out/in-lab.sh" <<'LAB'
 export LAB_NAME=check-$1 LAB_PORT=$((7870 + 2 * $1)) LAB_FAKE_PORT=$((7871 + 2 * $1)); shift
 trap 'bun lab/lab.ts down' EXIT
@@ -67,7 +67,7 @@ LAB
     declare -A labs=()
     in_lab() { # name, command
       local lab=${#labs[@]} ended
-      if [ "$lab" = 3 ]; then wait -n -p ended "${!labs[@]}"; lab=${labs[$ended]}; unset "labs[$ended]"; fi
+      if [ "$lab" = "${CHECK_LABS:-3}" ]; then wait -n -p ended "${!labs[@]}"; lab=${labs[$ended]}; unset "labs[$ended]"; fi
       group "$1" bash "$out/in-lab.sh" "$lab" "$2"; labs[${pids[-1]}]=$lab
     }
     # Only the page can select the preset, and full.ts needs it selected. When the drawer tab does not open (docs/NEXT.md, item 1),
