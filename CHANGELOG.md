@@ -4,7 +4,7 @@
 
 - **The heart of a Body State notice goes on beating** after your next message and the replies after it, for as long as your body is in as bad a
   way as the notice says. It stands still once every wound that grave is looked after, or when a newer notice comes. A critical wound counts until
-  it is no longer critical, and lost blood until enough of it is back. What was wrong before the story began does not count. Only the newest notice ever moves. The original stops it with your next message.
+  it is no longer critical, and lost blood until enough of it is back. An injury from before the story does not count. Only the newest notice ever moves. The original stops it with your next message.
 
 The instructions sent to the AI are the same.
 
