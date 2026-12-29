@@ -9756,6 +9756,9 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null, written = [] 
     const fresh = news ? open.filter((part) => worse(part, before.parts.get(key(part)))) : [], bled = !!news && lost > bloodStage(before.blood) && share < before.blood;
     for (const part of fresh)
       told.add(key(part));
+    out.told = told;
+    if (bled || !lost)
+      out.drained = bled;
     for (const id of told)
       if (!open.some((part) => key(part) === id))
         told.delete(id);

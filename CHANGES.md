@@ -8,7 +8,7 @@ seemed nicer, with one exception: how long the heart of a Body State notice goes
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 19 of them with
+- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 20 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -150,7 +150,7 @@ Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
 
-54 small text replacements in 19 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
+55 small text replacements in 20 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -159,7 +159,8 @@ is in `scripts/patches.ts`.
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
-| 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+| 32 in all but `host-state.js` and `ui/body-alerts.js` | Lumiverse instead of SillyTavern in visible texts |
+| One in `ui/body-alerts.js` | Tells which of the open wounds the replies told of, for the notice that goes on moving |
 | One in `host-character-state.css` | What moves in a Body State notice. The original finds its message by names that SillyTavern's page has; the port marks the notice itself, and longer (section 1). The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets

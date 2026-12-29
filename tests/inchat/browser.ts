@@ -338,7 +338,10 @@ await check('a wound has its notice, whose heart beats until it is looked after 
   await says('She sews on.', ['Thorax: injured | bandaged, treated | closing', 'Right leg: healthy']);
   assert.deepEqual([await moves(second), await moves(third)], [[], []], 'looked after');
   // Written anew, that reply is gone for a while; the heart does not start for that long.
-  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(); (window as any).healing = chat.at(-1); back.generating(true, 'regenerate', chat.at(-1)!.lumiId); put(chat.length - 1, []); });
+  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(); (window as any).healing = chat.at(-1); put(chat.length - 1, [{ ...chat.at(-1)!, mes: '' }]); });
+  await pause(500);
+  assert.deepEqual(await moves(third), [], 'emptied, before Lumiverse says that it writes');
+  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(); back.generating(true, 'regenerate', chat.at(-1)!.lumiId); put(chat.length - 1, []); });
   await pause(500);
   assert.deepEqual(await moves(third), [], 'while it is written anew');
   await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length, [(window as any).healing]); back.generating(false); });
@@ -347,6 +350,15 @@ await check('a wound has its notice, whose heart beats until it is looked after 
   await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length - 1, []); });
   await pause(300);
   assert.deepEqual(await moves(third), beats, 'that reply deleted');
+  // A lighter wound after the grave ones have healed.
+  await says('You are well.', ['Thorax: healthy', 'Right leg: healthy', 'Left forearm: healthy']);
+  await says('It bleeds.', ['Left forearm: injured | bleeding | a cut']);
+  const fourth = await last();
+  assert.deepEqual([await moves(third), await moves(fourth)], [[], ['radiance-body-beat-1']]);
+  await says('It is bound.', ['Left forearm: injured | bandaged | bound']);
+  assert.deepEqual(await moves(fourth), []);
+  await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length - 3, []); });
+  await pause(300);
   await row(third).locator('.radiance-body-notice [data-nav]').click();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['body']);
 });

@@ -185,6 +185,15 @@ window.addEventListener('radiance-story-updated', () => {`,
     replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-beating ').replaceAll('#chat ', ''),
     why: 'the notices stand in a shadow root, and the newest wound goes on beating',
   },
+  // The newest wound goes on beating here (src/frontend/inchat/wound.ts), so what upstream keeps count of is told along with the notices.
+  {
+    file: 'ui/body-alerts.js',
+    find: `    for (const part of fresh) told.add(key(part));`,
+    replace: `    for (const part of fresh) told.add(key(part));
+    // told: the open wounds that replies told of. drained: a reply took so much blood that it counts, and it is not back yet.
+    out.told = told; if (bled || !lost) out.drained = bled;`,
+    why: 'which wounds keep the newest notice beating',
+  },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
   say('host-buttons.js', `unavailable: 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `unavailable: 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
