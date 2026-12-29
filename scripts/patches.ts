@@ -188,10 +188,10 @@ window.addEventListener('radiance-story-updated', () => {`,
   // The newest wound goes on beating here (src/frontend/inchat/wound.ts), so what upstream keeps count of is told along with the notices.
   {
     file: 'ui/body-alerts.js',
-    find: `    for (const part of fresh) told.add(key(part));`,
-    replace: `    for (const part of fresh) told.add(key(part));
-    // told: the open wounds that replies told of. drained: a reply took so much blood that it counts, and it is not back yet.
-    out.told = told; if (bled || !lost) out.drained = bled;`,
+    find: `    if (!stage || !(fresh.length || bled || due)) continue;`,
+    replace: `    // told: the open wounds that replies told of. drained: lost blood counts for the notices, and it is not back yet.
+    out.told = told; if (bled || bleeding || !lost) out.drained = lost > 0;
+    if (!stage || !(fresh.length || bled || due)) continue;`,
     why: 'which wounds keep the newest notice beating',
   },
   // Only in bundles that take upstream's host files.

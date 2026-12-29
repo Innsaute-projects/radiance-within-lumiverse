@@ -80,7 +80,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
   const fresh = new Map<string, number>();
   // The messages the chat had when it was last looked at; null before the first look.
   let seen: Set<string> | null = null;
-  let source: any = null, newest: string | null = null, newestAt = -1, last: string | null = null, beating: string | null | undefined, frame = 0, disposed = false;
+  let source: any = null, newest: string | null = null, newestAt = -1, last: string | null = null, beating: string | null | undefined, rewritten: string | null = null, frame = 0, disposed = false;
 
   // ------------------------------------------------------- what replies say --
   // The replies' thoughts and bonds, read once for each change of the chat or the workspace.
@@ -171,9 +171,11 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     if (next !== last) left = null;
     last = next;
     // A reply that is written anew says nothing meanwhile, so no older heart starts. Lumiverse empties it a moment before it says
-    // that it writes. A chat that is opened just then has no mark to keep.
+    // that it writes; one that stays empty, as nothing came, holds nothing back. A chat that is opened just then has no mark to keep.
     const end = chat.at(-1)!, emptied = !end.is_user && !end.is_system && !end.mes.trim();
-    if (beating === undefined || !(emptied || core.snapshot.generating && ['swipe', 'regenerate'].includes(core.snapshot.running?.type ?? ''))) beating = chat[said.beating - 1]?.lumiId ?? null;
+    const anew = core.snapshot.generating && ['swipe', 'regenerate'].includes(core.snapshot.running?.type ?? '');
+    if (anew || beating === undefined && emptied) rewritten = writing ?? end.lumiId; else if (!emptied) rewritten = null;
+    if (beating === undefined || !(anew || emptied && rewritten !== end.lumiId)) beating = chat[said.beating - 1]?.lumiId ?? null;
     let opened: Bar | null = null, moved = false;
     const area = scrollArea(list.rows()[0]?.row), atEnd = !!area && toEnd(area) <= NEAR_BOTTOM;
     // A bar that is scrolled away comes back as it was, so it is kept right too.
@@ -382,7 +384,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     refresh, panel,
     chatChanged() {
       for (const bar of [...bars.values()]) drop(bar);
-      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); fresh.clear(); seen = null; marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; beating = undefined; left = null;
+      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); fresh.clear(); seen = null; marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; beating = undefined; rewritten = null; left = null;
       refresh();
     },
     dispose() { disposed = true; unsettle(); cancelAnimationFrame(frame); for (const stop of undo) stop(); for (const bar of [...bars.values()]) drop(bar); },

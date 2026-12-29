@@ -9756,15 +9756,15 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null, written = [] 
     const fresh = news ? open.filter((part) => worse(part, before.parts.get(key(part)))) : [], bled = !!news && lost > bloodStage(before.blood) && share < before.blood;
     for (const part of fresh)
       told.add(key(part));
-    out.told = told;
-    if (bled || !lost)
-      out.drained = bled;
     for (const id of told)
       if (!open.some((part) => key(part) === id))
         told.delete(id);
     const left = open.filter((part) => told.has(key(part)) && !tended(part.conditions)), bleeding = left.some((part) => part.conditions.includes("bleeding"));
     const wounds = [...new Set([...fresh, ...left])].map((part) => ({ ...part, blood: lost > 0 })).sort((a, b) => b.stage - a.stage || fresh.some((part) => key(part) === key(b)) - fresh.some((part) => key(part) === key(a)) || RANK[b.severity] - RANK[a.severity] || VITAL.has(b.id) - VITAL.has(a.id));
     const stage = Math.max(wounds[0]?.stage ?? 0, bled || bleeding ? lost : 0), due = !!last && count - last >= (REMIND_AFTER[stage] ?? Infinity);
+    out.told = told;
+    if (bled || bleeding || !lost)
+      out.drained = lost > 0;
     if (!stage || !(fresh.length || bled || due))
       continue;
     const wound = wounds[0]?.stage === stage ? wounds[0] : { blood: true, ...bleeding ? { conditions: ["bleeding"] } : {} };
