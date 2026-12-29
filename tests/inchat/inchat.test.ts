@@ -194,13 +194,15 @@ describe('beside Megumin Suite', () => {
 });
 
 describe('the wound that goes on beating', () => {
-  const body = (parts: { regions?: object[]; organs?: object[]; blood?: number }) => ({ 'bodyState.regions': parts.regions ?? [], 'bodyState.organs': parts.organs ?? [], 'bodyState.trackers': [{ id: 'blood', label: 'Blood', value: parts.blood ?? 5000, max: 5000 }] });
+  const body = (parts: { regions?: object[]; organs?: object[]; blood?: number }) => ({ bodyHistory: [{ kind: 'regions', id: 'left_arm' }, { kind: 'organs', id: 'liver' }], 'bodyState.regions': parts.regions ?? [], 'bodyState.organs': parts.organs ?? [], 'bodyState.trackers': [{ id: 'blood', label: 'Blood', value: parts.blood ?? 5000, max: 5000 }] });
   const arm = (severity: string, conditions: string[] = []) => body({ regions: [{ id: 'left_arm', severity, conditions, note: '' }] });
   test('how bad it stands with the body, in the stages of the notices', () => {
     expect([bodyStage(null), bodyStage(body({})), bodyStage(arm('light')), bodyStage(arm('injured')), bodyStage(arm('severe')), bodyStage(arm('critical'))]).toEqual([0, 0, 0, 1, 2, 3]);
     // Looked after, only what can still kill counts; and not while it bleeds.
     expect([bodyStage(arm('severe', ['bandaged'])), bodyStage(arm('severe', ['bandaged', 'bleeding'])), bodyStage(arm('critical', ['treated']))]).toEqual([0, 2, 3]);
     expect(bodyStage(body({ organs: [{ id: 'liver', severity: 'injured', conditions: [], note: '' }] }))).toBe(2);
+    // Lost before the story began: no reply told of it.
+    expect(bodyStage(body({ regions: [{ id: 'right_leg', severity: 'lost', conditions: [], note: '' }] }))).toBe(0);
     expect([4500, 4200, 3400, 2900].map(blood => bodyStage(body({ blood })))).toEqual([0, 1, 2, 3]);
   });
   test('the newest notice, while it is as bad as that says', () => {

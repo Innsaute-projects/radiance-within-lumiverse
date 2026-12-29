@@ -11,7 +11,7 @@ scripts/try.sh down     # stop; the chats stay
 scripts/try.sh reset    # stop and delete the chats
 ```
 
-Sign in with `labowner` / `radiance`. The password is no secret, so do not open this lab to a network you do not trust.
+Sign in with `labowner` / `radiance`. The password is no secret, and anybody can read it here: do not share this lab with others, over Tailscale or otherwise, before you change it.
 After a change in `src/`, run `scripts/bun.sh run build` and `scripts/try.sh` again. Ports: 7880 and 7881 (`LAB_PORT`, `LAB_FAKE_PORT`).
 
 ## Commands

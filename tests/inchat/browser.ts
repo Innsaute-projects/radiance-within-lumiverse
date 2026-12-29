@@ -337,6 +337,13 @@ await check('a wound has its notice, whose heart beats until it is looked after 
   assert.deepEqual(await moves(third), beats);
   await says('She sews on.', ['Thorax: injured | bandaged, treated | closing', 'Right leg: healthy']);
   assert.deepEqual([await moves(second), await moves(third)], [[], []], 'looked after');
+  // Written anew, that reply is gone for a while; the heart does not start for that long.
+  await page.evaluate(() => { const { put, back } = window.rwLab, chat = back.chat(); (window as any).healing = chat.at(-1); back.generating(true, 'regenerate', chat.at(-1)!.lumiId); put(chat.length - 1, []); });
+  await pause(500);
+  assert.deepEqual(await moves(third), [], 'while it is written anew');
+  await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length, [(window as any).healing]); back.generating(false); });
+  await pause(1000);
+  assert.deepEqual(await moves(third), []);
   await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length - 1, []); });
   await pause(300);
   assert.deepEqual(await moves(third), beats, 'that reply deleted');
