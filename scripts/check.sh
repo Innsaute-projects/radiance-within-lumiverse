@@ -4,7 +4,7 @@
 #   scripts/check.sh --e2e           that too: installs this checkout's dist/ into fresh labs and plays through it
 #   scripts/check.sh --browsers      the browser tests in Playwright's Firefox and WebKit too; also with --e2e or with paths
 #   scripts/check.sh <path...>       only these: test files or folders, or a browser file (tests/inchat/browser.ts)
-# Prints failures, what is `known:`, an `exception:` of one browser or a second try at the drawer, and a last line PASS or FAIL. Full output: .check/<group>.log in this checkout.
+# Prints failures, an `exception:` of one browser, and a last line PASS or FAIL. Full output: .check/<group>.log in this checkout.
 # New tests are picked up by themselves: tests/**/*.test.ts, and tests/*/browser.ts for a real Chrome.
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"; need_setup
 cd "$ROOT" || exit 2
@@ -70,10 +70,8 @@ LAB
       if [ "$lab" = "${CHECK_LABS:-3}" ]; then wait -n -p ended "${!labs[@]}"; lab=${labs[$ended]}; unset "labs[$ended]"; fi
       group "$1" bash "$out/in-lab.sh" "$lab" "$2"; labs[${pids[-1]}]=$lab
     }
-    # Only the page can select the preset, and full.ts needs it selected. When the drawer tab does not open (docs/NEXT.md, item 1),
-    # and only then, this tries again, or nothing of full.ts would run.
-    in_lab e2e-full "preset() { bun tests/inchat/real.ts $out/shots/e2e-full 'the preset, from the drawer'; }
-      first=\$(preset 2>&1) || { grep -A2 '^waitFor: Timeout' <<<\"\$first\" | grep -qF '.tab [data-do=\"world\"]' && echo 'note  the drawer tab did not open at the first try' && preset; } || { echo \"\$first\"; exit 1; }
+    # Only the page can select the preset, and full.ts needs it selected.
+    in_lab e2e-full "bun tests/inchat/real.ts $out/shots/e2e-full 'the preset, from the drawer' &&
       bun tests/e2e/full.ts $out/shots/e2e-full"
     # One after the other in one lab: two-users.ts restarts it. Both run, whatever the first one finds. About ten minutes.
     limit=1500 in_lab e2e-groups "bun tests/e2e/groups.ts $out/shots/e2e-groups; groups=\$?; bun tests/e2e/two-users.ts $out/shots/e2e-two-users && exit \$groups"
@@ -89,11 +87,9 @@ for name in "${names[@]}"; do
   failed=1; echo "== $name failed (exit $code), $ROOT/$out/$name.log"
   # The failures themselves in each runner's words, or the end of the log when it has none of them.
   grep -E -A12 '^FAIL |^\(fail\)|^not ok|^error:|error TS[0-9]+' "$out/$name.log" | head -60 | cut -c1-400 | grep . || tail -n 25 "$out/$name.log" | cut -c1-400
-  # Said, not forgiven: it still fails, and any other failure beside it counts.
-  [[ $name == e2e-inchat* ]] && grep -A2 '^waitFor: Timeout' "$out/$name.log" | grep -qF '.tab [data-do="world"]' && echo "known: the tab not opening is Lumiverse's bug (docs/NEXT.md, item 1). If nothing else failed, run it again."
 done
 echo "passed: ${summary:-none}"
-for name in "${names[@]}"; do grep -E '^(known|exception): |^note  the drawer tab did not open' "$out/$name.log"; done | sort -u
+for name in "${names[@]}"; do grep -E '^exception: ' "$out/$name.log"; done | sort -u
 [ $# -eq 0 ] && ! git diff --quiet HEAD -- dist && echo "note: the build changed dist/ (leave it out of task commits; the orchestrator commits it after a merge)"
 [ $failed = 0 ] && echo PASS || echo FAIL
 exit $failed

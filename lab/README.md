@@ -1,6 +1,6 @@
 # Lab
 
-A real Lumiverse 1.3.0 with a scripted fake model, on 127.0.0.1 only. Everything generated is under `~/.cache/radiance-within-lumiverse` (`RW_TOOLS`; the lab itself in `lab/`, or `LAB_HOME`), nothing in the repo.
+A real Lumiverse with a scripted fake model: one commit of its `staging` branch, which is what most people run (`lab/lumiverse.json`; `scripts/newest-lumiverse.sh` moves it to the newest). It listens on 127.0.0.1 only. Everything generated is under `~/.cache/radiance-within-lumiverse` (`RW_TOOLS`; the lab itself in `lab/`, or `LAB_HOME`), nothing in the repo.
 
 ```sh
 scripts/setup.sh          # once: bun 1.5.0, playwright, the Lumiverse source

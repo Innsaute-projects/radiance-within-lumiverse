@@ -8,7 +8,9 @@ export const REPO = resolve(import.meta.dirname, '..');
 /** Bun, Playwright, the Lumiverse source and the lab: made by scripts/setup.sh, shared by every worktree. */
 export const TOOLS = resolve(process.env.RW_TOOLS || join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'radiance-within-lumiverse'));
 export const LAB_HOME = resolve(process.env.LAB_HOME || join(TOOLS, 'lab'));
-export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || join(TOOLS, 'lumiverse-source'));
+/** The version of Lumiverse (scripts/newest-lumiverse.sh moves it). Each has a folder of its own, so that a lab that runs keeps what it runs on. */
+const version = readJson<{ commit: string }>(join(REPO, 'lab', 'lumiverse.json'))!.commit.slice(0, 8);
+export const LUMIVERSE_SOURCE = resolve(process.env.LAB_LUMIVERSE_SOURCE || join(TOOLS, `lumiverse-${version}`));
 export const PLAYWRIGHT = resolve(process.env.PLAYWRIGHT || join(TOOLS, 'playwright/node_modules/playwright/index.mjs'));
 export const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 /**
@@ -26,7 +28,7 @@ export async function launch() {
   const playwright = await import(PLAYWRIGHT);
   return BROWSER === 'chrome' ? playwright.chromium.launch({ executablePath: CHROME, args: CHROME_ARGS }) : playwright[BROWSER].launch();
 }
-export const LUMIVERSE = join(LAB_HOME, 'lumiverse');
+export const LUMIVERSE = join(LAB_HOME, `lumiverse-${version}`);
 /** The same bun runs this repo's scripts and Lumiverse. */
 export const BUN = join(TOOLS, 'bun', 'node_modules', '.bin', 'bun');
 /** LAB_NAME gives a lab of its own, next to the usual one: own data, logs and account, the same Lumiverse. Give it own ports too. */

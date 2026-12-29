@@ -27,9 +27,12 @@ function prepare(): void {
   if (!existsSync(join(LUMIVERSE, 'package.json'))) cpSync(LUMIVERSE_SOURCE, LUMIVERSE, { recursive: true, verbatimSymlinks: true });
   if (!existsSync(join(LUMIVERSE, 'node_modules'))) run(BUN, ['install', '--frozen-lockfile'], LUMIVERSE);
   const frontend = join(LUMIVERSE, 'frontend');
-  if (!existsSync(join(frontend, 'dist', 'index.html'))) {
+  // Always from its source: the page that Lumiverse keeps built in its repository can be days behind that.
+  const built = join(LUMIVERSE, '.lab-built');
+  if (!existsSync(built)) {
     if (!existsSync(join(frontend, 'node_modules'))) run(BUN, ['install', '--frozen-lockfile'], frontend);
     run(BUN, ['run', 'build'], frontend);
+    writeJson(built, {});
   }
 }
 

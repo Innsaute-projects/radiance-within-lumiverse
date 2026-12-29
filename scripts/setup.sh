@@ -6,7 +6,8 @@ set -euo pipefail
 # One bun for this repo and for Lumiverse in the lab. Another version prints the same code differently, so after changing
 # it, rebuild dist/ and commit that on its own.
 BUN_VERSION=1.5.0 PLAYWRIGHT_VERSION=1.66.1
-LUMIVERSE_TAG=v1.3.0 LUMIVERSE_COMMIT=97860421bd2a5f35ea33d20534788e44bde9eb59
+# One commit, so that a check says the same tomorrow. scripts/newest-lumiverse.sh moves it.
+LUMIVERSE_COMMIT="$(jq -r .commit "$ROOT/lab/lumiverse.json")"
 mkdir -p "$RW_TOOLS"
 exec 9>"$RW_TOOLS/setup.lock"; flock 9
 
@@ -24,11 +25,15 @@ package playwright playwright "$PLAYWRIGHT_VERSION"
 export PLAYWRIGHT_BROWSERS_PATH="$RW_TOOLS/browsers"
 node "$RW_TOOLS/playwright/node_modules/playwright/cli.js" install firefox webkit || echo "Firefox and WebKit are not there: check.sh --browsers will not work. The rest does." >&2
 
-source="$RW_TOOLS/lumiverse-source"
-[ -d "$source" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "$LUMIVERSE_TAG" https://github.com/prolix-oc/Lumiverse "$source"
-[ "$(git -C "$source" rev-parse HEAD)" = "$LUMIVERSE_COMMIT" ] || { echo "$source is not Lumiverse $LUMIVERSE_TAG ($LUMIVERSE_COMMIT)" >&2; exit 1; }
+# A folder for each version: another checkout, or a lab that is running, may still use an older one.
+source="$RW_TOOLS/lumiverse-${LUMIVERSE_COMMIT:0:8}"
+if [ "$(git -C "$source" rev-parse HEAD 2>/dev/null)" != "$LUMIVERSE_COMMIT" ]; then
+  rm -rf "$source"; git init -q "$source"
+  git -C "$source" fetch -q --depth 1 https://github.com/prolix-oc/Lumiverse "$LUMIVERSE_COMMIT"
+  git -C "$source" -c advice.detachedHead=false checkout -q FETCH_HEAD
+fi
 [ -x "${CHROME:-/usr/bin/google-chrome}" ] || { echo "Chrome is missing at ${CHROME:-/usr/bin/google-chrome}" >&2; exit 1; }
 exec 9>&-
 
 cd "$ROOT" && bun install --frozen-lockfile
-echo "Ready: bun $(bun --version), playwright $PLAYWRIGHT_VERSION, Lumiverse $LUMIVERSE_TAG"
+echo "Ready: bun $(bun --version), playwright $PLAYWRIGHT_VERSION, Lumiverse ${LUMIVERSE_COMMIT:0:8}"

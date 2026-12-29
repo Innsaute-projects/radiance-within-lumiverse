@@ -39,11 +39,6 @@ async function visit(options: object = { viewport: { width: 1440, height: 900 } 
         await page.locator('button[class*="_drawerTab_"]').dispatchEvent('click');
         await page.waitForTimeout(500); // the drawer slides in
         await page.locator('button[title="Radiance Within"]').click();
-        // Once in some fifty times the drawer stays on the tab it had. Not explained yet, so it is said and not hidden.
-        if (!await page.locator('.tab [data-key="workspace"]').waitFor({ timeout: 4000 }).then(() => true, () => false)) {
-          console.log('note  the drawer tab did not open at the first click');
-          await page.locator('button[title="Radiance Within"]').click();
-        }
       }
       await page.locator('.tab [data-key="workspace"]').click();
       await frame.locator('.app-shell').waitFor();

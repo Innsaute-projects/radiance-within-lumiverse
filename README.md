@@ -115,8 +115,8 @@ Removing the extension can delete what it has stored.
 
 ## Development
 
-Needs Node 22 or newer, `jq` and Chrome. `scripts/setup.sh` fetches the rest (Bun 1.5.0, Playwright, the Lumiverse 1.3.0
-source) into `~/.cache/radiance-within-lumiverse`, once for all worktrees. `lab/config.ts` has every path, and the
+Needs Node 22 or newer, `jq` and Chrome. `scripts/setup.sh` fetches the rest (Bun 1.5.0, Playwright, the source of one
+Lumiverse version from its `staging` branch, named in `lab/lumiverse.json`) into `~/.cache/radiance-within-lumiverse`, once for all worktrees. `lab/config.ts` has every path, and the
 environment variables that change them.
 
 ```
@@ -126,6 +126,7 @@ scripts/check.sh --e2e                # and the whole extension in a real Lumive
 scripts/check.sh --browsers           # the browser tests in Firefox and WebKit too
 scripts/check-scope.sh --label <name> # where behaviour differs from the git tag `baseline`
 scripts/check-seams.sh                # tests/seams, where tasks of a plan meet
+scripts/newest-lumiverse.sh           # tests against the newest Lumiverse from now on
 scripts/try.sh                        # a chat to see every notice and bar in, by commands (lab/try/README.md)
 scripts/wait-ready.sh <url | port>    # until a server answers
 scripts/bun.sh run build              # writes dist/, which is committed
