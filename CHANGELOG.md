@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1
+
+- **The heart of a Body State notice goes on beating** after your next message and the replies after it, for as long as your body is in as bad a
+  way as the notice says. It stands still once the wound is looked after, or when a newer notice comes. A critical wound beats until it is no
+  longer critical, and lost blood until enough of it is back. Only the newest notice ever moves. The original stops it with your next message.
+
+The instructions sent to the AI are the same.
+
 ## 0.10.0
 
 Moved to Radiance Within 0.6.20. Its own words are in `upstream/CHANGELOG.md`.

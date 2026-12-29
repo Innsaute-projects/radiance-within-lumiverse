@@ -29,6 +29,7 @@ import { drawnFrom } from './drawn-from.ts';
 import type { BrowserMemory } from './local.ts';
 import type { PeoplePanel } from './readers.ts';
 import { styledRoot } from './styles.ts';
+import { beatingAt } from './wound.ts';
 
 export interface CharacterBars { refresh(): void; panel(starting: boolean): PeoplePanel | null; chatChanged(): void; dispose(): void }
 
@@ -93,7 +94,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
     const turns = bar?.quests ? quests.turns() : null, asking = state === null ? null : rivals.waiting(), named = state === null ? null : fame.turns(), hurt = bar?.body ? body.turns() : null;
     return source = { state, last: end, user, size: chat.length, at, version: same ? source.version : marks.next(),
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, met: history ? worldState.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, beating: beatingAt(hurt, body.view), met: history ? worldState.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing. Everything from a reply is escaped by upstream's renderer.
   function contents(message: StMessage, index: number, bondsAll = memory.get().bondsAll === true): string {
@@ -193,8 +194,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
         if (!bar) continue;
       }
       if (bar.news !== news) { if (announce(bar, news)) opened = bar; moved = true; }
-      // The last message of the chat, yours too: only there a notice of Body State goes on moving.
-      bar.notices?.classList.toggle('is-last', id === (coming ? writing : last));
+      bar.notices?.classList.toggle('is-beating', index + 1 === said.beating);
       if (!shows) { if (bar.key) { bar.box.remove(); bar.key = ''; bar.swipe = -1; moved = true; } continue; }
       if (known) continue;
       // Also when you swiped to another version of the reply.

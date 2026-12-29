@@ -4,7 +4,7 @@ Everything that differs between this port and the original
 [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.20 (commit `cccee15`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
-seemed nicer.
+seemed nicer, with one exception: how long the heart of a Body State notice goes on beating, which the owner of the port chose.
 
 **In short**
 
@@ -40,6 +40,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
+| The newest Body State notice goes on moving after your next message and later replies, for as long as your body is in as bad a way as it says, or worse. Looked after, or with a newer notice, it stands still. | The owner of the port chose it. In the original a notice moves under the last message of the chat only, so it stops as you answer. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
 | Who admires you, for some lines of a Fame notice, is read from the Settings page and then from the persona's description, not from the pronouns in Lumiverse's persona editor. | The order is the original's. Lumiverse does not show those pronouns to extensions. |
 | When an answer to a rival is refused because the same workspace was changed somewhere else first, a notice says so and the question is back. | The original knows at once; here the answer goes to the server. |
@@ -159,7 +160,7 @@ is in `scripts/patches.ts`.
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
-| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
+| One in `host-character-state.css` | What moves in a Body State notice. The original finds its message by names that SillyTavern's page has; the port marks the notice itself, and longer (section 1). The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets
 
