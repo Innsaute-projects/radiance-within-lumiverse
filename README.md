@@ -126,6 +126,7 @@ scripts/check.sh --e2e                # and the whole extension in a real Lumive
 scripts/check.sh --browsers           # the browser tests in Firefox and WebKit too
 scripts/check-scope.sh --label <name> # where behaviour differs from the git tag `baseline`
 scripts/check-seams.sh                # tests/seams, where tasks of a plan meet
+scripts/try.sh                        # a chat to see every notice and bar in, by commands (lab/try/README.md)
 scripts/wait-ready.sh <url | port>    # until a server answers
 scripts/bun.sh run build              # writes dist/, which is committed
 ```

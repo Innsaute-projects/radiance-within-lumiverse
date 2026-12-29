@@ -23,4 +23,6 @@ Fake model (port 7861): `POST /script {replies:[string | {text, reasoning, delay
 
 `tests/e2e/full.ts` needs the preset selected: `tests/inchat/real.ts <shots> 'the preset, from the drawer'` does that through the page.
 
+`scripts/try.sh` starts a lab to look at the trackers by hand, with a model that repeats what you write: `lab/try/README.md`.
+
 `lab/lore-fuzz.ts [rounds] [seed]` compares `src/backend/world-info.ts` with Lumiverse's own lorebook scan on made-up lorebooks; it needs the Lumiverse source, not a running lab. `lab/page.ts` opens the extension's client on the event socket without a browser. `lab/review/` holds the scripts of an independent review: `slow.ts <bytes per second> <messages> [seconds]` for a long chat on a slow line, `big.ts` for the largest workspace upstream allows, `disk.ts` for a full disk.

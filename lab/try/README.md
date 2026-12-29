@@ -1,0 +1,55 @@
+# Trying the trackers by hand
+
+A Lumiverse of its own on this computer, with this checkout's extension, its preset, and a model named "Echo" that repeats what you
+write. Nothing here costs tokens or touches your own Lumiverse.
+
+```sh
+scripts/setup.sh        # once
+scripts/try.sh          # start; prints the address of the chat
+scripts/try.sh new      # the same, with a fresh chat
+scripts/try.sh down     # stop; the chats stay
+scripts/try.sh reset    # stop and delete the chats
+```
+
+Sign in with `labowner` / `radiance`. The password is no secret, so do not open this lab to a network you do not trust.
+After a change in `src/`, run `scripts/bun.sh run build` and `scripts/try.sh` again. Ports: 7880 and 7881 (`LAB_PORT`, `LAB_FAKE_PORT`).
+
+## Commands
+
+Write them anywhere in a message, also several at once: `I fall. !wound2 !thoughts`.
+
+| Write | You see | In a story it comes when |
+|---|---|---|
+| `!wound1` | Body State notice, calm heart | a wound is worth knowing of: a deep cut, a dislocated shoulder |
+| `!wound2` | Body State notice, racing heart | a bone breaks, poison, an infection, heavy blood loss. Again every 5 replies until treated |
+| `!wound3` | Body State notice, stumbling heart | a wound can kill you. Again every 2 replies until treated |
+| `!heal` | no notice: every wound is healed | |
+| `!rival` | somebody asks to be your rival, with Accept and Deny | somebody sets out to be your rival. Stays until you answer |
+| `!infamy` | the red notice | you reach a bad title, or bad deeds and rumors get around |
+| `!fame` | the green notice | the same for good ones |
+| `!bounty` | the red notice, which only hints at it | somebody puts a price on your head |
+| `!quest` `!questdone` `!questfail` | the parchment | a quest is accepted, completed or failed. One only offered shows nothing |
+| `!up` `!down` | the Standing notice | somebody's Standing reaches another title. Points alone show nothing |
+| `!thoughts` | the Character State bar, with thoughts and Bonds | with every reply. Thoughts are off in a new chat of your own: Blocks page, Character thoughts |
+| `!world` `!items` `!ability` | no notice: the World State window and the workspace change | the story tells of it |
+| `!all` | every kind of notice in one reply, and the bar | |
+| `!start` | sets the scene; `try.sh` has done it | |
+| `!help` | this list, in the chat | |
+
+- Names, places and wounds change from one use to the next. Each wound command heals the other wounds first, so that the notice is about the new one.
+- `!wound3` comes back every 2 replies, as in a story, until `!heal`.
+- A heart beats under the newest message only, and a notice comes in with movement only under a fresh reply.
+
+## Your own blocks
+
+Anything without a command comes back as you wrote it, hidden blocks too:
+
+```
+I fall. <!--
+<Body_Update>
+Head: critical | bleeding | a cracked skull
+</Body_Update>
+-->
+```
+
+The lines each tracker reads are in `echo.ts`, one for every command, and more of them in `tests/inchat/story.ts`.

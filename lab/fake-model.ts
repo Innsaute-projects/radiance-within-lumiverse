@@ -1,7 +1,9 @@
 // A scripted OpenAI-compatible model for the lab.
 //   POST /script    {replies: (string | Reply)[], replace?: boolean}  queue replies; DELETE /script clears
+//   The model "echo" takes no script: it repeats the user (lab/try/echo.ts).
 //   GET  /requests  every completion request so far; DELETE /requests clears
 import { FAKE_PORT, HOST } from './config';
+import { echo } from './try/echo';
 
 export interface Reply {
   text?: string;
@@ -56,7 +58,7 @@ export function startFakeModel(port = FAKE_PORT) {
     async fetch(req) {
       const path = new URL(req.url).pathname;
       if (path === '/health') return Response.json({ ok: true, queued: queue.length, requests: requests.length });
-      if (path === '/v1/models') return Response.json({ object: 'list', data: [{ id: 'fake-story', object: 'model' }] });
+      if (path === '/v1/models') return Response.json({ object: 'list', data: ['fake-story', 'echo'].map(id => ({ id, object: 'model' })) });
       if (path === '/script') {
         if (req.method === 'DELETE') queue = [];
         if (req.method === 'POST') {
@@ -75,7 +77,7 @@ export function startFakeModel(port = FAKE_PORT) {
       const body = await req.json() as RecordedRequest['body'];
       const record: RecordedRequest = { n: ++count, at: new Date().toISOString(), stream: body.stream === true, body, aborted: false };
       requests.push(record);
-      const reply = queue.shift() ?? {};
+      const reply: Reply = body.model === 'echo' ? { text: echo(body.messages) } : queue.shift() ?? {};
       if (reply.status) return Response.json({ error: { message: 'Scripted error' } }, { status: reply.status });
 
       const full = reply.text ?? DEFAULT_REPLY;

@@ -58,11 +58,11 @@ export function writeJson(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 }
 
-/** The throwaway owner account of this lab, made up on first use. */
+/** The throwaway owner account of this lab, made up on first use. LAB_PASSWORD: one to remember, for a lab that a person signs in to. */
 export function account(): { username: string; password: string } {
   const path = join(INSTANCE, 'account.json');
   let value = readJson<{ username: string; password: string }>(path);
-  if (!value) writeJson(path, value = { username: 'labowner', password: `lab-${randomBytes(12).toString('hex')}` });
+  if (!value) writeJson(path, value = { username: 'labowner', password: process.env.LAB_PASSWORD || `lab-${randomBytes(12).toString('hex')}` });
   return value;
 }
 
