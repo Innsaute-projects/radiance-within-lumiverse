@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.6.23 (2026-12-29)
+
+Body State notices come only when something new happened to you, and Planted Seeds follows the arc entries of your lorebook.
+
+- **Body State notices: no more reminders.** A notice comes when a wound is new, gets graver, or something new goes wrong with it: it bleeds, breaks, burns, gets infected or poisoned. Nobody treating it is no reason for another one.
+  - A wound added to a graver one is shown as what it is, not as the graver one again.
+  - Blood is told of below 85%, 70% and 60%, once each until it is back up.
+- **Around 20 wordings no longer warn wrongly.** Among them: "severe headache", "lost consciousness" and "missing a finger" were read as the whole head or hand; "sutured", "in a splint" or "bleeding controlled" were not read as care, and "recovered" not as healed; "risk of infection" and "no internal bleeding" counted as the real thing; somebody else's wound counted as yours; a death undone left its wounds open; "4.2 L" of blood was read as 4.2 mL.
+- **Planted Seeds plants canon events from your lorebook.** When the story is in an arc that has an entry with its events and their days, the story AI is given the next few of them, in order, and plants the first as a seed. Until now it had only its own memory of the canon, because SillyTavern may leave a long arc entry out of a reply.
+  - The arc comes from the status line of the story ("Arc: Arc 2: …"), or from the entry's keys. Events that are over by the story's date, already planted or ended are left out. Once an arc is over, the one that opens next follows.
+  - This costs about 400 tokens, only in replies where fewer than two canon events are on their way. When an event is a day away or less, its seed also carries what the entry says of it, up to about 175 tokens.
+  - It works with entries that list their events with a time, such as "3. **The Market (Day 5, 10:00):** …" or "Day 5: …".
+- **Seeds in play can be opened and edited.** They stay sealed until you press "Open and edit them" on the World State page. Then you can change one, mark it as happened, remove it, or plant one of any kind.
+- **Ended seeds leave the request.** They are named for 12 more messages, so they are not planted again, and then not at all.
+
+Checked with 1,293 automated tests, 15 of them new. The Body State rules were also run on 14,000 random stories, and three older chats show the same notices as before. In a running SillyTavern the arc events were read from a large lorebook, with a real chat, up to the text the story AI would receive. No fresh reply was written with it yet, so how well a model follows the list is not tested.
+
+## 0.6.22 (2026-12-29)
+
+Your own presets and writing styles can be chosen on the Preset page, and a lost eye no longer warns of death.
+
+- **Your own presets are in the list.** A preset imported in Dev mode was put in use, but the Preset page listed only the built-in ones. Now the built-in ones come first, then a line, then your own. Dev mode's list has the same line.
+- **Writing styles have a list of their own**, laid out the same way. A preset brings its own style, and you can use another one with it after. Choosing another preset brings that one's own style again.
+  - A preset imported without a style file keeps the style in use at that moment, so it adds none to the list.
+  - The token sizes, the Reader and "In use" show the preset with the style that is really sent.
+- **Body State notices:** a lost eye or limb was brought up every five replies until it was treated, with lines such as "You feel like you could die at any moment", even when it did not bleed. Now it is told once, as a light notice. The same goes for any wound of an eye.
+  - When it bleeds, gets infected or is poisoned, it warns as before.
+  - A wound whose note says it has healed or scarred over is not brought up any more.
+
+Checked with 1,278 automated tests, five of them new, and on computer and phone widths. In a running SillyTavern the lists, switching to another writing style and back were tried with an imported preset, and the assembled story request held the chosen style and none of the other. The notices were checked by the automated tests and by replaying three older chats, not with fresh replies.
+
+## 0.6.21 (2026-12-28)
+
+Blood, Stamina and Mana now follow what happens to you.
+
+- **The story AI gets a scale.** Until now it was asked for the new amounts and never told what a wound costs, so a knife in the belly took 140 mL. Now, out of 5000 mL:
+
+  | Wound | At once | Each story minute left open |
+  |---|---|---|
+  | Light | 20 mL | 0 mL |
+  | Injured | 100 mL | 10 mL |
+  | Severe | 400 mL | 40 mL |
+  | Critical | 800 mL | 100 mL |
+
+  With another maximum, the same shares of it are counted. Stamina has a scale for a short and a hard effort, and Stamina and Mana are written whenever effort, a spell or rest changes them. When a death is undone, the resources go back too. It costs about 120 tokens a reply, less without some of the three trackers.
+- **Forgotten blood is taken off anyway.** When a reply says nothing about the blood while a wound bleeds, the extension takes it off by the same scale. The note under the trackers then says "Estimated". What a reply does say about the blood always stands.
+  - A wound that is bandaged, treated or healing costs nothing. A wound no reply speaks of for five replies counts as closed.
+  - One reply counts ten minutes at most, and the estimate alone never goes below 30% of your blood.
+  - It counts in replies you already have too, so the blood in a running story can be lower than before.
+- **Body State notices:** blood that runs low brings a notice of its own only when it is as grave as the wounds you were already told of.
+
+Checked with 1,273 automated tests, eight of them new, and with six fresh replies in a running SillyTavern with one AI model: waiting while a wound bleeds, a new wound, a healer, a night's rest, a death undone and a spell. The model wrote the blood itself every time a wound was open, so the extension's own estimate is checked by the automated tests and by replaying the wounds of an older chat.
+
 ## 0.6.20 (2026-12-28)
 
 A new look for the Body State notices, made by [Innsaute-glitch](https://github.com/Innsaute-glitch) ([pull request 7](https://github.com/stalinjozef346-cmyk/RadianceWithin/pull/7)), thank you.

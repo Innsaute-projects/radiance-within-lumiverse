@@ -21,6 +21,7 @@
 
 .dm-versions{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .dm-versions li+li{margin-top:0}
+.dm-divider{display:flex;align-items:center;gap:14px;margin:18px 0;font-size:.8125rem;font-weight:650;color:var(--muted)}.dm-divider::before,.dm-divider::after{content:"";flex:1;height:1px;background:var(--border)}
 .dm-version{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 16px;border:1px solid var(--border);border-radius:9px;background:#132a40}
 .dm-version.active{border-color:#f4d29150;box-shadow:inset 3px 0 0 var(--accent);background:linear-gradient(135deg,#f4d2910d,transparent 60%),#132a40}
 .dm-version-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -68,5 +69,7 @@
   .dm-version{flex-direction:column;align-items:stretch}.dm-version-actions{max-width:none;justify-content:flex-start}
   .dm-frame{flex-direction:column}.dm-frame-actions{flex-direction:row;flex-wrap:wrap}
 }
+.dm-version-actions:empty{display:none}
+@media(max-width:600px){.dm-version{flex-direction:column;align-items:stretch;gap:12px}.dm-version-actions{max-width:none;justify-content:flex-start}}
 /* Preset page: the fixed release as a quiet fallback beside Dev mode. */
 .s-release-fallback{margin-top:16px;font-size:.8125rem;line-height:1.7;color:var(--subtle)}.s-release-fallback a{display:inline-flex;align-items:center;gap:5px;margin-left:4px}.s-release-fallback .icon{width:14px;height:14px}

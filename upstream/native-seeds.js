@@ -10,6 +10,9 @@ import { storyTime } from './native-story-time.js';
 import { hiddenMark, isStoryReply } from './ui/reply-blocks.js';
 import { attachStorySlot } from './native-story-slot.js';
 import { sinceLast } from './ui/last-reply.js';
+import { ARC_LIMITS, comingEvents, dayCount, toldOf } from './ui/arc-events.js';
+import { pointOf } from './ui/story-due.js';
+import { createArcReader } from './native-arc-lore.js';
 
 const SLOT = 'radiance-within:seeds';
 
@@ -43,17 +46,25 @@ export const seedsPauseKeys = values => Array.isArray(values?.['seeds.pauseKeys'
 export const seedsFloor = values => Number.isSafeInteger(values?.['seeds.floor']) && values['seeds.floor'] > 0 ? values['seeds.floor'] : 1;
 export const seedsNext = values => Number.isSafeInteger(values?.['seeds.next']) && values['seeds.next'] > 0 ? values['seeds.next'] : 1;
 
-export function attachSeeds({ getContext, currentScope, storage, isReleaseSelected }) {
-  const read = createSeedsReader();
+export function attachSeeds({ getContext, currentScope, storage, isReleaseSelected, importWorldInfo }) {
+  const read = createSeedsReader(), arcs = createArcReader(getContext, importWorldInfo);
   function values(scope) {
     if (!scope || currentScope() !== scope) return null;
     try { const v = JSON.parse(storage.getItem(scope))?.values; return v && typeof v === 'object' ? v : null; } catch { return null; }
   }
   const enabled = scope => seedsOn(values(scope));
   const userName = () => { const name = getContext().name1; return typeof name === 'string' ? name.trim().slice(0, 80) : ''; };
+  // What the lorebook's arc entry says comes next, and what it tells of the canon seeds in play.
+  function canonOf(tables, texts, day, time, seeds) {
+    if (!tables.length) return null;
+    const said = pointOf(time), now = { ...said, count: said.count ?? day }, found = comingEvents(tables, texts, { now, seeds });
+    return found && { ...found, tell: seed => toldOf(found.events, seed, now) };
+  }
   // The seeds as this reply should see them. A swipe or regeneration replaces
   // the last reply, so that reply's own update does not count yet.
-  function promptFor(scope, type) {
+  async function promptFor(scope, type) {
+    if (!enabled(scope)) return null;
+    const tables = await arcs.read();
     let v = values(scope);
     if (!seedsOn(v)) return null;
     const chat = getContext().chat;
@@ -64,7 +75,8 @@ export function attachSeeds({ getContext, currentScope, storage, isReleaseSelect
     const time = storyTime(v, chat, skip, user);
     const view = projectSeeds(v['seeds.items'] ?? [], told, { absorbed: v['seeds.absorbed'], tail: absorbedTail(v), next: seedsNext(v), floor: seedsFloor(v), planting: seedsPlanting(v), pauseKeys: seedsPauseKeys(v), timeAt: time.timeAt, swiping: skip });
     const latest = Array.isArray(chat) ? (skip >= 0 ? skip : chat.length) : null;
-    return seedsPrompt(view, { user, now: time.now, latest, planting: seedsPlanting(v) });
+    const texts = (Array.isArray(chat) ? chat : []).map((message, index) => index === skip || typeof message?.mes !== 'string' ? '' : message.mes.slice(0, 100000)).slice(-ARC_LIMITS.messages).reverse(), day = dayCount(texts);
+    return seedsPrompt(view, { user, now: time.now, latest, planting: seedsPlanting(v), day, canon: canonOf(tables, texts, day, time.now, view.items) });
   }
   const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT, isOn: enabled, write: promptFor });
   return {
@@ -79,6 +91,6 @@ export function attachSeeds({ getContext, currentScope, storage, isReleaseSelect
       return { replies, latest: Array.isArray(chat) ? chat.length : 0, user: userName(), times };
     },
     refresh: slot.refresh,
-    dispose: slot.dispose,
+    dispose() { arcs.dispose(); slot.dispose(); },
   };
 }

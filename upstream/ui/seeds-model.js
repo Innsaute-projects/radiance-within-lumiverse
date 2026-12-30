@@ -15,6 +15,7 @@
 import { BLOCK_PLACEMENT, locateHiddenBlocks, plainWidth, replyKey, takenIn } from './reply-blocks.js';
 import { dayName, dueStands, pointOf, seedDue, spanText } from './story-due.js';
 import { formatClock } from './world-clock.js';
+import { eventLine, eventText } from './arc-events.js';
 import { isPlace } from './message-place.js';
 
 export const SEEDS_KEY = /^s[0-9a-f]{16}$/;
@@ -419,19 +420,29 @@ function timing(seed, now, latest) {
   }
   return notes;
 }
-function seedBlock(seed, who, today, latest, full) {
+// The lorebook writes the player as {{user}}.
+const named = (text, who) => text.replace(/\{\{user\}\}/gi, who).replace(/\s*\{\{[^{}]*\}\}/g, '');
+function seedBlock(seed, who, today, latest, full, canon = null) {
   const notes = timing(seed, today, latest);
   const head = `- ${seed.id} · ${SEED_KIND_NAMES[seed.kind]} · When: ${seed.when || 'not given'}${notes.length ? ` (${notes.join('; ')})` : ''}`;
   const knows = seed.kind === 'promise' && seed.known ? `${who} knows of it.`
     : seed.known ? `${who} knows it is coming${seed.knownHow ? ` (${seed.knownHow})` : ''}.` : `${who} does not know it is coming.`;
   if (!full) return `${head}\n  ${clip(seed.what, 150)} ${knows}`;
-  const lines = [head, `  What: ${seed.what}`];
+  const lines = [head, `  What: ${seed.what}`], told = seed.kind === 'canon' ? canon?.tell?.(seed) : null;
+  if (told) lines.push(`  The lorebook on it${told.when ? ` (${told.when})` : ''}: ${named(told.text, who)}`);
   lines.push(`  What can change it: ${seed.changes || 'nothing in the story so far'}`);
   lines.push(`  ${knows}`);
   return lines.join('\n');
 }
 const plantHow = who => `Kinds: threat, promise, canon, event. When: a time the story can count, such as "within 3 days", "tomorrow evening" or a date. Known: yes when ${who} saw or heard it set in motion, such as a threat to ${who}'s face or ${who}'s own promise.`;
 const CANON_RULE = "If this story follows a known canon, or its lore names an event still to come, plant the next one that draws near as kind canon, at the time it comes there. At most two of those in play.";
+// The canon's own order, from the arc entry of the chat's lorebooks (arc-events.js).
+const canonLines = (canon, who, nextId) => [
+  canon.counted ? `The next events of the canon, from the lorebook entry "${clip(canon.title, 90)}", in the order they come:` : `The events of the canon from here on, from the lorebook entry "${clip(canon.title, 90)}", in their order. The story itself shows how far it has come:`,
+  ...canon.next.map(event => named(canon.counted ? `${eventLine(event)}: ${eventText(event)}` : eventLine(event), who)),
+  `In this reply, plant the first of these ${canon.counted ? '' : 'that is still to come '}as kind canon, with the id ${nextId}: its name as written here, then what happens; ${canon.counted ? 'its day and time as When' : 'as When the time it comes, counted from the story time now'}. Never a later one before an earlier one. Pass over one the story has already made impossible. At most two canon seeds in play.`];
+// How long an ended seed is still named, so that it is not planted again.
+const NAMED_AFTER = 12;
 // Left to itself a story plants the promises made in the scene and nothing else, so it is asked to look past the scene.
 const LOOK_AHEAD = who => `Look past this scene: at whoever has a reason to act against ${who} or for their own ends, at what was started earlier and never came back, and at the canon or lore of this world. Choose what would really come next in the coming days, large or small, and plant it now, with its time.`;
 const LOOK_EVERY = 12;
@@ -440,34 +451,37 @@ const needsLook = (items, latest) => !items.some(item => item.status === 'open' 
   !items.some(item => item.kind !== 'promise' && Number.isSafeInteger(item.plantedAt) && Number.isSafeInteger(latest) && latest - item.plantedAt < LOOK_EVERY);
 // The text a story reply receives. Hidden from the player; it stays near
 // SEED_LIMITS.prompt: full entries first, then one line each, then a count.
-export function seedsPrompt(view, { user = '', now = '', latest = null, planting = true } = {}) {
+export function seedsPrompt(view, { user = '', now = '', latest = null, planting = true, canon = null, day = null } = {}) {
   const who = user || '{{user}}';
   const items = view?.items || [];
   const open = items.filter(item => item.status === 'open');
-  const ended = items.filter(item => item.status !== 'open').slice(-4);
+  const ended = items.filter(item => item.status !== 'open' && !(Number.isSafeInteger(latest) && Number.isSafeInteger(item.endedAt) && latest - item.endedAt > NAMED_AFTER)).slice(-4);
+  // The lorebook's next events are named only while a canon seed is due to be planted.
+  const canonDue = planting && canon?.next?.length > 0 && open.filter(item => item.kind === 'canon' && item.source !== 'you').length < 2;
   const comment = lines => ['<!--<Seeds_Update>', ...lines, '</Seeds_Update>-->'];
   // The id a new seed takes, so it keeps it even if an earlier reply is deleted.
   const nextId = formatSeedId(Math.min(MAX_NUMBER, nextSeedNumber(items, view?.next)));
   if (!open.length && !ended.length) {
     if (!planting) return '';
     return ['<Planted_Seeds>',
-      `No seeds are planted yet. A seed is an event already set in motion that will happen later, off screen until it arrives: a threat (someone plans to strike at ${who}), a promise someone is waiting on, a canon event of this story's world, or another coming event.`,
-      `${LOOK_AHEAD(who)} Plant it ${BLOCK_PLACEMENT}, with the id ${nextId}, and never mention the seed itself in the story:`,
+      `No seeds are ${items.length ? 'in play now' : 'planted yet'}. A seed is an event already set in motion that will happen later, off screen until it arrives: a threat (someone plans to strike at ${who}), a promise someone is waiting on, a canon event of this story's world, or another coming event.`,
+      ...(canonDue ? [...canonLines(canon, who, nextId), `Plant it ${BLOCK_PLACEMENT}, and never mention the seed itself in the story:`] : [`${LOOK_AHEAD(who)} Plant it ${BLOCK_PLACEMENT}, with the id ${nextId}, and never mention the seed itself in the story:`]),
       ...comment([plantLine(nextId)]),
-      `${plantHow(who)} ${CANON_RULE} One seed at most. When nothing has a real cause yet, leave the block out.`,
+      `${plantHow(who)} ${canonDue ? '' : `${CANON_RULE} `}One seed at most. When nothing has a real cause yet, leave the block out.`,
       '</Planted_Seeds>'].join('\n');
   }
-  const today = now ? pointOf(now) : null;
+  // day: the count of days a status line keeps, for a story time that gives only a date.
+  const said = now ? pointOf(now) : null, today = said && said.count === null && day !== null ? { ...said, count: day } : said;
   const out = ['<Planted_Seeds>',
     `Events already set in motion, kept off screen. This list is hidden from ${who} and from the player: never mention it.`];
   // The World State keeps the time. Without it the due times still count, from the story itself.
-  out.push(now ? `Story time now: ${clip(now, SEED_LIMITS.time)}.` : 'The story time now is not given: judge from the story itself how much time has passed.');
+  out.push(now ? `Story time now: ${clip(now, SEED_LIMITS.time)}${today === said ? '' : ` (Day ${day})`}.` : 'The story time now is not given: judge from the story itself how much time has passed.');
   out.push('');
   if (open.length) {
     out.push('In play:');
     // The ones due soonest come first and in full; the rest in one line each while there is room.
     const near = seed => dueStands(seedDue(seed), today).left ?? Infinity;
-    const rows = open.map(seed => ({ near: near(seed), full: seedBlock(seed, who, today, latest, true), short: seedBlock(seed, who, today, latest, false) })).sort((a, b) => a.near === b.near ? 0 : a.near - b.near);
+    const rows = open.map(seed => ({ near: near(seed), full: seedBlock(seed, who, today, latest, true, canon), short: seedBlock(seed, who, today, latest, false) })).sort((a, b) => a.near === b.near ? 0 : a.near - b.near);
     let room = SEED_LIMITS.prompt - out.join('\n').length, left = 0, shortened = 0;
     // Always room for the first four in full.
     while (rows.length > 4 && rows.reduce((sum, row, at) => sum + (at < 4 ? row.full : row.short).length + 1, 0) > room) { rows.pop(); left++; }
@@ -497,9 +511,9 @@ export function seedsPrompt(view, { user = '', now = '', latest = null, planting
   );
   if (planting && full) out.push('- As many seeds as this list holds are in play: plant no new one until one of them ends.');
   else if (planting) out.push(
-    `- Plant only for a real story reason: a threat made, a plan begun, a promise given, a canon event drawing near. At most one new seed per reply, with the id ${nextId}${look ? '' : '; most replies plant nothing'}. ${plantHow(who)}`,
-    `- ${CANON_RULE}`,
-    ...(look ? [`- For this reply: nothing ${who} has not heard of is in play, so one is missing. ${LOOK_AHEAD(who)}`] : []),
+    `- Plant only for a real story reason: a threat made, a plan begun, a promise given, a canon event drawing near. At most one new seed per reply, with the id ${nextId}${look || canonDue ? '' : '; most replies plant nothing'}. ${plantHow(who)}`,
+    ...(canonDue ? canonLines(canon, who, nextId).map((line, at) => `${at ? '  ' : '- '}${line}`) : [`- ${CANON_RULE}`]),
+    ...(look && !canonDue ? [`- For this reply: nothing ${who} has not heard of is in play, so one is missing. ${LOOK_AHEAD(who)}`] : []),
   );
   else out.push('- No new seeds are planted in this chat now; only report on the seeds above.');
   out.push('</Planted_Seeds>');
@@ -515,5 +529,5 @@ const SAMPLE = Object.freeze([
 ]);
 export const seedsDefaults = Object.freeze({
   'seeds.enabled': true, 'seeds.planting': true, 'seeds.items': SAMPLE, 'seeds.next': 4,
-  'seeds.absorbed': Object.freeze([]), 'seeds.tailIndex': -1, 'seeds.tailKeys': Object.freeze([]), 'seeds.pastShown': false, 'seeds.floor': 1, 'seeds.pauseKeys': Object.freeze([]),
+  'seeds.absorbed': Object.freeze([]), 'seeds.tailIndex': -1, 'seeds.tailKeys': Object.freeze([]), 'seeds.pastShown': false, 'seeds.openShown': false, 'seeds.floor': 1, 'seeds.pauseKeys': Object.freeze([]),
 });

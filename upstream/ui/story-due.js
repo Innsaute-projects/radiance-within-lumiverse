@@ -10,7 +10,8 @@ const squash = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------------------------------------------------------------- points --
-export const storyDay = value => { const match = /\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(String(value ?? '')); return match ? Number(match[1]) : null; };
+// "Part Day 3" is the third day of a part of the story, whatever day that is.
+export const storyDay = value => { const match = /(?<!\bpart\s)\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(String(value ?? '')); return match ? Number(match[1]) : null; };
 const ordinalOf = (month, day) => { const at = day ? monthIndex(month) : -1; return at >= 0 && day ? MONTH_DAYS.slice(0, at).reduce((sum, length) => sum + length, day) : null; };
 const point = ({ count = null, day = 0, month = '', year = null, weekday = -1, minutes = null } = {}) => ({ count, day, month, year, weekday, ofYear: ordinalOf(month, day), minutes });
 // The day a story time names (the story's own count, a calendar day, or a day of a
@@ -95,7 +96,7 @@ function plainWhen(value) {
 function findDate(text, planted) {
   const own = planted.month && !MONTHS.includes(planted.month.toLowerCase()) ? `|${escape(planted.month)}` : '';
   const year = found => { const match = /(\d{1,6})\s*(?:AD|BC|BCE|CE|AC|AE|AF|AR|AS)?$/i.exec(found || ''); return match ? Number(match[1]) : null; };
-  const count = /\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(text);
+  const count = /(?<!\bpart\s)\bday\s*#?\s*(\d{1,6})\b(?!\s*(?:st|nd|rd|th)?\s+of\b)/i.exec(text);
   if (count) return { index: count.index, end: count.index + count[0].length, at: point({ count: Number(count[1]) }) };
   let match = new RegExp(`\\b(${MONTH}${own})\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*:)(${YEAR_AFTER})`, 'i').exec(text);
   if (match) return { index: match.index, end: match.index + match[0].length, at: point({ month: match[1], day: Number(match[2]), year: year(match[3]) }) };

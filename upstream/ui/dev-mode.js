@@ -13,7 +13,7 @@ const VIEWS = [
   { id: 'reader', label: 'Reader', symbol: 'book' },
 ];
 let view = 'versions';
-let status = null;          // { activeId, versions:[summary], builtinError, limit }
+let status = null;          // { activeId, versions:[summary], styles, inUse, builtinError, limit }
 let frame = null;           // host frame status, or { preview:true }
 let loadError = '';
 let loading = null;
@@ -41,6 +41,7 @@ function localBackend() {
     check: input => store.check(input),
     add: (input, options) => store.add(input, options),
     setActive: id => store.setActive(id),
+    setStyle: id => store.setStyle(id),
     rename: (id, label) => store.rename(id, label),
     remove: id => store.remove(id),
     exportFiles: id => store.exportFiles(id),
@@ -66,12 +67,32 @@ async function getVersion(api, id) {
   return versionsById.get(id);
 }
 function summaryOf(id) { return status?.versions.find(version => version.id === id) ?? null; }
-function activeSummary() { return summaryOf(status?.activeId) ?? status?.versions[0] ?? null; }
+// The version in use, with the writing style and the size of what is sent.
+function activeSummary() {
+  const active = summaryOf(status?.activeId) ?? status?.versions[0] ?? null;
+  return active && status.inUse ? { ...active, ...status.inUse } : active;
+}
+// The writing style in use when it is another version's.
+function otherStyle() {
+  const id = status?.inUse?.styleId;
+  return id && id !== status.activeId ? id : null;
+}
+// The text of a version. The one in use has the writing style that is sent with it.
+function textOf(id) {
+  const version = versionsById.get(id) ?? null, from = version && id === status?.activeId ? versionsById.get(otherStyle()) : null;
+  return from ? { ...version, style: from.style } : version;
+}
+async function loadText(api, id) {
+  await getVersion(api, id);
+  if (id === status?.activeId) await getVersion(api, otherStyle());
+  return textOf(id);
+}
 
-// The version whose text is sent: a fixed preset selected in SillyTavern sends its own, whatever is in use here.
-function sentId(api) {
+// The text that is sent: a fixed preset selected in SillyTavern sends its own, whatever is in use here.
+async function sentText(api) {
   const { presetMode, presetName } = api.state.host ?? {};
-  return (presetMode === 'release' && RELEASES.find(release => release.name === presetName)?.id) || status.activeId;
+  const fixed = presetMode === 'release' ? RELEASES.find(release => release.name === presetName) : null;
+  return (fixed && await getVersion(api, fixed.id)) ?? await loadText(api, status.activeId);
 }
 
 // Loads the version list (and the sizes of the version that is sent, for the token popover) once, or again on demand.
@@ -87,7 +108,7 @@ export function primeDevMode(api, { force = false } = {}) {
       status = next;
       frame = nextFrame;
       loadError = next?.builtinError || '';
-      const sent = await getVersion(api, sentId(api)) ?? await getVersion(api, status.activeId);
+      const sent = await sentText(api);
       if (sent) setEngineSizes(sizeGroups(sent));
       if (!readerId || !summaryOf(readerId)) readerId = status.activeId;
     } catch (error) {
@@ -106,7 +127,7 @@ async function refresh(api) {
 
 const fmt = number => Number(number || 0).toLocaleString('en-US');
 const tokens = chars => '~' + fmt(Math.ceil((chars || 0) / 4));
-const when = iso => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); };
+export const when = iso => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); };
 const btn = (label, action, extra = '', cls = 'btn btn-sm') => `<button type="button" class="${cls}" data-action="${esc(action)}" ${extra}>${label}</button>`;
 function sizeLine(summary) {
   return summary?.stats ? `${fmt(summary.stats.sections)} sections · ${fmt(summary.stats.chars)} characters · about ${fmt(summary.stats.tokens)} tokens` : 'Size appears once the text has loaded';
@@ -161,6 +182,12 @@ function renderDelivery(state) {
   return text ? `<p class="dm-delivery ${result.state === 'complete' ? 'ok' : 'warn'}">${icon(result.state === 'complete' ? 'check' : 'info')}${text}</p>` : '';
 }
 
+// The bundled ones first, then a line, then your own.
+export function ownBelow(items, row, what) {
+  const list = (part, label) => part.length ? `<ul class="dm-versions" aria-label="${esc(label)}">${part.map(row).join('')}</ul>` : '';
+  const own = items.filter(item => !item.builtin);
+  return list(items.filter(item => item.builtin), `Built-in ${what}`) + (own.length ? '<p class="dm-divider">Your own</p>' : '') + list(own, `Your own ${what}`);
+}
 function renderVersions(state) {
   const active = activeSummary();
   const kind = active?.builtin ? badge('Built-in', 'accent') : badge('Imported', 'neutral');
@@ -169,7 +196,7 @@ function renderVersions(state) {
       <span class="dm-inuse-meta">${kind}<span>${esc(sizeLine(active))}</span></span>
       <dl class="dm-files"><div><dt>Engine</dt><dd>${esc(active?.engineFile || '—')}</dd></div><div><dt>Writing style</dt><dd>${esc(active?.styleFile || 'None')}</dd></div></dl></div>
       <div class="dm-inuse-actions">${btn(`${icon('book')} Read it`, 'dev:read', `data-id="${esc(active?.id ?? '')}"`)}</div></div>${renderFrame(state)}`);
-  const rows = status.versions.map(version => {
+  const row = version => {
     const meta = [version.builtin ? ['Bundled with the extension', version.note].filter(Boolean).join(' · ') : version.importedAt ? 'Imported ' + when(version.importedAt) : 'Imported', sizeLine(version)].filter(Boolean).join(' · ');
     const actions = [
       version.active ? '' : btn(`${icon('check')} Use this version`, 'dev:use', `data-id="${esc(version.id)}"`, 'btn btn-sm btn-primary'),
@@ -180,10 +207,10 @@ function renderVersions(state) {
     ].join('');
     return `<li class="dm-version ${version.active ? 'active' : ''}" ${version.active ? 'aria-current="true"' : ''}><div class="dm-version-copy"><span class="dm-version-name">${esc(version.label)}${version.active ? badge('In use', 'success') : ''}${version.builtin ? badge('Built-in', 'accent') : ''}</span>
       <span class="dm-version-meta">${esc(meta)}</span><span class="dm-version-files">${esc(version.engineFile || '—')}${version.styleFile ? ' · ' + esc(version.styleFile) : ''}</span></div><div class="dm-version-actions">${actions}</div></li>`;
-  }).join('');
+  };
   const imported = status.versions.filter(version => !version.builtin).length;
   const list = card('Versions', `Import a new version whenever your preset changes. Earlier versions stay here so you can switch back. ${fmt(imported)} of ${fmt(status.limit)} imported.`,
-    `<ul class="dm-versions">${rows}</ul>`);
+    ownBelow(status.versions, row, 'versions'));
   return inUse + list;
 }
 
@@ -224,11 +251,11 @@ function versionSelect(selected) {
     `<option value="${esc(version.id)}" ${version.id === selected ? 'selected' : ''}>${esc(version.label)}${version.active ? ' (in use)' : ''}</option>`).join('')}</select>${icon('down')}</span></label>`;
 }
 function renderReader(state) {
-  const version = versionsById.get(readerId);
-  const summary = summaryOf(readerId);
+  const version = textOf(readerId);
+  const summary = readerId === status.activeId ? activeSummary() : summaryOf(readerId);
   const head = `<div class="dm-reader-head">${versionSelect(readerId)}<div class="dm-reader-tools">${btn(`${icon('plus')} Show all`, 'dev:expand-all')}${btn(`${icon('minus')} Hide all`, 'dev:collapse-all', '', 'btn btn-sm btn-subtle')}</div></div>`;
   if (!version) return card('Reader', 'Every section, in the order it is sent.', head + `<div class="dm-loading" role="status">${icon('clock')}Loading the text…</div>`);
-  return card('Reader', `Every section of ${esc(summary?.label ?? 'this version')} with its headings, in the order ${esc(frameName)} sends it. ${state.host?.presetMode === 'megumin' ? 'Your own preset has its own order. ' : ''}${esc(sizeLine(summary))}.`,
+  return card('Reader', `Every section of ${esc(summary?.label ?? 'this version')} with its headings, in the order ${esc(frameName)} sends it. ${state.host?.presetMode === 'megumin' ? 'Your own preset has its own order. ' : ''}${summary?.picked ? `Writing style: ${esc(summary.styleFile)}. ` : ''}${esc(sizeLine(summary))}.`,
     head + `<ol class="dev-document dm-document">${documentRows(version)}</ol>`);
 }
 // ---- Import ----
@@ -253,7 +280,7 @@ async function checkDraft(api) {
   draft.result = await backend(api).check(input);
   draft.diff = null;
   if (draft.result?.ok && draft.result.version) {
-    const active = await getVersion(api, status.activeId);
+    const active = await loadText(api, status.activeId);
     // Which sections differ from the version in use.
     if (active) { const now = versionSections(active); draft.diff = versionSections(draft.result.version).filter((section, index) => lf(section.text) !== lf(now[index].text)); }
   }
@@ -294,7 +321,7 @@ async function openRead(api, id, line = null, key = null) {
   view = 'reader';
   if (key) expanded.add(key);
   api.render();
-  await getVersion(api, id);
+  await loadText(api, id);
   if (key && line) jump = { key, line };
   api.render();
   scrollToJump();
@@ -319,7 +346,7 @@ export async function handleDevAction(name, el, api) {
       if (!VIEWS.some(item => item.id === el.dataset.view)) return true;
       view = el.dataset.view;
       api.render();
-      if (view === 'reader') { await getVersion(api, readerId); api.render(); }
+      if (view === 'reader') { await loadText(api, readerId); api.render(); }
     } else if (action === 'read') {
       await openRead(api, id || status.activeId);
     } else if (action === 'toggle-section') {
@@ -337,9 +364,14 @@ export async function handleDevAction(name, el, api) {
       api.render();
       scrollToJump();
     } else if (action === 'use') {
+      const back = status.inUse?.picked;
       if (!(await dev.setActive(id))) throw new Error('That version is no longer available.');
       await refresh(api);
-      api.toast(`${summaryOf(id)?.label ?? 'The version'} is now in use. The next story request gets it.`);
+      api.toast(`${summaryOf(id)?.label ?? 'The version'} is now in use${back ? ', with its own writing style' : ''}. The next story request gets it.`);
+    } else if (action === 'use-style') {
+      if (!(await dev.setStyle(id))) throw new Error('That writing style is no longer available.');
+      await refresh(api);
+      api.toast(`${status.styles?.find(style => style.id === id)?.label ?? 'It'} is now your writing style. The next story request gets it.`);
     } else if (action === 'export') {
       const files = await dev.exportFiles(id);
       if (!files) throw new Error('That version is no longer available.');
@@ -365,7 +397,7 @@ export async function handleDevAction(name, el, api) {
     } else if (action === 'remove') {
       const summary = summaryOf(id);
       if (!summary || summary.builtin) return true;
-      api.modal({ title: 'Delete this version?', body: `<p><strong>${esc(summary.label)}</strong> will be removed from Dev mode. ${summary.active ? 'It is in use, so the built-in version takes its place.' : 'The version in use stays as it is.'} Export it first if you may want it again.</p>`,
+      api.modal({ title: 'Delete this version?', body: `<p><strong>${esc(summary.label)}</strong> will be removed from Dev mode. ${summary.active ? 'It is in use, so the built-in version takes its place.' : status.inUse?.picked && status.inUse.styleId === id ? 'Its writing style is in use, so the version in use goes back to its own.' : 'The version in use stays as it is.'} Export it first if you may want it again.</p>`,
         footer: `<button class="btn" data-action="close-modal">Cancel</button>${btn('Delete version', 'dev:remove-confirm', `data-id="${esc(id)}"`, 'btn btn-danger')}` });
     } else if (action === 'remove-confirm') {
       if (!(await dev.remove(id))) throw new Error('That version is no longer available.');
@@ -436,12 +468,12 @@ export async function handleDevChange(event, api) {
   readerId = el.value;
   expanded = new Set();
   api.render();
-  await getVersion(api, readerId);
+  await loadText(api, readerId);
   api.render();
   return true;
 }
 
 // The version in use, once Dev mode has loaded (for the Preset page).
 export function activeVersionSummary() { return activeSummary(); }
-// The versions bundled with the extension, for the choice on the Preset page.
-export function builtinSummaries() { return (status?.versions ?? []).filter(version => version.builtin); }
+// The two choices on the Preset page: every version, and the writing styles they brought.
+export function presetChoices() { return { presets: status?.versions ?? [], styles: status?.styles ?? [] }; }

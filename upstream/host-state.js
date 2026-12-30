@@ -202,6 +202,7 @@ export function openWorkspace({key, storage, rawStorage = storage, isCurrent, ha
     devCheck(input) { return copy(needDev().store.check(versionInput(input))); },
     devAdd(input, options) { return copy(needDev().store.add(versionInput(input), { activate: options?.activate === true })); },
     devSetActive(id) { return needDev().store.setActive(String(id)) === true; },
+    devSetStyle(id) { return needDev().store.setStyle(String(id)) === true; },
     devRename(id, label) { return needDev().store.rename(String(id), text(label, 200)) === true; },
     devRemove(id) { return needDev().store.remove(String(id)) === true; },
     devExport(id) { return copy(needDev().store.exportFiles(String(id))); },

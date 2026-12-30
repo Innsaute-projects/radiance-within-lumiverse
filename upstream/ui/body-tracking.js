@@ -7,6 +7,7 @@
 import { BODY_REGIONS, BODY_ORGANS, BODY_CONDITIONS, INJURY_LEVELS, UNASSESSED, chatTrackers, normalizeBodyValue, unassessedBodyRecords } from './body-state-model.js';
 import { locateHiddenBlocks, replyKey, takenIn, BLOCK_PLACEMENT } from './reply-blocks.js';
 import { plainRow, saysNoNews } from './loose-lines.js';
+import { BLOOD_FLOOR, bloodLost, bloodTracker, lossScale, partsNow } from './blood-loss.js';
 
 export const BODY_ABSORBED_MAX = 20000;
 const LIMITS = Object.freeze({ ops: 48, note: 200, resource: 160 });
@@ -42,10 +43,15 @@ const LEVEL_WORDS = [
   ['lost', 'lost'], ['missing', 'lost'], ['severed', 'lost'], ['destroyed', 'lost'], ['unresponsive', 'lost'],
   ['injured', 'injured'], ['hurt', 'injured'], ['moderate', 'injured'], ['wounded', 'injured'],
 ];
-const CONDITION_WORDS = { bleeding: 'bleeding', bleeds: 'bleeding', fracture: 'fracture', fractured: 'fracture', broken: 'fracture', infection: 'infection', infected: 'infection', poisoned: 'poisoned', poison: 'poisoned', poisoning: 'poisoned', envenomed: 'poisoned', envenomated: 'poisoned', venom: 'poisoned',
-  bandaged: 'bandaged', bandage: 'bandaged', splinted: 'bandaged', healing: 'healing', recovering: 'healing', burn: 'burn', burned: 'burn', burnt: 'burn', treated: 'treated', stitched: 'treated' };
+const CONDITION_WORDS = { bleeding: 'bleeding', bleeds: 'bleeding', bleed: 'bleeding', hemorrhage: 'bleeding', haemorrhage: 'bleeding', hemorrhaging: 'bleeding', haemorrhaging: 'bleeding', fracture: 'fracture', fractured: 'fracture', broken: 'fracture', infection: 'infection', infected: 'infection', poisoned: 'poisoned', poison: 'poisoned', poisoning: 'poisoned', envenomed: 'poisoned', envenomated: 'poisoned', venom: 'poisoned',
+  bandaged: 'bandaged', bandage: 'bandaged', splinted: 'bandaged', healing: 'healing', recovering: 'healing', burn: 'burn', burned: 'burn', burnt: 'burn', treated: 'treated', stitched: 'treated',
+  // Looked after or closed, in other words.
+  splint: 'bandaged', sling: 'bandaged', tourniquet: 'bandaged', sutured: 'treated', sewn: 'treated', cauterized: 'treated', cauterised: 'treated', stabilized: 'treated', stabilised: 'treated', disinfected: 'treated', salved: 'treated', medicated: 'treated', antidote: 'treated',
+  healed: 'healing', mending: 'healing', mended: 'healing', scarred: 'healing', scarring: 'healing', scabbed: 'healing', scabbing: 'healing', clotted: 'healing', clotting: 'healing' };
+// These say so only where they stand alone: "wrapped", not "wrapped in linen".
+const CONDITION_ALONE = { dressed: 'bandaged', wrapped: 'bandaged', cleaned: 'treated', tended: 'treated' };
 const LABEL = Object.fromEntries([...BODY_REGIONS, ...BODY_ORGANS].map(item => [item.id, item.label]));
-const LEVEL = Object.fromEntries(INJURY_LEVELS.map(item => [item.id, item]));
+const LEVEL = Object.fromEntries(INJURY_LEVELS.map(item => [item.id, item])), RANK = Object.fromEntries(INJURY_LEVELS.map((item, rank) => [item.id, rank]));
 const CONDITION = Object.fromEntries(BODY_CONDITIONS.map(item => [item.id, item.label]));
 
 // "Left forearm" → { kind: 'regions', id: 'left_arm' }; null when it is not one body part.
@@ -82,18 +88,29 @@ const NOT = '(?:not|never|no longer|isnt|arent|wasnt)(?: yet| really)?';
 const NEARLY = `(?:nearly|almost|mostly|largely|partly|partially|half|barely|somewhat|${NOT} (?:fully|completely|entirely|totally|quite))`;
 // Said by what happened to it, for a line that names no level at all: "deep cut", "sprained", "amputated".
 const HAPPENED = [
-  [/\b(?:amputated|gone|(?:cut|torn|ripped|bitten|chopped|hacked) off|no more)\b/, 'lost'], [/\b(?:crushed|mangled|shattered|shredded|impaled)\b/, 'severe'],
+  [/\b(?:amputated|(?:cut|torn|ripped|bitten|chopped|hacked) off)\b|^(?:(?:is|now|completely|entirely|all) )*gone$/, 'lost'], [/\b(?:crushed|mangled|shattered|shredded|impaled)\b/, 'severe'],
   [/\b(?:cut|gash(?:ed)?|slash(?:ed)?|lacerat\w+|sprain(?:ed)?|dislocat\w+|stab(?:bed)?(?: wound)?|pierced|punctured|torn|shot|bitten|fractured?|broken|wound|injury)\b/, 'injured'],
   [/\b(?:mild(?:ly)?|slight(?:ly)?|small|shallow|bruis\w+|scratch\w*|scrap(?:ed|e|es)|graz(?:ed|e)|swollen|stiff|numb|tender|aching|aches|stinging|tingling|chafed|strained|scab\w*)\b/, 'light'],
 ];
 const happenedTo = text => { const value = fold(lastStep(text)); return DENIED.test(value) ? null : (HAPPENED.find(([pattern, id]) => id === 'light' && /\b(?:mild|slight|small|shallow)/.test(value) && pattern.test(value)) ?? HAPPENED.find(([pattern]) => pattern.test(value)))?.[1] ?? null; };
+// "Severe headache", "lost consciousness", "severed tendon", "missing two fingers": the word is of something
+// smaller than the part, so it is no level of the part.
+const FEW = '(?: (?:some|all|most|much|an?|the|his|her|their|your|my|its|one|two|three|four|five|few|several|of|part|half|left|right|little|index|middle|ring|big|tips?|lots?))*', GONE = '\\b(?:lost|losing|missing|severed|destroyed)', LESSER = [
+  [/\b(?:severe|critical|serious)(?= (?:[\p{L}-]+ )?(?:pain|headaches?|migraines?|aches?|aching|soreness|cramps?|cramping|hunger|thirst|nausea|fatigue|exhaustion|tiredness|dizziness|vertigo|itch(?:ing)?|stiffness|numbness|chills?|hangover|tension|stress|anxiety|discomfort)\b)/giu, 'light'],
+  [new RegExp(`${GONE}(?=${FEW} (?:consciousness|awareness|feeling|sensation|strength|grip|balance|focus|concentration|colou?r|blood|weight|breath|sleep|hair|skin|nails?|fingernails?|toenails?|tooth|teeth|fur|scales?|feathers?)\\b)`, 'gi'), 'light'],
+  [new RegExp(`${GONE}(?=${FEW} (?:fingers?|fingertips?|thumbs?|pinky|toes?|ears?|earlobes?|nose|eyes?|eyebrows?|lips?)\\b)`, 'gi'), 'injured'],
+  [new RegExp(`${GONE}(?=${FEW} (?:tendons?|nerves?|arter(?:y|ies)|veins?|muscles?|ligaments?|flesh|chunks?|pieces?)\\b)`, 'gi'), 'severe'],
+];
+// "Recovered", "back to normal", "good as new": a part that is well, where no level is named.
+const WELL = new RegExp(`^(?:(${NEARLY}) )?(?:now |all |fully |completely |entirely |totally |as )*(?:recovered|restored|normal|intact|mended|cured|whole(?: again)?|regrown|regenerated|unharmed|undamaged|unscathed|ok(?:ay)?|(?:as )?good(?: as new| again| condition| shape| health)?|like new|awake|conscious|alert|in (?:good|perfect|full) (?:condition|shape|health|order)|back to normal|no (?:injur(?:y|ies)|wounds?|damage))(?: (?:again|now|left|by (?:magic|healing)))*$`);
+const wellOf = text => { const said = WELL.exec(fold(lastStep(text).split(/[,;(]/)[0])); return !said ? null : said[1] ? 'light' : 'healthy'; };
 const LEVEL_NEAR = { healthy: 'light', lost: 'critical' };
 const LEVEL_DENIED = { healthy: 'injured', light: 'healthy', injured: 'healthy', severe: 'injured', critical: 'severe', lost: null };
 const LEVEL_READ = LEVEL_WORDS.map(([word, id]) => [new RegExp(`(?:\\b(${NEARLY})(?: fully| completely| entirely)? |\\b(${NOT}) )?\\b${word}\\b( (?:partly|partially|mostly|halfway|somewhat)\\b)?`, 'g'), id, word]);
 const LEVEL_ANY = LEVEL_WORDS.map(([word]) => word).join('|');
 const LEVEL_FROM = new RegExp(`\\b(?:${LEVEL_ANY}) to (?=(?:now )?(?:${LEVEL_ANY})\\b)`, 'g');
 function levelOf(text) {
-  const value = fold(lastStep(text).replace(/(?<!\d)\d{1,2}(?:[.,]\d+)?\s*%/g, ' almost ')).replace(LEVEL_FROM, '');
+  const value = fold(LESSER.reduce((said, [pattern, level]) => said.replace(pattern, level), lastStep(text)).replace(/(?<!\d)\d{1,2}(?:[.,]\d+)?\s*%/g, ' almost ')).replace(LEVEL_FROM, '');
   // The first level a line names counts, and one it plainly gives before one it only comes near to or denies.
   let best = null;
   for (const [pattern, id, word] of LEVEL_READ) for (const match of value.matchAll(pattern)) {
@@ -105,23 +122,34 @@ function levelOf(text) {
 }
 // "No longer bleeding", "infection cleared" and "bleeding (stopped)" are no conditions;
 // "bleeding will not stop" still is one.
-const OVER = '(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed|neutrali[sz]ed|purged|flushed)';
+const OVER = '(?:stopped|ceased|cleared|gone|ended|none|staunched|stanched|stemmed|healed|cured|removed|neutrali[sz]ed|purged|flushed|controlled|under control|contained|halted|clotted|dried|subsided|resolved|sealed|arrested|averted|avoided|prevented|ruled out|absent)';
+// "Risk of infection", "may be poisoned", "needs to be bandaged", "old fracture": not so now.
+const MAYBE = /\b(?:risks?|risking|danger|chance|possibl[ey]|potential(?:ly)?|might|may|could|would|prone|prevents?|preventing|against|threat|if|unless|needs?|must|should|to be)\b/, MAYBE_AFTER = /^ (?:risk|(?:is )?(?:possible|likely|unlikely))\b/;
+const FORMER = /\b(?:old|healed|mended|former|past|previous(?:ly)?|earlier)(?: \w+)?$/, WAS_BLEEDING = /\b(?:was|were|been|previously|earlier|dried)$/;
+// "Broken skin" and "fever broken" are no broken bone.
+const NO_BONE = /^ (?:skin|nails?|fingernails?|toenails?|blisters?|(?:blood )?vessels?|veins?|heart|heartbeat|spirit|sleep|focus|concentration|fever|curse|spell|seal|blood)\b/, NO_BONE_BEFORE = /\b(?:fever|skin|curse|spell|seal|nails?|blisters?|spirit|heart)(?: (?:is|has|was|finally|now))*$/;
 const NOT_OVER = new RegExp(`\\b(?:not|never|cannot|cant|wont|(?:is|are|was|has|have|had|does|did)nt)(?: yet| be| been| fully| completely| entirely)* (?:stop|stopping|cease|clear|end|heal|${OVER})\\b`, 'g');
 const DENIED = /\b(?:no|not|never|without|non|nor|neither|zero|free (?:of|from)|stopped|ceased|(?:is|are|was|were|has|have|had|does|do|did)nt)\b/;
 const OVER_AFTER = new RegExp(`^ (?:(?:has|have|had|is|was|been|now|finally|fully|completely|entirely|already) )*${OVER}\\b`);
-function conditionsOf(text) {
+const ENDS = new Set(['bleeding', 'fracture', 'infection', 'burn']); // an old one is over; "was poisoned" still is
+export function conditionsOf(text) {
   const said = lastStep(text);
   if (/^(?:none|no|clear|nothing)?$/.test(fold(said))) return [];
   const found = [];
   for (const piece of said.split(/[,;/+&.،，、；]|\b(?:and|but|still|only|though|although|however)\b/i)) {
-    const value = fold(piece).replace(NOT_OVER, ' ').replace(/ +/g, ' ');
+    const value = fold(piece).replace(NOT_OVER, ' ').replace(/\b(?:in|with|wearing) an? (?:plaster )?cast\b|\bplaster cast\b/g, 'splint').replace(/ +/g, ' '), alone = value.trim().split(' ').length < 3;
     for (const match of value.matchAll(/[^ ]+/g)) {
-      const id = CONDITION_WORDS[match[0]], after = match.index + match[0].length;
-      if (id && !found.includes(id) && !DENIED.test(value.slice(0, match.index)) && !OVER_AFTER.test(value.slice(after))) found.push(id);
+      const id = CONDITION_WORDS[match[0]] ?? (alone ? CONDITION_ALONE[match[0]] : null), front = value.slice(0, match.index).trimEnd(), rest = value.slice(match.index + match[0].length);
+      if (!id || found.includes(id) || DENIED.test(front) || OVER_AFTER.test(rest) || MAYBE.test(front) || MAYBE_AFTER.test(rest)) continue;
+      if ((ENDS.has(id) && FORMER.test(front)) || (id === 'bleeding' && WAS_BLEEDING.test(front))) continue;
+      if (match[0] === 'broken' && (NO_BONE.test(rest) || NO_BONE_BEFORE.test(front))) continue;
+      found.push(id);
     }
   }
   return found;
 }
+// Whether a note tells of care: "stitched up by Rem", "healed over", and not "needs to be stitched".
+export const careIn = note => conditionsOf(note).some(id => ['bandaged', 'healing', 'treated'].includes(id));
 // "4,990" and "4.990" are thousands.
 const number = text => { const n = Number(String(text).replace(/^\d{1,3}(?:\.\d{3})+$/, all => all.replace(/\./g, '')).replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 
@@ -130,12 +158,14 @@ const number = text => { const n = Number(String(text).replace(/^\d{1,3}(?:\.\d{
 const AMOUNT = '\\d+(?:[.,]\\d+)*', UNIT = '(?!of\\b)[\\p{L}\\p{M}%]{0,8}', ASIDE = '\\s*[.,;،，、；].*|\\s+[-–—]\\s.*';
 const METER = new RegExp(`^([-+−–]?)(${AMOUNT})\\s*(${UNIT})\\s*(?:/\\s*(${AMOUNT})\\s*(${UNIT})(?:\\s+(?!of\\b)\\p{L}.*|${ASIDE})?|${ASIDE})?$`, 'iu');
 function meterOf(text) {
-  const match = text.split(STEP).map(step => METER.exec(step.trim())).filter(Boolean).at(-1);
+  const match = text.replace(/(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])/g, all => all.replace(/\D/g, '')).split(STEP).map(step => METER.exec(step.trim())).filter(Boolean).at(-1);
   if (!match) return null;
-  const [, sign, amount, unit, most, mostUnit] = match, value = number(amount), max = most ? number(most) : null;
+  const [, sign, amount, unit, most, mostUnit] = match, litres = /^l(?:it(?:er|re)s?)?$/i.test(unit || mostUnit || '');
+  // "4,2 L" has a decimal comma.
+  const read = said => number(litres ? said.replace(/^(\d{1,2}),(\d{1,2})$/, '$1.$2') : said), value = read(amount), max = most ? read(most) : null;
   if (value === null) return null;
   const percent = /%|^percent$/i.test(unit || mostUnit || '') && (max === null || max === 100);
-  return { value: sign && sign !== '+' ? -value : value, max: percent ? null : max, ...(percent ? { percent } : {}), ...(sign ? { change: true } : {}) };
+  return { value: sign && sign !== '+' ? -value : value, max: percent ? null : max, ...(percent ? { percent } : {}), ...(sign ? { change: true } : {}), ...(litres ? { litres } : {}) };
 }
 // Where a line goes on with another resource: "48/100, Mana: 60/100", "48/100, Mana 60/100".
 const NEXT_RESOURCE = /[,;،，、；]\s*(?:and\s+)?(?=[^\d\s:+-][^:,;]{0,39}?(?::\s*[-+−]?\d|\s\d[\d.,]*\s*\/\s*\d))/iu;
@@ -168,14 +198,17 @@ const FIELD_NAME = /^(?:(?:injury )?level|severity|injury|status|conditions?|sta
 function partSaid(rest) {
   const [first = '', ...more] = rest.split('|').map(part => squash(part).replace(FIELD_NAME, ''));
   if (SAME.test(first) && more.every(part => !part || SAME.test(part))) return { same: true };
-  const pieces = lastStep(first).split(/\s*[,;()，、；（）]\s*|\s+[-–—]\s+/).map(piece => piece.replace(/^[-–—]\s*/, '')).filter(Boolean), level = levelOf(first) ?? null;
+  const pieces = lastStep(first).split(/\s*[,;()，、；（）]\s*|\s+[-–—]\s+/).map(piece => piece.replace(/^[-–—]\s*/, '')).filter(Boolean);
+  const level = levelOf(first) ?? (happenedTo(first) || conditionsOf(rest.split('|').slice(0, 2).join(' , ')).some(id => id !== 'healing') ? null : wellOf(first));
   // A second field that names no condition is what the part looks like.
   const listed = more.length ? conditionsOf(more[0]) : [], none = !more.length || /^(?:none|no|clear|nothing|-+)?$/i.test(more[0]), as = SAME.test(more[0] ?? '');
   const isNote = !none && !as && more.length === 1 && !listed.length && !conditionEnds(more[0]).length;
-  const told = conditionsOf(first), conditions = [...new Set([...listed, ...told])];
+  const told = conditionsOf(first);
+  // A part that is well heals no more.
+  const conditions = [...new Set([...listed, ...told])].filter(id => id !== 'healing' || level !== 'healthy');
   let note = squash((isNote ? more : more.slice(1)).join(' | ')).replace(FIELD_NAME, '');
   if (/^(?:none|n\/a|-+)$/i.test(note) || SAME.test(note)) note = '';
-  const own = pieces.filter(piece => !levelOf(piece) && !conditionsOf(piece).length && !conditionEnds(piece).length && !/^(?:none|no|clear|now)$/i.test(piece));
+  const own = pieces.filter(piece => !levelOf(piece) && !wellOf(piece) && !conditionsOf(piece).length && !conditionEnds(piece).length && !/^(?:none|no|clear|now)$/i.test(piece));
   // A condition told in a whole phrase, "a deep stab wound bleeding between your fingers", is the look of it too.
   if (!note && more.length === 1 && listed.length && more[0].split(/[,;]/).some(piece => piece.trim().split(' ').length > 3)) note = more[0];
   if (!note && level && own.length) note = own.join(', ');
@@ -191,6 +224,21 @@ function conditionEnds(text) {
   for (const [match] of value.matchAll(/[^ ]+/g)) { const id = CONDITION_WORDS[match]; if (id && !found.includes(id) && !conditionsOf(text).includes(id)) found.push(id); }
   return found;
 }
+// A finger that is lost is no lost arm, and an eye, an ear or a tooth no lost head: they hurt the part, and its note names them.
+const SMALL = /\b(?:(?:index |middle |ring |little |big )?finger|thumb|pinky|knuckle|toe|ear|nose|tooth|teeth|lip|eyebrow)s?\b/, OF_HEAD = /\b(?:eyes?|ears?|nose|tooth|teeth|tongue|hair|consciousness|memor(?:y|ies)|unresponsive|unconscious|asleep)\b/;
+function partOnly(said, name, id, rest) {
+  const small = SMALL.exec(fold(name))?.[0], text = fold(rest);
+  if (small) {
+    const severity = said.severity === 'healthy' || said.severity === 'light' ? said.severity : /t(?:oo|ee)th|eyebrow/.test(small) ? 'light' : 'injured';
+    return { ...said, severity, note: said.severity === 'healthy' || fold(said.note).includes(small) ? said.note : `${small[0].toUpperCase()}${small.slice(1)}${said.note ? `: ${said.note}` : ''}`.slice(0, LIMITS.note) };
+  }
+  if (/_eye$/.test(id) && said.severity === 'injured' && /\b(?:lost|missing|destroyed)\b(?: \w+){0,2} eyes?\b/.test(text)) return { ...said, severity: 'lost' };
+  if (said.severity !== 'lost') return said;
+  if (['head', 'brain'].includes(id) && OF_HEAD.test(text)) return { ...said, severity: 'injured' };
+  return ['head', 'thorax', 'stomach'].includes(id) && !BODY_REGIONS.some(part => part.label.toLowerCase() === fold(name)) ? { ...said, severity: 'severe' } : said;
+}
+// "Left arm (Dominant)": what a part is, and nobody's name.
+const OF_PART = /^(?:dominant|main|off|sword|shield|weapon|bow|spear|writing|casting|good|bad|upper|lower|inner|outer|front|back|rear|mid(?:dle)?|both|base|tip|side|left|right|prosthetic|artificial|mechanical|magic(?:al)?|cursed|natural|demon|dragon|beast|primary|secondary|external|internal|exterior|interior|skin|bone|muscle|flesh|joint|general|overall|now|new|old|same|your?|player|user|self|none)\b/i;
 // What one line of a <Body_Update> block reports: nothing when it cannot be read. names: the player's own.
 function bodyOps(given, names = []) {
   let line = given;
@@ -219,12 +267,14 @@ function bodyOps(given, names = []) {
   // "Left arm (light): healing"
   const marked = /^(.+?)\s*\(([^()]+)\)$/.exec(name);
   if (marked && !bodyParts(name).length && bodyParts(marked[1]).length) { name = marked[1]; if (levelOf(marked[2])) rest = `${marked[2]} | ${rest.replace(/^([^|,;]+)[,;]\s*/, '$1 | ')}`; }
+  // "Left arm (Emilia's)", "Left arm (Rem)": somebody else's.
+  if (marked && names.length && /^\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+)?(?:['’]s)?$/u.test(marked[2]) && !names.some(own => fold(own).split(' ').includes(fold(marked[2].replace(/['’]s$/i, '')).split(' ')[0])) && !bodyParts(marked[2]).length && !levelOf(marked[2]) && !conditionsOf(marked[2]).length && !OF_PART.test(marked[2])) return [];
   const parts = bodyParts(name);
   if (parts.length || WHOLE.test(squash(name))) {
     const said = partSaid(rest);
     if (!said) return [];
     if (said.same) return [{ op: 'same' }];
-    if (parts.length) return parts.map(part => ({ op: 'part', kind: part.kind, id: part.id, ...said }));
+    if (parts.length) return parts.map(part => ({ op: 'part', kind: part.kind, id: part.id, ...partOnly(said, name, part.id, rest) }));
     // The whole body: healed, every hurt part is well again; hurt, it is every part that was not hurt before.
     if (said.keep || said.stay || said.severity === 'lost') return [];
     return [...BODY_REGIONS.map(item => ['regions', item.id]), ...(said.severity === 'healthy' ? BODY_ORGANS.map(item => ['organs', item.id]) : [])].map(([kind, id]) => ({ op: 'part', kind, id, ...said, ...(said.severity === 'healthy' ? { note: '' } : {}), all: true }));
@@ -247,10 +297,14 @@ export function parseBodyReply(text, { names = [] } = {}) {
   if (!found?.length) return null;
   const blocks = [];
   for (const block of found) {
-    let dropped = 0;
+    let dropped = 0, other = false;
     const ops = [];
     for (const raw of String(block.body).split('\n')) {
       const line = plainRow(plainMarks(raw));
+      // "Character: Emilia" above the lines: what follows is hers, not the player's.
+      const whose = /^\W*(?:character|name|target|owner|subject|for|who(?:se body)?)\s*[:=]\s*([^|:]{1,40}?)\W*$/i.exec(line);
+      if (whose) { other = names.length > 0 && !names.some(own => fold(own) === fold(whose[1])) && !/^(?:you|(?:the )?(?:player|user|protagonist|main character)|me|self)$/i.test(squash(whose[1])); continue; }
+      if (other) continue;
       if (!line || saysNoNews(line) || NO_HARM.test(line) || TEMPLATE.test(line) || /^(?:treatment so far|protective gear)\s*:/i.test(line)) continue;
       const read = bodyOps(line, names);
       if (read.length) ops.push(...read.filter(op => op.op !== 'same')); else dropped++;
@@ -287,8 +341,10 @@ function replacedTail(list, tail) {
 // What a part's line comes to beside what the part was: a line that names no level keeps the one on
 // record, "same" keeps its conditions, and "bleeding stopped" takes that one away.
 const isHurt = record => !!record && !!record.severity && record.severity !== 'healthy' && record.severity !== UNASSESSED.id;
-const skipsPart = (op, record) => op.all === true && (op.severity === 'healthy' ? !isHurt(record) || record.severity === 'lost' : isHurt(record));
+// The whole body made well closes the wound of a part that is gone, and gives back no part.
+const skipsPart = (op, record) => op.all === true && (op.severity === 'healthy' ? !isHurt(record) : isHurt(record));
 function partAfter(op, record) {
+  if (op.all === true && op.severity === 'healthy' && record?.severity === 'lost') return { severity: 'lost', conditions: [] };
   const own = (Array.isArray(op.conditions) ? op.conditions : []).filter(id => Object.hasOwn(CONDITION, id)), before = record?.conditions ?? [], ends = op.ends ?? [];
   return { severity: op.keep && isHurt(record) ? record.severity : op.severity, conditions: op.stay ? [...new Set([...before, ...own])].filter(id => !ends.includes(id)) : own };
 }
@@ -299,16 +355,25 @@ export const bodyCopy = base => ({
   trackers: (base.trackers || []).map(item => ({ ...item })), armor: (base.armor || []).map(item => ({ ...item })),
   lastUpdate: null, dropped: 0, events: [],
 });
-// What one reply does to a body (view); false when nothing in it counts.
+// Blood is counted in mL, whatever a reply counts it in: "4.2 L", "95" for 95%, and "300 | lost from the cut", which is what went.
+function bloodAmount(op, blood) {
+  const scale = op.litres && blood.max >= 1000 && op.value <= 20 ? 1000 : 1, given = { ...op, value: op.value * scale, max: op.max && op.max * scale };
+  if (given.max || given.percent || given.change) return given;
+  const went = /\b(?:lost|loss|spilled|shed)\b/i;
+  if (went.test(op.label) || (/^(?:mL )?(?:lost|spilled|shed)\b/i.test(op.note ?? '') && given.value < blood.value / 2)) return { ...given, value: -given.value, change: true };
+  return scale === 1 && given.value <= 100 && blood.max >= 1000 && given.value > 0 ? { ...given, percent: true } : given;
+}
+// What one reply does to a body (view); false when nothing in it counts. reply.minutes: the story time
+// since the reply before it. Blood the reply says nothing of is taken off for the wounds that bleed.
 export function applyBodyReply(view, reply) {
-  const at = reply.index + 1;
-  let changed = false;
-  for (const op of reply.ops) {
+  const at = reply.index + 1, blood = bloodTracker(view), before = blood && partsNow(view);
+  let changed = false, bloodSaid = reply.bloodSaid === true;
+  for (let op of reply.ops) {
     if (op?.op === 'part') {
       const record = view[op.kind]?.find(item => item.id === op.id);
       if (!record || skipsPart(op, record)) continue;
-      // What was said of a part while it was well says nothing about its new wound.
-      const now = partAfter(op, record), over = record.severity === 'healthy' || now.severity === 'healthy';
+      // What was said of a part while it was well, or once it was cared for, says nothing about its new wound.
+      const now = partAfter(op, record), over = record.severity === 'healthy' || now.severity === 'healthy' || (RANK[now.severity] > RANK[record.severity] && careIn(record.note));
       record.severity = now.severity;
       record.conditions = now.conditions;
       record.note = op.note || (over ? '' : record.note);
@@ -317,6 +382,7 @@ export function applyBodyReply(view, reply) {
     } else if (op?.op === 'resource') {
       const bare = op.label.replace(/\s*[(（][^()（）]*[)）]\s*$/, ''), tracker = view.trackers.find(item => sameName(item.label, op.label)) ?? (bare && bare !== op.label ? view.trackers.find(item => sameName(item.label, bare)) : null);
       if (!tracker) { view.events.push({ kind: 'unknown-resource', at, name: op.label }); continue; }
+      if (tracker === blood) { bloodSaid = true; op = bloodAmount(op, blood); }
       if (op.max && op.max > 0) tracker.max = Math.min(1e9, op.max);
       // A share of the most there is, or a change to what was there.
       const amount = op.percent ? op.value * tracker.max / 100 : op.value, now = op.change ? tracker.value + amount : amount;
@@ -335,12 +401,20 @@ export function applyBodyReply(view, reply) {
       changed = true;
     }
   }
-  return changed;
+  if (!blood || bloodSaid) return changed;
+  const lost = bloodLost(before, partsNow(view), reply.minutes, blood.max), left = Math.min(blood.value, Math.max(blood.max * BLOOD_FLOOR, blood.value - lost.amount));
+  if (left === blood.value) return changed;
+  blood.value = Math.round(left * 100) / 100;
+  blood.note = `Estimated, bleeding: ${lost.from.map(id => LABEL[id]).join(', ')}`;
+  return true;
 }
 // The replies that can be read, oldest first, each with whether it counts now: true, or 'taken' for
 // one the author's record already holds, or false for a new version of the last of those.
 export function countedReplies(replies, { absorbed = [], tail = null } = {}) {
   const list = Array.isArray(replies) ? replies : [], skip = takenIn(absorbed, list), replacedAt = replacedTail(list, tail);
+  // Time that passed before the author's last change is in the record already.
+  const last = Math.max(-1, ...list.filter(reply => skip.has(reply?.key)).map(reply => reply.index));
+  for (const reply of list) if (reply?.onlyTime && reply.index < last) skip.add(reply.key);
   return list.filter(reply => reply && Array.isArray(reply.ops) && Number.isSafeInteger(reply.index) && reply.index >= 0).map(reply => ({ reply, counts: skip.has(reply.key) ? 'taken' : reply.index !== replacedAt }));
 }
 export function projectBody(stored, replies, { absorbed = [], tail = null } = {}) {
@@ -443,7 +517,7 @@ export function bodyPrompt(view, { user = '', tracking = true } = {}) {
     '-->',
     'Parts: Head, Thorax, Abdomen, Right arm, Left arm, Right leg, Left leg, and the organs Brain, Right eye, Left eye, Right lung, Left lung, Heart, Liver, Stomach, Intestines, Right kidney, Left kidney. A hand, wrist or shoulder is its arm; a foot, knee or ankle is its leg; the face and neck are the Head; the chest, ribs and back are the Thorax.',
     'Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, poisoned, burn, bandaged, treated, healing, or none.',
-    ...(trackers.length ? ['Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.'] : []),
+    ...(trackers.length ? ['Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.', ...lossScale(trackers)] : []),
     `Only ${who}'s own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.`,
   );
   return lines.join('\n');

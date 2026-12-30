@@ -92,7 +92,7 @@ export function attachStorySlot({ getContext, currentScope, isReleaseSelected, n
         const scope = currentScope(), chat = getContext().chat;
         const current = text => !disposed && still() && getContext().chat === chat && !signal?.aborted && isOn(scope, kind, text);
         if (!current() || await isReleaseSelected() !== true || !current()) return;
-        const text = write(scope, kind);
+        const text = await write(scope, kind);
         if (!text || !current(text)) return;
         const made = { scope, kind, text, filter: async () => entry === made && current(text) && await isReleaseSelected() === true && entry === made && current(text) };
         entry = made;

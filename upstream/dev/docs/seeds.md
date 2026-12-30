@@ -2,9 +2,19 @@
 
 Planted Seeds are events already set in motion that the story plays out later, off screen until they arrive, per chat. A seed may be a threat (assassins will strike within three days), a promise someone is waiting on (a visit within the week), a canon event of the world the story follows (the Teleportation Incident on Day 40), or any other coming event.
 
-Seeds are hidden from the player. The page never shows a seed in play: not what it is, not its kind, not when it comes, and not even how many there are, because a count that moves after a reply would give a new seed away. The player cannot edit or end a seed. Only the story ends one, as **attended** (it came to pass) or **dismissed** (it will no longer happen). The player learns of a seed only inside the story, for example when a character warns them, and then the story reports it as known.
+Seeds are hidden from the player. Until the author opens them, the page shows nothing of a seed in play: not what it is, not its kind, not when it comes, and not even how many there are, because a count that moves after a reply would give a new seed away. Opened, each can be edited. A seed ends as **attended** (it came to pass) or **dismissed** (it will no longer happen), by the story or by the author's own hand. The player learns of a seed only inside the story, for example when a character warns them, and then the story reports it as known.
 
 While nothing the player has not heard of is in play, and none was planted in the last 12 messages, the model is asked to look past the scene: at who has a reason to act, at what was started and never came back, and at the canon or lore. Otherwise it plants only the promises made in the scene.
+
+## Canon events from the lorebook
+
+`ui/arc-events.js` reads them, `native-arc-lore.js` brings the entries of every lorebook the chat reads (kept until `WORLDINFO_UPDATED` or `WORLDINFO_SETTINGS_UPDATED`). SillyTavern may leave an arc entry out of a reply: its keys were not said lately, or the World Info budget is full, and arc entries are long and often have a low order. So the events are read from the entry itself.
+
+- **A timetable** (`arcTable`) is an entry whose name, keys or first lines speak of an arc, chapter, timeline or the like, with at least three events that have a time. An event is a numbered or listed line with a bold name and its time in brackets, or a line that opens with its day. Sections for context, secrets, cast and choices are left out; when a section is called a clock, timeline or schedule, only those count. A step without a day has the day of the one before it. The hours past midnight of "the night of Day 5" are those of Day 6.
+- **The arc** (`currentArc`) is the timetable whose key the newest status line names (`Arc: Arc 2: …`; the World State's own Arc line holds a phase and is skipped), else one named in the last six messages. "Post-Arc 6" is not Arc 6.
+- **What comes next** (`comingEvents`): up to five events in the order of their days, without those that are over by the story time, planted or ended (a seed belongs to an event when its text opens with the event's name). Once all are over, the first three of the arc that opens next in the same book. When the times cannot be compared ("Part Day 3"), up to 16 names after the last one planted, and the story judges.
+- **In the request**: the list and the rule to plant its first event come only while fewer than two canon seeds of the story are in play, about 400 tokens. A canon seed whose event is at most a day away carries the entry's own text of it (`toldOf`).
+- The story time can be a date while the entry counts days. The count then comes from a status line such as `Day: 30 | Date: May 30` (`dayCount`).
 
 The original Megumin Suite had World State "Seeds" (foreshadowing, at most 3) and "Consequence Timers" counted in turns ([world/model.js](https://github.com/Arif-salah/Megumin-Suite/blob/215d15b6c8bf5baf70f0f9bd3f18ce66b9cd175d/src/state/modules/world/model.js)), shown to the reader in the World State block. Planted Seeds replaces neither the Notebook nor World State: the Notebook keeps hidden facts that are already true, World State keeps the scene, and Planted Seeds keeps events still to come. Story time comes from World State when the chat tracks it.
 
@@ -86,7 +96,7 @@ The rules say that:
 - Attended means the event came to pass. Dismissed means it will no longer happen because what could change it did, or a promise's time passed without it being kept. A threat, canon event or other event is never dismissed because its time passed: it happens now, or already happened off screen;
 - a seed is planted only for a real story reason, at most one per reply, with the id given; if the story follows a known canon, its coming events may be planted as kind canon.
 
-With planting paused, the Planted line and the planting rules are left out. With no seeds at all, replies receive only a short note on how to plant a first seed (about 1,500 characters), and nothing when planting is paused. The list stays within 8,000 characters. The seeds due soonest come first: at least four in full, the others in one line each when room runs out, and only the ones furthest off are left as a count. With 16 story seeds in play, the planting rules are left out until one ends.
+With planting paused, the Planted line and the planting rules are left out. With no seeds at all, replies receive only a short note on how to plant a first seed (about 1,500 characters), and nothing when planting is paused. Ended seeds are named for 12 messages (`NAMED_AFTER`), four at most, so they are not planted again. The list stays within 8,000 characters. The seeds due soonest come first: at least four in full, the others in one line each when room runs out, and only the ones furthest off are left as a count. With 16 story seeds in play, the planting rules are left out until one ends.
 
 ## What a reply reports
 
@@ -101,13 +111,13 @@ With planting paused, the Planted line and the planting rules are left out. With
 
 ## The page
 
-- An overview with no numbers: sealed while in play, ended only by the story, and whether new planting is on.
-- **Seeds in play**: a sealed panel. No count, no kind, nothing that changes when a reply plants or ends a seed.
-- **Canon events**: **Add a canon event** asks for what happens, when it comes, what can change it and whether the player's character knows it is coming. Planting it seals it: it is not shown again and cannot be edited or removed. It takes the next id and the current story time. Canon events the author planted have their own room of 16, apart from the story's seeds, so the page never hints at how many seeds the story holds; at 16 of the author's own, it asks to add another after one of them comes.
+- An overview with no numbers: sealed or open, and whether new planting is on.
+- **Seeds in play**: a sealed panel. No count, no kind, nothing that changes when a reply plants or ends a seed. **Open and edit them** opens it after a warning that it spoils the story, until **Hide them again** (`seeds.openShown`). Open, it lists every seed, the ones due soonest first, with **Edit** (kind, what, when, what can change it, known), **It happened** (attended) and **Remove** (dismissed, so the story does not plant it again), and **Plant a seed** takes any kind. A new time counts from the story time now.
+- **Canon events**: **Add a canon event** asks for what happens, when it comes, what can change it and whether the player's character knows it is coming. Planting it seals it with the others. It takes the next id and the current story time. Canon events the author planted have their own room of 16, apart from the story's seeds, so the page never hints at how many seeds the story holds; at 16 of the author's own, it asks to add another after one of them comes.
 - **Past seeds**: closed until the author opens them, after a confirm, without saying whether any exist, because a past seed may hold what the character never learned (who sent an attack that was stopped). Open, each shows its kind, Attended or Dismissed, what it was, how it ended and how the player learned of it, and when it was planted and ended. **Hide past seeds** closes them again (`seeds.pastShown`).
 - **Forget every seed** (with a confirm) empties the chat's seeds, in play and past. Replies already written are not read again, and every id used so far is retired.
 
-There is no "what the AI receives" view and no editor for a seed in play, so the player is never shown a seed before the story does.
+There is no "what the AI receives" view, so nobody is shown a seed without asking for it.
 
 ## Stored values (per chat workspace)
 
@@ -119,7 +129,7 @@ There is no "what the AI receives" view and no editor for a seed in play, so the
 | `seeds.next` | The next id number; never below one already used. |
 | `seeds.floor` | Ids below it are retired: forgotten or trimmed away. |
 | `seeds.absorbed`, `seeds.tailIndex`, `seeds.tailKeys` | Reply blocks already taken in, and the latest one, as for Abilities. |
-| `seeds.pastShown` | Whether the past seeds are open on the page. |
+| `seeds.pastShown`, `seeds.openShown` | Whether the past seeds, and the seeds in play, are open on the page. |
 | `seeds.pauseKeys` | While planting is paused, the reply blocks that were already there and may still plant. |
 
 The standalone preview shows three sample seeds (two in play, one attended); a new chat starts with none. A custom block that used the tag `Seeds_Update` or `Planted_Seeds` is renamed `<tag>_Custom` once.

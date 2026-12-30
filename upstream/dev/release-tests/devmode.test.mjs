@@ -202,6 +202,93 @@ test('the three bundled versions can be used, the first one by default, each wit
   assert.equal(older.activeId(), full.id);
 });
 
+test('a preset brings its own writing style, and another one can be used with it', async () => {
+  const store = memoryStore(), [holo, rays, short] = BUILTINS;
+  await store.ensureLoaded();
+  const inUse = () => store.state().styles.filter(style => style.active).map(style => style.id);
+  const names = () => store.state().styles.map(style => [style.label, style.builtin]);
+  assert.deepEqual(names(), BUILTINS.map(item => [item.label, true]));
+  assert.deepEqual(inUse(), [holo.id]);
+  assert.ok(store.setStyle(rays.id));
+  assert.equal(store.activeId(), holo.id);
+  assert.equal(store.active().engine.p1, builtin.engine.p1);
+  assert.equal(store.active().style, builtin.styles[rays.id]);
+  assert.deepEqual(inUse(), [rays.id]);
+  const state = store.state();
+  assert.deepEqual([state.inUse.styleId, state.inUse.styleFile, state.inUse.picked], [rays.id, rays.styleFile, true]);
+  assert.ok(state.inUse.stats.tokens < state.versions[0].stats.tokens, 'the size is that of what is sent');
+  assert.equal(store.get(holo.id).style, builtin.style, 'the preset itself keeps its own');
+  // Back to its own style, by the style or by the preset.
+  assert.ok(store.setStyle(holo.id));
+  assert.equal(store.state().inUse.picked, false);
+  store.setStyle(rays.id);
+  store.setActive(short.id);
+  assert.equal(store.active().style, builtin.styles[short.id]);
+  // Your own: listed after the bundled ones, the style under its file name.
+  const mine = store.add({ engineText: JSON.stringify({ label: 'Mine', p1: 'My rules' }), engineFile: 'mine.json', styleText: 'My words', styleFile: 'My voice.txt' });
+  assert.deepEqual(names().at(-1), ['My voice', false]);
+  assert.equal(store.state().styles.at(-1).from, 'Mine');
+  assert.deepEqual(inUse(), [short.id]);
+  assert.ok(store.setStyle(mine.id));
+  assert.equal(store.active().style, 'My words');
+  assert.equal(store.active().label, short.label);
+  for (const [file, label] of [['Mine - Writing Style.txt', 'Mine'], ['writing_style.md', 'Named'], ['', 'Named'], ['Quiet.md', 'Quiet']]) {
+    const named = memoryStore({ versions: [{ id: 'v-n', label: 'Named', engine: { p1: 'n' }, style: 'n', styleFile: file }] });
+    await named.ensureLoaded();
+    assert.equal(named.state().styles.at(-1).label, label, file);
+  }
+  // The same file in a second preset is the same style; one imported without a style brings none.
+  const again = store.add({ engineText: JSON.stringify({ label: 'Mine 2', p1: 'My rules 2' }), engineFile: 'mine2.json', styleText: 'My words', styleFile: 'My voice.txt' }, { activate: true });
+  assert.deepEqual(inUse(), [mine.id]);
+  assert.equal(store.state().inUse.picked, false);
+  store.setActive(rays.id);
+  const bare = store.add({ engineText: JSON.stringify({ label: 'Bare', p1: 'Bare rules' }), engineFile: 'bare.json' }, { activate: true });
+  assert.equal(store.state().styles.length, BUILTINS.length + 1);
+  assert.deepEqual(inUse(), [rays.id], 'it kept the one in use');
+  assert.equal(store.state().inUse.styleFile, rays.styleFile);
+  // Deleting the version a style came from.
+  store.setStyle(again.id);
+  assert.ok(store.remove(again.id));
+  assert.equal(store.active().style, builtin.styles[rays.id]);
+  assert.deepEqual(inUse(), [rays.id]);
+  store.setStyle(mine.id);
+  store.remove(bare.id);
+  assert.deepEqual([store.activeId(), store.active().style], [holo.id, builtin.style]);
+  // Nothing to use: no such version, or one with no style at all.
+  const plain = store.add({ engineText: JSON.stringify({ label: 'Plain', p1: 'Plain rules' }), styleText: '' }, { activate: true });
+  assert.equal(store.setStyle(plain.id), false);
+  assert.equal(store.setStyle('v-missing'), false);
+  assert.deepEqual(inUse(), []);
+  assert.equal(store.state().inUse.styleFile, '');
+});
+
+test('a writing style kept from one that is gone is listed under its own preset; a stored choice of a missing one is dropped', async () => {
+  const entry = (id, more) => ({ id, label: id, engine: { p1: id }, engineFile: '', styleFile: 'kept from the active version', style: 'Old words', ...more });
+  const store = memoryStore({ versions: [entry('v-a'), entry('v-b')], activeId: 'v-b', styleId: 'v-gone' });
+  await store.ensureLoaded();
+  assert.deepEqual(store.state().styles.slice(BUILTINS.length).map(style => [style.id, style.label, style.active]), [['v-a', 'v-a', true]]);
+  assert.equal(store.state().inUse.picked, false);
+  assert.equal(store.active().style, 'Old words');
+});
+
+test('a request reads your own version once, and a save that fails changes nothing', async () => {
+  const settings = { versions: [{ id: 'v-a', label: 'A', engine: { p1: 'a' }, style: 'words', styleFile: 'a.txt' }], activeId: 'v-a', styleId: BUILTIN_ID };
+  let full = false;
+  const host = { raw: settings };
+  const store = createVersionStore({ read: () => host.raw, write: value => { if (full) throw new Error('no room'); host.raw = value; }, loadBuiltin: async () => builtin });
+  await store.ensureLoaded();
+  assert.equal(store.active(), store.active(), 'the same object for every section of a request');
+  assert.equal(store.active().style, builtin.style);
+  full = true;
+  for (const change of [() => store.setActive(BUILTIN_ID), () => store.setStyle('v-a'), () => store.rename('v-a', 'B'), () => store.remove('v-a')]) assert.throws(change, /no room/);
+  assert.deepEqual([store.activeId(), store.state().versions.at(-1).label, store.active().style], ['v-a', 'A', builtin.style]);
+  full = false;
+  store.rename('v-a', 'B');
+  assert.deepEqual([store.state().versions.at(-1).label, host.raw.styleId, host.raw.schema], ['B', BUILTIN_ID, 1]);
+  store.setStyle('v-a');
+  assert.equal('styleId' in host.raw, false);
+});
+
 test('the built-in loader checks the release checksums, with a pure SHA-256 where Web Crypto is missing', async () => {
   const bad = async url => new Response(String(url).includes('Style') ? 'changed' : await readFile(url));
   const store = createVersionStore({ read: () => null, write: () => {}, loadBuiltin: () => loadBuiltinSources(sources, bad) });
@@ -380,7 +467,7 @@ test('the workspace bridge copies Dev mode results and passes only expected text
   const calls = [];
   const store = { ensureLoaded: async () => true, state: () => ({ activeId: 'x', versions: [] }), get: id => ({ id }),
     check: input => { calls.push(input); return { ok: true }; }, add: (input, options) => { calls.push([input, options]); return { ok: true, id: 'v-1' }; },
-    setActive: () => true, rename: () => true, remove: () => true, exportFiles: () => null };
+    setActive: () => true, setStyle: id => id === 'a', rename: () => true, remove: () => true, exportFiles: () => null };
   const bridge = openWorkspace({ key: 'k', storage: {}, isCurrent: () => true, dev: { store, frameStatus: () => ({ installed: true }), installFrame: async options => ({ state: options.overwrite ? 'installed' : 'exists' }) } });
   assert.deepEqual(await bridge.devLoad(), { activeId: 'x', versions: [] });
   bridge.devCheck({ engineText: 'e', styleText: 5, label: 'L', extra: 'drop', engineFile: { toString: () => 'x' } });
@@ -389,6 +476,7 @@ test('the workspace bridge copies Dev mode results and passes only expected text
   assert.equal(calls[1][1].activate, false);
   assert.deepEqual(await bridge.devInstallFrame({ overwrite: true }), { state: 'installed' });
   assert.equal(bridge.devSetActive('a'), true);
+  assert.deepEqual([bridge.devSetStyle('a'), bridge.devSetStyle('b')], [true, false]);
   const closed = openWorkspace({ key: 'k', storage: {}, isCurrent: () => false, dev: { store } });
   assert.throws(() => closed.devState(), /closed/);
   const without = openWorkspace({ key: 'k', storage: {}, isCurrent: () => true });

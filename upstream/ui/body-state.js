@@ -28,7 +28,7 @@ let memo = { key: '', view: null };
 function bodyView(state, replies = bodyReplies(state)) {
   const v = sinceLast(state.values || {}, 'bodyState', told(state, replies));
   if (!replies.length && v === state.values) return null;
-  const key = JSON.stringify([v['bodyState.regions'], v['bodyState.organs'], v['bodyState.trackers'], v['bodyState.armor'], v['bodyState.absorbed'], v['bodyState.tailIndex'], v['bodyState.tailKeys'], replies.map(reply => reply.key)]);
+  const key = JSON.stringify([v['bodyState.regions'], v['bodyState.organs'], v['bodyState.trackers'], v['bodyState.armor'], v['bodyState.absorbed'], v['bodyState.tailIndex'], v['bodyState.tailKeys'], replies.map(reply => [reply.key, reply.minutes])]);
   if (memo.key !== key) memo = { key, view: projectBody(storedBody(v), replies, { absorbed: v['bodyState.absorbed'], tail: { index: v['bodyState.tailIndex'], keys: v['bodyState.tailKeys'] } }) };
   return memo.view;
 }
@@ -332,7 +332,7 @@ export function renderBodyState(state) {
 }
 
 // Without reports from the story there is nothing to notice.
-const noticeSwitch = state => { const html = toggle('bodyState.notices', 'Body State notices', 'A reply that wounds you shows a notice under it, redder the graver the wound is. A serious wound comes up again until it is treated.', state, true); return tracking(state) ? html : html.replace('<button', '<button disabled'); };
+const noticeSwitch = state => { const html = toggle('bodyState.notices', 'Body State notices', 'A reply that wounds you, or makes a wound worse, shows a notice under it, redder the graver the wound is. Each is told once.', state, true); return tracking(state) ? html : html.replace('<button', '<button disabled'); };
 // Whether the story may change the body, what it did last, and what it is told.
 function trackingCard(state) {
   const last = bodyView(state)?.lastUpdate?.at;

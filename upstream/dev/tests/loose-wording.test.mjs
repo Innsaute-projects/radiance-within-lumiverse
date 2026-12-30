@@ -176,7 +176,7 @@ test('body state: the whole body, and parts under their everyday names', () => {
   assert.deepEqual([awake.arm[0], awake.left], ['injured', 0]);
   const fell = body('Whole body: light | none | bruised all over');
   assert.deepEqual([fell.arm[0], fell.of('head')], ['injured', ['light', '', 'bruised all over']]);
-  for (const [word, id] of [['Left ear', 'head'], ['Throat', 'head'], ['Lip', 'head'], ['Collarbone', 'thorax'], ['Groin', 'stomach'], ['Left thumb', 'left_arm']]) assert.equal(body(`${word}: injured | none | hit`).of(id)[2], 'hit', word);
+  for (const [word, id, named = ''] of [['Left ear', 'head', 'Ear: '], ['Throat', 'head'], ['Lip', 'head', 'Lip: '], ['Collarbone', 'thorax'], ['Groin', 'stomach'], ['Left thumb', 'left_arm', 'Thumb: ']]) assert.equal(body(`${word}: injured | none | hit`).of(id)[2], `${named}hit`, word);
   for (const line of ['No injuries', 'Nothing changed', 'None', 'Unhurt']) assert.equal(body(line).left, 0, line);
 });
 

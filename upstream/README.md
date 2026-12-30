@@ -18,7 +18,7 @@ Three presets come with the extension. Choose one on the workspace's Preset page
 - **Radiant Rays V3.4**: a lighter preset, aimed at weaker LLMs like GLM. About 42,500 tokens instead of 53,800, with an engine, reasoning and writing style of its own.
 - **Radiance Within Holo Alpha 1 Experimental**: the default's engine and reasoning with a shorter writing style.
 
-The preset you choose reaches the story through a Chat Completion preset of your own made of [[tags]] (such as Megumin Suite's V11 Universal) or through Radiance Within Live, which you can install from Dev mode. Other versions can be imported in Dev mode.
+The preset you choose reaches the story through a Chat Completion preset of your own made of [[tags]] (such as Megumin Suite's V11 Universal) or through Radiance Within Live, which you can install from Dev mode. Import your own presets and writing styles in Dev mode; the Preset page then lists them below the built-in ones. A preset brings its own writing style, and you can use another one with it.
 
 ## Long chats
 

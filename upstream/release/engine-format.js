@@ -32,6 +32,8 @@ export const BLOCK_FIELDS = Object.freeze(['npc_inner_chatter']);
 const BOOKKEEPING = new Set(['id', 'label', 'name', 'description', 'isCoreClone', 'isV7', 'isV8', 'isV9', 'isV10', 'isV11',
   'version', 'author', 'createdAt', 'updatedAt', 'customToggles']);
 export const DEFAULT_THINK_WRAPPER = '<think>\n{Thinking}\n</think>';
+// What an import without a writing style file says of the style it keeps.
+export const KEPT_STYLE = 'kept from the active version';
 export const LIMITS = Object.freeze({ engineFile: 2_000_000, styleFile: 1_000_000, label: 120, versions: 12 });
 export const MACRO_PREFIX = 'radiance_';
 export const macroName = key => MACRO_PREFIX + key;
@@ -155,7 +157,7 @@ export function checkVersion({ engineText, engineFile = '', styleText = null, st
   if (engine.prefill) warnings.push('This engine has a prefill. It is only sent if you turn on the Assistant Prefill card in SillyTavern\'s Prompt Manager.');
 
   const version = { label: cleanLabel(label || source.label || source.name || engineFile || 'Imported engine'),
-    engineFile: String(engineFile).slice(0, 200), styleFile: typeof styleText === 'string' ? String(styleFile).slice(0, 200) : (keptStyle !== null ? 'kept from the active version' : ''),
+    engineFile: String(engineFile).slice(0, 200), styleFile: typeof styleText === 'string' ? String(styleFile).slice(0, 200) : (keptStyle !== null ? KEPT_STYLE : ''),
     sourceId: typeof source.id === 'string' ? source.id.slice(0, 120) : '', engine, style };
   const sections = versionSections(version);
   const raw = [...ENGINE_FIELDS.map(key => engine[key]), style].join('\n');

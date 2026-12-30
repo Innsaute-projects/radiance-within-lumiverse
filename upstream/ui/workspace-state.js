@@ -646,7 +646,7 @@ export function freshChatState() {
   v['world.savedCard'] = null;
   v['seeds.tailIndex'] = -1;
   v['seeds.next'] = 1;
-  v['seeds.pastShown'] = false;
+  v['seeds.pastShown'] = false; v['seeds.openShown'] = false;
   v['seeds.floor'] = 1;
   v['seeds.pauseKeys'] = [];
   v['abilities.tailIndex'] = -1;

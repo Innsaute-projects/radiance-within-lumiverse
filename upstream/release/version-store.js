@@ -1,7 +1,7 @@
 // Imported engine versions and the active choice. The bundled releases are the built-in
 // versions, the first of them the default, and are never stored. Storage is supplied by the caller: SillyTavern's extension
 // settings in the host (as Megumin keeps its custom engines), browser storage in the preview.
-import { BLOCK_FIELDS, ENGINE_FIELDS, LIMITS, checkVersion, cleanLabel, stats } from './engine-format.js';
+import { BLOCK_FIELDS, ENGINE_FIELDS, KEPT_STYLE, LIMITS, checkVersion, cleanLabel, stats } from './engine-format.js';
 import { RELEASES, engineName, sourceHashes } from './contract.js';
 import { sha256Hex } from '../sha256.js';
 
@@ -67,15 +67,58 @@ export function createVersionStore({ read, write, loadBuiltin, now = () => new D
   let loading = null;
   const newId = makeId ?? (() => 'v-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
 
+  let parsed = { raw: null, value: null }; // the stored object last read, and what it holds
+  let joined = { version: null, from: null, value: null }; // a preset with the style of another
+
+  // The same stored object gives the same versions back, so each request reads them once.
   function data() {
     const raw = read();
+    if (!raw || parsed.raw !== raw) parsed = { raw, value: parse(raw) };
+    return parsed.value;
+  }
+  // A copy to change: what was read stays as it is until the change is saved.
+  function edit() { const current = data(); return { ...current, versions: [...current.versions] }; }
+  function parse(raw) {
     const seen = new Set();
     const versions = (Array.isArray(raw?.versions) ? raw.versions.map(sanitizeStored).filter(Boolean) : [])
       .filter(version => !seen.has(version.id) && seen.add(version.id));
     const activeId = typeof raw?.activeId === 'string' && (isBuiltin(raw.activeId) || versions.some(v => v.id === raw.activeId)) ? raw.activeId : BUILTIN_ID;
-    return { schema: SCHEMA, versions, activeId };
+    // The writing style picked apart from the preset. None: the preset's own.
+    const styleId = typeof raw?.styleId === 'string' && raw.styleId !== activeId && (isBuiltin(raw.styleId) || versions.some(v => v.id === raw.styleId)) ? raw.styleId : null;
+    return { schema: SCHEMA, versions, activeId, styleId };
   }
-  function save(next) { write({ schema: SCHEMA, versions: next.versions, activeId: next.activeId }); }
+  function save(next) { write({ schema: SCHEMA, versions: next.versions, activeId: next.activeId, ...(next.styleId ? { styleId: next.styleId } : {}) }); }
+  const textOf = (current, id) => loaded.get(id) ?? current.versions.find(version => version.id === id) ?? null;
+  function picked(current) {
+    const from = current.styleId ? textOf(current, current.styleId) : null;
+    return from?.style.trim() ? from : null;
+  }
+  // What a request receives: the preset in use, with the writing style picked for it.
+  function sent(current) {
+    const version = textOf(current, current.activeId) ?? loaded.get(BUILTIN_ID) ?? null;
+    const from = picked(current);
+    if (!version || !from || from.style === version.style) return version;
+    if (joined.version !== version || joined.from !== from) joined = { version, from, value: { ...version, style: from.style, styleFile: from.styleFile } };
+    return joined.value;
+  }
+  // The writing styles to choose from, each under the version that brought it. A version imported
+  // without a style of its own holds a copy of another's, listed only once that other is gone.
+  function styleList(current) {
+    const all = [...loaded.values(), ...current.versions].filter(version => version.style.trim());
+    const kept = version => version.styleFile === KEPT_STYLE, listed = [];
+    // The same file brought by two of your presets is one style.
+    const same = version => listed.find(item => !item.builtin && item.style === version.style && item.styleFile === version.styleFile);
+    for (const version of all) if (!kept(version) && (version.builtin || !same(version))) listed.push(version);
+    for (const version of all) if (kept(version) && !listed.some(item => item.style === version.style)) listed.push(version);
+    const chosen = picked(current) ?? textOf(current, current.activeId);
+    const inUse = !chosen || listed.includes(chosen) ? chosen : same(chosen) ?? listed.find(version => version.style === chosen.style);
+    return listed.map(version => {
+      const file = version.styleFile === KEPT_STYLE ? '' : version.styleFile;
+      return { id: version.id, builtin: Boolean(version.builtin), from: version.label, file,
+        label: version.builtin ? version.label : cleanLabel(file.replace(/\.(?:txt|md)$/i, '').replace(/[\s_–—-]*\bwriting[\s_-]?style$/i, '').trim() || version.label),
+        tokens: Math.ceil([...version.style].length / 4), active: version === inUse };
+    });
+  }
   function summary(version, activeId) {
     const text = version.builtin ? loaded.get(version.id) : version;
     return { id: version.id, label: version.label, builtin: Boolean(version.builtin), engineFile: version.engineFile,
@@ -99,8 +142,10 @@ export function createVersionStore({ read, write, loadBuiltin, now = () => new D
       return loading;
     },
     state() {
-      const current = data();
-      return { activeId: current.activeId, builtinError, limit: LIMITS.versions,
+      const current = data(), text = sent(current), styles = styleList(current), style = styles.find(item => item.active);
+      // inUse: the style and the size of what is sent. picked: the style was chosen apart from the preset.
+      return { activeId: current.activeId, builtinError, limit: LIMITS.versions, styles,
+        inUse: text && loaded.size ? { styleId: style?.id ?? null, styleFile: style ? style.file || style.label : '', picked: Boolean(picked(current)), stats: stats(text) } : null,
         versions: [...BUILTINS.filter(item => !loaded.size || loaded.has(item.id)), ...current.versions].map(version => summary(version, current.activeId)) };
     },
     get(id) {
@@ -110,10 +155,7 @@ export function createVersionStore({ read, write, loadBuiltin, now = () => new D
     },
     activeId() { return data().activeId; },
     // Synchronous: what a request receives right now. Null only while the built-in is loading.
-    active() {
-      const current = data();
-      return loaded.get(current.activeId) ?? current.versions.find(version => version.id === current.activeId) ?? loaded.get(BUILTIN_ID) ?? null;
-    },
+    active() { return sent(data()); },
     check(input) {
       const active = store.active();
       return checkVersion({ ...input, keptStyle: input.styleText == null ? active?.style ?? null : null });
@@ -121,38 +163,49 @@ export function createVersionStore({ read, write, loadBuiltin, now = () => new D
     add(input, { activate = false } = {}) {
       const result = store.check(input);
       if (!result.ok) return { ...result, id: null };
-      const current = data();
+      const current = edit();
       if (current.versions.length >= LIMITS.versions) {
         return { ...result, ok: false, id: null, errors: [`You can keep up to ${LIMITS.versions} imported versions. Delete one you no longer need first.`] };
       }
       const id = newId();
       const entry = { id, ...result.version, importedAt: now() };
       current.versions.push(entry);
-      if (activate) current.activeId = id;
+      if (activate) { current.activeId = id; current.styleId = null; }
       save(current);
       return { ...result, id };
     },
+    // A preset brings its own writing style; another one can be picked after.
     setActive(id) {
-      const current = data();
+      const current = edit();
       if (!isBuiltin(id) && !current.versions.some(version => version.id === id)) return false;
       current.activeId = id;
+      current.styleId = null;
+      save(current);
+      return true;
+    },
+    // The writing style of any version, sent with the preset in use.
+    setStyle(id) {
+      const current = edit();
+      if (!textOf(current, id)?.style.trim()) return false;
+      current.styleId = id === current.activeId ? null : id;
       save(current);
       return true;
     },
     rename(id, label) {
-      const current = data();
-      const found = current.versions.find(version => version.id === id);
-      if (!found) return false;
-      found.label = cleanLabel(label);
+      const current = edit();
+      const index = current.versions.findIndex(version => version.id === id);
+      if (index < 0) return false;
+      current.versions[index] = { ...current.versions[index], label: cleanLabel(label) };
       save(current);
       return true;
     },
     remove(id) {
-      const current = data();
+      const current = edit();
       const index = current.versions.findIndex(version => version.id === id);
       if (index < 0) return false;
       current.versions.splice(index, 1);
-      if (current.activeId === id) current.activeId = BUILTIN_ID;
+      if (current.activeId === id) { current.activeId = BUILTIN_ID; current.styleId = null; }
+      if (current.styleId === id) current.styleId = null;
       save(current);
       return true;
     },

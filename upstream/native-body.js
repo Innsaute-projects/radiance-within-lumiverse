@@ -3,7 +3,8 @@
 // resources on record and may report a change in a hidden <Body_Update> block.
 // Nothing is written back here: the workspace and the pop-up read the active
 // transcript, so swipes, edits and deleted replies count as shown.
-import { bodyHistory, bodyPrompt, bodyReplyEntries, parseBodyReply, projectBody, storedBody } from './ui/body-tracking.js';
+import { applyBodyReply, bodyCopy, bodyHistory, bodyPrompt, bodyReplyEntries, bodyReplyKey, parseBodyReply, projectBody, storedBody } from './ui/body-tracking.js';
+import { QUIET_MAX, bleedsOpen, replyMinute } from './ui/blood-loss.js';
 import { bodyAlerts } from './ui/body-alerts.js';
 import { inStack } from './ui/reply-panels.js';
 import { hiddenMark, isStoryReply, isWrittenReply } from './ui/reply-blocks.js';
@@ -12,7 +13,10 @@ import { sinceLast } from './ui/last-reply.js';
 
 const SLOT = 'radiance-within:body-state';
 
-// Every reply version that carries a Body State update, oldest first.
+const DAY = 1440;
+// Every reply version that carries a Body State update, oldest first, with the story minutes since the
+// reply before it. While a wound the replies told of is open, so does a reply that says nothing of the
+// body (onlyTime): the wound bleeds on.
 export function createBodyReader() {
   const cache = new WeakMap();
   return function read(chat, { skip = -1 } = {}) {
@@ -20,16 +24,36 @@ export function createBodyReader() {
     if (!Array.isArray(chat)) return replies;
     // What the player is called in this chat, for a line that says whose arm it means.
     const names = [...new Set(chat.filter(message => message?.is_user && typeof message.name === 'string' && message.name.trim()).map(message => message.name.trim()))].slice(-6), who = names.join('|');
+    // The wounds as the replies alone tell them, the last time of day said, and the minutes taken for granted since.
+    const told = bodyCopy(storedBody({}));
+    let open = false, quiet = 0, at = null, guessed = 0;
     for (let index = 0; index < chat.length; index++) {
       const message = chat[index];
       if (index === skip || !isStoryReply(message) || typeof message.mes !== 'string' || message.mes.length > 100000) continue;
       let cached = cache.get(message);
       if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id || cached.who !== who) {
         const parsed = /Body_Update/i.test(message.mes) ? parseBodyReply(message.mes, { names }) : null;
-        cached = { text: message.mes, swipe: message.swipe_id, who, entries: parsed ? bodyReplyEntries(message, parsed, 0) : [] };
+        cached = { text: message.mes, swipe: message.swipe_id, who, minute: replyMinute(message.mes), entries: parsed ? bodyReplyEntries(message, parsed, 0) : [] };
         cache.set(message, cached);
       }
-      for (const entry of cached.entries) replies.push({ ...entry, index, ...hiddenMark(message) });
+      // Without a time of day a reply counts as one minute, and a time earlier than the last as none.
+      let minutes = 1;
+      if (cached.minute === null) guessed++;
+      else {
+        if (at !== null) { const passed = (cached.minute - at + DAY) % DAY; minutes = passed > DAY / 2 ? 0 : Math.max(0, passed - guessed); }
+        at = cached.minute; guessed = 0;
+      }
+      if (!open || quiet >= QUIET_MAX) minutes = 0;
+      if (cached.entries.length) {
+        const bloodSaid = cached.entries.some(entry => entry.ops.some(op => op.op !== 'part' && /blood/i.test(op.label)));
+        cached.entries.forEach((entry, place) => replies.push({ ...entry, index, minutes: place ? 0 : minutes, ...(bloodSaid ? { bloodSaid } : {}), ...hiddenMark(message) }));
+        for (const entry of cached.entries) applyBodyReply(told, entry);
+        quiet = bloodSaid || cached.entries.some(entry => entry.ops.some(op => op.op === 'part')) ? 0 : quiet + 1;
+        open = [...told.regions, ...told.organs].some(bleedsOpen);
+      } else if (open && isWrittenReply(message)) {
+        if (minutes) replies.push({ key: bodyReplyKey(message, 'time'), index, ops: [], dropped: 0, minutes, onlyTime: true, ...hiddenMark(message) });
+        quiet++;
+      }
     }
     return replies;
   };
@@ -76,14 +100,14 @@ export function attachBody({ getContext, currentScope, storage, isReleaseSelecte
       const body = bodyProjection(v, replies), base = from(v, past);
       return { 'bodyState.enabled': true, 'bodyState.regions': body.regions, 'bodyState.organs': body.organs, 'bodyState.trackers': body.trackers, 'bodyState.armor': body.armor, lastUpdate: body.lastUpdate, bodyHistory: bodyHistory(past, { stored: storedBody(base), absorbed: base['bodyState.absorbed'], tail: absorbedTail(base) }), bodyTracking: bodyTracking(v) };
     },
-    // The notice under each reply that hurt the player or left a wound untreated, by the message's number; null while they are off.
+    // The notice under each reply that hurt the player or made a wound worse, by the message's number; null while they are off.
     turns() {
       const v = values(currentScope());
       if (!bodyNotices(v)) return null;
       const chat = getContext().chat, replies = read(chat);
       if (!replies.length) return null;
       const base = from(v, replies);
-      return bodyAlerts(storedBody(base), replies, { absorbed: base['bodyState.absorbed'], tail: absorbedTail(base), written: chat.flatMap((message, index) => isWrittenReply(message) ? [index] : []) });
+      return bodyAlerts(storedBody(base), replies, { absorbed: base['bodyState.absorbed'], tail: absorbedTail(base) });
     },
     dispose: slot.dispose,
   };

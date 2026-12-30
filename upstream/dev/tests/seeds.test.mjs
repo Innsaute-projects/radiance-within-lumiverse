@@ -351,7 +351,7 @@ test('A canon event is planted and sealed; story reports are taken in once; plan
   assert.deepEqual(seedsView(state).items.map(item => item.id), ['S1']);
   await handleSeedsAction('seeds:new', { dataset: {} }, api);
   assert.equal(modals.at(-1).title, 'Add a canon event');
-  assert.match(modals.at(-1).body, /name="sd-what"[\s\S]*name="sd-when"[\s\S]*name="sd-changes"[\s\S]*name="sd-known"[\s\S]*cannot be edited or removed/);
+  assert.match(modals.at(-1).body, /name="sd-what"[\s\S]*name="sd-when"[\s\S]*name="sd-changes"[\s\S]*name="sd-known"[\s\S]*not shown unless you open the seeds in play/);
   await handleSeedsAction('seeds:plant', dialog({ 'sd-what': ' ', 'sd-when': 'Day 40', 'sd-changes': '', 'sd-known': 'no' }), api);
   assert.match(toasts.at(-1), /Write what happens/);
   await handleSeedsAction('seeds:plant', dialog({ 'sd-what': 'The Teleportation Incident', 'sd-when': '', 'sd-changes': '', 'sd-known': 'no' }), api);
@@ -380,6 +380,42 @@ test('A canon event is planted and sealed; story reports are taken in once; plan
   // A later reply that names an old id gets a new one.
   assert.deepEqual(seedsView(state, [...story, ...entries('Planted: S2 | event | The bridge falls soon', 14)]).items.map(item => item.id), ['S3']);
   assert.equal(seedsView(state).items.length, 0, 'replies already written are not read again');
+});
+
+test('Opened after a warning, the seeds in play can be changed, marked as happened, removed and added to by hand', async () => {
+  const story = [...entries('Planted: S1 | threat | Assassins strike at Kai | When: within 9 days | Changes it: a warning | Known: no', 5), ...entries('Planted: S2 | canon | The duel on the bridge | When: Day 4', 9)];
+  const { state, api, toasts, modals } = ui({ 'seeds.items': [], 'seeds.next': 1, 'demo.world.date': 'Day 3', 'demo.world.clock': '09:00' }, story), at = (id, action) => handleSeedsAction(`seeds:${action}`, { dataset: { id }, closest: () => null }, api);
+  // Closed, no seed can be reached.
+  await at('S1', 'edit');
+  assert.equal(modals.length, 0);
+  await at('', 'open-show');
+  assert.match(modals.at(-1).body, /spoils the story/);
+  await at('', 'open-show-confirm');
+  let html = renderSeeds(state);
+  assert.match(html, /Seeds in play · 2[\s\S]*The duel on the bridge[\s\S]*Assassins strike at Kai/, 'the one that comes first is first');
+  await at('S1', 'edit');
+  assert.match(modals.at(-1).body, /<option value="threat" selected>[\s\S]*Assassins strike at Kai<\/textarea>[\s\S]*value="within 9 days"[\s\S]*a warning<\/textarea>/);
+  const save = (id, fields) => { const el = dialog(fields); el.dataset.id = id; return handleSeedsAction('seeds:save', el, api); };
+  const fields = { 'sd-kind': 'event', 'sd-what': 'Assassins <b>wait</b> at the mill', 'sd-when': 'within 2 days', 'sd-changes': '', 'sd-known': 'yes' };
+  await save('S1', { ...fields, 'sd-what': '' });
+  assert.match(toasts.at(-1), /Write what happens/);
+  await save('S1', fields);
+  const one = seedsView(state).items.find(item => item.id === 'S1');
+  assert.deepEqual([one.kind, one.what, one.when, one.changes, one.known, one.source, one.plantedAt, one.status], ['event', 'Assassins <b>wait</b> at the mill', 'within 2 days', '', true, 'story', 12, 'open']);
+  assert.match(one.plantedTime, /Day 3/, 'a new time counts from today');
+  assert.match(renderSeeds(state), /Assassins &lt;b&gt;wait/);
+  // The replies already read do not bring the old one back.
+  assert.equal(seedsView(state).items.length, 2);
+  await handleSeedsAction('seeds:plant', dialog({ ...fields, 'sd-kind': 'promise', 'sd-what': 'Mira brings the map' }), api);
+  assert.deepEqual(seedsView(state).items.map(item => [item.id, item.kind, item.source]).at(-1), ['S3', 'promise', 'you']);
+  await at('S3', 'happened'); await at('S2', 'remove');
+  assert.deepEqual(seedsView(state).items.map(item => [item.id, item.status]), [['S1', 'open'], ['S3', 'attended'], ['S2', 'dismissed']]);
+  assert.deepEqual(validateValues(state.values)['seeds.items'].length, 3);
+  await at('S2', 'edit');
+  assert.match(toasts.at(-1), /not in play any more/);
+  await at('', 'open-hide');
+  html = renderSeeds(state);
+  assert.ok(!html.includes('at the mill') && html.includes('sealed until the story brings them'));
 });
 
 test('The newest reply is not taken in by an author change, so swiping it still replaces its seed', async () => {
@@ -415,7 +451,7 @@ test('Workspaces keep seeds valid: part of World State, defaults, a fresh chat s
   assert.equal(normalizeState({ version: 3, values: freshChatState().values, activeTab: 'seeds' }, { strict: false }).activeTab, 'world');
   assert.equal(seedsDefaults['seeds.enabled'], true);
   const fresh = freshChatState().values;
-  assert.deepEqual([fresh['seeds.items'], fresh['seeds.next'], fresh['seeds.absorbed'], fresh['seeds.tailIndex'], fresh['seeds.pastShown'], fresh['seeds.floor'], fresh['seeds.pauseKeys']], [[], 1, [], -1, false, 1, []]);
+  assert.deepEqual([fresh['seeds.items'], fresh['seeds.next'], fresh['seeds.absorbed'], fresh['seeds.tailIndex'], fresh['seeds.pastShown'], fresh['seeds.openShown'], fresh['seeds.floor'], fresh['seeds.pauseKeys']], [[], 1, [], -1, false, false, 1, []]);
   assert.throws(() => validateValues({ ...fresh, 'seeds.items': [{ id: 'S1', what: '' }] }), /seeds\.items\.0\.what/);
   assert.throws(() => validateValues({ ...fresh, 'seeds.items': [{ id: 'X1', what: 'Something comes' }] }), /seeds\.items\.0\.id/);
   assert.throws(() => validateValues({ ...fresh, 'seeds.items': [{ id: 'S1', what: 'Something comes', status: 'paused' }] }), /seeds\.items\.0\.status/);

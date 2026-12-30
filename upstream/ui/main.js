@@ -151,6 +151,7 @@ function bindHost() {
         check: input => bridge.devCheck(input),
         add: (input, options) => bridge.devAdd(input, options),
         setActive: id => bridge.devSetActive(id),
+        setStyle: id => bridge.devSetStyle(id),
         rename: (id, label) => bridge.devRename(id, label),
         remove: id => bridge.devRemove(id),
         exportFiles: id => bridge.devExport(id),

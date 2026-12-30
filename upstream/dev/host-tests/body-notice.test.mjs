@@ -43,7 +43,7 @@ test('It stands right below a rival and above everything else', async () => {
   done();
 });
 
-test('A new reply brings it, a swipe takes it along, a deleted reply takes it away, and care ends the reminders', async () => {
+test('A new reply brings it, a swipe takes it along, a deleted reply takes it away, and no wound comes back by itself', async () => {
   const { st, all, notice, says, done } = await open(talk(PLAIN, CUT));
   assert.deepEqual(all(), { 3: 1 });
   assert.equal(notice(3), '1: You can feel your left arm trying to refuse your commands.');
@@ -52,12 +52,11 @@ test('A new reply brings it, a swipe takes it along, a deleted reply takes it aw
   await st.generate('swipe', { text: PLAIN }); await settle();
   assert.deepEqual(all(), { 3: 1 });
   await st.generate('swipe', { text: RUN }); await settle();
-  await says(PLAIN); await says(PLAIN);
-  assert.deepEqual(all(), { 3: 1, 5: 3, 9: 3 });
-  assert.notEqual(notice(5), notice(9));
+  await says(PLAIN); await says(RUN);
+  assert.deepEqual(all(), { 3: 1, 5: 3 });
   await says(tells(body('Thorax: critical | bandaged, treated | packed')));
   for (let n = 0; n < 3; n++) await says(PLAIN);
-  assert.deepEqual(all(), { 3: 1, 5: 3, 9: 3 });
+  assert.deepEqual(all(), { 3: 1, 5: 3 });
   st.chat.length = 5; await st.emit('MESSAGE_DELETED', 5); await settle();
   assert.deepEqual(all(), { 3: 1 });
   done();

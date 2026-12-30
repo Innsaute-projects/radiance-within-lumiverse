@@ -97,7 +97,7 @@ test('a hidden story reply keeps its updates in every tracker', () => {
       const before = create()(visible), after = create()(hidden);
       assert.ok(before.length, `${name}: the sample update is read`);
       assert.deepEqual(after.map(({ hidden: _, ...entry }) => entry), before.map(({ hidden: _, ...entry }) => entry), `${name}: the same updates, with the same keys`);
-      if (name !== 'colors') assert.ok(after.every(entry => entry.hidden === true) && before.every(entry => !('hidden' in entry)), name);
+      if (name !== 'colors') assert.ok(after.filter(entry => !entry.onlyTime).every(entry => entry.hidden === true) && before.every(entry => !('hidden' in entry)), name);
       if (project) { assert.ok(project(before).length, name); assert.deepEqual(project(after), project(before), name); }
     }
   }

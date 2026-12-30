@@ -12,7 +12,7 @@ import { versionSections, checkVersion } from '../extension/release/engine-forma
 import { createVersionStore } from '../extension/release/version-store.js';
 import { attachReleaseRuntime, getReleaseStatus, radianceActive } from '../extension/release-runtime.js';
 import { renderStory, storyDefaults } from '../extension/ui/story-panels.js';
-import { primeDevMode, renderDevMode } from '../extension/ui/dev-mode.js';
+import { primeDevMode, renderDevMode, handleDevAction } from '../extension/ui/dev-mode.js';
 import { renderTokenBreakdown } from '../extension/ui/token-breakdown.js';
 import { RELEASES } from '../extension/release/contract.js';
 
@@ -168,7 +168,40 @@ test('Dev mode says that a preset made of [[tags]] needs no install; the Preset 
   const page = renderStory('preset', state);
   assert.match(page, /<h2>Presets<\/h2><\/div>/, 'the title stands alone');
   assert.match(page, /data-action="dev:use" data-id="b2"/);
+  assert.match(page, /data-id="b2"[\s\S]*<p class="dm-divider">Your own<\/p>[\s\S]*data-action="dev:use" data-id="v-1"/, 'your own below the bundled ones');
+  assert.match(live, /data-id="b2"[\s\S]*<p class="dm-divider">Your own<\/p>[\s\S]*data-id="v-1"/, 'in Dev mode too');
+  assert.doesNotMatch(page, /<h2>Writing styles/, 'nothing to choose from');
   assert.doesNotMatch(page, /Preset version|Both come with the extension/);
+});
+
+test('the Preset page lists the writing styles, your own below a line, and says what is really sent', async () => {
+  const version = (id, label, more) => ({ id, label, builtin: true, active: false, engineFile: 'e.json', styleFile: id + '.txt', importedAt: '', stats: { sections: 1, chars: 6, tokens: 2 }, ...more });
+  const versions = [version('b1', 'Full', { active: true }), version('b2', 'Short')], asked = [];
+  const styles = [{ id: 'b1', label: 'Full', builtin: true, from: 'Full', tokens: 1500, active: false }, { id: 'b2', label: 'Short', builtin: true, from: 'Short', tokens: 700, active: false }, { id: 'v-1', label: 'My <voice>', builtin: false, from: 'Mine', tokens: 90, active: true }];
+  const inUse = { styleId: 'v-1', styleFile: 'My <voice>.txt', picked: true, stats: { sections: 2, chars: 40, tokens: 10 } };
+  let own = true;
+  const dev = { load: async () => own ? { activeId: 'b1', versions, styles, inUse, limit: 12 } : { activeId: 'b1', versions, styles: styles.slice(0, 2), inUse: null, limit: 12 }, frameStatus: () => null,
+    version: id => ({ id, engine: { p1: 'Rules.' }, style: 'Style of ' + id }), setStyle: id => { asked.push(id); return id !== 'gone'; } };
+  const state = { activeTab: 'preset', values: structuredClone(storyDefaults), subtabs: {}, host: { dev, presetName: 'Radiance Within Live', presetMode: 'frame' } }, said = [];
+  const api = { state, render() {}, toast: text => said.push(text) };
+  await primeDevMode(api, { force: true });
+  let page = renderStory('preset', state);
+  const list = page.slice(page.indexOf('<h2>Writing styles</h2>'), page.indexOf('<h2>Your preset</h2>'));
+  assert.match(list, /data-action="dev:use-style" data-id="b1"[\s\S]*data-id="b2"[\s\S]*<p class="dm-divider">Your own<\/p>[\s\S]*My &lt;voice&gt;[\s\S]*In use[\s\S]*From Mine · about 90 tokens/);
+  assert.doesNotMatch(list, /data-id="v-1"/, 'the one in use needs no button');
+  assert.match(page, /<dt>Writing style<\/dt><dd>My &lt;voice&gt;\.txt<\/dd>/);
+  assert.equal(page.slice(0, page.indexOf('<h2>Writing styles</h2>')).includes('dm-divider'), false, 'no line without a preset of your own');
+  assert.match(renderDevMode(state), /2 sections · 40 characters · about 10 tokens/);
+  assert.match(renderTokenBreakdown(), /Style &amp; format<\/dt><dd>~3</, 'the size of what is sent');
+  assert.ok(await handleDevAction('dev:use-style', { dataset: { id: 'b2' } }, api));
+  assert.deepEqual(asked, ['b2']);
+  assert.match(said.at(-1), /^Short is now your writing style/);
+  own = false;
+  await primeDevMode(api, { force: true });
+  assert.doesNotMatch(renderStory('preset', state), /dm-divider/);
+  state.host.presetMode = 'release';
+  page = renderStory('preset', state);
+  assert.doesNotMatch(page, /<h2>(?:Presets|Writing styles)</, 'a fixed preset sends its own text');
 });
 
 test('Megumin Suite is named only in the credits, the footer and the note that it is switched on too', async () => {

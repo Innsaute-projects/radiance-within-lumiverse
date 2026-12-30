@@ -3,7 +3,7 @@ import { systemOn, systemRow } from './systems.js';
 import { dialogueColorDefaults, renderDialogueColors } from './dialogue-colors.js';
 import { approvedFor,approveReport,foldQuestApprovals,reportCandidate,withdrawReport,withdrawTrackerReports } from '../story-runtime-approvals.js';
 import { shareableWorld } from '../story-runtime-context.js';
-import { activeVersionSummary, builtinSummaries } from './dev-mode.js';
+import { activeVersionSummary, presetChoices, ownBelow, when } from './dev-mode.js';
 import { RELEASES, releaseName } from '../release/contract.js';
 import { renderWorldPanels } from './world-panels.js';
 import { renderBondsPanels } from './bonds-panels.js';
@@ -92,8 +92,11 @@ function renderPreset(state) {
  const shipped = RELEASES.find(item => item.name === (fixed ? state.host?.presetName : releaseName));
  const engine = version?.label ?? shipped?.name ?? (fixed ? state.host?.presetName : releaseName);
  const style = version ? (version.styleFile || 'None') : shipped?.styleName ?? 'Its own';
- const choices = fixed ? [] : builtinSummaries();
- const choice = choices.length < 2 ? '' : card('Presets', '', `<ul class="dm-versions">${choices.map(item => `<li class="dm-version ${item.active ? 'active' : ''}" ${item.active ? 'aria-current="true"' : ''}><div class="dm-version-copy"><span class="dm-version-name">${esc(item.label)}${item.active ? badge('In use', 'success') : ''}</span><span class="dm-version-meta">${esc([item.note, item.stats ? `about ${Number(item.stats.tokens).toLocaleString('en-US')} tokens` : ''].filter(Boolean).join(' · '))}</span></div><div class="dm-version-actions">${item.active ? '' : `<button type="button" class="btn btn-sm btn-primary" data-action="dev:use" data-id="${esc(item.id)}">${icon('check')}Use this preset</button>`}</div></li>`).join('')}</ul>`);
+ const { presets, styles } = fixed ? { presets: [], styles: [] } : presetChoices();
+ const about = item => { const count = item.stats?.tokens ?? item.tokens; return count ? `about ${Number(count).toLocaleString('en-US')} tokens` : ''; };
+ const row = (action, label, meta) => item => `<li class="dm-version ${item.active ? 'active' : ''}" ${item.active ? 'aria-current="true"' : ''}><div class="dm-version-copy"><span class="dm-version-name">${esc(item.label)}${item.active ? badge('In use', 'success') : ''}</span><span class="dm-version-meta">${esc([meta(item), about(item)].filter(Boolean).join(' · '))}</span></div><div class="dm-version-actions">${item.active ? '' : `<button type="button" class="btn btn-sm btn-primary" data-action="${action}" data-id="${esc(item.id)}">${icon('check')}${label}</button>`}</div></li>`;
+ const choice = (presets.length < 2 ? '' : card('Presets', '', ownBelow(presets, row('dev:use', 'Use this preset', item => item.note ?? (item.importedAt ? `Imported ${when(item.importedAt)}` : '')), 'presets'))) +
+   (styles.length < 2 ? '' : card('Writing styles', 'A preset brings its own. You can use another one with it.', ownBelow(styles, row('dev:use-style', 'Use this style', item => item.builtin || item.from === item.label ? '' : `From ${item.from}`), 'writing styles')));
  return choice + card('Your preset', version && !version.builtin ? 'Imported version' : fixed ? 'A fixed preset' : 'Built-in version', `<dl class="s-host-preset">
    <div><dt>Core engine</dt><dd>${esc(engine)}</dd></div>
    <div><dt>Writing style</dt><dd>${esc(style)}</dd></div>
