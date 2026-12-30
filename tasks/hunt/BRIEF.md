@@ -22,11 +22,15 @@ Repros go in `tasks/hunt/repro/<ID>.ts`, run with `scripts/bun.sh`, exit 1 while
 `~/.cache/radiance-within-lumiverse/hunt/real-chat/chat.json`: 27 messages, 11 with several swipes. It is private and this repository is public.
 No text, name or detail of it goes into any file of the repository, a commit, a report or an answer; say "message 6, swipe 1". Do not print its story; print lengths, counts and which lines differ by their kind.
 `lab/hunt/import-chat.ts` puts it into a lab. It has no wound, spell or rival yet: play such replies after it.
+It is deleted when the hunt is over (user): make no copies outside your lab, reset your lab when you are done (`lab.ts down`, `reset`), and name any other place where its text ended up.
 
 ## Labs
 Real Lumiverse, fake model: `lab/README.md`. Use only your own `LAB_NAME` and ports, given in your prompt, on every command. Set the lab up with `lab.ts up`, `seed`, `install`; stop it with `down` when you are done.
 Never touch the user's own Lumiverse or any other server, never kill a process you did not start, and no paid model calls. `scripts/check.sh` is not yours to run.
 Keep each script to about a minute; run independent parts side by side, at most three processes. Wait with events or `scripts/wait-ready.sh`, never with a long `sleep`.
+
+## Helpers
+You may start helper agents wherever they save you work (user). Pass on the rules above that touch them, and check what they report yourself before it becomes a finding.
 
 ## Report: `tasks/hunt/<your area>.md`, written as you go
 One entry per finding, most serious first:
