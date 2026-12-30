@@ -23000,8 +23000,8 @@ function dockSettings(saved) {
   return { on: given.on === true, size: size(given.size), side: given.side === "left" ? "left" : "right", people: given.people === "window" ? "window" : "reply" };
 }
 var ROOM_TEXT = Object.freeze({
-  tab: "There is too little room beside your chat now, so a small tab at the edge of the screen opens the window. A smaller size here or a narrower chat in Lumiverse\u2019s settings makes room.",
-  none: "There is no room beside your chat now, so only the World State button at the message box opens the window. A narrower chat in Lumiverse\u2019s settings makes room.",
+  tab: "There is too little room beside your chat now, so a small tab at the edge of the screen opens the window. To make room, choose a smaller size here, or a narrower Chat Width in Lumiverse\u2019s settings, under Chat.",
+  none: "There is no room beside your chat now, so only the World State button at the message box opens the window. To make room, set Chat Width to Compact or Comfortable in Lumiverse\u2019s settings, under Chat.",
   covered: "Lumiverse\u2019s side panel is open on this side and covers it."
 });
 

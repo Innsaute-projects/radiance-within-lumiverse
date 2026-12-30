@@ -10,6 +10,8 @@ What a search for bugs in what the AI is told has found. (0.11.1 is only on the 
 - **Hidden blocks in old replies** also stay out when Lumiverse has changed the reply first, by its "HTML tags" filter or by closing a color tag that was left
   open. (In rare cases some words of an old block can still stay in a story reply.) With that filter on, a secret of the Notebook could reach Impersonate when the AI had not closed the block it stood in.
 - **"Request update on next reply"** is no longer lost when you hide a message, and is dropped when you delete the version of the reply it was asked at, as in the original.
+- **"Open in the Background":** when there is no room beside the chat, the note on the World State page now names the setting that makes some: Chat Width, in
+  Lumiverse's settings under Chat.
 
 ## 0.11.0
 
