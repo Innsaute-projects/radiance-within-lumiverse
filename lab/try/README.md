@@ -37,7 +37,7 @@ Write them anywhere in a message, also several at once: `I fall. !wound2 !though
 | `!help` | this list, in the chat | |
 
 - Names, places and wounds change from one use to the next. Each wound command heals the other wounds first, so that the notice is about the new one.
-- A wound is told of once. While it bleeds, each reply after it takes some blood off, until `!heal`.
+- A wound is told of once. While it bleeds, the replies after it take some blood off: until `!heal`, for five replies that say nothing of the wound, and never below 30%.
 - A heart beats under the newest message only, and a notice comes in with movement only under a fresh reply.
 
 ## Your own blocks

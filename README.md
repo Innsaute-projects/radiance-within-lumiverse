@@ -58,7 +58,7 @@ button will not work.
 | `presets` | Add, check, restore and select the Radiance Within preset |
 | `characters` | Character names, to keep each story separate and to find a card for the Family Tree |
 | `personas` | Your persona's name and id, for the same |
-| `world_books` | Read lorebook entries, for Abilities and story currencies and for the lorebook scan |
+| `world_books` | Read lorebook entries, for Abilities, story currencies, the canon events of Planted Seeds and the lorebook scan |
 | `ui_panels` | The World State window. Without it that window opens as a pop-up |
 | `regex_scripts` | Add one regex script that keeps hidden blocks out of Lumiverse's long-term memory |
 

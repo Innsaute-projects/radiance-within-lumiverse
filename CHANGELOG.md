@@ -13,6 +13,7 @@ Moved to Radiance Within 0.6.23, from 0.6.20. Its own words are in `upstream/CHA
   the next ones in order. It reads the lorebooks of the chat, the character, your persona and those that are on everywhere, and needs the
   "world_books" permission, which the port asks for already.
 - **Seeds in play can be opened and edited** on the World State page. They stay sealed until you choose to.
+- **Seeds that have ended** are named to the AI for 12 more messages, so that they are not planted again, and then no more.
 
 The instructions sent to the AI are longer: about 120 tokens for the scale, and about 400 while canon events are being given.
 

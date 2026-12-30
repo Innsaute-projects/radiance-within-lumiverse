@@ -34,7 +34,8 @@ because*. Part 7 is the original's own code, which runs as it is: one line for e
   `host-buttons.js` in `src/frontend/inchat/`; `host-character-state.js` in `character-bar.ts`; `host-dock.js` in `dock.ts`;
   `ui/reply-veil.js` in `veil.ts`; `native-active-lore.js` in `src/backend/lore.ts`; `next-chat.js` in `src/frontend/next-chat.ts`;
   `release-runtime.js` in `src/backend/preset.ts` and `user-session.ts`; `host.css` in the style sheets of `inchat/` and `megumin.ts`.
-- Part 2, new files. One that a page or a tracker imports comes along by itself. One that only `index.js` imports needs a counterpart,
+- Part 2, new files. One that a page or a tracker imports comes along by itself. But read what it asks of
+  its host (`getContext`, `importWorldInfo`): what nobody answers fails without a word (0.6.23, `native-arc-lore.js`). One that only `index.js` imports needs a counterpart,
   and no test reads its sentences: look for SillyTavern and the browser's storage in them yourself. The original's own tests of it
   (`upstream/dev/host-tests`) show what the port's test has to show.
 - Parts 4 and 4b, sentences. Also ones that speak of files, settings or places that Lumiverse does not have.
