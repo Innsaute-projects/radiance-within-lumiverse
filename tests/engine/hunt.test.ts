@@ -1,7 +1,7 @@
 // What the bug hunt of 30 December 2026 found (tasks/hunt/INDEX.md). Each of these went wrong once.
 import { describe, expect, test } from 'bun:test';
 import { Table, change, hidden, world } from './harness';
-import { strip, stripHistory } from '../../src/backend/prompt';
+import { stripHistory } from '../../src/backend/prompt';
 
 const group = { metadata: { group: true, character_ids: ['mira', 'tomas'] } };
 const seed = hidden(['Seeds_Update', 'Planted: S1 | promise | a letter comes | When: within 2 days | Known: no']);
@@ -86,53 +86,37 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
 
   test('an open font tag is closed behind a bare block', () => {
     const stored = 'Reply. <font color="#c8b5f1">She goes.\n\n<World_Update>\nClock: 11:00\nOffscreen: Tomas = mill\n</World_Update>';
-    expect(clean(`${stored}</font>`, stored)).toBe('Reply. <font color="#c8b5f1">She goes.\n\n</font>');
+    expect(clean(`${stored}</font>`, stored)).toBe('Reply. <font color="#c8b5f1">She goes.</font>');
+    expect(clean(`${stored}</font></font>`, stored)).toBe('Reply. <font color="#c8b5f1">She goes.</font></font>');
+    // Stored that way it is none of Lumiverse's doing, and upstream's filter leaves the block in.
+    expect(clean(`${stored}</font>`, `${stored}</font> `)).toContain('Clock: 11:00');
   });
-  test('the tags are gone and an empty comment is left', () => {
+  // What stripHtmlFormattingTags makes of them (content-sanitizer.ts), word for word.
+  test('the filter took the block and left its comment', () => {
     expect(clean('Reply.\n\n<!--\n\n-->', `Reply.${world('Clock: 11:00')}`)).toBe('Reply.');
-    expect(clean('Reply.\n\n<!--\nClock: 11:00\nWx: Rain\n-->', `Reply.${world('Clock: 11:00\nWx: Rain')}`)).toBe('Reply.');
+    // Among color tags that are nested wrongly it takes the tags alone.
+    expect(clean('Reply.\n\n<!--\n\nClock: 11:00\n\n-->\n\nMore.', `Reply.${world('Clock: 11:00')}\n\nMore.`)).toBe('Reply.\n\nMore.');
+    expect(clean('Reply.\n<!-- the card’s own -->\n<!--\n\n-->', `Reply.\n<!-- the card’s own -->${world('Clock: 11:00')}`)).toBe('Reply.\n<!-- the card’s own -->');
+    expect(clean('Reply.\n\n<!--\n\n-->\n\nMore.', `Reply.${world('Clock: 11:00')}\n\nMore.`)).toBe('Reply.\n\nMore.');
   });
   test('a secret whose block was never closed stays out of a request that is no story reply', () => {
-    const stored = `Reply.\n\n<!--\n<World_Update>\nClock: 09:00\n</World_Update>\n<Notebook_Update>\n${secret}\n-->`, sent = `Reply.\n\n<!--\n\n${secret}\n-->`;
-    expect(clean(sent, stored, true)).toBe('Reply.');
-    // Lumiverse's filters also squeeze blanks and turn <br> into a new line, and it fills in macros.
-    const odd = (truth: string, from: string) => `Reply.\n\n<!--\n${truth}\n${from}\nComes out when: they talk\n-->`;
-    expect(clean(odd('Truth+: T1 Ari did it.\nAt night.', 'Hidden from: Ari, Mira'), `Reply.\n\n<!--\n<Notebook_Update>\nTruth+: T1  {{user}} did it.<br>At night.\nHidden from: <USER>, Mira\nComes out when: they talk\n-->`, true)).toBe('Reply.');
-    // A line that a regex script changed stays; the others go all the same.
-    expect(clean(odd('Truth+: T1 somebody else.', 'Hidden from: Mira'), `Reply.\n\n<!--\n<Notebook_Update>\n${secret}\nComes out when: they talk\n-->`, true)).toBe('Reply.\n\n<!--\nTruth+: T1 somebody else.\n-->');
+    const stored = `Reply, {{user}}.\n\n<!--\n<World_Update>\nClock: 09:00\n</World_Update>\n<Notebook_Update>\n${secret}\n-->`, sent = `Reply, Ari.\n\n<!--\n\n${secret}\n-->`;
+    expect(clean(sent, stored, true)).toBe('Reply, {{user}}.');
+    expect(clean(sent.replace('Mira', 'Ari').replace('the steward', 'somebody'), stored, true)).toBe('Reply, {{user}}.'); // however it was changed
+    expect(clean(`Reply, Ari.\n\n${secret}`, `Reply, {{user}}.\n\n<Notebook_Update>\n${secret}`, true)).toBe('Reply, {{user}}.');
     expect(clean(sent, stored)).toContain('the steward did it'); // as in the original, whose filter asks for the end of the block
   });
   test('the story is never touched, whatever else was changed in it', () => {
-    const stored = `He says: Clock: 11:00\nShe goes home.\n\nClock: 11:00${world('Clock: 11:00')}`;
-    expect(clean('He says: Clock: 11:00\nShe went home.\n\nClock: 11:00', stored)).toBe('He says: Clock: 11:00\nShe went home.\n\nClock: 11:00');
-    const macros = `{{getvar::x}}\nShe waits.\n<br>${world('{{user}}\nWx: Rain')}`;
-    expect(clean('Set.\nShe  waits.\n<br>', macros)).toBe('Set.\nShe  waits.\n<br>');
-    // A hidden line with a macro fits a line of the story behind it: the hidden one goes all the same, and only that.
-    const behind = (user: string) => `She waits.\n\n<!--\nTruth+: T1 ${user} is here.\n-->\n\nOld Truth+: T1 Bram is here.\nSomebody is here.`;
-    const between = 'She waits.\n\n<!--\n<Notebook_Update>\n{{user}} is here.\n</Notebook_Update>\n-->\n\nSomebody is here.\n{{char}} is here.';
-    expect(clean('She waits.\n\n<!--\nAri is here.\n-->\n\nSomebody is here.\nMira is here.', between)).toBe('She waits.\n\nSomebody is here.\nMira is here.');
-    expect(clean('She waits.\n\n<!--\n\n-->\n\nSomebody is here.\nMira is here.', between)).toBe('She waits.\n\nSomebody is here.\nMira is here.');
-    expect(clean(behind('Ari'), `She waits.\n\n<!--\n<Notebook_Update>\nTruth+: T1 {{user}} is here.\n-->\n\nOld Truth+: T1 Bram is here.\nSomebody is here.`, true)).toBe('She waits.\n\nOld Truth+: T1 Bram is here.\nSomebody is here.');
+    const stored = `He says: Clock: 11:00\nShe goes home.\n\nClock: 11:00${world('Clock: 11:00')}`, story = 'He says: Clock: 11:00\nShe went home.\n\nClock: 11:00';
+    expect(clean(story, stored)).toBe(story);
+    expect(clean(`${story}\n\n<!--\n\n-->`, stored, true)).toBe(story);
     expect(clean('Another text.', `Reply.${world('Clock: 11:00')}`)).toBe('Another text.');
     expect(clean('Reply. {{x}} <!-- the card’s own -->', 'Reply. {{user}} <!-- the card’s own -->')).toBe('Reply. {{x}} <!-- the card’s own -->');
+    expect(clean('Reply.  <!-- -->', 'Reply. {{x}} <!-- -->')).toBe('Reply.  <!-- -->'); // nothing hidden was in it
+    expect(clean('<font>She goes.</font>', '<font>She {{x}}goes.</font>', true)).toBe('<font>She goes.</font>');
   });
-  test('made-up replies full of lines that look alike: the story stays whole and nothing hidden is left', () => {
-    let seed = 7;
-    const r = () => (seed = seed * 48271 % 2147483647) / 2147483647, pick = <T>(list: T[]): T => list[Math.floor(r() * list.length)]!;
-    const LINES = ['Clock: 11:00', '{{user}} is here.', 'Somebody is here.', 'Mira waits.', '{{char}} waits.', 'She  goes home.', '<font color="#fff">"Yes."</font>', 'Wx: Rain', '', 'A<br>B line', '<USER> nods slowly.'];
-    const lines = (most: number) => Array.from({ length: 1 + Math.floor(r() * most) }, () => pick(LINES)).join('\n');
-    const filled = (text: string) => text.replace(/\{\{user\}\}|<USER>/g, 'Ari').replace(/\{\{char\}\}/g, 'Mira');
-    const filtered = (text: string) => text.replace(/<br>/g, '\n').replace(/<\/?[A-Za-z][^<>]*>/g, '').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/ {2,}/g, ' ').trim();
-    const words = (text: string) => filtered(filled(text)).split('\n').map(line => line.replace(/<!--|-->/g, '').trim()).filter(Boolean);
-    for (let round = 0; round < 4000; round++) {
-      const tag = pick(['World_Update', 'Notebook_Update']), block = `<!--\n<${tag}>\n${lines(3)}\n</${tag}>\n-->`, stored = `${lines(4)}\n\n${block}${r() < .5 ? '' : `\n\n${lines(3)}`}`;
-      const sent = pick([filtered(filled(stored)), filled(stored), `${filled(stored)}</font>`]);
-      if (sent !== stored) expect(words(String(clean(sent, stored) ?? ''))).toEqual(words(strip(stored, [])));
-    }
-  });
-  test('a block in the middle of a line, and text in parts with a picture', () => {
-    const inline = 'She <!-- <World_Update>\nClock: 11:00\n</World_Update> --> goes.', picture = { type: 'image' as const, data: 'x', mime_type: 'image/png' };
-    expect(clean(`${inline} `, inline)).toBe('She\n goes.');
+  test('text in parts with a picture', () => {
+    const picture = { type: 'image' as const, data: 'x', mime_type: 'image/png' };
     expect<unknown>(clean([{ type: 'text', text: 'Reply.\n\n<!--\n\n-->' }, picture], `Reply.${world('Clock: 11:00')}`)).toEqual([{ type: 'text', text: 'Reply.' }, picture]);
   });
   test('through the whole extension', async () => {

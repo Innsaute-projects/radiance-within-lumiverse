@@ -111,8 +111,8 @@ stored reply, and `mes` is simply the stored text of the active swipe. Four plac
 
 - **The page**: `src/frontend/inchat/veil.ts`.
 - **The history of a prompt**: `stripHistory` in `src/backend/prompt.ts`, upstream's own filter message by message, for every generation
-  type. The reply being continued keeps its text: Lumiverse no longer counts it as history. A reply that Lumiverse changed on its way (its
-  context filters, an open font tag it closed) is cleaned by its stored text: what the filter takes out there is taken out of the sent one.
+  type. The reply being continued keeps its text: Lumiverse no longer counts it as history. What Lumiverse changed in a reply on its
+  way (its "HTML tags" context filter, an open font tag it closed) is allowed for by looking at the stored text too (`stripChanged`).
 - **The lorebook scan**: `src/backend/world-info.ts`. Upstream's filter runs before SillyTavern's scan. Lumiverse scans before the prompt
   interceptor, but `registerWorldInfoInterceptor` lets an extension vote entries off for one prompt. So the scan is worked out twice, with
   the messages as they are and as upstream's filter leaves them, and only the difference is voted off. The host keeps some settings to
