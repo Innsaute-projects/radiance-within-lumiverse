@@ -239,3 +239,17 @@
 2026-12-30 18:51:20	orch	note	bug hunt: B done, 5 findings (B-H1 to B-H5), all five repros run again by the orchestrator and confirmed; B-H1's claim about SillyTavern checked in its source (openai.js, populateChatHistory counts injected prompts); no text of the user's chat in its files; A and C still run
 2026-12-30 19:27:38	orch	note	bug hunt: C done: C-H1, C-H2 (= B-H3), Lumiverse's own C-L1 (server ends on a stop at the wrong moment) and C-L2; all run again by the orchestrator: C-L1 in 1 of 4 runs with the extension off, and raceWithSignal alone ends a process every time; no text of the user's chat; A still runs
 2026-12-30 20:25:40	orch	note	bug hunt: A done (A-H1 to A-H3), repros run again; all three merged into main, nothing in src/ changed; list for the user in tasks/hunt/INDEX.md
+2026-12-30 21:35:24	22	launched	bug hunt fixes A-H1, B-H3, C-H1, B-H2/B-H4, A-H2 (D-66), by the orchestrator; base 09f14e7
+2026-12-30 21:36:08	22	built	0.11.2 (D-66), 84e93cf; engine, contract and preset tests PASS, twin.ts 340 stories clean without the exemptions; full run with --e2e under way
+2026-12-30 21:38:49	22	verify	CONCERNS 4
+2026-12-30 21:41:05	22	built	concerns 1, 2 and 4 mended, 3 noted in INDEX.md; e20083b
+2026-12-30 21:41:53	22	verify	CONCERNS 1
+2026-12-30 21:44:11	22	built	concern 5: lines are matched by order now, not by what they say alone; eb78bbc
+2026-12-30 21:44:51	22	verify	CONCERNS 2
+2026-12-30 21:47:20	22	built	stripChanged is another, simpler approach now (c541cef); a new verifier looks at the whole change (user), the earlier rounds are in task-22.verify-1.txt
+2026-12-30 21:49:57	22	verify	CONCERNS 5
+2026-12-30 21:57:37	22	built	all five concerns of the new verifier mended; 5137255; B-H6 found on the way, for later
+2026-12-30 21:58:20	22	verify	CONCERNS 2
+2026-12-30 21:59:14	22	built	concerns 6 and 7 mended; 59ad385; the full run follows the verifier's word
+2026-12-30 21:59:32	22	verify	NO CONCERNS
+2026-12-30 21:59:45	22	done	NO CONCERNS after three rounds with the new verifier; full run with --e2e on 8a5565f before the merge
