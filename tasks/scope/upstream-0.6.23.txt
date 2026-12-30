@@ -1,0 +1,70 @@
+# upstream-0.6.23: d81461c against ad8a67d (ad8a67d)
+# source  lab/try/README.md                            |   6 +--
+# source  package.json                                 |   2 +-
+# source  scripts/build.ts                             |   5 +-
+# source  scripts/patches.ts                           |  22 ++++++--
+# source  spindle.json                                 |   2 +-
+# source  src/backend/backend.ts                       |   5 ++
+# source  src/backend/chat-session.ts                  |   4 ++
+# source  src/backend/lore.ts                          |  50 ++++++++++++-------
+# source  src/backend/user-session.ts                  |   2 +
+# source  src/compat/context.ts                        |  15 +++++-
+# source  src/core/core.ts                             |   9 ++--
+# source  src/frontend/inchat/drawer.ts                |   2 +-
+# source  src/workspace/boot.ts                        |   2 +-
+# source  upstream/CHANGELOG.md                        |  53 ++++++++++++++++++++
+# source  upstream/README.md                           |   2 +-
+# source  upstream/dev/docs/body-state.md              |  20 ++++++--
+# source  upstream/dev/docs/seeds.md                   |  24 ++++++---
+# source  upstream/dev/host-tests/body-notice.test.mjs |   9 ++--
+# source  upstream/dev/release-tests/devmode.test.mjs  |  90 ++++++++++++++++++++++++++++++++-
+# source  upstream/dev/tests/arc-events.test.mjs       | 154 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/blood-loss.test.mjs       |  83 ++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/body-notice.test.mjs      | 127 ++++++++++++++++++++++++++++++++++------------
+# source  upstream/dev/tests/hidden-replies.test.mjs   |   2 +-
+# source  upstream/dev/tests/last-pass.test.mjs        |  35 ++++++++++++-
+# source  upstream/dev/tests/loose-wording.test.mjs    |   2 +-
+# source  upstream/dev/tests/seeds.test.mjs            |  40 ++++++++++++++-
+# source  upstream/host-state.js                       |   1 +
+# source  upstream/manifest.json                       |   2 +-
+# source  upstream/native-arc-lore.js                  |  31 ++++++++++++
+# source  upstream/native-body.js                      |  36 ++++++++++---
+# source  upstream/native-seeds.js                     |  22 ++++++--
+# source  upstream/native-story-slot.js                |   2 +-
+# source  upstream/release/engine-format.js            |   4 +-
+# source  upstream/release/version-store.js            |  89 ++++++++++++++++++++++++++-------
+# source  upstream/ui/arc-events.js                    | 183 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/blood-loss.js                    |  59 ++++++++++++++++++++++
+# source  upstream/ui/body-alerts.js                   | 106 ++++++++++++++++++++++++---------------
+# source  upstream/ui/body-state.js                    |   4 +-
+# source  upstream/ui/body-tracking.js                 | 128 +++++++++++++++++++++++++++++++++++++----------
+# source  upstream/ui/dev-mode.css                     |   3 ++
+# source  upstream/ui/dev-mode.js                      |  74 +++++++++++++++++++--------
+# source  upstream/ui/main.js                          |   1 +
+# source  upstream/ui/seeds-model.js                   |  42 ++++++++++------
+# source  upstream/ui/seeds.css                        |   4 ++
+# source  upstream/ui/seeds.js                         | 125 ++++++++++++++++++++++++++++++++++------------
+# source  upstream/ui/story-due.js                     |   5 +-
+# source  upstream/ui/story-panels.js                  |   9 ++--
+# source  upstream/ui/workspace-state.js               |   2 +-
+message_to_the_backend_rw_store-set: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/message_to_the_backend_rw_store-set.diff
+message_to_the_page_rw_snapshot: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/message_to_the_page_rw_snapshot.diff
+message_to_the_page_rw_store: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/message_to_the_page_rw_store.diff
+prompt_after_a_change_on_the_page: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_after_a_change_on_the_page.diff
+prompt_branch: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_branch.diff
+prompt_continue: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_continue.diff
+prompt_first_reply: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_first_reply.diff
+prompt_regenerate: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_regenerate.diff
+prompt_second_reply: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_second_reply.diff
+prompt_swipe: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_swipe.diff
+prompt_third_reply: 4 lines came, 0 went   tasks/scope/upstream-0.6.23/prompt_third_reply.diff
+saved_state_after_the_story: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/saved_state_after_the_story.diff
+saved_u1_workspaces_character-mira_chat-1: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/saved_u1_workspaces_character-mira_chat-1.diff
+saved_u1_workspaces_character-mira_chat-17: 1 lines came, 0 went   tasks/scope/upstream-0.6.23/saved_u1_workspaces_character-mira_chat-17.diff
+workspace_desktop_body: 3 lines came, 3 went   tasks/scope/upstream-0.6.23/workspace_desktop_body.diff
+workspace_desktop_preset: 0 lines came, 1 went   tasks/scope/upstream-0.6.23/workspace_desktop_preset.diff
+workspace_desktop_world: 158 lines came, 157 went   tasks/scope/upstream-0.6.23/workspace_desktop_world.diff
+workspace_phone_body: 1 lines came, 1 went   tasks/scope/upstream-0.6.23/workspace_phone_body.diff
+workspace_phone_preset: 65 lines came, 66 went   tasks/scope/upstream-0.6.23/workspace_phone_preset.diff
+workspace_phone_world: 185 lines came, 184 went   tasks/scope/upstream-0.6.23/workspace_phone_world.diff
+CHANGED 20 areas
