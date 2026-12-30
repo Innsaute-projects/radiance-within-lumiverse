@@ -33,14 +33,18 @@ describe('B-H3: "edit and send" in place', () => {
     expect((await table.play(chat, 'Three.', 'D.')).told).toContain('Far tower');
     expect(table.errors()).toEqual([]);
   });
-  test('what stands behind the history for another reason still counts: a hidden message, a reply of blocks alone', async () => {
-    const { table, host, chat } = await played();
-    host.hide(host.last(chat).id, true);
-    const reply = host.create(chat, { is_user: false, name: 'Mira', content: world('Loc: Old mill').trim() }); await host.settle();
-    expect(await table.peek(chat)).toContain('Old mill');
+  test('what stands behind the history because it is hidden still counts, as in the original', async () => {
+    const { host, chat } = await played(), reply = host.create(chat, { is_user: false, name: 'Mira', content: `B.${world('Loc: Old mill')}` }), before = host.messages(chat).at(-2)!;
     host.hide(reply.id, true); await host.settle();
-    // The original goes on counting what a hidden reply reported.
-    expect(await table.peek(chat)).toContain('Old mill');
+    const told = Table.told((await host.generate(chat, 'normal', { text: 'C.', upTo: before.id })).prompt); await host.settle();
+    expect(told).toContain('Old mill');
+  });
+  test('any other reply is told of the whole chat, whatever another extension made of the history', async () => {
+    const { table, host, chat } = await played(), real = (host as any).assemble.bind(host);
+    // It wrote the newest messages anew, so they no longer say which ones they are.
+    (host as any).assemble = (...args: any[]) => { const out = real(...args), marked = out.filter((row: any) => row.sourceMessageId); for (const row of marked.slice(-3)) { delete row.sourceMessageId; delete row.__isChatHistory; } return out; };
+    expect((await table.play(chat, 'Three.', 'C.')).told).toContain('Far tower');
+    expect(await table.peek(chat)).toContain('Far tower');
   });
 });
 
@@ -91,11 +95,18 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
   test('a secret whose block was never closed stays out of a request that is no story reply', () => {
     const stored = `Reply.\n\n<!--\n<World_Update>\nClock: 09:00\n</World_Update>\n<Notebook_Update>\n${secret}\n-->`, sent = `Reply.\n\n<!--\n\n${secret}\n-->`;
     expect(clean(sent, stored, true)).toBe('Reply.');
+    // Lumiverse's filters also squeeze blanks and turn <br> into a new line, and it fills in macros.
+    const odd = (truth: string, from: string) => `Reply.\n\n<!--\n${truth}\n${from}\nComes out when: they talk\n-->`;
+    expect(clean(odd('Truth+: T1 Ari did it.\nAt night.', 'Hidden from: Ari, Mira'), `Reply.\n\n<!--\n<Notebook_Update>\nTruth+: T1  {{user}} did it.<br>At night.\nHidden from: <USER>, Mira\nComes out when: they talk\n-->`, true)).toBe('Reply.');
+    // A line that a regex script changed stays; the others go all the same.
+    expect(clean(odd('Truth+: T1 somebody else.', 'Hidden from: Mira'), `Reply.\n\n<!--\n<Notebook_Update>\n${secret}\nComes out when: they talk\n-->`, true)).toBe('Reply.\n\n<!--\nTruth+: T1 somebody else.\n-->');
     expect(clean(sent, stored)).toContain('the steward did it'); // as in the original, whose filter asks for the end of the block
   });
   test('the story is never touched, whatever else was changed in it', () => {
     const stored = `He says: Clock: 11:00\nShe goes home.\n\nClock: 11:00${world('Clock: 11:00')}`;
     expect(clean('He says: Clock: 11:00\nShe went home.\n\nClock: 11:00', stored)).toBe('He says: Clock: 11:00\nShe went home.\n\nClock: 11:00');
+    const macros = `{{getvar::x}}\nShe waits.\n<br>${world('{{user}}\nWx: Rain')}`;
+    expect(clean('Set.\nShe  waits.\n<br>', macros)).toBe('Set.\nShe  waits.\n<br>');
     expect(clean('Another text.', `Reply.${world('Clock: 11:00')}`)).toBe('Another text.');
     expect(clean('Reply. {{x}} <!-- the card’s own -->', 'Reply. {{user}} <!-- the card’s own -->')).toBe('Reply. {{x}} <!-- the card’s own -->');
   });

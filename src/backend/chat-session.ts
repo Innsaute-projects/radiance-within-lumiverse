@@ -195,8 +195,8 @@ export class ChatSession {
   }
 
   /**
-   * How much of the chat a new reply is told of when the host names no message for it: all of it, but for "edit and send" in
-   * place, whose history ends with the edited message. Hidden and empty messages are in no history and end nothing.
+   * How much of the chat a new reply is told of when the host announced it without a message to write it into. That is "edit and
+   * send" in place, whose history ends with the edited message. Hidden and empty messages are in no history and end nothing.
    */
   private lengthTold(history: PromptMessage[]): number {
     const { chat } = this.mirror, at = this.mirror.indexOf(history.findLast(message => message.__isChatHistory && message.sourceMessageId)?.sourceMessageId);
@@ -219,7 +219,7 @@ export class ChatSession {
     // The story is told up to the reply being written: a new one is not there yet, and one that is replaced
     // stands last, where upstream leaves it out.
     const at = this.mirror.indexOf(target);
-    const length = type === 'continue' ? this.mirror.chat.length : at < 0 ? type === 'normal' ? this.lengthTold(history) : this.mirror.chat.length : type === 'normal' ? at : at + 1;
+    const length = type === 'continue' ? this.mirror.chat.length : at < 0 ? type === 'normal' && running && !running.targetMessageId ? this.lengthTold(history) : this.mirror.chat.length : type === 'normal' ? at : at + 1;
     if (dry) {
       const context = await this.user.contextOf(this.chatId, choice);
       if (!context?.presetActive) return { messages };

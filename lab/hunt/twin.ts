@@ -298,7 +298,7 @@ class Twin {
       const at = what === 'delete' ? chat.length - 1 : 1 + n % (chat.length - 2);
       chat.splice(at, 1); await st.emit('MESSAGE_DELETED', chat.length); host.remove(host.messages(this.chat)[at]!.id); await this.settle(); return null;
     }
-    // Known (A-H2): hiding a message drops what waits for the next reply, in the port only.
+    // As in SillyTavern, hiding a message tells nobody: what waits for the next reply goes on waiting (A-H2).
     if (what === 'hide') { if (chat.length < 2) return 'skip'; const at = n % chat.length, on = !chat[at].is_system; chat[at].is_system = on; host.hide(host.messages(this.chat)[at]!.id, on); await this.settle(); return null; }
     if (what === 'page' || what === 'sharing') { await this.workspace(n, this.change(n, what, key)); return null; }
     if (what === 'rival') {

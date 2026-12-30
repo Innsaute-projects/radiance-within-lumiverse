@@ -14,7 +14,7 @@ Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`.
 | C-H1 | A message sent within 0.3 s of choosing another persona: old text of that persona's own custom blocks stays in the history | low, rare | fix |
 | B-H2, B-H4 | Lumiverse changes a stored reply before we clean it (its "HTML tags" filter; its closing of open font tags), so pieces of hidden blocks stay. With the filter on and a Notebook block that was never closed, a secret reaches Impersonate | low; the filter is off by default | fix, one cause |
 | A-H2 | "Request update on next reply" outlives leaving the chat and deleting the shown swipe, and is lost by hiding a message | low | fix the last two; the first as a row in CHANGES.md |
-| A-H3 | A message queued without a reply is left out of the counts when a reply is asked for later | low | a row in CHANGES.md |
+| A-H3 | A message queued without a reply is left out of the counts when a reply is asked for later; since 0.11.2 also for the first who answers in a group | low | a row in CHANGES.md |
 | B-H5 | A preview in a group is written for whoever spoke last; after a restart for nobody, so the canon events of a card's book are missing in it (orchestrator) | preview only | a row in CHANGES.md |
 
 ## Lumiverse's own

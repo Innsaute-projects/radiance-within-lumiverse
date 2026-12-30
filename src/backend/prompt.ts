@@ -14,13 +14,26 @@ export function strip(text: string, tags: string[]): string {
   return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text;
 }
 
-/** The words of a line: without tags and comment marks, which Lumiverse adds, moves and takes away. */
-const wordsOf = (line: string) => line.replace(/<!--|-->|<\/?[A-Za-z][^<>]*>/g, '').trim();
+/** What Lumiverse fills in on the way, kept apart from the words around it. */
+const MACRO = /\{\{[^{}]*\}\}|<(?:user|bot|char)>/gi, FILLED = '\uFFFC', BREAK = /(\n|<br\s*\/?>)/i;
+/** The words of a line: without tags and comment marks, which Lumiverse adds, moves and takes away, and with single blanks. */
+const wordsOf = (line: string) => line.replace(MACRO, FILLED).replace(/<!--|-->|<\/?[A-Za-z][^<>]*>/g, '').replace(/\s+/g, ' ').trim();
+/** The lines of a text at the even places, and what ends each of them at the odd ones. */
+const linesOf = (text: string) => text.split(BREAK);
+const wordLines = (text: string) => linesOf(text).flatMap((line, at) => at % 2 ? [] : [wordsOf(line)]);
+/** Whether a line that is sent can be this stored one. One that is little but macros says too little to tell. */
+function same(stored: string, sent: string): boolean {
+  if (stored === sent) return true;
+  const parts = stored.split(FILLED);
+  if (parts.length === 1 || (stored.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 4) return false;
+  return new RegExp(`^${parts.map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')}$`, 's').test(sent);
+}
 /** What `clean` leaves out of `text`: runs of lines, a new one at each tag; none when `clean` is not simply `text` with lines left out. */
 function leftOut(text: string, clean: string): string[][] {
-  const kept = clean.split('\n').map(wordsOf).filter(Boolean), runs: string[][] = [];
+  const kept = wordLines(clean).filter(Boolean), runs: string[][] = [];
   let at = 0, open = false;
-  for (const line of text.split('\n')) {
+  for (const [place, line] of linesOf(text).entries()) {
+    if (place % 2) continue;
     const words = wordsOf(line);
     if (!words) { if (line.trim()) open = false; continue; }
     if (words === kept[at]) { at++; open = false; continue; }
@@ -33,32 +46,35 @@ function leftOut(text: string, clean: string): string[][] {
 /** Where `run` stands in `lines`, empty ones between them aside: the places of its first and last line. */
 function placesOf(run: string[], lines: string[]): [number, number][] {
   return lines.flatMap((line, from): [number, number][] => {
-    if (line !== run[0]) return [];
+    if (!line || !same(run[0]!, line)) return [];
     let at = from;
-    for (const next of run.slice(1)) { do at++; while (lines[at] === ''); if (lines[at] !== next) return []; }
+    for (const next of run.slice(1)) { do at++; while (lines[at] === ''); if (lines[at] === undefined || !same(next, lines[at]!)) return []; }
     return [[from, at]];
   });
 }
 /**
  * strip() for a reply that is not sent as it is stored. Lumiverse changes some before an interceptor sees them: its context
- * filters take tags away, and an open font tag is closed at the very end. Upstream's filter goes by those tags and by that
- * end. So it reads the stored reply, and what it takes out there is taken out here, by its lines. Lines that are not there
- * as they were written are left alone, and so are those that the story itself says: only what stands here more often than in
- * the cleaned reply goes, the last one first, as the blocks stand at the end.
+ * filters take tags away, macros are filled in, and an open font tag is closed at the very end. Upstream's filter goes by those
+ * tags and by that end. So it reads the stored reply, and what it takes out there is taken out here, by its lines. Lines that a
+ * regex script has rewritten cannot be known again and stay, and so do those that the story itself says: only what stands here
+ * more often than in the cleaned reply goes, the last one first, as the blocks stand at the end.
  */
 function stripChanged(sent: string, stored: string, tags: string[], secrets: boolean): string {
   const stripped = strip(stored, tags), clean = secrets ? withoutSecretBlocks(stripped) : stripped, text = strip(sent, tags);
   if (clean === stored) return text;
-  const lines = text.split('\n'), words = lines.map(wordsOf), story = clean.split('\n').map(wordsOf), gone = new Set<number>();
-  for (const run of leftOut(stored, clean).reverse()) {
+  const pieces = linesOf(text), words = wordLines(text), story = wordLines(clean), gone = new Set<number>();
+  const takeOut = (run: string[]): boolean => {
     const places = placesOf(run, words.map((line, at) => gone.has(at) ? '' : line));
-    if (places.length <= placesOf(run, story).length) continue;
+    if (places.length <= placesOf(run, story).length) return false;
     const [from, to] = places.at(-1)!;
     for (let at = from; at <= to; at++) gone.add(at);
-  }
+    return true;
+  };
+  // Of a secret, what can be found goes even when the rest cannot.
+  for (const run of leftOut(stored, clean).reverse()) if (!takeOut(run) && secrets && run.length > 1) for (const line of [...run].reverse()) takeOut([line]);
   const tag = new RegExp(`</?(?:${[...ALL_HIDDEN_TAGS, ...tags].join('|')})>`, 'gi');
   // The block's own tags around its lines go with them; whatever else stands on such a line stays.
-  return lines.flatMap((line, at) => gone.has(at) ? [] : gone.has(at - 1) || gone.has(at + 1) ? [line.replace(tag, '')] : [line]).join('\n')
+  return words.map((_, at) => gone.has(at) ? '' : `${gone.has(at - 1) || gone.has(at + 1) ? pieces[at * 2]!.replace(tag, '') : pieces[at * 2]}${pieces[at * 2 + 1] ?? ''}`).join('')
     .replace(/<!--\s*-->/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
