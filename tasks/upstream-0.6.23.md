@@ -103,3 +103,25 @@ index b33393d..e2ec6b9 100644
  ui/workspace-state.js    |   2 +-
  24 files changed, 812 insertions(+), 175 deletions(-)
 ```
+
+# What became of each part
+
+Three versions at once (0.6.21, 0.6.22, 0.6.23), as none of them changes a file written by hand.
+
+- **Part 1:** no line.
+- **Part 2:**
+  - `ui/arc-events.js`, `ui/blood-loss.js`: *taken as they are*; trackers and pages import them.
+  - `native-arc-lore.js`: *taken as it is*, but it asks SillyTavern for the lorebooks, and without an answer it gives no events and says nothing. *Ported to* `src/backend/lore.ts` (`chatLore`: which books are on, and their entries), `src/compat/context.ts` (`loadWorldInfo`, `WORLDINFO_UPDATED`) and `src/core/core.ts` (`importWorldInfo` for Planted Seeds). `src/backend/backend.ts` hears of changed books. Only the backend has it, as prompts are written there. In a group the books of the card that speaks count, as SillyTavern makes that one the open card meanwhile.
+- **Part 4:** three comments, and one in `ui/dev-mode.js`, which no page shows. Nothing to patch.
+- **Part 4b:** `ui/dev-mode.js`: *left out*, Dev mode. The sentences of Seeds, Body State and the prompts hold for Lumiverse too. `ui/story-panels.js`, "Writing styles": *left out*, the list is Dev mode's.
+- **Part 5:** `devSetStyle`: *left out*, Dev mode; no page of the port calls it.
+- **Part 6:** `release/engine-format.js`, `release/version-store.js`: Dev mode's versions. No preset changed.
+- **Part 7:**
+  - `native-seeds.js`, `native-story-slot.js`: *taken as they are*. A tracker's instruction may be waited for now; the port waited for all of them already.
+  - `native-body.js`, `ui/body-alerts.js`, `ui/body-tracking.js`, `ui/body-state.js`: *taken as they are*. Notices are told once; blood is estimated. The beating wound (D-58) needed the old rules and is set aside (D-60).
+  - `ui/seeds-model.js`, `ui/seeds.js`, `ui/seeds.css`, `ui/story-due.js`, `ui/workspace-state.js`: *taken as they are*. A new saved field, `seeds.openShown`.
+  - `ui/story-panels.js`: *taken*, with its two patches for the preset list rewritten and one added. The shipped presets say that they are built in, or they would stand under "Your own".
+  - `ui/main.js`, `host-state.js`, `ui/dev-mode.js`, `ui/dev-mode.css`: *taken as they are*; the new parts are Dev mode's.
+  - `manifest.json`, `README.md`, `CHANGELOG.md`: the original's own records.
+
+Contracts: nine different lines, all from the original: four of the scale for blood, Stamina and Mana, and `seeds.openShown` in five places. Pinned.

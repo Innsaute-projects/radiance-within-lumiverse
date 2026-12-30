@@ -181,7 +181,7 @@ describe('a story', () => {
     expect(admirers()).toBe('girls');
   });
 
-  test('a wound has a notice, which follows swipes, branches and its switch, and comes back until it is treated', async () => {
+  test('a wound has a notice, which follows swipes, branches and its switch, and is told once', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), wound = (line: string) => hidden(['Body_Update', line]);
     // By the number of the reply among the replies: how grave its notice is.
     const stages = ({ core }: { core: any }) => core.services.scene.bar().body ? [...core.services.body.turns() ?? []].map(([at, alert]: any) => [core.snapshot.messages.slice(0, at).filter((message: any) => !message.is_user).length, alert.stage]) : null;
@@ -200,15 +200,27 @@ describe('a story', () => {
     const branch = await table.view(host.branch(chat, messageId!)); await host.settle(20);
     expect(stages(branch)).toEqual([[at, 2]]);
     await table.play(chat, 'Four.', 'D.'); await table.play(chat, 'Five.', 'E.'); await table.play(chat, 'Six.', 'F.');
-    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
+    expect(stages(view)).toEqual([[at, 2]]);
     await change(view.client, host, values => { values['bodyState.notices'] = false; });
     expect(view.core.services.body.turns()).toBeNull();
     await change(view.client, host, values => { values['bodyState.notices'] = true; });
-    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
-    // Looked after, it is not brought up again.
+    expect(stages(view)).toEqual([[at, 2]]);
+    // Looked after, it is no news either.
     await table.play(chat, 'Seven.', `G.${wound('Left arm: severe | bandaged, treated | drained and bound')}`);
     for (const says of ['Eight.', 'Nine.', 'Ten.', 'Eleven.', 'Twelve.', 'Thirteen.']) await table.play(chat, says, 'H.');
-    expect(stages(view)).toEqual([[at, 2], [at + 5, 2]]);
+    expect(stages(view)).toEqual([[at, 2]]);
+  });
+
+  test('a wound that bleeds costs blood, also in a reply that says nothing of it', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    const shown = () => view.core.services.body.view()['bodyState.trackers'].find((item: any) => item.id === 'blood').value, left = async () => /Blood[^\n]*?([\d,.]+) ?\/ ?5000/.exec(await table.peek(chat))?.[1];
+    await table.play(chat, 'One.', `A.${hidden(['World_Update', 'Clock: 10:00'], ['Body_Update', 'Thorax: severe | bleeding | a stab wound'])}`);
+    expect(await left()).toBe('4600');
+    const { messageId } = await table.play(chat, 'Two.', `B.${hidden(['World_Update', 'Clock: 10:05'])}`);
+    expect(messageId).toBeTruthy(); expect(await left()).toBe('4400');
+    // Another version of the reply counts by its own time, and the page shows what the model is told.
+    await table.redo(chat, 'swipe', `B.${hidden(['World_Update', 'Clock: 10:02'])}`);
+    expect(await left()).toBe('4520'); expect(shown()).toBe(4520);
   });
 
   test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {

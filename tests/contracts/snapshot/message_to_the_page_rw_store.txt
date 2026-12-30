@@ -124,6 +124,7 @@ entries[].value<json>.values.seeds.enabled: boolean
 entries[].value<json>.values.seeds.floor: number
 entries[].value<json>.values.seeds.items[]: empty
 entries[].value<json>.values.seeds.next: number
+entries[].value<json>.values.seeds.openShown: boolean
 entries[].value<json>.values.seeds.pastShown: boolean
 entries[].value<json>.values.seeds.pauseKeys[]: empty
 entries[].value<json>.values.seeds.planting: boolean

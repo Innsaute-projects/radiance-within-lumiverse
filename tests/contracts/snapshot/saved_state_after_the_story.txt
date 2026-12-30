@@ -311,6 +311,7 @@ saved state after the story
  "seeds.tailIndex": -1,
  "seeds.tailKeys": [],
  "seeds.pastShown": false,
+ "seeds.openShown": false,
  "seeds.floor": 1,
  "seeds.pauseKeys": [],
  "writing.enabled": true,

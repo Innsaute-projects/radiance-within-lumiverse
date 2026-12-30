@@ -11,9 +11,6 @@ import { upstreamPatches } from './patches';
 const root = join(import.meta.dir, '..');
 const at = (path: string) => join(root, path);
 
-/** Specifiers the browser resolves at run time. */
-const external = ['/scripts/world-info.js'];
-
 function fail(message: string): never {
   console.error(`Build failed: ${message}`);
   process.exit(1);
@@ -21,7 +18,7 @@ function fail(message: string): never {
 
 async function bundle(entry: string, target: 'bun' | 'browser', minify: boolean): Promise<string> {
   const result = await Bun.build({
-    entrypoints: [at(entry)], root, target, format: 'esm', minify, external, plugins: [upstreamPatches], throw: false,
+    entrypoints: [at(entry)], root, target, format: 'esm', minify, plugins: [upstreamPatches], throw: false,
   });
   if (!result.success) fail(`${entry}\n${result.logs.map(String).join('\n')}`);
   for (const log of result.logs) console.warn(String(log));

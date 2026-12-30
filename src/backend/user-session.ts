@@ -370,6 +370,8 @@ export class UserSession {
     }
   }
 
+  loreChanged(id?: string): void { for (const chat of this.chats.values()) chat.loreChanged(id); }
+
   // ---------------------------------------------------------------- pages --
   private send(page: Page, message: Outgoing): void {
     const numbered = message.type === 'rw:messages' || message.type === 'rw:context' || message.type === 'rw:store' || message.type === 'rw:settings';

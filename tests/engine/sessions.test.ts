@@ -566,6 +566,43 @@ describe('what only the backend can do', () => {
       ['persona', 'Ari (Lumiverse, persona)', ['uid-5']], ['chat', 'Archive (Lumiverse, chat)', ['uid-1', 'uid-3']], ['character', 'Mira (Lumiverse, character)', ['uid-c449']], ['global', 'World (Lumiverse, global)', ['uid-6']]]);
   });
 
+  test('Planted Seeds is given the next canon events of the arc, from the lorebooks of the chat', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { chat_world_book_ids: ['b-chat'] } });
+    const arc = (day: number, name = 'Village') => [1, 2, 3].map(n => `${n}. **The ${name} Errand ${n} (Day ${day + n}, 10:00):** Rem goes to the well.`).join('\n');
+    const entry = (id: string, content: string, more = {}) => ({ id, uid: id, key: ['Arc 2'], keysecondary: [], content, comment: 'Arc 2: The Mansion', constant: false, disabled: false, use_regex: false, case_sensitive: false, ...more });
+    const set = (id: string, entries: any[]) => host.books.set(id, { id, name: 'Canon', entries });
+    // Off, and behind more entries than one page of the list holds.
+    set('b-chat', [entry('off', arc(1, 'Hidden'), { disabled: true }), ...Array.from({ length: 230 }, (_, n) => entry(`f${n}`, 'Nothing.', { key: ['x'], comment: 'Notes' })), entry('arc', arc(3))]);
+    const status = 'Day: 4 | Arc: Arc 2: The Mansion\nThe road is long.', next = async (of = chat) => (await table.peek(of)).split('\n').flatMap(line => /^- .* Errand \d(?=: Rem goes to the well\.$)/.exec(line)?.[0] ?? []);
+    await table.play(chat, 'I walk.', status);
+    expect(await next()).toEqual(['- Day 4, 10:00 · The Village Errand 1', '- Day 5, 10:00 · The Village Errand 2', '- Day 6, 10:00 · The Village Errand 3']);
+    expect((await table.play(chat, 'On.', status)).told).toContain('The Village Errand 1');
+    // Read once and kept, until Lumiverse says that it was changed.
+    set('b-chat', [entry('arc', arc(3, 'River'))]);
+    expect((await table.play(chat, 'On.', status)).told).toContain('The Village Errand 1');
+    host.emit('WORLD_BOOK_ENTRY_CHANGED', { id: 'arc', worldBookId: 'b-chat', entry: {} }, 'u1'); await host.settle();
+    expect((await table.play(chat, 'On.', status)).told).toContain('The River Errand 1');
+    set('b-chat', [entry('arc', arc(3, 'Hill'))]);
+    host.emit('WORLD_BOOK_LIBRARY_CHANGED', { reason: 'import', imported: 1 }, 'u1'); await host.settle();
+    expect((await table.play(chat, 'On.', status)).told).toContain('The Hill Errand 1');
+    host.books.delete('b-chat'); host.emit('WORLD_BOOK_DELETED', { id: 'b-chat' }, 'u1'); await host.settle();
+    const without = (await table.play(chat, 'On.', status)).told;
+    expect(without).toContain('<Planted_Seeds>'); expect(without).not.toContain('Errand');
+    // A pattern goes by capitals only where its entry says so.
+    host.settings.set('u1 globalWorldBooks', ['b-all']);
+    set('b-all', [entry('arc', arc(3), { key: ['ARC \\d'], use_regex: true })]);
+    expect(await next()).toHaveLength(3);
+    set('b-all', [entry('arc', arc(3), { key: ['ARC \\d'], use_regex: true, case_sensitive: true })]);
+    expect(await next()).toEqual([]);
+    // Without the permission the story still has its seeds.
+    set('b-all', [entry('arc', arc(3))]);
+    expect(await next()).toHaveLength(3);
+    host.permit('world_books', false); await host.settle(400);
+    expect(await next()).toEqual([]);
+    expect(await table.peek(chat)).toContain('Planted');
+    expect(table.errors()).toEqual([]);
+  });
+
   test('the preset: installing it, its state, and picking it', async () => {
     const table = new Table(), { host } = table, chat = host.newChat();
     host.presets.delete('p-ours'); host.set('u1', 'activeLoomPresetId', 'p-other');

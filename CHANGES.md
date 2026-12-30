@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 19 of them with
+- The original's code is in `upstream/`, unedited. 141 of its 146 script files run in the port as they are, 20 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -97,7 +97,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Not in the port | What it was | Why |
 |---|---|---|
-| Dev mode and "Radiance Within Live" | Importing, comparing and switching versions of the writing instructions, and the empty preset they are poured into. Its "Writing styles" card went with it. | Agreed with the owner. The two fixed presets do not use it. |
+| Dev mode and "Radiance Within Live" | Importing, comparing and switching versions of the writing instructions, and the empty preset they are poured into. Its lists of your own presets and of writing styles on the Preset page went with it: another style under a shipped preset is something only Dev mode can send. | Agreed with the owner. The two fixed presets do not use it. |
 | `[[tags]]` presets | Filling the blanks (`[[prompt1]]`, `[[banned]]` and so on) in Megumin Suite's presets. So the trackers do not run with such a preset, which in the original they do. | Agreed with the owner. The texts they are filled with are the original's own, which the three presets hold already. |
 | Notes kept out of Summaryception | A switch on the Settings page, and that extension's summaries in "Continue in a new chat". | Summaryception is an extension for SillyTavern. For Lumiverse's own memory see "What the model is sent". |
 | Moving stories over | Tracked stories saved in SillyTavern are not imported. | They are kept under SillyTavern's file names and dates, which do not exist in Lumiverse. |
@@ -125,7 +125,7 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 |---|---|
 | `host-buttons.js`, `host-dock.js` | `buttons.ts`, `world-window.ts` and `dock.ts` in `src/frontend/inchat/` |
 | `ui/reply-veil.js` | `veil.ts`, there too. It also covers how Lumiverse draws comments and tags. |
-| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks |
+| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks, also for the canon events of Planted Seeds |
 | `release-runtime.js` | `src/backend/preset.ts` |
 | `next-chat.js` | `src/frontend/next-chat.ts`, which asks Lumiverse for the new chat |
 
@@ -149,7 +149,7 @@ Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
 
-54 small text replacements in 19 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
+56 small text replacements in 20 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -158,7 +158,8 @@ is in `scripts/patches.ts`.
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
-| 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+| 32 in all but `host-state.js` and `native-active-lore.js` | Lumiverse instead of SillyTavern in visible texts |
+| One in `native-active-lore.js` | It does not load SillyTavern's own script, which says there which lorebooks are on. The port says it |
 | One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets

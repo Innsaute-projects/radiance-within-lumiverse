@@ -131,6 +131,7 @@ export class FakeLumiverse {
     CHAT_DELETED: 'chats', CHAT_FORKED: 'chats', MESSAGE_SENT: 'chats', MESSAGE_EDITED: 'chats', MESSAGE_DELETED: 'chats', MESSAGE_SWIPED: 'chats', SWIPE_EDITED: 'chats',
     GENERATION_STARTED: 'generation', GENERATION_ENDED: 'generation', GENERATION_STOPPED: 'generation', CHARACTER_EDITED: 'characters', CHARACTER_DELETED: 'characters',
     PERSONA_CHANGED: 'personas', PRESET_CHANGED: 'presets', PRESET_DELETED: 'presets',
+    WORLD_BOOK_CHANGED: 'world_books', WORLD_BOOK_DELETED: 'world_books', WORLD_BOOK_LIBRARY_CHANGED: 'world_books', WORLD_BOOK_ENTRY_CHANGED: 'world_books', WORLD_BOOK_ENTRY_DELETED: 'world_books',
   };
   emit(event: string, payload: any, user: string): void {
     for (const page of this.pages.values()) if (page.user === user) for (const listener of page.events.get(event) ?? []) { const given = copy(payload); setImmediate(() => listener(given)); }
@@ -268,7 +269,7 @@ export class FakeLumiverse {
   /** Which entries of the chat's books an extension leaves out of the scan. It runs before the prompt is built. */
   async scanLore(chatId: string, { exclude, purpose = 'prompt', ...settings }: { exclude?: string; purpose?: string; globalScanDepth?: number | null; maxRecursionPasses?: number } = {}): Promise<string[]> {
     if (!this.lore) return [];
-    const chat = this.chats.get(chatId)!, entries = (chat.metadata.chat_world_book_ids ?? []).flatMap((id: string) => this.books.get(id).entries);
+    const chat = this.chats.get(chatId)!, entries = (chat.metadata.chat_world_book_ids ?? []).flatMap((id: string) => this.books.get(id)?.entries ?? []);
     const messages = this.messages(chatId).filter(row => row.id !== exclude).map(({ id, is_user, content, swipe_id, index_in_chat }) => ({ id, role: is_user ? 'user' : 'assistant', content, is_user, is_greeting: false, swipe_id, index_in_chat }));
     const context = { purpose, chatId, characterId: chat.character_id, userId: chat.user, entries, messages, chatTurn: messages.length, chatMetadata: chat.metadata, activationSettings: { globalScanDepth: null, maxRecursionPasses: 3, ...settings } };
     return new Promise(resolve => this.post('toWorker', () => void this.lore!(copy(context)).then(result => this.post('toHost', () => resolve(result?.disabled ?? [])))));

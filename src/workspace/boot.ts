@@ -65,7 +65,7 @@ const statusChanged = (preset = false) => {
 };
 
 /** What builtinSummaries() of ui/dev-mode.js answers, for the preset in use instead of Dev mode's version in use. */
-const presets = (inUse: string | undefined) => RADIANCE_PRESETS.map(preset => ({ ...preset, active: preset.label === inUse }));
+const presets = (inUse: string | undefined) => RADIANCE_PRESETS.map(preset => ({ ...preset, builtin: true, active: preset.label === inUse }));
 /** The token popover measures the preset in use, as Dev mode has it measure its version; with another preset, the default. */
 function measure(): void {
   const name = core?.snapshot.context.presetName;

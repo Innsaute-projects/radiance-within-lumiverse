@@ -677,12 +677,13 @@ for (const [name, context] of [['', {}], [' without a chat', { chatId: null, cha
 
 await check('the presets can be chosen as in the original', async at => {
   // The original offers them while the preset that Dev mode fills is selected, or another one; the port always.
-  const original = await visit('original', undefined, '?preset=Default');
-  const row = ({ frame }: Visit, name: string) => frame.locator('.dm-version').filter({ has: frame.locator('.dm-version-name', { hasText: new RegExp(`^${name.replaceAll('.', '\\.')}(?:In use)?$`) }) });
+  // Its other list, of writing styles, changes what Dev mode sends.
+  const original = await visit('original', undefined, '?preset=Default'), PRESETS = '.dm-versions[aria-label="Built-in presets"]';
+  const row = ({ frame }: Visit, name: string) => frame.locator(`${PRESETS} .dm-version`).filter({ has: frame.locator('.dm-version-name', { hasText: new RegExp(`^${name.replaceAll('.', '\\.')}(?:In use)?$`) }) });
   const look = async ({ frame }: Visit) => {
-    await frame.locator('.dm-version').first().waitFor();
-    const list = (await frame.locator('.dm-versions').evaluate((list: HTMLElement) => list.parentElement!.parentElement!.outerHTML)).replace(/data-action="[^"]*" data-(?:id|preset)="[^"]*"/g, 'data-action');
-    const boxes = await frame.locator('.dm-version').evaluateAll((rows: HTMLElement[]) => rows.map(row => [row.offsetWidth, row.offsetHeight, getComputedStyle(row).backgroundColor, getComputedStyle(row).borderColor]));
+    await frame.locator(`${PRESETS} .dm-version`).first().waitFor();
+    const list = (await frame.locator(PRESETS).evaluate((list: HTMLElement) => list.parentElement!.parentElement!.outerHTML)).replace(/data-action="[^"]*" data-(?:id|preset)="[^"]*"/g, 'data-action');
+    const boxes = await frame.locator(`${PRESETS} .dm-version`).evaluateAll((rows: HTMLElement[]) => rows.map(row => [row.offsetWidth, row.offsetHeight, getComputedStyle(row).backgroundColor, getComputedStyle(row).borderColor]));
     await frame.locator('.brand-tokens').click();
     const tokens = await frame.locator('#token-breakdown-popover').innerText();
     await frame.locator('.brand-tokens').click();

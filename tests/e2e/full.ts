@@ -116,6 +116,24 @@ await check('somebody off screen does not wake the lorebook, and everybody else 
   await lab.request('DELETE', `/world-books/${book.id}`); await lab.deleteChat(chat);
 });
 
+await check('Planted Seeds is given the next canon events from the lorebook, also after it was edited', async () => {
+  const chat = await lab.newChat('Canon'), book = await lab.request('POST', '/world-books', { name: 'The canon' });
+  const arc = (name: string) => [4, 5, 6].map((day, at) => `${at + 1}. **The ${name} Errand ${at + 1} (Day ${day}, 10:00):** Rem goes to the well.`).join('\n');
+  const entry = await lab.request('POST', `/world-books/${book.id}/entries`, { comment: 'Arc 2: The Mansion', key: ['Arc 2'], content: arc('Village') });
+  await lab.request('PUT', `/chats/${chat}/world-books/${book.id}`, { attached: true });
+  await lab.script(Array.from({ length: 4 }, () => 'Day: 4 | Arc: Arc 2: The Mansion\nThe road is long.'));
+  await lab.send('I walk.', { chatId: chat }); await lab.send('I walk on.', { chatId: chat });
+  assert.match((await told()).ours, /- Day 4, 10:00 · The Village Errand 1.*\n- Day 5, 10:00 · The Village Errand 2/);
+  await lab.request('PUT', `/world-books/${book.id}/entries/${entry.id}`, { content: arc('River') });
+  await lab.send('And on.', { chatId: chat });
+  const { ours } = await told();
+  assert.match(ours, /- Day 4, 10:00 · The River Errand 1/); assert.ok(!ours.includes('Village Errand'));
+  await lab.request('DELETE', `/world-books/${book.id}`);
+  await lab.send('Still on.', { chatId: chat });
+  assert.ok(!(await told()).ours.includes('Errand'), 'the book is gone');
+  await lab.deleteChat(chat);
+});
+
 await check('no saved reply is ever changed: send, swipe, continue, regenerate, stop', async () => {
   const chat = await lab.newChat('Byte for byte');
   const text = (n: number) => `Reply ${n}.  She waits. \n\n\n"Well?"${hide({ World_Update: `Clock: 1${n}:00\nOffscreen: Tomas = away`, Notebook_Update: `Truth+: T1 Secret ${n}.` })}`;

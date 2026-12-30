@@ -7,6 +7,7 @@ import { storyInstructions, type EventName } from '../compat/context';
 import { createStore } from '../compat/store';
 import { createCore, type HostCore } from '../core/core';
 import { customBlockTags } from '#up/ui/reply-panels.js';
+import { chatLore } from './lore';
 import { sentAs } from './preset';
 import type { ContextChoice, PresetInfo, UserSession } from './user-session';
 import { STORY_TYPES, hideSecrets, storyPlace, type PromptMessage } from './prompt';
@@ -74,6 +75,7 @@ export class ChatSession {
       saveSettings: () => { if (!dry) user.settingsChanged(); },
       innerChatter: () => user.innerChatter(context().presetName),
       onUpdate: () => { if (!dry) user.sendUpdated(this); },
+      lore: chatLore(user.spindle, user.userId, context),
       lightPage: () => user.settings.lightPage === true,
       onError: (event, error) => user.warn(`A tracker failed on ${event}`, error),
     });
@@ -134,6 +136,8 @@ export class ChatSession {
   // ---------------------------------------------------------------- events --
   /** Tells the trackers what the person did, as SillyTavern would. */
   private tell(event: EventName, ...args: unknown[]): void { void this.core.compat.emit(event, ...args); }
+  /** A lorebook was changed, or with no id any of them may be: what was read of it counts no more. */
+  loreChanged(id?: string): void { this.tell('WORLDINFO_UPDATED', id); }
   /** False: read the chat again. */
   private put(message: LumiMessage | undefined): boolean {
     if (!this.loaded) return true;

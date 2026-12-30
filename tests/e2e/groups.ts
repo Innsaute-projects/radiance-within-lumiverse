@@ -326,6 +326,13 @@ await check('the lorebooks of a group', async () => {
   await speak(bram); await speak(bram);
   const { all } = await told();
   assert.match(all, /LORE-GATE/); assert.match(all, /LORE-TOMAS/);
+  // The canon events in the book of a card, for Planted Seeds: while its character speaks, as in the original.
+  await lab.request('POST', `/world-books/${own.id}/entries`, { comment: 'Arc 2: The Gate', key: ['Arc 2'], content: [4, 5, 6].map(day => `${day}. **The Gate Watch ${day} (Day ${day}, 10:00):** Bram stands guard.`).join('\n') });
+  await lab.script(['Day: 4 | Arc: Arc 2: The Gate\nBram yawns.', 'Bram nods.', 'Mira nods.']);
+  await speak(bram); await speak(bram);
+  assert.match((await told()).all, /- Day 4, 10:00 · The Gate Watch 4/);
+  await speak(mira);
+  assert.ok(!/· The Gate Watch/.test((await told()).all), 'not hers');
   // Abilities reads the chat's own books. As in the original, no card is the open one in a group.
   const page = await openPage(lab, chat);
   try {

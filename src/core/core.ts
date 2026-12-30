@@ -4,7 +4,7 @@
 // Left out, because Lumiverse needs none of it: renamed chats and their waiting workspaces, Dev mode, the
 // live preset, and Continue's rewritten dates (extra.radiance_origin): Lumiverse keeps a swipe's date.
 import type { ChatContext, Core, RadianceSettings, StMessage, SyncStore } from '../shared/contract';
-import { createCompat, type Compat } from '../compat/context';
+import { createCompat, type ChatLore, type Compat } from '../compat/context';
 import { keyFromParts, scopeKey, scopeParts } from '#up/host-state.js';
 import { keepOwnSettings, keepStarts, preferencesKey, preferencesOf, sameSettings, shareSettings, withPreferences, withStarts } from '#up/preferences.js';
 import { branchLeft, branchValues } from '#up/chat-branch.js';
@@ -45,6 +45,8 @@ export interface CoreOptions {
   innerChatter?(): string;
   /** Whether story text stands on a light page: the backend has no page to look at. */
   lightPage?(): boolean;
+  /** The lorebooks this chat reads. Only prompts need them. */
+  lore?: ChatLore;
   onError?(event: string, error: unknown): void;
 }
 
@@ -78,7 +80,7 @@ export function isReadable(text: string | null): boolean {
 
 export function createCore(options: CoreOptions): HostCore {
   const { store, chat, context, settings } = options;
-  const compat = createCompat({ chat, context, onError: options.onError });
+  const compat = createCompat({ chat, context, lore: options.lore, onError: options.onError });
   const getContext = () => compat.host as any;
   const isActive = () => context().presetActive;
   const account = () => context().account;
@@ -232,7 +234,8 @@ export function createCore(options: CoreOptions): HostCore {
   const bonds: any = attachBonds({ ...nativeServices, askers: (last: number) => quests.askers(last) });
   const abilities = attachAbilities(nativeServices);
   const fame = attachReputation(nativeServices);
-  const seeds = attachSeeds(nativeServices);
+  // Where SillyTavern keeps which books are on (native-active-lore.js): here one list holds them all, in the same order.
+  const seeds = attachSeeds({ ...nativeServices, importWorldInfo: async () => ({ selected_world_info: await options.lore?.books() ?? [] }) });
   const body = attachBody(nativeServices);
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });

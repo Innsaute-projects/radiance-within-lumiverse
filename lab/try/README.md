@@ -21,8 +21,8 @@ Write them anywhere in a message, also several at once: `I fall. !wound2 !though
 | Write | You see | In a story it comes when |
 |---|---|---|
 | `!wound1` | Body State notice, calm heart | a wound is worth knowing of: a deep cut, a dislocated shoulder |
-| `!wound2` | Body State notice, racing heart | a bone breaks, poison, an infection, heavy blood loss. Again every 5 replies until treated |
-| `!wound3` | Body State notice, stumbling heart | a wound can kill you. Again every 2 replies until treated |
+| `!wound2` | Body State notice, racing heart | a bone breaks, poison, an infection, heavy blood loss. |
+| `!wound3` | Body State notice, stumbling heart | a wound can kill you. |
 | `!heal` | no notice: every wound is healed | |
 | `!rival` | somebody asks to be your rival, with Accept and Deny | somebody sets out to be your rival. Stays until you answer |
 | `!infamy` | the red notice | you reach a bad title, or bad deeds and rumors get around |
@@ -37,7 +37,7 @@ Write them anywhere in a message, also several at once: `I fall. !wound2 !though
 | `!help` | this list, in the chat | |
 
 - Names, places and wounds change from one use to the next. Each wound command heals the other wounds first, so that the notice is about the new one.
-- `!wound3` comes back every 2 replies, as in a story, until `!heal`.
+- A wound is told of once. While it bleeds, each reply after it takes some blood off, until `!heal`.
 - A heart beats under the newest message only, and a notice comes in with movement only under a fresh reply.
 
 ## Your own blocks

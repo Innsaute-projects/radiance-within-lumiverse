@@ -136,6 +136,7 @@ snapshot.fresh<json>.values.seeds.enabled: boolean
 snapshot.fresh<json>.values.seeds.floor: number
 snapshot.fresh<json>.values.seeds.items[]: empty
 snapshot.fresh<json>.values.seeds.next: number
+snapshot.fresh<json>.values.seeds.openShown: boolean
 snapshot.fresh<json>.values.seeds.pastShown: boolean
 snapshot.fresh<json>.values.seeds.pauseKeys[]: empty
 snapshot.fresh<json>.values.seeds.planting: boolean

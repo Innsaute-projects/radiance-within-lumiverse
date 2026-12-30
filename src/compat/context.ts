@@ -29,16 +29,26 @@ export class EventSource {
 export const EVENT_NAMES = ['CHAT_CHANGED', 'CHAT_LOADED', 'CHAT_DELETED', 'CHAT_RENAMED', 'GROUP_CHAT_DELETED', 'PERSONA_CHANGED',
   'GENERATION_STARTED', 'GENERATION_STOPPED', 'GENERATION_ENDED', 'MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_SWIPED', 'MESSAGE_SWIPE_DELETED',
   'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_DELETED', 'CHAT_COMPLETION_PROMPT_READY', 'CHAT_COMPLETION_SETTINGS_READY',
-  'OAI_PRESET_CHANGED_AFTER'] as const;
+  'OAI_PRESET_CHANGED_AFTER', 'WORLDINFO_UPDATED'] as const;
 export type EventName = typeof EVENT_NAMES[number];
 export const eventTypes = Object.freeze(Object.fromEntries(EVENT_NAMES.map(name => [name, name.toLowerCase()]))) as Readonly<Record<EventName, string>>;
 
 /** SillyTavern's extension prompt slots: position 1 is "in chat", role 0 is "system". */
 export interface PromptSlot { value: string; position: number; depth: number; role: number; filter?: () => unknown }
 
+/** The lorebooks a chat reads. Lumiverse's go by id, as two of them may have the same name. */
+export interface ChatLore {
+  /** Those of the persona, the chat, the character and everywhere, in this order. */
+  books(): Promise<string[]>;
+  /** A book's entries, by SillyTavern's names. Throws when they cannot be read. */
+  entries(id: string): Promise<unknown[]>;
+}
+
 export interface CompatOptions {
   chat: StMessage[];
   context(): ChatContext;
+  /** Only the backend has it: prompts are written there. */
+  lore?: ChatLore;
   onError?(event: string, error: unknown): void;
 }
 
@@ -49,7 +59,7 @@ function presetFor({ presetActive, presetName }: ChatContext): string | null {
   return known ? null : presetName;
 }
 
-export function createCompat({ chat, context, onError }: CompatOptions) {
+export function createCompat({ chat, context, lore, onError }: CompatOptions) {
   const eventSource = new EventSource(onError), slots = new Map<string, PromptSlot>();
   const characters = () => context().characters.map(({ id, name }) => ({ avatar: id, name, data: {} }));
   const speaker = () => { const { characterId, characters: all } = context(), at = all.findIndex(item => item.id === characterId); return at < 0 ? undefined : at; };
@@ -85,6 +95,7 @@ export function createCompat({ chat, context, onError }: CompatOptions) {
       return String(text ?? '').replace(/\{\{\s*(user|char|group|charIfNotGroup|lastMessage|lastMessageId|lastUserMessage|lastCharMessage)\s*\}\}|<(user|char|bot)>/gi,
         (_, macro?: string, tag?: string) => values[(macro ?? tag)!.toLowerCase()]!());
     },
+    ...(lore ? { loadWorldInfo: async (id: string) => ({ entries: await lore.entries(id) }) } : {}),
     setExtensionPrompt(name: string, value: string, position: number, depth: number, _scan = false, role = 0, filter?: () => unknown) {
       if (value) slots.set(name, { value: String(value), position, depth, role, filter }); else slots.delete(name);
     },

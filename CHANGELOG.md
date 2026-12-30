@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0
+
+Moved to Radiance Within 0.6.23, from 0.6.20. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Blood, Stamina and Mana follow what happens to you.** The AI is told what a wound, an effort or a rest costs. When a reply says nothing of the
+  blood while a wound bleeds, it is taken off anyway, and the note under the trackers says "Estimated". This also counts in replies you already
+  have, so the blood in a running story can be lower than before.
+- **Body State notices come only for something new:** a new wound, one that gets worse, or blood that runs low. No more reminders, a lost eye no longer
+  warns of death, and some 20 wordings such as "severe headache" are no longer taken for a grave wound.
+- **Planted Seeds plants the canon events of your lorebook.** When the story is in an arc whose entry lists its events with their days, the AI is given
+  the next ones in order. It reads the lorebooks of the chat, the character, your persona and those that are on everywhere, and needs the
+  "world_books" permission, which the port asks for already.
+- **Seeds in play can be opened and edited** on the World State page. They stay sealed until you choose to.
+
+The instructions sent to the AI are longer: about 120 tokens for the scale, and about 400 while canon events are being given.
+
+The original's lists of your own presets and writing styles belong to its Dev mode, which the port does not have.
+
 ## 0.10.0
 
 Moved to Radiance Within 0.6.20. Its own words are in `upstream/CHANGELOG.md`.

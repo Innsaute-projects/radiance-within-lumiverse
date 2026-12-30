@@ -8,7 +8,7 @@ import { patchPlugin } from './patches';
 const root = join(import.meta.dir, '..'), used = new Set<string>(), patched = new Set<string>();
 for (const [entry, target] of [['backend/index.ts', 'bun'], ['frontend/index.ts', 'browser'], ['workspace/boot.ts', 'browser']] as const) {
   const result = await Bun.build({
-    entrypoints: [join(root, 'src', entry)], root, target, external: ['/scripts/world-info.js'], plugins: [patchPlugin(patched)], metafile: true,
+    entrypoints: [join(root, 'src', entry)], root, target, plugins: [patchPlugin(patched)], metafile: true,
     define: { RADIANCE_CAT: '""', RADIANCE_FILES: '{}', RADIANCE_PRESETS: '[]' },
   });
   for (const path of Object.keys(result.metafile!.inputs)) { const file = /(?:^|\/)upstream\/(.*\.js)$/.exec(path)?.[1]; if (file) used.add(file); }

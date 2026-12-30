@@ -20,6 +20,8 @@ const EVENTS: Record<string, string | null> = {
   GENERATION_STARTED: 'generation', GENERATION_ENDED: 'generation', GENERATION_STOPPED: 'generation',
   CHARACTER_EDITED: 'characters', PERSONA_CHANGED: 'personas',
   PRESET_CHANGED: 'presets', PRESET_DELETED: 'presets',
+  WORLD_BOOK_CHANGED: 'world_books', WORLD_BOOK_DELETED: 'world_books', WORLD_BOOK_LIBRARY_CHANGED: 'world_books',
+  WORLD_BOOK_ENTRY_CHANGED: 'world_books', WORLD_BOOK_ENTRY_DELETED: 'world_books',
 };
 
 const ENGINES: Readonly<Record<string, { npc_inner_chatter?: string }>> = {
@@ -71,6 +73,9 @@ export function startBackend(spindle: SpindleAPI): Backend {
       case 'GENERATION_ENDED': user.finished(payload.chatId, payload.generationId, payload.error ? 'failed' : 'ended', payload.messageId, payload.generationType); break;
       case 'GENERATION_STOPPED': user.finished(payload.chatId, payload.generationId, 'stopped', payload.messageId); break;
       case 'CHARACTER_EDITED': case 'PERSONA_CHANGED': user.contextChanged(); break;
+      case 'WORLD_BOOK_CHANGED': case 'WORLD_BOOK_DELETED': user.loreChanged(payload.id); break;
+      case 'WORLD_BOOK_ENTRY_CHANGED': case 'WORLD_BOOK_ENTRY_DELETED': user.loreChanged(payload.worldBookId); break;
+      case 'WORLD_BOOK_LIBRARY_CHANGED': user.loreChanged(); break;
       case 'PRESET_CHANGED': case 'PRESET_DELETED': user.presetChanged(payload.id ?? payload.presetId); break;
     }
   }

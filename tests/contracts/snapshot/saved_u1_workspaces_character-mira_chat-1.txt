@@ -125,6 +125,7 @@ saved u1/workspaces/character-mira/chat-1
 <json>.value<json>.values.seeds.floor: number
 <json>.value<json>.values.seeds.items[]: empty
 <json>.value<json>.values.seeds.next: number
+<json>.value<json>.values.seeds.openShown: boolean
 <json>.value<json>.values.seeds.pastShown: boolean
 <json>.value<json>.values.seeds.pauseKeys[]: empty
 <json>.value<json>.values.seeds.planting: boolean

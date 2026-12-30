@@ -76,15 +76,21 @@ export const patches: readonly Patch[] = [
   // among the fixed ones, always: its button adds one to Lumiverse and selects it, as the banner's button does.
   {
     file: 'ui/story-panels.js',
-    find: `const choices = fixed ? [] : builtinSummaries();`,
-    replace: `const choices = window.radianceWorkspace.presets(state.host?.presetName);`,
-    why: 'the versions come from the build, and the one in use is the selected preset',
+    find: `const { presets, styles } = fixed ? { presets: [], styles: [] } : presetChoices();`,
+    replace: `const presets = window.radianceWorkspace.presets(state.host?.presetName), styles = [];`,
+    why: 'the versions come from the build, the one in use is the selected preset, and a style of its own is Dev mode\'s',
   },
   {
     file: 'ui/story-panels.js',
-    find: `data-action="dev:use" data-id="\${esc(item.id)}"`,
-    replace: `data-action="release:use" data-preset="\${esc(item.label)}"`,
+    find: `row('dev:use', 'Use this preset',`,
+    replace: `row('release:use', 'Use this preset',`,
     why: 'a preset is selected in Lumiverse, not in Dev mode',
+  },
+  {
+    file: 'ui/story-panels.js',
+    find: `data-action="\${action}" data-id="\${esc(item.id)}"`,
+    replace: `data-action="\${action}" data-preset="\${esc(item.label)}"`,
+    why: 'the button says which preset it is for',
   },
   {
     file: 'ui/main.js',
@@ -183,6 +189,12 @@ window.addEventListener('radiance-story-updated', () => {`,
     find: bodyNotices,
     replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-last ').replaceAll('#chat ', ''),
     why: 'the notices stand in a shadow root',
+  },
+  {
+    file: 'native-active-lore.js',
+    find: `importWorldInfo = () => import('/scripts/world-info.js')`,
+    replace: `importWorldInfo = async () => ({})`,
+    why: 'Lumiverse has no such file; the core says which lorebooks are on',
   },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),
