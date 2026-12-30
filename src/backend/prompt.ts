@@ -22,56 +22,59 @@ const wordsOf = (line: string) => line.replace(MACRO, FILLED).replace(/<!--|-->|
 const linesOf = (text: string) => text.split(BREAK);
 const wordLines = (text: string) => linesOf(text).flatMap((line, at) => at % 2 ? [] : [wordsOf(line)]);
 /** Whether a line that is sent can be this stored one. One that is little but macros says too little to tell. */
-function same(stored: string, sent: string): boolean {
-  if (stored === sent) return true;
+function fits(stored: string): (sent: string) => boolean {
   const parts = stored.split(FILLED);
-  if (parts.length === 1 || (stored.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 4) return false;
-  return new RegExp(`^${parts.map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')}$`, 's').test(sent);
+  if (parts.length === 1 || (stored.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 4) return sent => sent === stored;
+  const filled = new RegExp(`^${parts.map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')}$`, 's');
+  return sent => sent === stored || filled.test(sent);
 }
-/** What `clean` leaves out of `text`: runs of lines, a new one at each tag; none when `clean` is not simply `text` with lines left out. */
-function leftOut(text: string, clean: string): string[][] {
-  const kept = wordLines(clean).filter(Boolean), runs: string[][] = [];
-  let at = 0, open = false;
-  for (const [place, line] of linesOf(text).entries()) {
-    if (place % 2) continue;
-    const words = wordsOf(line);
-    if (!words) { if (line.trim()) open = false; continue; }
-    if (words === kept[at]) { at++; open = false; continue; }
-    if (!open) runs.push([]);
-    open = true;
-    runs.at(-1)!.push(words);
-  }
-  return at === kept.length ? runs : [];
-}
-/** Where `run` stands in `lines`, empty ones between them aside: the places of its first and last line. */
-function placesOf(run: string[], lines: string[]): [number, number][] {
-  return lines.flatMap((line, from): [number, number][] => {
-    if (!line || !same(run[0]!, line)) return [];
-    let at = from;
-    for (const next of run.slice(1)) { do at++; while (lines[at] === ''); if (lines[at] === undefined || !same(next, lines[at]!)) return []; }
-    return [[from, at]];
+/** The lines of `text`, each with whether `clean` leaves it out; null when `clean` is not simply `text` with lines left out. */
+function leftOut(text: string, clean: string): { words: string; hidden: boolean }[] | null {
+  const kept = wordLines(clean).filter(Boolean);
+  let at = 0;
+  const lines = wordLines(text).filter(Boolean).map(words => {
+    const hidden = words !== kept[at];
+    if (!hidden) at++;
+    return { words, hidden };
   });
+  return at === kept.length ? lines : null;
+}
+/** More lines than this times each other are not compared: no reply has them. */
+const MOST = 4_000_000;
+/**
+ * Which of the lines that are sent are hidden ones of the stored reply. The two are laid side by side, in their order, so that
+ * as many lines as possible stand beside their own; the story's come first, so none of them is ever taken for a hidden one.
+ */
+function hiddenLines(stored: { words: string; hidden: boolean }[], sent: string[]): Set<number> {
+  const found = new Set<number>(), places = sent.flatMap((line, at) => line ? [at] : []), width = places.length + 1;
+  if (stored.length * width > MOST) return found;
+  const best = new Float64Array((stored.length + 1) * width), beside = new Uint8Array(best.length), worth = stored.map(line => line.hidden ? 1 : stored.length + 1);
+  for (let row = stored.length - 1; row >= 0; row--) {
+    const fit = fits(stored[row]!.words);
+    for (let column = places.length - 1; column >= 0; column--) {
+      const at = row * width + column, apart = Math.max(best[at + width]!, best[at + 1]!);
+      const together = fit(sent[places[column]!]!) ? worth[row]! + best[at + width + 1]! : -1;
+      beside[at] = together >= apart ? 1 : 0;
+      best[at] = Math.max(together, apart);
+    }
+  }
+  for (let row = 0, column = 0; row < stored.length && column < places.length;) {
+    const at = row * width + column;
+    if (beside[at]) { if (stored[row]!.hidden) found.add(places[column]!); row++; column++; } else if (best[at + width]! >= best[at + 1]!) row++; else column++;
+  }
+  return found;
 }
 /**
  * strip() for a reply that is not sent as it is stored. Lumiverse changes some before an interceptor sees them: its context
  * filters take tags away, macros are filled in, and an open font tag is closed at the very end. Upstream's filter goes by those
- * tags and by that end. So it reads the stored reply, and what it takes out there is taken out here, by its lines. Lines that a
- * regex script has rewritten cannot be known again and stay, and so do those that the story itself says: only what stands here
- * more often than in the cleaned reply goes, the last one first, as the blocks stand at the end.
+ * tags and by that end. So it reads the stored reply, and the lines it takes out there are taken out here. A line that a regex
+ * script has rewritten cannot be known again and stays.
  */
 function stripChanged(sent: string, stored: string, tags: string[], secrets: boolean): string {
   const stripped = strip(stored, tags), clean = secrets ? withoutSecretBlocks(stripped) : stripped, text = strip(sent, tags);
-  if (clean === stored) return text;
-  const pieces = linesOf(text), words = wordLines(text), story = wordLines(clean), gone = new Set<number>();
-  const takeOut = (run: string[]): boolean => {
-    const places = placesOf(run, words.map((line, at) => gone.has(at) ? '' : line));
-    if (places.length <= placesOf(run, story).length) return false;
-    const [from, to] = places.at(-1)!;
-    for (let at = from; at <= to; at++) gone.add(at);
-    return true;
-  };
-  // Of a secret, what can be found goes even when the rest cannot.
-  for (const run of leftOut(stored, clean).reverse()) if (!takeOut(run) && secrets && run.length > 1) for (const line of [...run].reverse()) takeOut([line]);
+  const written = clean === stored ? null : leftOut(stored, clean);
+  if (!written) return text;
+  const pieces = linesOf(text), words = wordLines(text), gone = hiddenLines(written, words);
   const tag = new RegExp(`</?(?:${[...ALL_HIDDEN_TAGS, ...tags].join('|')})>`, 'gi');
   // The block's own tags around its lines go with them; whatever else stands on such a line stays.
   return words.map((_, at) => gone.has(at) ? '' : `${gone.has(at - 1) || gone.has(at + 1) ? pieces[at * 2]!.replace(tag, '') : pieces[at * 2]}${pieces[at * 2 + 1] ?? ''}`).join('')
