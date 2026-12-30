@@ -238,3 +238,4 @@
 2026-12-30 18:39:53	orch	note	bug hunt: hunters B (requests) and C (timing) run; lab/hunt/twin.ts clean on 435 random stories, 3737 prompts; hunter A (state) starts
 2026-12-30 18:51:20	orch	note	bug hunt: B done, 5 findings (B-H1 to B-H5), all five repros run again by the orchestrator and confirmed; B-H1's claim about SillyTavern checked in its source (openai.js, populateChatHistory counts injected prompts); no text of the user's chat in its files; A and C still run
 2026-12-30 19:27:38	orch	note	bug hunt: C done: C-H1, C-H2 (= B-H3), Lumiverse's own C-L1 (server ends on a stop at the wrong moment) and C-L2; all run again by the orchestrator: C-L1 in 1 of 4 runs with the extension off, and raceWithSignal alone ends a process every time; no text of the user's chat; A still runs
+2026-12-30 20:25:40	orch	note	bug hunt: A done (A-H1 to A-H3), repros run again; all three merged into main, nothing in src/ changed; list for the user in tasks/hunt/INDEX.md
