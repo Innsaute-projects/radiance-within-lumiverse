@@ -31987,7 +31987,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.11.0",
+  version: "0.11.2",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -32406,15 +32406,37 @@ function strip(text, tags) {
   const chat = [{ is_user: false, mes: text }];
   return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
 }
-function stripHistory(messages, tags) {
+var wordsOf2 = (text) => text.replace(/<!--|-->/g, "").split(/\n|<br\s*\/?>/i).map((line) => line.replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").trim());
+function tells(sent, stored, safe) {
+  const known = new Set(wordsOf2(safe)), hidden = new Set(wordsOf2(stored).filter((line) => /[\p{L}\p{N}]/u.test(line) && !known.has(line)));
+  return wordsOf2(sent).some((line) => hidden.has(line));
+}
+function stripChanged(sent, stored, tags, secrets = false) {
+  const added = /(?:<\/font>)*$/.exec(sent)[0], clean = strip(stored, tags), safe = secrets ? withoutSecretBlocks(clean).trim() : clean;
+  let text = strip(sent.slice(0, sent.length - added.length), tags) + added;
+  if (sent === stored)
+    return text;
+  if (safe !== stored)
+    text = text.replace(safe.includes("<!--") ? /<!--\s*-->/g : /<!--[^]*?-->/g, `
+`).replace(/[ \t]+\n/g, `
+`).replace(/\n{3,}/g, `
+
+`).trim();
+  return secrets && tells(withoutSecretBlocks(text), stored, safe) ? safe : text;
+}
+function stripHistory(messages, tags, { stored = () => {
+  return;
+}, secrets = false } = {}) {
   const out = [];
   for (const message of messages) {
     if (!message.__isChatHistory || message.role === "user") {
       out.push(message);
       continue;
     }
+    const written = stored(message.sourceMessageId);
+    const clean = (text) => written === undefined ? strip(text, tags) : stripChanged(text, written, tags, secrets);
     if (typeof message.content === "string") {
-      const content = strip(message.content, tags);
+      const content = clean(message.content);
       if (content === message.content)
         out.push(message);
       else if (content)
@@ -32424,7 +32446,7 @@ function stripHistory(messages, tags) {
       const content = message.content.flatMap((part) => {
         if (part.type !== "text")
           return [part];
-        const text = strip(part.text, tags);
+        const text = clean(part.text);
         if (text === part.text)
           return [part];
         changed = true;
@@ -32585,22 +32607,22 @@ class ChatSession {
       this.put(message);
   }
   onEdited(message) {
-    const read = () => {
-      const now = this.mirror.chat[this.mirror.indexOf(message.id)];
-      return now && `${now.is_system} ${now.mes}`;
-    };
+    const read = () => this.mirror.chat[this.mirror.indexOf(message.id)]?.mes;
     const before = read();
     if (!this.put(message) || this.user.runningIn(this.chatId) || read() === before)
       return;
     this.tell("MESSAGE_EDITED", this.mirror.indexOf(message.id));
   }
-  onSwiped(message, action) {
+  onSwiped(message, action, shown = false) {
+    const before = this.mirror.find(message?.id)?.content;
     if (!this.put(message))
       return;
     const index = this.mirror.indexOf(message.id);
-    if (action === "deleted")
+    if (action === "deleted") {
       this.tell("MESSAGE_SWIPE_DELETED", index);
-    else if (action !== "updated")
+      if (shown && before)
+        this.tell("MESSAGE_SWIPED", index);
+    } else if (action !== "updated")
       this.tell("MESSAGE_SWIPED", index);
     else if (!this.user.runningIn(this.chatId))
       this.tell("MESSAGE_EDITED", index);
@@ -32613,10 +32635,19 @@ class ChatSession {
     if (shown)
       this.tell("MESSAGE_DELETED", this.mirror.chat.length);
   }
-  async forHistory() {
+  async forHistory(choice = {}) {
     if (!this.loaded)
       await this.refresh();
-    return customBlockTags(this.core.values());
+    const context = await this.user.contextOf(this.chatId, { speaker: this.context.characterId, ...choice });
+    if (!context || context.personaId === this.context.personaId)
+      return customBlockTags(this.core.values());
+    await this.user.loadFor(context);
+    const core = this.makeCore([], () => context, true);
+    try {
+      return customBlockTags(core.values());
+    } finally {
+      core.dispose();
+    }
   }
   target(type, running) {
     const last = this.mirror.chat.at(-1), id = running?.targetMessageId;
@@ -32624,7 +32655,11 @@ class ChatSession {
       return id;
     return type !== "normal" && last && !last.is_user ? last.lumiId : undefined;
   }
-  async prompt(messages, given) {
+  lengthTold(history) {
+    const { chat } = this.mirror, at = this.mirror.indexOf(history.findLast((message) => message.__isChatHistory && message.sourceMessageId)?.sourceMessageId);
+    return at >= 0 && chat.slice(at + 1).some((message) => !message.is_system && message.mes) ? at + 1 : chat.length;
+  }
+  async prompt(messages, given, history = messages) {
     const { signal, generationType: type } = given, dry = isPreview(given);
     const check = () => {
       if (signal?.aborted)
@@ -32637,7 +32672,7 @@ class ChatSession {
     check();
     const target = this.target(type, running);
     const at = this.mirror.indexOf(target);
-    const length = at < 0 || type === "continue" ? this.mirror.chat.length : type === "normal" ? at : at + 1;
+    const length = type === "continue" ? this.mirror.chat.length : at < 0 ? type === "normal" && running && !running.targetMessageId ? this.lengthTold(history) : this.mirror.chat.length : type === "normal" ? at : at + 1;
     if (dry) {
       const context = await this.user.contextOf(this.chatId, choice);
       if (!context?.presetActive)
@@ -32679,7 +32714,7 @@ class ChatSession {
   }
   async write(core, messages, type, target, signal, check, { dry, system, characterId }) {
     const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
-    const unseen = type === "normal" && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
+    const unseen = type === "normal" && last?.is_user && last.lumiId === this.justSent ? last : null;
     if (unseen)
       chat.length--;
     try {
@@ -34180,7 +34215,7 @@ function startBackend(spindle2) {
         chat?.onEdited(message);
         break;
       case "MESSAGE_SWIPED":
-        chat?.onSwiped(message, String(payload.action));
+        chat?.onSwiped(message, String(payload.action), payload.swipeId === payload.previousSwipeId);
         break;
       case "MESSAGE_DELETED":
         chat?.onDeleted(payload.messageId);
@@ -34258,12 +34293,12 @@ function startBackend(spindle2) {
           user.warn("Could not open the chat", error);
           return null;
         });
-        const tags = await chat?.run(() => chat.forHistory()).catch((error) => {
+        const tags = await chat?.run(() => chat.forHistory({ personaId: context.personaId })).catch((error) => {
           user.warn("Could not read the chat's own blocks", error);
         }) ?? [];
-        messages = stripHistory(given, tags);
+        messages = stripHistory(given, tags, { stored: (id) => chat?.mirror.find(id)?.content, secrets: !story });
         if (story && chat)
-          return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
+          return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }, given));
       } else if (story && !dry) {
         const chat = user.loadedChat(context.chatId);
         if (chat?.context.presetActive)
@@ -34297,7 +34332,7 @@ function startBackend(spindle2) {
         scanDepth: activationSettings.globalScanDepth,
         passes: activationSettings.maxRecursionPasses,
         cooling: Object.values(states).some((state) => count(state?.cooldownLeft) > 0),
-        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : strip(content, tags) })),
+        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : stripChanged(content, content, tags) })),
         async look(entry) {
           const stored = await spindle2.world_books.entries.get(entry.id, user.userId), state = stored ? states[stored.uid] : undefined;
           if (!stored && (entry.sticky > 0 || entry.cooldown > 0 || entry.delay > 1))
