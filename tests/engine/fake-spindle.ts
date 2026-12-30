@@ -33,6 +33,8 @@ export interface GenerateOptions {
   presetId?: string | null;
   personaId?: string;
   speaker?: string;
+  /** "Edit and send" in place: the history ends with this message, and no message is announced for the reply. */
+  upTo?: string;
   /** Runs once the prompt is built and before the reply is saved. */
   meanwhile?: () => unknown;
 }
@@ -254,10 +256,13 @@ export class FakeLumiverse {
   }
 
   // --------------------------------------------------------- generations --
+  /** What Lumiverse itself changes in a message on its way into a prompt: context filters, open font tags, regex scripts. */
+  alter: (text: string) => string = text => text;
   /** The history as prompt assembly hands it on, and a preset with a block before and one after it. */
-  private assemble(chatId: string, type: string, exclude: string | undefined, continued: string | undefined): any[] {
-    const history = this.messages(chatId).filter(row => row.id !== exclude && row.extra.hidden !== true)
-      .map(row => ({ role: row.is_user ? 'user' : 'assistant', content: row.content, __isChatHistory: true, sourceMessageId: row.id, sourceIndexInChat: row.index_in_chat }));
+  private assemble(chatId: string, type: string, exclude: string | undefined, continued: string | undefined, upTo?: string): any[] {
+    const end = upTo === undefined ? Infinity : this.row(upTo).index_in_chat;
+    const history = this.messages(chatId).filter(row => row.id !== exclude && row.extra.hidden !== true && row.index_in_chat <= end)
+      .map(row => ({ role: row.is_user ? 'user' : 'assistant', content: this.alter(row.content), __isChatHistory: true, sourceMessageId: row.id, sourceIndexInChat: row.index_in_chat }));
     const out: any[] = [{ role: 'system', content: 'Core engine.' }, ...history, { role: 'system', content: 'Formatting rules.' }];
     if (type === 'continue') {
       // finalizeContinuePrompt: the reply moves to the end and is no history any more.
@@ -308,18 +313,19 @@ export class FakeLumiverse {
     this.later(1);
     if (dry) exclude = ['swipe', 'regenerate'].includes(type) ? target?.id : undefined;
     else if (type === 'swipe' || type === 'regenerate') { this.addSwipe(target!.id, '', !options.background); swipe = target!.swipes.length - 1; targetMessageId = exclude = target!.id; }
-    else if (type === 'normal') targetMessageId = exclude = this.create(chatId, { is_user: false, name, content: '', extra: speaker ? { character_id: speaker } : {} }).id;
+    else if (type === 'normal' && options.upTo === undefined) targetMessageId = exclude = this.create(chatId, { is_user: false, name, content: '', extra: speaker ? { character_id: speaker } : {} }).id;
     if (!dry) this.emit('GENERATION_STARTED', { generationId, chatId, targetMessageId, targetSwipeId: swipe, backgroundSwipe: options.background === true, characterId: speaker, characterName: name, generationType: type }, user);
 
     const save = (content: string) => {
       if (type === 'continue') this.update(target!.id, { content: `${target!.swipes[swipe]}${content}`, contentSwipeId: swipe });
+      else if (type === 'normal' && options.upTo !== undefined) return this.create(chatId, { is_user: false, name, content, extra: speaker ? { character_id: speaker } : {} }).id;
       else if (type === 'normal') this.update(targetMessageId!, { content, contentSwipeId: 0 });
       else if (type !== 'impersonate' && type !== 'quiet') { const row = this.row(targetMessageId!); row.swipes[swipe] = content; this.swiped(row, 'updated', swipe); }
       return targetMessageId ?? target?.id;
     };
     try {
       if (options.stopAfter === 0) setImmediate(() => controller.abort(new Error('stopped')));
-      const left = await this.scanLore(chatId, { exclude }), messages = this.assemble(chatId, type, exclude, target?.id);
+      const left = await this.scanLore(chatId, { exclude }), messages = this.assemble(chatId, type, exclude, target?.id, options.upTo);
       const context = { chatId, connectionId: 'c1', personaId: options.personaId ?? this.settings.get(`${user} activePersonaId`), generationType: type, [options.dryName ?? 'dryRun']: dry, userId: user, presetId, presetMetadata: preset?.metadata?.[IDENTIFIER] };
       const { messages: prompt, breakdown = [] } = await this.intercept(messages, context, controller.signal);
       if (dry) return { prompt, breakdown, left };

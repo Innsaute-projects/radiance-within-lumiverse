@@ -1,7 +1,10 @@
 # The bug hunt of 30 December 2026 (D-65)
 
 What the model is sent, and how that follows every change. Port 0.11.0, the original's 0.6.23, Lumiverse `d59e1369`. Every repro named here was run a second time by the orchestrator.
-Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`. Nothing is fixed yet: the user chooses.
+Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`.
+
+**Fixed in 0.11.2 (D-66):** A-H1, B-H3 = C-H2, C-H1, B-H2, B-H4 and two parts of A-H2 (the third is a row in `CHANGES.md`); tests in `tests/engine/hunt.test.ts`.
+**For later (user):** A-H3, B-H5, everything of Lumiverse's and of the original's below, and what was not covered.
 
 ## In the port
 | ID | What goes wrong | Weight | Recommendation |
@@ -33,5 +36,6 @@ The first `twin.ts` missed 34 of 37 planted faults: its 435 clean stories proved
 Hunter C's 1,998 prompts share `toStMessage` and `core.ts` with the port.
 
 ## Not covered
+A secret in a block that was never closed can still reach Impersonate with a preset that is not ours, when Lumiverse's "HTML tags" filter is on: the port does not read the chat then (seen while fixing B-H2, by reading).
 "Continue in a new chat" while something is under way; a second extension that changes prompts; Council, memory and cortex summaries; multiplayer; Regenerate in a group; bindings of a preset to a character, persona or connection; slow lines; whether a model follows what it is told.
 The make-believe Lumiverse of our tests sends no `CHAT_CHANGED` around replies and knows no "edit and send" (C-timing.md): worth mending with the fixes.

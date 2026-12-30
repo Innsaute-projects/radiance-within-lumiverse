@@ -67,6 +67,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | A group's story belongs to its chat. | Lumiverse groups have no id of their own. |
 | Opening Lumiverse in a second tab closes the workspace in the first; an editor that was not saved is lost. | Lumiverse keeps one tab active per browser and switches the other off. Settings → Account → Enforce one active browser tab. |
 | With several tabs or devices, choosing another persona, or opening a chat that has another one, changes it in all of them, and with it the workspace. | Lumiverse keeps one selected persona for the account, and sets it when a chat is opened. |
+| An update asked for with "Request update on next reply" still comes with the next reply after you were in another chat meanwhile. | The original forgets it when another chat is opened. Lumiverse's server goes on with a chat that no page shows, and the request is still what you asked for. |
 | Close can take up to a second when Lumiverse answers slowly. | The window waits for the last save to be confirmed or refused. |
 | A save of the workspace that is refused after its window closed is said by a notice. | The original knows at once; here the answer can come after the window is gone. |
 | Of two devices that change the same setting, the newer choice wins, also when the other one was offline and sends it later. | SillyTavern keeps whatever was saved last. |

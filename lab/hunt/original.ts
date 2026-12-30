@@ -34,7 +34,7 @@ export class SillyTavern {
   private clock = Date.parse('2026-03-01T10:00:00Z');
   /** Runs once, when the request is out and nothing of the reply is there yet. */
   meanwhile: (() => Promise<unknown>) | null = null;
-  /** strict: as SillyTavern does it, also where the port is known to do something else (A-H1). */
+  /** strict: as SillyTavern does it. Without it a group's message is there before the reply is announced, as the port took it to be until 0.11.2 (A-H1). */
   constructor(readonly account: string, private strict = true) {}
 
   get chat(): any[] { return this.st.ctx.chat; }

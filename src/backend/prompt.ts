@@ -1,6 +1,7 @@
 // What happens to the assembled messages of a request. Pure: no host access.
 import type { LlmMessageDTO, LlmMessagePartDTO } from 'lumiverse-spindle-types';
-import { attachSecretFilter, stripHiddenHistory } from '#up/history-filter.js';
+import { attachSecretFilter, stripHiddenHistory, withoutSecretBlocks } from '#up/history-filter.js';
+import { ALL_HIDDEN_TAGS } from '#up/ui/reply-blocks.js';
 import { EventSource, eventTypes } from '../compat/context';
 
 /** Fields the host adds for interceptors; the published type does not name them all. */
@@ -13,13 +14,69 @@ export function strip(text: string, tags: string[]): string {
   return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text;
 }
 
+/** The words of a line: without tags and comment marks, which Lumiverse adds, moves and takes away. */
+const wordsOf = (line: string) => line.replace(/<!--|-->|<\/?[A-Za-z][^<>]*>/g, '').trim();
+/** What `clean` leaves out of `text`: runs of lines, a new one at each tag; none when `clean` is not simply `text` with lines left out. */
+function leftOut(text: string, clean: string): string[][] {
+  const kept = clean.split('\n').map(wordsOf).filter(Boolean), runs: string[][] = [];
+  let at = 0, open = false;
+  for (const line of text.split('\n')) {
+    const words = wordsOf(line);
+    if (!words) { if (line.trim()) open = false; continue; }
+    if (words === kept[at]) { at++; open = false; continue; }
+    if (!open) runs.push([]);
+    open = true;
+    runs.at(-1)!.push(words);
+  }
+  return at === kept.length ? runs : [];
+}
+/** Where `run` stands in `lines`, empty ones between them aside: the places of its first and last line. */
+function placesOf(run: string[], lines: string[]): [number, number][] {
+  return lines.flatMap((line, from): [number, number][] => {
+    if (line !== run[0]) return [];
+    let at = from;
+    for (const next of run.slice(1)) { do at++; while (lines[at] === ''); if (lines[at] !== next) return []; }
+    return [[from, at]];
+  });
+}
+/**
+ * strip() for a reply that is not sent as it is stored. Lumiverse changes some before an interceptor sees them: its context
+ * filters take tags away, and an open font tag is closed at the very end. Upstream's filter goes by those tags and by that
+ * end. So it reads the stored reply, and what it takes out there is taken out here, by its lines. Lines that are not there
+ * as they were written are left alone, and so are those that the story itself says: only what stands here more often than in
+ * the cleaned reply goes, the last one first, as the blocks stand at the end.
+ */
+function stripChanged(sent: string, stored: string, tags: string[], secrets: boolean): string {
+  const stripped = strip(stored, tags), clean = secrets ? withoutSecretBlocks(stripped) : stripped, text = strip(sent, tags);
+  if (clean === stored) return text;
+  const lines = text.split('\n'), words = lines.map(wordsOf), story = clean.split('\n').map(wordsOf), gone = new Set<number>();
+  for (const run of leftOut(stored, clean).reverse()) {
+    const places = placesOf(run, words.map((line, at) => gone.has(at) ? '' : line));
+    if (places.length <= placesOf(run, story).length) continue;
+    const [from, to] = places.at(-1)!;
+    for (let at = from; at <= to; at++) gone.add(at);
+  }
+  const tag = new RegExp(`</?(?:${[...ALL_HIDDEN_TAGS, ...tags].join('|')})>`, 'gi');
+  // The block's own tags around its lines go with them; whatever else stands on such a line stays.
+  return lines.flatMap((line, at) => gone.has(at) ? [] : gone.has(at - 1) || gone.has(at + 1) ? [line.replace(tag, '')] : [line]).join('\n')
+    .replace(/<!--\s*-->/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export interface Stored {
+  /** The text a message is stored with. */
+  stored?: (id: string | undefined) => string | undefined;
+  /** For a request that is no story reply: also what upstream's secret filter would find in the stored text (hideSecrets). */
+  secrets?: boolean;
+}
 /** Takes hidden blocks out of the replies in the history, as upstream's history filter does. */
-export function stripHistory(messages: PromptMessage[], tags: string[]): PromptMessage[] {
+export function stripHistory(messages: PromptMessage[], tags: string[], { stored = () => undefined, secrets = false }: Stored = {}): PromptMessage[] {
   const out: PromptMessage[] = [];
   for (const message of messages) {
     if (!message.__isChatHistory || message.role === 'user') { out.push(message); continue; }
+    const written = stored(message.sourceMessageId);
+    const clean = (text: string) => written === undefined || written === text ? strip(text, tags) : stripChanged(text, written, tags, secrets);
     if (typeof message.content === 'string') {
-      const content = strip(message.content, tags);
+      const content = clean(message.content);
       if (content === message.content) out.push(message);
       // Nothing else was in it, and some providers refuse an empty message.
       else if (content) out.push({ ...message, content });
@@ -27,7 +84,7 @@ export function stripHistory(messages: PromptMessage[], tags: string[]): PromptM
       let changed = false;
       const content = message.content.flatMap((part): LlmMessagePartDTO[] => {
         if (part.type !== 'text') return [part];
-        const text = strip(part.text, tags);
+        const text = clean(part.text);
         if (text === part.text) return [part];
         changed = true;
         return text ? [{ ...part, text }] : [];

@@ -59,7 +59,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
     switch (event) {
       case 'MESSAGE_SENT': chat?.onMessage(message, payload.inserted === true); break;
       case 'MESSAGE_EDITED': chat?.onEdited(message); break;
-      case 'MESSAGE_SWIPED': chat?.onSwiped(message, String(payload.action)); break;
+      case 'MESSAGE_SWIPED': chat?.onSwiped(message, String(payload.action), payload.swipeId === payload.previousSwipeId); break;
       case 'MESSAGE_DELETED': chat?.onDeleted(payload.messageId); break;
       case 'CHAT_CHANGED': chat?.refreshSoon(); break;
       case 'CHAT_DELETED': void user.forgetChat(payload.id).catch(error => user.warn('Could not remove a deleted chat', error)); break;
@@ -106,10 +106,10 @@ export function startBackend(spindle: SpindleAPI): Backend {
         // The memory's script comes before the first reply with hidden blocks is stored.
         if (!dry) { user.warnIfEdited(preset); user.guardMemory(); }
         const chat = await user.openChat(context.chatId).catch(error => { user.warn('Could not open the chat', error); return null; });
-        const tags = await chat?.run(() => chat.forHistory()).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? [];
+        const tags = await chat?.run(() => chat.forHistory({ personaId: context.personaId })).catch(error => { user.warn('Could not read the chat\'s own blocks', error); }) ?? [];
         // A reply being continued keeps its text, so that the next words fit on: Lumiverse no longer counts it as history.
-        messages = stripHistory(given, tags);
-        if (story && chat) return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }));
+        messages = stripHistory(given, tags, { stored: id => chat?.mirror.find(id)?.content, secrets: !story });
+        if (story && chat) return await chat.run(() => chat.prompt(messages, { ...context, generationType: type }, given));
       } else if (story && !dry) {
         // The views may still believe otherwise: a preset is selected without a word to extensions.
         const chat = user.loadedChat(context.chatId);
