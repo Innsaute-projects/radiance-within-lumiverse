@@ -62,3 +62,4 @@
 2026-12-30  D-60: the beating wound of D-58 is set aside on the branch `beating-wound`, to be looked at later; the notices move as in the original again. `lab/try` stays. The port moves to the original's 0.6.23; Lumiverse stays at the commit it is pinned to (user)
 2026-12-30  D-61: 0.11.0 is merged into the local `main`, not pushed; then the lab moves to the newest `staging` of Lumiverse, to see whether anything breaks, and after that the beating wound is looked at again (user)
 2026-12-30  D-63: the beating wound, built anew as 0.11.1 (D-62, on the branch `beating-wound`), stays apart from `main` for now; pull request 8 offers it to the original (user)
+2026-12-30  D-64: `main` with 0.11.0 is pushed (user); only `main`, no tags and not `beating-wound`; everything after that needs a new word
