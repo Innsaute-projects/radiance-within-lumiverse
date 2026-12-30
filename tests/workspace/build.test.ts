@@ -34,7 +34,7 @@ test('the stylesheets of the chat page ask for no file but the pictures that Lum
   }
   // A rule that still asks for the page's #chat never matches inside a shadow root: the heart would stand still.
   const css = await Bun.file(join(upstream, 'host-character-state.css')).text(), notices = applyPatches('host-character-state.css', css).split('\n').filter(line => line.includes('radiance-body-'));
-  expect(notices.filter(line => line.includes('.is-beating ')).length).toBeGreaterThan(0);
+  expect(notices.filter(line => line.includes('.is-last ')).length).toBeGreaterThan(0);
   expect(notices.filter(line => line.includes('#chat'))).toEqual([]);
 });
 

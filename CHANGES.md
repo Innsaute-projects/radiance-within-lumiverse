@@ -4,11 +4,11 @@ Everything that differs between this port and the original
 [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.20 (commit `cccee15`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
-seemed nicer, with one exception: how long the heart of a Body State notice goes on beating, which the owner of the port chose.
+seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 20 of them with
+- The original's code is in `upstream/`, unedited. 138 of its 143 script files run in the port as they are, 19 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -40,7 +40,6 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
-| The newest Body State notice goes on moving after your next message and later replies, for as long as your body is in as bad a way as it says, or worse. It stands still once every wound that grave is looked after and no longer critical, and enough blood is back, or with a newer notice. An injury that no reply told of does not count. | The owner of the port chose it. In the original a notice moves under the last message of the chat only, so it stops as you answer. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
 | Who admires you, for some lines of a Fame notice, is read from the Settings page and then from the persona's description, not from the pronouns in Lumiverse's persona editor. | The order is the original's. Lumiverse does not show those pronouns to extensions. |
 | When an answer to a rival is refused because the same workspace was changed somewhere else first, a notice says so and the question is back. | The original knows at once; here the answer goes to the server. |
@@ -150,7 +149,7 @@ Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
 
-55 small text replacements in 20 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
+54 small text replacements in 19 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |
@@ -159,9 +158,8 @@ is in `scripts/patches.ts`.
 | In `ui/main.js`, `ui/story-panels.js` and `host-state.js` | No page, button or text for Dev mode. Its card "Presets" chooses among the presets in Lumiverse, and the page follows a preset that is changed elsewhere |
 | In `ui/main.js` and `host-state.js` | Saves are kept by Lumiverse, not by the browser |
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
-| 32 in all but `host-state.js` and `ui/body-alerts.js` | Lumiverse instead of SillyTavern in visible texts |
-| One in `ui/body-alerts.js` | Tells which of the open wounds the replies told of, for the notice that goes on moving |
-| One in `host-character-state.css` | What moves in a Body State notice. The original finds its message by names that SillyTavern's page has; the port marks the notice itself, and longer (section 1). The rule that keeps a notice still when your system is set to reduce motion needs the same change |
+| 32 in all but `host-state.js` | Lumiverse instead of SillyTavern in visible texts |
+| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets
 

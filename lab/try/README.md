@@ -38,7 +38,7 @@ Write them anywhere in a message, also several at once: `I fall. !wound2 !though
 
 - Names, places and wounds change from one use to the next. Each wound command heals the other wounds first, so that the notice is about the new one.
 - `!wound3` comes back every 2 replies, as in a story, until `!heal`.
-- Only the newest heart beats, until its wound is looked after (`!heal`). A notice comes in with movement only under a fresh reply.
+- A heart beats under the newest message only, and a notice comes in with movement only under a fresh reply.
 
 ## Your own blocks
 

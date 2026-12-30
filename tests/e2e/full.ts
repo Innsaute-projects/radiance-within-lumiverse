@@ -240,45 +240,6 @@ await check('a rival asks under the reply, and your answer reaches the server an
   await lab.deleteChat(chat);
 });
 
-await check('the newest wound beats until it is looked after, and no older one starts while a reply is written anew', async ({ go, page, workspace, open, frame }) => {
-  const chat = await lab.newChat('A wound'), told = (line: string) => `It goes on.${hide({ Body_Update: line })}`;
-  // Every message whose heart has beaten since it was last asked.
-  const beats = (): Promise<string[]> => page.evaluate(() => { const w = window as any, out = [...w.beaten]; w.beaten.clear(); return out; });
-  const said = async (text: string, line?: string) => { await lab.script([line ? told(line) : text]); await lab.send(text, { chatId: chat }); await page.waitForTimeout(1500); return (await lab.lastReply(chat)).id; };
-  await go(chat);
-  await page.evaluate(() => { const w = window as any; w.beaten = new Set(); setInterval(() => { for (const row of document.querySelectorAll('[data-message-id]')) for (const node of [row, ...row.querySelectorAll('*')]) if (node.shadowRoot?.querySelector('.is-beating > .radiance-body-notice')) w.beaten.add(row.getAttribute('data-message-id')); }, 16); });
-  const first = await said('I fall.', 'Left forearm: severe | bleeding, fracture | broken');
-  await beats(); await said('I walk on.'); await page.waitForTimeout(500);
-  assert.deepEqual(await beats(), [first], 'after your message and a reply that says nothing of it');
-  const second = await said('I am stabbed.', 'Thorax: critical | bleeding | run through');
-  await beats(); await page.waitForTimeout(500);
-  assert.deepEqual(await beats(), [second]);
-  for (const again of ['swipe', 'regenerate'] as const) {
-    await lab.script([{ text: told('Thorax: critical | bleeding | run through'), delayMs: 150 }]);
-    await lab[again]({ chatId: chat }); await page.waitForTimeout(1500);
-    assert.ok(!(await beats()).includes(first), `${again}: the older heart stays still`);
-  }
-  await said('She sews.', 'Thorax: healthy\nLeft forearm: healthy');
-  await beats(); await page.waitForTimeout(500);
-  assert.deepEqual(await beats(), [], 'looked after');
-  await lab.script([{ text: told('Thorax: healthy\nLeft forearm: healthy'), delayMs: 150 }]);
-  await lab.regenerate({ chatId: chat }); await page.waitForTimeout(1500);
-  assert.deepEqual(await beats(), [], 'the reply that healed it, written anew');
-  // Healed by hand, on the Body State page.
-  const third = await said('I am cut.', 'Head: severe | bleeding | a deep cut');
-  await beats(); await page.waitForTimeout(500);
-  assert.deepEqual(await beats(), [third]);
-  await workspace(); await open('body');
-  await frame.locator('[data-action="body:select"][data-kind="regions"][data-id="head"]').first().dispatchEvent('click');
-  await frame.locator('[data-action="body:area-edit"][data-id="head"]').first().click();
-  await frame.locator('[data-action="body:area-healthy"]').click();
-  await frame.locator('[data-action="body:area-save"]').click();
-  await page.waitForTimeout(2000);
-  await beats(); await page.waitForTimeout(500);
-  assert.deepEqual(await beats(), [], 'healed by hand');
-  await lab.deleteChat(chat);
-});
-
 await check('another chat closes the workspace', async ({ go, workspace, page }) => {
   const other = await lab.newChat('Another one');
   await go(story);

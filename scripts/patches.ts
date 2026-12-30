@@ -177,22 +177,12 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
   say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
-  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the notice that
-  // moves, which is not only the last message's (wound.ts).
+  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the last message's.
   {
     file: 'host-character-state.css',
     find: bodyNotices,
-    replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-beating ').replaceAll('#chat ', ''),
-    why: 'the notices stand in a shadow root, and the newest wound goes on beating',
-  },
-  // The newest wound goes on beating here (src/frontend/inchat/wound.ts), so what upstream keeps count of is told along with the notices.
-  {
-    file: 'ui/body-alerts.js',
-    find: `    if (!stage || !(fresh.length || bled || due)) continue;`,
-    replace: `    // told: the open wounds that replies told of. drained: lost blood counts for the notices, and it is not back yet.
-    out.told = told; if (bled || bleeding || !lost) out.drained = lost > 0;
-    if (!stage || !(fresh.length || bled || due)) continue;`,
-    why: 'which wounds keep the newest notice beating',
+    replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-last ').replaceAll('#chat ', ''),
+    why: 'the notices stand in a shadow root',
   },
   // Only in bundles that take upstream's host files.
   say('host-buttons.js', `'not-selected': 'SillyTavern did not select the preset. Pick “Radiance Within Holo Alpha 1” in the Chat Completion presets.'`, `'not-selected': 'Lumiverse did not select the preset. Pick “Radiance Within Holo Alpha 1” in the presets.'`),

@@ -1,6 +1,4 @@
 import { expect, test } from 'bun:test';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Glob } from 'bun';
 import { applyPatches, patches } from '../../scripts/patches';
@@ -71,24 +69,4 @@ test('no page speaks of SillyTavern or of what only stands there', async () => {
     for (const [found] of text.matchAll(/.{0,40}(?:SillyTavern|Prompt Manager|Chat Completion|this browser(?!\.')|browser’s|extension folder|release folder).{0,40}/g)) left.push(`${file}: ${found}`);
   }
   expect(left).toEqual([]);
-});
-
-test('the wounds that replies told of, and the blood they count, come along with the notices', async () => {
-  // Upstream's own function with our patch, beside its real neighbours.
-  const code = applyPatches('ui/body-alerts.js', await read('ui/body-alerts.js')).replace(/from '\.\/([^']+)'/g, (_, file) => `from '${join(upstream, 'ui', file)}'`);
-  const file = join(await mkdtemp(join(tmpdir(), 'rw-alerts-')), 'body-alerts.js');
-  await Bun.write(file, code);
-  const { bodyAlerts } = await import(file), { parseBodyReply, bodyReplyEntries, storedBody } = await import(join(upstream, 'ui/body-tracking.js'));
-  const run = (blood: number, ...lines: string[]) => {
-    const replies = lines.flatMap((line, index) => { const mes = `It goes on.\n\n<!--\n<Body_Update>\n${line}\n</Body_Update>\n-->`; return bodyReplyEntries({ mes, swipe_id: 0, send_date: `2026-12-29T10:0${index}:00Z` }, parseBodyReply(mes, { names: [] }), 0).map((entry: any) => ({ ...entry, index })); });
-    const out = bodyAlerts(storedBody({ 'bodyState.trackers': [{ id: 'blood', label: 'Blood', value: blood, max: 5000 }] }), replies, { written: lines.map((_, index) => index) });
-    return { stages: [...out.values()].map((alert: any) => alert.stage), told: [...out.told ?? []], drained: out.drained };
-  };
-  const cut = 'Left forearm: injured | bleeding | a cut';
-  expect(run(5000, cut)).toEqual({ stages: [1], told: ['regions:left_arm'], drained: false });
-  // Low before the story told of it: it counts from the moment a notice speaks of it, as upstream's does for a wound that bleeds.
-  expect(run(3300, cut)).toEqual({ stages: [2], told: ['regions:left_arm'], drained: true });
-  expect(run(3300, 'Left forearm: injured | bandaged | a cut')).toEqual({ stages: [], told: [], drained: undefined });
-  expect(run(5000, 'Blood: 3300/5000')).toMatchObject({ stages: [2], told: [], drained: true });
-  expect(run(5000, 'Blood: 3300/5000', 'Blood: 5000/5000')).toMatchObject({ drained: false });
 });

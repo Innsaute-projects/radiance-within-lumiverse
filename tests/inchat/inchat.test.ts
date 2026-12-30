@@ -12,7 +12,6 @@ import { besideDrawer, isSheet, windowRect } from '../../src/frontend/inchat/pla
 import { createReaders } from '../../src/frontend/inchat/readers.ts';
 import { presetOutcome, presetWorked, useRadiancePreset } from '../../src/frontend/inchat/use-preset.ts';
 import { firstParagraph, openBlock, plain, tailStart, updateNames, VEILED_TAGS, wholeBlocks } from '../../src/frontend/inchat/veil.ts';
-import { beatingAt, bodyStage, type Hurt } from '../../src/frontend/inchat/wound.ts';
 import manifest from '../../spindle.json';
 import { backend } from './stand-in-client.ts';
 import { message, reply, story } from './story.ts';
@@ -190,26 +189,5 @@ describe('beside Megumin Suite', () => {
     expect(rules).toHaveLength(6);
     for (const rule of rules) expect(rule).toStartWith('.meg-blocks-inject .meg-blocks');
     expect(CARD_RULES).not.toMatch(/#chat|radiance-hud/);
-  });
-});
-
-describe('the wound that goes on beating', () => {
-  const body = (parts: { regions?: object[]; organs?: object[]; blood?: number }) => ({ 'bodyState.regions': parts.regions ?? [], 'bodyState.organs': parts.organs ?? [], 'bodyState.trackers': [{ id: 'blood', label: 'Blood', value: parts.blood ?? 5000, max: 5000 }] });
-  const arm = (severity: string, conditions: string[] = []) => body({ regions: [{ id: 'left_arm', severity, conditions, note: '' }] });
-  const all = { told: new Set(['regions:left_arm', 'organs:liver']), drained: true }, stage = (view: unknown, hurt: Pick<Hurt, 'told' | 'drained'> = all) => bodyStage(view, hurt);
-  test('how bad it stands with the body, in the stages of the notices', () => {
-    expect([null, body({}), arm('light'), arm('injured'), arm('severe'), arm('critical')].map(view => stage(view))).toEqual([0, 0, 0, 1, 2, 3]);
-    // Looked after, only what can still kill counts; and not while it bleeds.
-    expect([arm('severe', ['bandaged']), arm('severe', ['bandaged', 'bleeding']), arm('critical', ['treated'])].map(view => stage(view))).toEqual([0, 2, 3]);
-    expect(stage(body({ organs: [{ id: 'liver', severity: 'injured', conditions: [], note: '' }] }))).toBe(2);
-    expect([4500, 4200, 3400, 2900].map(blood => stage(body({ blood })))).toEqual([0, 1, 2, 3]);
-    // From before the story: no reply told of the leg, and none took the blood.
-    expect(stage(body({ regions: [{ id: 'right_leg', severity: 'lost', conditions: [], note: '' }] }))).toBe(0);
-    expect(stage(body({ blood: 2900 }), { ...all, drained: false })).toBe(0);
-  });
-  test('the newest notice, while it is as bad as that says', () => {
-    const hurt: Hurt = Object.assign(new Map([[3, { stage: 3 }], [7, { stage: 2 }]]), all);
-    expect([beatingAt(hurt, () => arm('severe')), beatingAt(hurt, () => arm('critical')), beatingAt(hurt, () => arm('injured')), beatingAt(hurt, () => null)]).toEqual([7, 7, 0, 0]);
-    expect([beatingAt(null, () => arm('critical')), beatingAt(new Map(), () => arm('critical'))]).toEqual([0, 0]);
   });
 });

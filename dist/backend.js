@@ -9762,9 +9762,6 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null, written = [] 
     const left = open.filter((part) => told.has(key(part)) && !tended(part.conditions)), bleeding = left.some((part) => part.conditions.includes("bleeding"));
     const wounds = [...new Set([...fresh, ...left])].map((part) => ({ ...part, blood: lost > 0 })).sort((a, b) => b.stage - a.stage || fresh.some((part) => key(part) === key(b)) - fresh.some((part) => key(part) === key(a)) || RANK[b.severity] - RANK[a.severity] || VITAL.has(b.id) - VITAL.has(a.id));
     const stage = Math.max(wounds[0]?.stage ?? 0, bled || bleeding ? lost : 0), due = !!last && count - last >= (REMIND_AFTER[stage] ?? Infinity);
-    out.told = told;
-    if (bled || bleeding || !lost)
-      out.drained = lost > 0;
     if (!stage || !(fresh.length || bled || due))
       continue;
     const wound = wounds[0]?.stage === stage ? wounds[0] : { blood: true, ...bleeding ? { conditions: ["bleeding"] } : {} };
@@ -31393,7 +31390,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.10.1",
+  version: "0.10.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

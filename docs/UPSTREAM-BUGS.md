@@ -45,7 +45,7 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
    All of it is **mended in 0.6.19.** Posted as its issue 6, with 5 (Quick access) in it. Text and pictures: `~/radiance-pr/phone-review`.
 10. **An old injury gets a notice of its own after a save on the Body State page.** `ui/body-alerts.js`, `bodyAlerts`: replies taken into your own record are told again
    from a blank body, so one that only spoke of a leg lost before the story looks like a new wound, with reminders. Set a leg to lost, let a reply restate it with another
-   note, then save anything on the page. In the port the newest notice can beat on for it too (D-58). Read, not run.
+   note, then save anything on the page. Read, not run.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.
