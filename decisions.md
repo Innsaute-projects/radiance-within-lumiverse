@@ -62,3 +62,4 @@
 2026-12-30  D-60: the beating wound of D-58 is set aside on the branch `beating-wound`, to be looked at later; the notices move as in the original again. `lab/try` stays. The port moves to the original's 0.6.23; Lumiverse stays at the commit it is pinned to (user)
 2026-12-30  D-61: 0.11.0 is merged into the local `main`, not pushed; then the lab moves to the newest `staging` of Lumiverse, to see whether anything breaks, and after that the beating wound is looked at again (user)
 2026-12-30  D-62: the beating wound (D-58) is built anew on the rules of 0.6.23, as 0.11.1 on the branch `beating-wound`; a lost eye or limb that does not bleed and is neither infected nor poisoned does not keep the heart going, as the original tells of it once. It is also to be offered to the original as a pull request (user)
+2026-12-30  D-65: the branch `beating-wound` (0.11.1) is pushed, so that the user can try it on their own Lumiverse; it stays apart from `main` (user)
