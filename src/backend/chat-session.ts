@@ -158,10 +158,12 @@ export class ChatSession {
   }
   /** shown: whether the version that was on show is the one it is about. */
   onSwiped(message: LumiMessage, action: string, shown = false): void {
+    const before = this.mirror.find(message?.id)?.content;
     if (!this.put(message)) return;
     const index = this.mirror.indexOf(message.id);
-    // SillyTavern then swipes to the version that takes its place.
-    if (action === 'deleted') { this.tell('MESSAGE_SWIPE_DELETED', index); if (shown) this.tell('MESSAGE_SWIPED', index); }
+    // SillyTavern then swipes to the version that takes its place. An empty one is no version that somebody deleted:
+    // Lumiverse takes it back when a swipe is stopped before its first words.
+    if (action === 'deleted') { this.tell('MESSAGE_SWIPE_DELETED', index); if (shown && before) this.tell('MESSAGE_SWIPED', index); }
     // Lumiverse tells of a finished swipe the same way as of an edited one; the first is told by settle().
     else if (action !== 'updated') this.tell('MESSAGE_SWIPED', index);
     else if (!this.user.runningIn(this.chatId)) this.tell('MESSAGE_EDITED', index);  }

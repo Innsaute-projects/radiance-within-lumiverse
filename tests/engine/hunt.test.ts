@@ -88,8 +88,8 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
     const stored = 'Reply. <font color="#c8b5f1">She goes.\n\n<World_Update>\nClock: 11:00\nOffscreen: Tomas = mill\n</World_Update>';
     expect(clean(`${stored}</font>`, stored)).toBe('Reply. <font color="#c8b5f1">She goes.</font>');
     expect(clean(`${stored}</font></font>`, stored)).toBe('Reply. <font color="#c8b5f1">She goes.</font></font>');
-    // Stored that way it is none of Lumiverse's doing, and upstream's filter leaves the block in.
-    expect(clean(`${stored}</font>`, `${stored}</font> `)).toContain('Clock: 11:00');
+    // Lumiverse does the same before it saves a reply.
+    expect(clean(`${stored}</font>`, `${stored}</font>`)).toBe('Reply. <font color="#c8b5f1">She goes.</font>');
   });
   // What stripHtmlFormattingTags makes of them (content-sanitizer.ts), word for word.
   test('the filter took the block and left its comment', () => {
@@ -102,9 +102,18 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
   test('a secret whose block was never closed stays out of a request that is no story reply', () => {
     const stored = `Reply, {{user}}.\n\n<!--\n<World_Update>\nClock: 09:00\n</World_Update>\n<Notebook_Update>\n${secret}\n-->`, sent = `Reply, Ari.\n\n<!--\n\n${secret}\n-->`;
     expect(clean(sent, stored, true)).toBe('Reply, {{user}}.');
-    expect(clean(sent.replace('Mira', 'Ari').replace('the steward', 'somebody'), stored, true)).toBe('Reply, {{user}}.'); // however it was changed
+    expect(clean(sent.replace('Mira', 'Ari'), stored, true)).toBe('Reply, {{user}}.'); // one line that is known is enough
     expect(clean(`Reply, Ari.\n\n${secret}`, `Reply, {{user}}.\n\n<Notebook_Update>\n${secret}`, true)).toBe('Reply, {{user}}.');
     expect(clean(sent, stored)).toContain('the steward did it'); // as in the original, whose filter asks for the end of the block
+  });
+  test('nor does one of a finished block, when the filter took its tags alone and something else stands in a comment', () => {
+    const stored = `Reply. <!-- the card’s own -->\n\n<!--\n<Notebook_Update>\n${secret}\n</Notebook_Update>\n-->`;
+    expect(clean(`Reply. <!-- the card’s own -->\n\n<!--\n\n${secret}\n\n-->`, stored, true)).toBe('Reply. <!-- the card’s own -->');
+  });
+  test('what Lumiverse sends in place of a reply stays: a summary of many messages, a text another script cleaned', () => {
+    const stored = `Reply, {{user}}.\n\n<!--\n<Notebook_Update>\n${secret}\n-->`;
+    expect(clean('Summary: they met at the inn and quarrelled.', stored, true)).toBe('Summary: they met at the inn and quarrelled.');
+    expect(clean('Reply, Ari.', stored, true)).toBe('Reply, Ari.');
   });
   test('the story is never touched, whatever else was changed in it', () => {
     const stored = `He says: Clock: 11:00\nShe goes home.\n\nClock: 11:00${world('Clock: 11:00')}`, story = 'He says: Clock: 11:00\nShe went home.\n\nClock: 11:00';
@@ -136,12 +145,20 @@ describe('A-H2: a requested update', () => {
     await table.play(chat, 'One.', 'A.');
     await table.redo(chat, 'swipe', 'B.');
     expect(await view.client.call('requestStoryUpdate', 'body')).toBe(true);
-    return { table, host, chat };
+    return { table, host, chat, view };
   }
   const wants = async (table: Table, chat: string) => (await table.play(chat, 'Two.', 'C.')).prompt.some(row => /One-turn optional Radiance HUD assignment/.test(row.content));
   test('waits for the next reply, also when a message is hidden meanwhile', async () => {
     const { table, host, chat } = await asked();
     host.hide(host.messages(chat)[1]!.id, true); await host.settle();
+    expect(await wants(table, chat)).toBe(true);
+  });
+  test('goes on waiting when Lumiverse takes back the empty version of a swipe that was stopped at once', async () => {
+    const { table, host, chat, view } = await asked(), { id } = host.last(chat);
+    // The swipe itself drops what was asked before it, as in the original; this one is asked while it is being prepared.
+    host.addSwipe(id, ''); await host.settle();
+    expect(await view.client.call('requestStoryUpdate', 'body')).toBe(true);
+    host.deleteSwipe(id, 2); await host.settle();
     expect(await wants(table, chat)).toBe(true);
   });
   test('is dropped when the version on show is deleted, and not when another one is', async () => {

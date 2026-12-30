@@ -17,6 +17,8 @@ Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`.
 | A-H3 | A message queued without a reply is left out of the counts when a reply is asked for later; since 0.11.2 also for the first who answers in a group | low | a row in CHANGES.md |
 | B-H5 | A preview in a group is written for whoever spoke last; after a restart for nobody, so the canon events of a card's book are missing in it (orchestrator) | preview only | a row in CHANGES.md |
 
+| B-H6 | Found while fixing B-H4. A reply with an open color tag and its block bare at the end, no comment around it: Lumiverse saves a `</font>` behind the block (`response-processing.ts`), and the trackers do not read the update at all. With the comment the preset asks for it is read. Run with Lumiverse's own code in the make-believe host | low, rare; but the update is lost | **later:** let `toStMessage` set that `</font>` aside |
+
 ## Lumiverse's own
 | ID | What goes wrong | Recommendation |
 |---|---|---|
@@ -32,10 +34,11 @@ Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`.
 - A new swipe with the very same words keeps the older one's name until the page is loaded again. No effect seen.
 
 ## What the clean runs are worth
-The first `twin.ts` missed 34 of 37 planted faults: its 435 clean stories proved little. The one here catches 29 of 34 (`lab/hunt/faults.ts`) and found no further difference in about 2,900 stories of hunter A and 175 fresh ones of the orchestrator.
+The first `twin.ts` missed 34 of 37 planted faults: its 435 clean stories proved little. The one here caught 29 of 34 (`lab/hunt/faults.ts`; brought in line with 0.11.2, with three more faults. The two about a deleted swipe need a sequence that random stories seldom have: `tasks/hunt/repro/A-H2.ts` and `tests/engine/hunt.test.ts` show them) and found no further difference in about 2,900 stories of hunter A and 175 fresh ones of the orchestrator.
 Hunter C's 1,998 prompts share `toStMessage` and `core.ts` with the port.
 
 ## Not covered
 A secret in a block that was never closed can still reach Impersonate with a preset that is not ours, when Lumiverse's "HTML tags" filter is on: the port does not read the chat then (seen while fixing B-H2, by reading).
+In a story reply, words of an old block can stay when that filter took its tags alone and the block stood bare or the reply has a comment of its own (review of 0.11.2, by reading).
 "Continue in a new chat" while something is under way; a second extension that changes prompts; Council, memory and cortex summaries; multiplayer; Regenerate in a group; bindings of a preset to a character, persona or connection; slow lines; whether a model follows what it is told.
 The make-believe Lumiverse of our tests sends no `CHAT_CHANGED` around replies and knows no "edit and send" (C-timing.md): worth mending with the fixes.

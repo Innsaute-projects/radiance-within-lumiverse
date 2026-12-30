@@ -13,21 +13,28 @@ export function strip(text: string, tags: string[]): string {
   return stripHiddenHistory(chat, 'normal', tags) ? chat[0]!.mes : text;
 }
 
+/** The lines of a text by their words: tags and the number of blanks are what Lumiverse changes. */
+const wordsOf = (text: string) => text.split('\n').map(line => line.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').trim());
+/** Whether `sent` still says something of what a request must not tell: a line of `stored` that `safe` does not have. */
+function tells(sent: string, stored: string, safe: string): boolean {
+  const known = new Set(wordsOf(safe)), hidden = new Set(wordsOf(stored).filter(line => /[\p{L}\p{N}]/u.test(line) && !known.has(line)));
+  return wordsOf(sent).some(line => hidden.has(line));
+}
 /**
- * strip() for a reply that is not sent as it is stored. Lumiverse changes some before an interceptor sees them, and upstream's
- * filter goes by what it changes: an open font tag is closed at the very end, where a bare block has to stand, and the "HTML
- * tags" context filter takes tags away, mostly a finished block with them, and leaves the comment around it.
+ * strip() for a reply, with an eye on how it is stored. Lumiverse changes some replies, and upstream's filter goes by what it
+ * changes: it closes an open font tag at the very end, where a bare block has to stand (before it saves a reply, and again
+ * for a prompt), and its "HTML tags" context filter takes tags away, mostly a finished block with them, and leaves the comment.
  */
 function stripChanged(sent: string, stored: string, tags: string[], secrets: boolean): string {
-  const clean = strip(stored, tags);
-  // A secret whose block was never finished is known by its opening tag alone. Without that nothing tells it from the story
-  // any more, so the reply goes out as it is stored, cleaned: better without the filter's work than with the secret.
-  if (secrets && withoutSecretBlocks(clean) !== clean && withoutSecretBlocks(sent) === sent) return withoutSecretBlocks(clean).trim();
-  const added = stored.trimEnd().endsWith('</font>') ? '' : /(?:<\/font>)*$/.exec(sent)![0];
-  const text = strip(sent.slice(0, sent.length - added.length), tags) + added;
+  const added = /(?:<\/font>)*$/.exec(sent)![0], clean = strip(stored, tags);
+  let text = strip(sent.slice(0, sent.length - added.length), tags) + added;
+  if (sent === stored) return text;
   // Where nothing but our blocks stood in comments, whatever a comment still holds is left of them.
-  const left = clean.includes('<!--') ? /<!--\s*-->/g : /<!--[^]*?-->/g;
-  return clean === stored ? text : text.replace(left, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (clean !== stored) text = text.replace(clean.includes('<!--') ? /<!--\s*-->/g : /<!--[^]*?-->/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Without its tags nothing tells a secret from the story any more. Such a reply goes out as it is stored, cleaned: better
+  // without what the filter does than with the secret.
+  const safe = secrets ? withoutSecretBlocks(clean).trim() : '';
+  return secrets && tells(withoutSecretBlocks(text), stored, safe) ? safe : text;
 }
 
 export interface Stored {
@@ -42,7 +49,7 @@ export function stripHistory(messages: PromptMessage[], tags: string[], { stored
   for (const message of messages) {
     if (!message.__isChatHistory || message.role === 'user') { out.push(message); continue; }
     const written = stored(message.sourceMessageId);
-    const clean = (text: string) => written === undefined || written === text ? strip(text, tags) : stripChanged(text, written, tags, secrets);
+    const clean = (text: string) => written === undefined ? strip(text, tags) : stripChanged(text, written, tags, secrets);
     if (typeof message.content === 'string') {
       const content = clean(message.content);
       if (content === message.content) out.push(message);
