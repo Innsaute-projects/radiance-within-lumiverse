@@ -234,3 +234,4 @@
 2026-12-28 09:25:10	orch	note	baseline moved from 932ebca (now baseline-v14) to f583dbe
 2026-12-28 10:23:21	21	verify	CONCERNS 7
 2026-12-28 10:39:18	21	verify	CONCERNS 1
+2026-12-30 18:33:47	orch	note	bug hunt over prompts and their updates (D-65): brief in tasks/hunt/BRIEF.md, areas A state, B requests, C timing
