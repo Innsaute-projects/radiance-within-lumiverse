@@ -38,7 +38,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 |---|---|
 | On a phone, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
-| "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
+| "Open in the Background" shows nothing at Lumiverse's usual chat width. Set Chat Width to "Compact" or "Comfortable" in Lumiverse's settings, under Chat, to see it. The World State page says so. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
 | Who admires you, for some lines of a Fame notice, is read from the Settings page and then from the persona's description, not from the pronouns in Lumiverse's persona editor. | The order is the original's. Lumiverse does not show those pronouns to extensions. |
