@@ -415,9 +415,9 @@ await check('the room beside the chat', async ({ page, frame, open }) => {
   await open('world');
   await page.evaluate(() => { window.labRoom = 'none'; });
   await frame.locator('[data-action="dock:toggle"]').click();
-  await frame.getByText('There is no room beside your chat now, so only the World State button at the message box opens the window.').waitFor();
+  await frame.getByText('There is no room beside your chat now, so only the World State button at the message box opens the window. To make room, set Chat Width to Compact or Comfortable in Lumiverse’s settings, under Chat.').waitFor();
   await page.evaluate(() => { window.labRoom = 'tab'; window.dispatchEvent(new Event('resize')); });
-  await frame.getByText('There is too little room beside your chat now').waitFor();
+  await frame.getByText('There is too little room beside your chat now, so a small tab at the edge of the screen opens the window. To make room, choose a smaller size here, or a narrower Chat Width in Lumiverse’s settings, under Chat.').waitFor();
   await page.evaluate(() => { window.labRoom = 'panel'; window.dispatchEvent(new Event('resize')); });
   await frame.locator('.dock-note').waitFor({ state: 'detached' });
 });

@@ -101,8 +101,8 @@ delete it in the same panel.
 It is meant to behave exactly like the original. `CHANGES.md` lists every difference, with the reason. The ones most worth
 knowing:
 
-- "Open in the Background" shows nothing until you set Lumiverse's chat width to "compact" or "comfortable". It only takes
-  room that is free beside the chat, as in the original.
+- "Open in the Background" shows nothing until you set Chat Width to "Compact" or "Comfortable" in Lumiverse's settings, under
+  Chat. It only takes room that is free beside the chat, as in the original.
 - Lumiverse's own summaries and Council read replies with their hidden blocks, Notebook secrets too.
 - Dev mode, Megumin Suite's `[[tags]]` presets and stories saved in SillyTavern are not included. With a `[[tags]]` preset, the port says so and which button to press.
 
