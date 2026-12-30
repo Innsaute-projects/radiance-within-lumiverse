@@ -29,6 +29,7 @@ import { drawnFrom } from './drawn-from.ts';
 import type { BrowserMemory } from './local.ts';
 import type { PeoplePanel } from './readers.ts';
 import { styledRoot } from './styles.ts';
+import { beatingAt } from './wound.ts';
 
 export interface CharacterBars { refresh(): void; panel(starting: boolean): PeoplePanel | null; chatChanged(): void; dispose(): void }
 
@@ -79,7 +80,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
   const fresh = new Map<string, number>();
   // The messages the chat had when it was last looked at; null before the first look.
   let seen: Set<string> | null = null;
-  let source: any = null, newest: string | null = null, newestAt = -1, last: string | null = null, frame = 0, disposed = false;
+  let source: any = null, newest: string | null = null, newestAt = -1, last: string | null = null, beating: string | null | undefined, rewritten: string | null = null, frame = 0, disposed = false;
 
   // ------------------------------------------------------- what replies say --
   // The replies' thoughts and bonds, read once for each change of the chat or the workspace.
@@ -93,7 +94,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     const bar = state === null ? null : scene.bar(), history = bar?.bonds ? bonds.history() : null;
     const turns = bar?.quests ? quests.turns() : null, asking = state === null ? null : rivals.waiting(), named = state === null ? null : fame.turns(), hurt = bar?.body ? body.turns() : null;
     return source = { state, last: end, user, size: chat.length, at, version: same ? source.version : marks.next(),
-      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, met: history ? worldState.met() : Infinity };
+      on: !!(bar?.thoughts || history), colorOf: bar?.thoughts || history ? palette.speakers() : null, thoughts: bar?.thoughts ?? (() => []), history, turns, asking, named, hurt, beating: beatingAt(hurt, body.view, chat.length), met: history ? worldState.met() : Infinity };
   }
   // What a bar shows; '' when there is nothing. Everything from a reply is escaped by upstream's renderer.
   function contents(message: StMessage, index: number, bondsAll = memory.get().bondsAll === true): string {
@@ -169,6 +170,12 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     if (last !== null && next !== last && left && Math.abs(left.area.scrollTop - left.top) <= NEAR_BOTTOM) settle(left.area, null);
     if (next !== last) left = null;
     last = next;
+    // A reply that is written anew says nothing meanwhile, so no older heart starts. Lumiverse empties it a moment before it says
+    // that it writes; one that stays empty, as nothing came, holds nothing back. A chat that is opened just then has no mark to keep.
+    const end = chat.at(-1)!, emptied = !end.is_user && !end.is_system && !end.mes.trim();
+    const anew = core.snapshot.generating && ['swipe', 'regenerate'].includes(core.snapshot.running?.type ?? '');
+    if (anew || beating === undefined && emptied) rewritten = writing ?? end.lumiId; else if (!emptied) rewritten = null;
+    if (beating === undefined || !(anew || emptied && rewritten !== end.lumiId)) beating = chat[said.beating - 1]?.lumiId ?? null;
     let opened: Bar | null = null, moved = false;
     const area = scrollArea(list.rows()[0]?.row), atEnd = !!area && toEnd(area) <= NEAR_BOTTOM;
     // A bar that is scrolled away comes back as it was, so it is kept right too.
@@ -193,8 +200,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
         if (!bar) continue;
       }
       if (bar.news !== news) { if (announce(bar, news)) opened = bar; moved = true; }
-      // The last message of the chat, yours too: only there a notice of Body State goes on moving.
-      bar.notices?.classList.toggle('is-last', id === (coming ? writing : last));
+      bar.notices?.classList.toggle('is-beating', id === beating);
       if (!shows) { if (bar.key) { bar.box.remove(); bar.key = ''; bar.swipe = -1; moved = true; } continue; }
       if (known) continue;
       // Also when you swiped to another version of the reply.
@@ -378,7 +384,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     refresh, panel,
     chatChanged() {
       for (const bar of [...bars.values()]) drop(bar);
-      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); fresh.clear(); seen = null; marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; left = null;
+      byHand.clear(); nothing.clear(); notices.clear(); greeted.clear(); fresh.clear(); seen = null; marks.clear(); source = null; panelled = null; newest = null; newestAt = -1; last = null; beating = undefined; rewritten = null; left = null;
       refresh();
     },
     dispose() { disposed = true; unsettle(); cancelAnimationFrame(frame); for (const stop of undo) stop(); for (const bar of [...bars.values()]) drop(bar); },

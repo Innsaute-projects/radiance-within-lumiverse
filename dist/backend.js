@@ -9945,6 +9945,8 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null } = {}) {
     const bled = lost > low && share < before.blood && open.every((part) => part.stage <= lost || part.cared || tended(part.conditions));
     low = Math.max(low, lost);
     const stage = Math.max(fresh[0]?.stage ?? 0, bled ? lost : 0);
+    out.told = new Set([...out.told ?? [], ...fresh.map(key)].filter((id) => open.some((part) => part.stage > 0 && key(part) === id)));
+    out.drained = lost > 0 && (out.drained === true || share < before.blood);
     if (!stage)
       continue;
     const wound = fresh[0]?.stage === stage ? fresh[0] : { blood: true, ...open.some((part) => part.stage > 0 && part.conditions.includes("bleeding")) ? { conditions: ["bleeding"] } : {} };
@@ -31987,7 +31989,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.11.0",
+  version: "0.11.1",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

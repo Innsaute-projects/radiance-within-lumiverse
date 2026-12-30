@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.1
+
+An addition of the port alone; the original does not have it.
+
+- **The newest Body State notice goes on beating** after your next message, for as long as your body is in as bad a way as it says: until every wound
+  that grave is looked after and enough blood is back, or a newer notice comes. A wound is told of only once now, so the heart is what
+  reminds you of it. A lost eye or limb never heals: once it does not bleed and is neither infected nor poisoned, its heart stops with your
+  next message, as in the original.
+
+The instructions sent to the AI are the same.
+
 ## 0.11.0
 
 Moved to Radiance Within 0.6.23, from 0.6.20. Its own words are in `upstream/CHANGELOG.md`.

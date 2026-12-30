@@ -183,12 +183,23 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-dock.js', `SillyTavern’s side panel is open`, `Lumiverse’s side panel is open`),
   say('ui/dialogue-colors.js', `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `keeps it for the rest of that chat. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
   say('ui/dialogue-colors.js', `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in Prompt Manager.`, `the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.`),
-  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the last message's.
+  // The bar and the notices stand in a shadow root, which knows nothing of the page's #chat; character-bar.ts marks the notice that
+  // moves, which is not only the last message's (wound.ts).
   {
     file: 'host-character-state.css',
     find: bodyNotices,
-    replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-last ').replaceAll('#chat ', ''),
-    why: 'the notices stand in a shadow root',
+    replace: bodyNotices.replaceAll('#chat .last_mes ', '.is-beating ').replaceAll('#chat ', ''),
+    why: 'the notices stand in a shadow root, and the newest wound goes on beating',
+  },
+  // The newest wound goes on beating here (src/frontend/inchat/wound.ts), so which wounds the replies told of is told along with the notices.
+  {
+    file: 'ui/body-alerts.js',
+    find: `    if (!stage) continue;`,
+    replace: `    // told: the wounds that replies told of and nobody has looked after. drained: blood that a reply took is not back yet.
+    out.told = new Set([...out.told ?? [], ...fresh.map(key)].filter(id => open.some(part => part.stage > 0 && key(part) === id)));
+    out.drained = lost > 0 && (out.drained === true || share < before.blood);
+    if (!stage) continue;`,
+    why: 'which wounds keep the newest notice beating',
   },
   {
     file: 'native-active-lore.js',
