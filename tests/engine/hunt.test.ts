@@ -76,6 +76,12 @@ describe('C-H1: right after another persona is chosen', () => {
     host.books.set('b', { id: 'b', name: 'Lore', entries: [{ id: 'e1', uid: 'e1', key: ['zorblax'], keysecondary: [], content: 'x', comment: '', constant: false, disabled: false, selective: false, selective_logic: 0, scan_depth: null, case_sensitive: false, match_whole_words: false, use_regex: false, prevent_recursion: false, exclude_recursion: false, delay_until_recursion: false, sticky: 0, cooldown: 0, delay: 0 }] });
     host.chats.get(chat)!.metadata.chat_world_book_ids = ['b'];
     expect(await host.scanLore(chat)).toEqual(['e1']);
+    // Nor do names in a bare block that Lumiverse saved with a closed font tag behind it (B-H4).
+    await host.settle(400);
+    host.edit(host.last(chat).id, 'Rain. <font color="#fff">She goes.\n\n<World_Update>\nOffscreen: Zorblax = mill\n</World_Update></font>'); await host.settle();
+    expect(await host.scanLore(chat)).toEqual(['e1']);
+    host.edit(host.last(chat).id, '<font color="#fff">Zorblax goes.\n\n<World_Update>\nOffscreen: Zorblax = mill\n</World_Update></font>'); await host.settle();
+    expect(await host.scanLore(chat)).toEqual([]);
   });
 });
 
@@ -101,10 +107,16 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
   });
   test('a secret whose block was never closed stays out of a request that is no story reply', () => {
     const stored = `Reply, {{user}}.\n\n<!--\n<World_Update>\nClock: 09:00\n</World_Update>\n<Notebook_Update>\n${secret}\n-->`, sent = `Reply, Ari.\n\n<!--\n\n${secret}\n-->`;
-    expect(clean(sent, stored, true)).toBe('Reply, {{user}}.');
-    expect(clean(sent.replace('Mira', 'Ari'), stored, true)).toBe('Reply, {{user}}.'); // one line that is known is enough
+    expect(clean(sent, stored, true)).toBe('Reply, Ari.');
+    // Bare, it is known by its lines, and one of them is enough. Then the reply goes out as it is stored.
+    expect(clean(`Reply, Ari.\n\n${secret.replace('Mira', 'Ari')}`, `Reply, {{user}}.\n\n<Notebook_Update>\n${secret}`, true)).toBe('Reply, {{user}}.');
     expect(clean(`Reply, Ari.\n\n${secret}`, `Reply, {{user}}.\n\n<Notebook_Update>\n${secret}`, true)).toBe('Reply, {{user}}.');
     expect(clean(sent, stored)).toContain('the steward did it'); // as in the original, whose filter asks for the end of the block
+  });
+  test('nor does one that no line can be known by, as long as it stands in a comment', () => {
+    for (const block of ['<!-- <Notebook_Update>Truth+: T1 {{user}} did it. -->', '<!-- <Notebook_Update>Truth+: T1 {{user}} did it.</Notebook_Update> -->', '<!--\n<Notebook_Update>\nTruth+: T1 {{user}} did it.<br>At {{time}}.\n-->'])
+      expect(clean(`Reply.\n\n${block.replace(/<\/?Notebook_Update>/g, ' ').replace('<br>', '\n').replace('{{user}}', 'Ari').replace('{{time}}', 'ten')}`, `Reply.\n\n${block}`, true)).toBe('Reply.');
+    expect(clean('Reply. <!-- the card’s own -->\n<!-- Truth+: T1 he did it. -->', 'Reply. <!-- the card’s own -->\n<!-- <Notebook_Update>Truth+: T1 he did it. -->', true)).toBe('Reply. <!-- the card’s own -->');
   });
   test('nor does one of a finished block, when the filter took its tags alone and something else stands in a comment', () => {
     const stored = `Reply. <!-- the card’s own -->\n\n<!--\n<Notebook_Update>\n${secret}\n</Notebook_Update>\n-->`;

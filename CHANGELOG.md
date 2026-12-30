@@ -8,7 +8,7 @@ What a search for bugs in what the AI is told has found. (0.11.1 is only on the 
 - **"Edit and send" without a branch** no longer tells the AI what happens later in the chat.
 - **Another persona:** a message sent right after choosing one no longer sends old text of that persona's own blocks along.
 - **Hidden blocks in old replies** also stay out when Lumiverse has changed the reply first, by its "HTML tags" filter or by closing a color tag that was left
-  open. With that filter on, a secret of the Notebook could reach Impersonate when the AI had not closed the block it stood in.
+  open. (In rare cases some words of an old block can still stay in a story reply.) With that filter on, a secret of the Notebook could reach Impersonate when the AI had not closed the block it stood in.
 - **"Request update on next reply"** is no longer lost when you hide a message, and is dropped when you delete the version of the reply it was asked at, as in the original.
 
 ## 0.11.0

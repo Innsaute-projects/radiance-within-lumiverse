@@ -16,7 +16,6 @@ Accounts: `A-state.md`, `B-requests.md`, `C-timing.md`.
 | A-H2 | "Request update on next reply" outlives leaving the chat and deleting the shown swipe, and is lost by hiding a message | low | fix the last two; the first as a row in CHANGES.md |
 | A-H3 | A message queued without a reply is left out of the counts when a reply is asked for later; since 0.11.2 also for the first who answers in a group | low | a row in CHANGES.md |
 | B-H5 | A preview in a group is written for whoever spoke last; after a restart for nobody, so the canon events of a card's book are missing in it (orchestrator) | preview only | a row in CHANGES.md |
-
 | B-H6 | Found while fixing B-H4. A reply with an open color tag and its block bare at the end, no comment around it: Lumiverse saves a `</font>` behind the block (`response-processing.ts`), and the trackers do not read the update at all. With the comment the preset asks for it is read. Run with Lumiverse's own code in the make-believe host | low, rare; but the update is lost | **later:** let `toStMessage` set that `</font>` aside |
 
 ## Lumiverse's own

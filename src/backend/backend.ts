@@ -7,7 +7,7 @@ import raysEngine from '#up/release/sources/Radiant Rays V3.4 - Core Engine and 
 import { engineName, RELEASES } from '#up/release/contract.js';
 import { meguminCleanup } from '#up/release/engine-format.js';
 import { isPreview, isStopped, type PromptContext } from './chat-session';
-import { STORY_TYPES, hideSecrets, strip, stripHistory, type PromptMessage } from './prompt';
+import { STORY_TYPES, hideSecrets, stripChanged, stripHistory, type PromptMessage } from './prompt';
 import { UserSession } from './user-session';
 import { hiddenWakes } from './world-info';
 
@@ -135,7 +135,7 @@ export function startBackend(spindle: SpindleAPI): Backend {
       const count = (value: unknown) => typeof value === 'number' ? value : 0;
       const disabled = await hiddenWakes({
         entries, scanDepth: activationSettings.globalScanDepth, passes: activationSettings.maxRecursionPasses, cooling: Object.values(states).some(state => count(state?.cooldownLeft) > 0),
-        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : strip(content, tags) })),
+        messages: context.messages.map(({ id, is_user, content }) => ({ text: content, shown: is_user || id === kept ? content : stripChanged(content, content, tags) })),
         // The host counts by a uid that it shows only on the entry itself.
         async look(entry) {
           const stored = await spindle.world_books.entries.get(entry.id, user.userId), state = stored ? states[stored.uid] : undefined;
