@@ -1,0 +1,152 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,2152] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,2152] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,2037] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,2037] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -57,5 +57,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,2152] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,2037] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -70,5 +70,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,2090] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,1975] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     section.preset-hero [0,62,388,496] rgb(248, 245, 236) rgb(11, 27, 45) 16px 
+      div.preset-hero-art [0,120,388,194] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -88,67 +88,66 @@
+       button.welcome-help [16,494,163,40] rgb(241, 212, 154) rgba(0, 0, 0, 0) 14px Find your way around
+        svg [16,505,17,17] rgb(241, 212, 154) rgba(0, 0, 0, 0) 14px 
+-    section.panel [16,558,356,660] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++    section.panel [16,558,356,544] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+      header.panel-head [17,559,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div [36,578,60,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        h2 [36,578,60,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Presets
+-     div.panel-body [17,622,354,595] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      ul.dm-versions [36,641,316,557] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-       li.dm-version.active [36,641,316,116] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
+-        div.dm-version-copy [53,657,264,84] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         span.dm-version-name [53,657,264,59] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiance Within Holo Alpha 1
+-          span.badge.success [53,689,52,27] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 12px In use
+-         span.dm-version-meta [53,720,264,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px The full writing style · about 53,772 tokens
+-        div.dm-version-actions [335,699,0,0] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-       li.dm-version [36,767,316,188] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
+-        div.dm-version-copy [53,783,121,156] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         span.dm-version-name [53,783,121,48] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiant Rays V3.4
+-         span.dm-version-meta [53,835,121,104] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px This preset is a lighter version, aimed at weaker LLMs like GLM · about 42,501 tokens
+-        div.dm-version-actions [192,844,143,33] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         button.btn.btn-sm.btn-primary [192,844,143,33] rgb(48, 39, 27) rgb(255, 240, 198) 13px Use this preset
+-          svg [203,852,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-       li.dm-version [36,965,316,233] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
+-        div.dm-version-copy [53,981,121,201] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         span.dm-version-name [53,981,121,72] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiance Within Holo Alpha 1 Experimental
+-         span.dm-version-meta [53,1057,121,125] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Holo Alpha 1 with a shorter writing style, the same engine and reasoning · about 50,544 tokens
+-        div.dm-version-actions [192,1065,143,33] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         button.btn.btn-sm.btn-primary [192,1065,143,33] rgb(48, 39, 27) rgb(255, 240, 198) 13px Use this preset
+-          svg [203,1072,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-    section.panel [16,1241,356,458] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,1242,354,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,1261,90,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,1261,90,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Your preset
+-       p [36,1291,90,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A fixed preset
+-     div.panel-body [17,1335,354,364] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      dl.s-host-preset [36,1354,316,146] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,1354,316,55] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        dt [36,1354,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Core engine
+-        dd [36,1384,213,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1
+-       div [36,1419,316,81] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        dt [36,1419,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Writing style
+-        dd [36,1449,316,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1 - Writing Style.txt
+-      p.s-release-fallback [36,1516,316,164] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px Prefer a fixed preset? Download one, then import and select it in Lumiverse’s preset menu. It always sends its own text; switch on its Dialogue Colors card in the preset editor if you want colored dialogue.
+-       a [97,1604,192,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiance Within Holo Alpha 1
+-        svg [97,1608,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
+-       a [40,1629,126,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiant Rays V3.4
+-        svg [40,1633,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
+-       a [40,1655,275,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiance Within Holo Alpha 1 Experimental
+-        svg [40,1659,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
+-    section.panel [16,1724,356,288] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,1725,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,1744,133,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,1744,133,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Lumiverse preset
+-     div.panel-body [17,1787,354,224] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      dl.s-host-preset [36,1806,316,146] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,1806,316,55] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        dt [36,1806,163,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Selected in Lumiverse
+-        dd [36,1836,213,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1
+-       div [36,1872,316,81] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        dt [36,1872,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Last story request
+-        dd [36,1901,316,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px It carried every part of the preset, once each.
+-      p [36,1966,316,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Change it in Lumiverse’s own preset menu.
+-    footer.content-footer [16,2047,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,2071,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,2075,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,2071,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,2103,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,2105,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++     div.panel-body [17,622,354,480] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      ul.dm-versions [36,641,316,442] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++       li.dm-version.active [36,641,316,84] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
++        div.dm-version-copy [53,657,282,52] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         span.dm-version-name [53,657,282,27] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiance Within Holo Alpha 1
++          span.badge.success [271,657,52,27] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 12px In use
++         span.dm-version-meta [53,688,282,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px The full writing style · about 53,772 tokens
++       li.dm-version [36,735,316,146] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
++        div.dm-version-copy [53,751,282,70] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         span.dm-version-name [53,751,282,24] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiant Rays V3.4
++         span.dm-version-meta [53,779,282,42] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px This preset is a lighter version, aimed at weaker LLMs like GLM · about 42,501 tokens
++        div.dm-version-actions [53,832,282,33] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         button.btn.btn-sm.btn-primary [53,832,143,33] rgb(48, 39, 27) rgb(255, 240, 198) 13px Use this preset
++          svg [64,840,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++       li.dm-version [36,891,316,191] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
++        div.dm-version-copy [53,907,282,114] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         span.dm-version-name [53,907,282,48] rgb(241, 243, 245) rgba(0, 0, 0, 0) 15px Radiance Within Holo Alpha 1 Experimental
++         span.dm-version-meta [53,959,282,62] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Holo Alpha 1 with a shorter writing style, the same engine and reasoning · about 50,544 tokens
++        div.dm-version-actions [53,1033,282,33] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         button.btn.btn-sm.btn-primary [53,1033,143,33] rgb(48, 39, 27) rgb(255, 240, 198) 13px Use this preset
++          svg [64,1041,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++    section.panel [16,1126,356,458] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,1127,354,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,1146,90,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,1146,90,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Your preset
++       p [36,1176,90,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A fixed preset
++     div.panel-body [17,1220,354,364] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      dl.s-host-preset [36,1239,316,146] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,1239,316,55] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        dt [36,1239,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Core engine
++        dd [36,1268,213,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1
++       div [36,1304,316,81] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        dt [36,1304,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Writing style
++        dd [36,1334,316,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1 - Writing Style.txt
++      p.s-release-fallback [36,1401,316,164] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px Prefer a fixed preset? Download one, then import and select it in Lumiverse’s preset menu. It always sends its own text; switch on its Dialogue Colors card in the preset editor if you want colored dialogue.
++       a [97,1489,192,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiance Within Holo Alpha 1
++        svg [97,1493,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
++       a [40,1514,126,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiant Rays V3.4
++        svg [40,1518,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
++       a [40,1539,275,22] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px Radiance Within Holo Alpha 1 Experimental
++        svg [40,1543,14,14] rgb(244, 210, 145) rgba(0, 0, 0, 0) 13px 
++    section.panel [16,1609,356,288] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,1610,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,1629,133,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,1629,133,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Lumiverse preset
++     div.panel-body [17,1672,354,224] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      dl.s-host-preset [36,1691,316,146] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,1691,316,55] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        dt [36,1691,163,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Selected in Lumiverse
++        dd [36,1721,213,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Radiance Within Holo Alpha 1
++       div [36,1756,316,81] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        dt [36,1756,145,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Last story request
++        dd [36,1786,316,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px It carried every part of the preset, once each.
++      p [36,1851,316,26] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px Change it in Lumiverse’s own preset menu.
++    footer.content-footer [16,1932,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,1956,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,1960,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,1956,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,1987,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,1989,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

@@ -1,0 +1,11 @@
+--- baseline
++++ now
+@@ -67,4 +67,8 @@
+ Levels: healthy, light, injured, severe, critical, lost. Conditions, any of: bleeding, fracture, infection, poisoned, burn, bandaged, treated, healing, or none.
+ Resource lines are for the resources listed above. A new one only when the story gives it: Resource+: Name value/max.
++Blood a bleeding wound costs as it lands: light 20, injured 100, severe 400, critical 800 mL; then each minute it stays open: injured 10, severe 40, critical 100. While one is open, every reply has a Blood line.
++Stamina: a short effort costs about 10, a hard fight, long run or bad wound 30 or more; rest gives it back.
++Write Stamina and Mana whenever effort, a spell or rest changes them, even when no part changed.
++When a death is undone or time turns back, the resources go back too.
+ Only Ari's own body, and only what the story shows. Pain alone, a scare or a near miss changes nothing. A part that has fully recovered is written as healthy. Write no Body_Update when nothing changed; most replies have none. An OOC reply has none.
+ Bonds tracking: how each other character feels about Ari, carried between replies. Feelings only: never clothing, posture or place.

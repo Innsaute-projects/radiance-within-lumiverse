@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -311,4 +311,5 @@
+  "seeds.tailKeys": [],
+  "seeds.pastShown": false,
++ "seeds.openShown": false,
+  "seeds.floor": 1,
+  "seeds.pauseKeys": [],

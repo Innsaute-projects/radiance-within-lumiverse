@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -136,4 +136,5 @@
+ snapshot.fresh<json>.values.seeds.items[]: empty
+ snapshot.fresh<json>.values.seeds.next: number
++snapshot.fresh<json>.values.seeds.openShown: boolean
+ snapshot.fresh<json>.values.seeds.pastShown: boolean
+ snapshot.fresh<json>.values.seeds.pauseKeys[]: empty

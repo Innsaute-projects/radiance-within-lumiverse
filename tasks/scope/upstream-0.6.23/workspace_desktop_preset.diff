@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -105,5 +105,4 @@
+           span.badge.success [598,720,52,27] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 12px In use
+          span.dm-version-meta [380,751,270,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px The full writing style · about 53,772 tokens
+-        div.dm-version-actions [1304,746,0,0] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+        li.dm-version [363,798,958,81] rgb(190, 201, 215) rgb(19, 42, 64) 15px 
+         div.dm-version-copy [380,814,502,49] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
