@@ -1,6 +1,6 @@
 # The port at the original's 0.6.23 (`371a62e`)
 
-Port version 0.11.0 (D-60), 30 December, on the branch `upstream-0.6.23`. It takes 0.6.21, 0.6.22 and 0.6.23 at once.
+Port version 0.11.0 (D-60), 30 December, merged into `main` the same day (D-61). It takes 0.6.21, 0.6.22 and 0.6.23 at once.
 
 **New for players:** see `CHANGELOG.md`: blood, Stamina and Mana by a scale, notices only for what is new, canon events from the lorebook, seeds that can be opened and edited.
 
@@ -8,7 +8,7 @@ Port version 0.11.0 (D-60), 30 December, on the branch `upstream-0.6.23`. It tak
 
 **What differs:** the lists of your own presets and writing styles are Dev mode's and left out. The beating wound (D-58) is set aside on the branch `beating-wound`.
 
-**Checks** on `b622472`: the full run passed (three browsers, real Lumiverse at the pinned commit). After it a permission's reason in the drawer and records were changed; see the end for the run on that.
+**Checks** on `b622472`: the full run passed (three browsers, real Lumiverse at the pinned commit). After it a permission's reason in the drawer and records were changed, and the full run passed again on `5a218ae`.
 
 **Review** (the verifier): four concerns. Three were texts, mended. The fourth, that reading very large lorebooks might take longer than the 30 seconds Lumiverse gives, was measured in a real Lumiverse: 24 books with 48,000 entries cost 0.4 s in a chat's first reply and nothing after it; 5 books with 5,000 entries cost nothing that shows.
 
