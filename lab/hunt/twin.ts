@@ -5,7 +5,7 @@
 // actions that still show them.
 //   scripts/bun.sh lab/hunt/twin.ts [--rounds 200] [--seed 1] [--steps 14] [--only 17] [--stream] [--chat export.json]
 //                                   [--do say,edit,...] [--strict] [--verbose] [--quick] [--prompts] [--keep]
-// --strict: also what is known already (A-H1 to A-H3 in tasks/hunt/A-state.md). --only: one seed, told in full. --do: only these actions. --chat: an exported chat comes first; then nothing of any text is
+// --strict: also what is known already (A-H2, another chat opened, and A-H3 in tasks/hunt/A-state.md). --only: one seed, told in full. --do: only these actions. --chat: an exported chat comes first; then nothing of any text is
 // printed, only the kind of each line. --quick: stop at the first difference, uncut. --prompts: compare instructions only.
 // --keep: do not cut down. What it can see is proven by faults.ts.
 // What it cannot see: the history, the lorebook scan, the preset and the place of the instruction (a lab does), and faults that
@@ -21,7 +21,7 @@ import { pathOf } from '../../src/backend/files';
 
 const flag = (name: string) => { const at = process.argv.indexOf(`--${name}`); return at < 0 ? undefined : process.argv[at + 1] ?? ''; };
 const has = (name: string) => process.argv.includes(`--${name}`);
-/** Without --strict the tool goes along where the port is known to differ (tasks/hunt/A-state.md, A-H1 to A-H3), so that it finds what is new. */
+/** Without --strict the tool goes along where the port is known to differ (tasks/hunt/A-state.md: A-H2, another chat opened, and A-H3), so that it finds what is new. */
 const strict = has('strict');
 const file = flag('chat'), given: any = file ? await Bun.file(file).json() : null, told = has('verbose') && !given;
 
@@ -111,7 +111,7 @@ async function same<T>(n: number, now: number, task: () => T | Promise<T>): Prom
 const idOf = (n: number) => [...idBytes(n)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 class Twin {
-  table = new Table(); host = this.table.host; view: any; chat = ''; st = new SillyTavern('u1', strict); personas: { id: string; name: string; text: string }[] = []; persona = 0; asked = 0; chats: string[] = []; loose = new Set<string>();
+  table = new Table(); host = this.table.host; view: any; chat = ''; st = new SillyTavern('u1', true); personas: { id: string; name: string; text: string }[] = []; persona = 0; asked = 0; chats: string[] = []; loose = new Set<string>();
   private windows = 0; private began = 0; waiting: 'request' | 'fact' | false = false;
   constructor(private streaming: boolean) {}
   get core(): any { return this.table.backend.users.get('u1')?.loadedChat(this.chat)?.core; }
@@ -280,8 +280,8 @@ class Twin {
     if (what === 'continue') return onReply ? both('continue', { text: ` ${text}` }, writer) : 'skip';
     if (what === 'swipeTo') { if (!onReply || last.swipes.length < 2) return 'skip'; const to = n % last.swipes.length; if (to === last.swipe_id) return 'skip'; await st.st.swipeTo(to); host.swipeTo(row.id, to); await this.settle(); return null; }
     if (what === 'dropSwipe') {
-      // Known (A-H2): SillyTavern then swipes to the next version, which drops a requested update; the port keeps it.
-      if (!onReply || last.swipes.length < 2 || this.waiting && !strict) return 'skip';
+      // SillyTavern then swipes to the next version, which drops a requested update (A-H2).
+      if (!onReply || last.swipes.length < 2) return 'skip';
       const at = last.swipe_id; st.st.syncMesToSwipe(last); last.swipes.splice(at, 1); last.swipe_info.splice(at, 1);
       const to = Math.min(at, last.swipes.length - 1), info = last.swipe_info[to]; last.swipe_id = to;
       Object.assign(last, { mes: last.swipes[to], send_date: info.send_date, gen_started: info.gen_started, gen_finished: info.gen_finished, extra: clone(info.extra ?? {}) });
@@ -298,8 +298,8 @@ class Twin {
       const at = what === 'delete' ? chat.length - 1 : 1 + n % (chat.length - 2);
       chat.splice(at, 1); await st.emit('MESSAGE_DELETED', chat.length); host.remove(host.messages(this.chat)[at]!.id); await this.settle(); return null;
     }
-    // Known (A-H2): hiding a message drops what waits for the next reply, in the port only.
-    if (what === 'hide') { if (chat.length < 2 || this.waiting && !strict) return 'skip'; const at = n % chat.length, on = !chat[at].is_system; chat[at].is_system = on; host.hide(host.messages(this.chat)[at]!.id, on); await this.settle(); return null; }
+    // As in SillyTavern, hiding a message tells nobody: what waits for the next reply goes on waiting (A-H2).
+    if (what === 'hide') { if (chat.length < 2) return 'skip'; const at = n % chat.length, on = !chat[at].is_system; chat[at].is_system = on; host.hide(host.messages(this.chat)[at]!.id, on); await this.settle(); return null; }
     if (what === 'page' || what === 'sharing') { await this.workspace(n, this.change(n, what, key)); return null; }
     if (what === 'rival') {
       // The answer in the notice under a reply, without the workspace.

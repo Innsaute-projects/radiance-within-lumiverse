@@ -12,15 +12,18 @@ const session = 'src/backend/chat-session.ts', user = 'src/backend/user-session.
  */
 export const FAULTS: Record<string, [file: string, from: string, to: string]> = {
   'swipe event dropped': [session, `else if (action !== 'updated') this.tell('MESSAGE_SWIPED', index);`, `else if (action !== 'updated') {}`],
-  'swipe not taken in': [session, `onSwiped(message: LumiMessage, action: string): void {`, `onSwiped(message: LumiMessage, action: string): void { if (action === 'navigated') return;`],
-  'deleted swipe not told': [session, `if (action === 'deleted') this.tell('MESSAGE_SWIPE_DELETED', index);`, `if (action === 'deleted') {}`],
+  'swipe not taken in': [session, `onSwiped(message: LumiMessage, action: string, shown = false): void {`, `onSwiped(message: LumiMessage, action: string, shown = false): void { if (action === 'navigated') return;`],
+  'deleted swipe not told': [session, `if (action === 'deleted') { this.tell('MESSAGE_SWIPE_DELETED', index); if (shown && before) this.tell('MESSAGE_SWIPED', index); }`, `if (action === 'deleted') {}`],
+  'deleted swipe not swiped on': [session, `if (shown && before) this.tell('MESSAGE_SWIPED', index); }`, `}`],
+  'hiding told as an edit': [session, `this.mirror.chat[this.mirror.indexOf(message.id)]?.mes;`, `{ const now = this.mirror.chat[this.mirror.indexOf(message.id)]; return now && now.is_system + ' ' + now.mes; };`],
+  'group told of the sent message': [session, `const unseen = type === 'normal' && last?.is_user`, `const unseen = type === 'normal' && compat.host.groupId === null && last?.is_user`],
   'edit not told': [session, `this.tell('MESSAGE_EDITED', this.mirror.indexOf(message.id));`, ``],
   'edit not taken in': [session, `onEdited(message: LumiMessage): void {`, `onEdited(message: LumiMessage): void { if (!this.user.runningIn(this.chatId)) return;`],
   'delete not told': [session, `if (shown) this.tell('MESSAGE_DELETED', this.mirror.chat.length);`, ``],
   'sent message not hidden': [session, `last.lumiId === this.justSent ? last : null`, `false ? last : null`],
   'sent message hidden too long': [session, `if (story && this.justSent === info.answers) this.justSent = null;`, ``],
   'regenerate without the reply before': [session, `type === 'normal' ? at : at + 1;`, `type === 'normal' ? at : at;`],
-  'continue cut short': [session, `at < 0 || type === 'continue' ? this.mirror.chat.length`, `at < 0 ? this.mirror.chat.length : type === 'continue' ? at`],
+  'continue cut short': [session, `const length = type === 'continue' ? this.mirror.chat.length : at < 0`, `const length = type === 'continue' && at >= 0 ? at : at < 0`],
   'first reply keeps nothing': [session, `this.core.keepPlayed();`, ``],
   'reply not told': [session, `await this.core.compat.emit('MESSAGE_RECEIVED', index, info.type);`, ``],
   'stop not told': [session, `if (outcome === 'stopped') { this.request = null; await this.core.compat.emit('GENERATION_STOPPED'); }`, ``],
@@ -49,6 +52,7 @@ export const FAULTS: Record<string, [file: string, from: string, to: string]> = 
 
 /** What a fault needs to meet: only these actions. Without them a rare one takes thousands of stories. */
 const NEEDS: Record<string, string> = {
+  'deleted swipe not swiped on': 'request,swipe,dropSwipe,say', 'hiding told as an edit': 'request,hide,say',
   'deleted swipe not told': 'fact,swipe,dropSwipe,say', 'delete not told': 'request,say,delete', 'sent message hidden too long': 'say,again,delete', 'stop not told': 'request,stop,say', 'branch without other swipes': 'say,swipe,page,branch,swipeTo',
   'persona change not seen': 'persona,page,newChat,open,request,again', 'sharing off keeps nothing': 'sharing,page,say', 'fresh text kept after a save': 'page,newChat,open,look', 'fresh text lost by any save': 'page,newChat,open,look',
   'fresh text kept when a chat opens': 'page,newChat,open,look', 'sharing leaves old fresh texts': 'page,newChat,open,sharing,look', 'receipts not read': 'report,restart,look', 'page ignores what the backend runs on': 'say,page,branch,damage',

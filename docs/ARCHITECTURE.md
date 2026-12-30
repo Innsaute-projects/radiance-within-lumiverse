@@ -90,8 +90,11 @@ context does not, although its type has `excludeMessageId`. Upstream expects: fo
 chat without it; for `swipe`/`regenerate`, the chat ending with the reply being replaced, which its code then skips.
 
 SillyTavern announces a reply *before* it adds the message the player just sent, so upstream's trackers write their
-instruction without having seen it. `ChatSession.write` hides that message while `GENERATION_STARTED` runs, except in a group, where
-SillyTavern has added it by then.
+instruction without having seen it. `ChatSession.write` hides that message while `GENERATION_STARTED` runs. In a group that goes for the
+first member who answers; the others find it there (`group-chats.js`, `generateGroupWrapper`).
+
+"Edit and send" without a branch is a `normal` generation that names no message, and its history ends with the edited one. The story is
+then told up to there (`ChatSession.lengthTold`).
 
 Every other request the host shows an interceptor (Impersonate; quiet and raw generations never get there) receives no events and no
 instruction. Its history is cleaned, and upstream's `attachSecretFilter` runs over it (`hideSecrets`).
@@ -108,7 +111,8 @@ stored reply, and `mes` is simply the stored text of the active swipe. Four plac
 
 - **The page**: `src/frontend/inchat/veil.ts`.
 - **The history of a prompt**: `stripHistory` in `src/backend/prompt.ts`, upstream's own filter message by message, for every generation
-  type. The reply being continued keeps its text: Lumiverse no longer counts it as history.
+  type. The reply being continued keeps its text: Lumiverse no longer counts it as history. What Lumiverse changed in a reply on its
+  way (its "HTML tags" context filter, an open font tag it closed) is allowed for by looking at the stored text too (`stripChanged`).
 - **The lorebook scan**: `src/backend/world-info.ts`. Upstream's filter runs before SillyTavern's scan. Lumiverse scans before the prompt
   interceptor, but `registerWorldInfoInterceptor` lets an extension vote entries off for one prompt. So the scan is worked out twice, with
   the messages as they are and as upstream's filter leaves them, and only the difference is voted off. The host keeps some settings to

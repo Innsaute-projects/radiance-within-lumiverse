@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.2
+
+What a search for bugs in what the AI is told has found. (0.11.1 is only on the branch `beating-wound`.)
+
+- **Groups:** the first reply after your message no longer counts that message too early, such as "1 message ago" for "in the last message".
+- **"Edit and send" without a branch** no longer tells the AI what happens later in the chat.
+- **Another persona:** a message sent right after choosing one no longer sends old text of that persona's own blocks along.
+- **Hidden blocks in old replies** also stay out when Lumiverse has changed the reply first, by its "HTML tags" filter or by closing a color tag that was left
+  open. (In rare cases some words of an old block can still stay in a story reply.) With that filter on, a secret of the Notebook could reach Impersonate when the AI had not closed the block it stood in.
+- **"Request update on next reply"** is no longer lost when you hide a message, and is dropped when you delete the version of the reply it was asked at, as in the original.
+
 ## 0.11.0
 
 Moved to Radiance Within 0.6.23, from 0.6.20. Its own words are in `upstream/CHANGELOG.md`.
