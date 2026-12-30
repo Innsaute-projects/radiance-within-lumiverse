@@ -113,7 +113,7 @@ describe('B-H2, B-H4: a reply that Lumiverse changed before the prompt came here
     expect(clean(`Reply, Ari.\n\n${secret}`, `Reply, {{user}}.\n\n<Notebook_Update>\n${secret}`, true)).toBe('Reply, {{user}}.');
     expect(clean(sent, stored)).toContain('the steward did it'); // as in the original, whose filter asks for the end of the block
   });
-  test('nor does one that no line can be known by, as long as it stands in a comment', () => {
+  test('nor does one that no line can be known by, in a comment and with no other comment left in the reply', () => {
     for (const block of ['<!-- <Notebook_Update>Truth+: T1 {{user}} did it. -->', '<!-- <Notebook_Update>Truth+: T1 {{user}} did it.</Notebook_Update> -->', '<!--\n<Notebook_Update>\nTruth+: T1 {{user}} did it.<br>At {{time}}.\n-->'])
       expect(clean(`Reply.\n\n${block.replace(/<\/?Notebook_Update>/g, ' ').replace('<br>', '\n').replace('{{user}}', 'Ari').replace('{{time}}', 'ten')}`, `Reply.\n\n${block}`, true)).toBe('Reply.');
     expect(clean('Reply. <!-- the card’s own -->\n<!-- Truth+: T1 he did it. -->', 'Reply. <!-- the card’s own -->\n<!-- <Notebook_Update>Truth+: T1 he did it. -->', true)).toBe('Reply. <!-- the card’s own -->');

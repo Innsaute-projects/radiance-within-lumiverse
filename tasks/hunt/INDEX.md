@@ -39,5 +39,6 @@ Hunter C's 1,998 prompts share `toStMessage` and `core.ts` with the port.
 ## Not covered
 A secret in a block that was never closed can still reach Impersonate with a preset that is not ours, when Lumiverse's "HTML tags" filter is on: the port does not read the chat then (seen while fixing B-H2, by reading).
 In a story reply, words of an old block can stay when that filter took its tags alone and the block stood bare or the reply has a comment of its own (review of 0.11.2, by reading).
+With that filter on, a secret of which every line was changed on the way (macros, a regex script) can still reach Impersonate when it stood bare, when the reply was cut off before its `-->`, or when the reply has a comment of its own. Nothing tells it from the story then; left so on purpose.
 "Continue in a new chat" while something is under way; a second extension that changes prompts; Council, memory and cortex summaries; multiplayer; Regenerate in a group; bindings of a preset to a character, persona or connection; slow lines; whether a model follows what it is told.
 The make-believe Lumiverse of our tests sends no `CHAT_CHANGED` around replies and knows no "edit and send" (C-timing.md): worth mending with the fixes.
