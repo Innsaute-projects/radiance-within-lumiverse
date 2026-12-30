@@ -276,10 +276,11 @@ await check('the newest wound beats until it is looked after, and no older one s
     await lab[again]({ chatId: chat }); await page.waitForTimeout(1500);
     assert.ok(!(await beats()).includes(first), `${again}: the older heart stays still`);
   }
-  await said('She sews.', 'Thorax: healthy\nLeft forearm: healthy');
+  // The blood too: what these wounds took would keep the next heart going by itself.
+  await said('She sews.', 'Blood: 5000/5000\nThorax: healthy\nLeft forearm: healthy');
   await beats(); await page.waitForTimeout(500);
   assert.deepEqual(await beats(), [], 'looked after');
-  await lab.script([{ text: told('Thorax: healthy\nLeft forearm: healthy'), delayMs: 150 }]);
+  await lab.script([{ text: told('Blood: 5000/5000\nThorax: healthy\nLeft forearm: healthy'), delayMs: 150 }]);
   await lab.regenerate({ chatId: chat }); await page.waitForTimeout(1500);
   assert.deepEqual(await beats(), [], 'the reply that healed it, written anew');
   // Healed by hand, on the Body State page.
