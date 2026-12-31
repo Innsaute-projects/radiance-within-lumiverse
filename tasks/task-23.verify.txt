@@ -1,0 +1,42 @@
+CONCERNS 2
+Reviewed f7fc281..827ea8f
+
+Concerns:
+1. CHANGES.md, "In short": "141 of its 146 script files run in the port" was not recounted. upstream/ now has 149 script files outside dev/ (146 before), and UPDATING step 7 asks for this count with scripts/used.ts.
+2. src/core/core.ts / upstream native-group-lore.js with src/backend/lore.ts (narrow): a book whose entries could not be read is remembered as "says nothing" until a book changes or the list of books changes. So the account's "nothing is missed" without WORLDINFO_SETTINGS_UPDATED is not quite true, e.g. world_books granted after a reply that already named an organization, with only chat or persona books (the unchanged list keeps the empty answer).
+
+The account (tasks/upstream-0.6.24.md): nothing found missing from parts 1 to 6. Its other lines checked against the code and hold, apart from the qualification in concern 2. "Asked for anew at each reply" is strictly each reply that has an organization with an open side. "Tests changed" leaves out the changed call list in bridge.test.ts, which follows from the new call.
+
+Looked at beyond their own case: the disk words in files.ts (read, pending-write and folder paths; nothing else writes workspaces to userStorage; older port reading them), the importWorldInfo wiring and the reply now waiting on lorebooks, the groupLore call from backend to page redraw and "What the AI receives", the chat-page notices.
+
+Design choices:
+- Organization lore is read from persona, chat, speaking character and global books, in groups too (owner; follows the original's native-active-lore.js).
+- A story reply waits while the lorebooks are read, within the interceptor's time limit (per original).
+- WORLDINFO_SETTINGS_UPDATED is not answered (owner).
+- New backend call groupLore, plan.md Contracts v8, under D-68 (owner). The page shows the lore of the last reply's instruction, and none after a backend restart until the next reply.
+- An extraordinary deed is saved to disk as major plus a marker, so older versions can open the chat; to them it is a major deed (per original).
+- No new permission: world_books is reused, its text now names Fame & Infamy (owner).
+- Page size limit in the build test raised from 2.8 to 2.9 MB (owner).
+- Older chats: Fame that came from criminals becomes standing with them; criminals get no titles; names fade after 30 quiet story days (per original).
+- Instructions to the AI are about 150 to 200 tokens longer (per original).
+- Version 0.12.0, worked on in local main, nothing pushed (D-68).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 827ea8f..5d364f0
+
+Earlier concerns:
+1. Resolved: CHANGES.md now says 144 of 149; 0.6.25 adds no script files.
+2. Resolved: startAgain now tells every chat that the lorebooks changed, so an empty answer is forgotten when permissions change; the account says so and sessions.test.ts covers it.
+
+came-in.ts: the recorder still notices what it is for. The removal that actually takes is-new away is still judged, early or not; only the later removals that change nothing are skipped.
+
+0.13.0, "nothing in src/ needed a change": holds as far as read. No file written by hand here is changed upstream; the new readers (namedInUpdates, otherAlphabet) get the stored reply with its blocks (the vault is not in use); native-language's new imports are pure; nothing in src/ keeps its own copy of the changed name, language or world rules. The language instruction is now sent in English stories too while a tracker writes, through the same slot as before.
+Account note, not counted: tasks/upstream-0.6.25.md says "5 different lines in the prompts"; the snapshots show 3 different new lines (5 is how many old lines were replaced, counted per file).
+
+New design choices:
+- A permission change also counts as changed lorebooks, for every reader that listens (owner).
+- came-in.ts notes only the first coming to rest (owner).
+- Trackers in English whatever the story language, older entries in another alphabet asked for again, a preset's own "story's language" sentence overruled (per original).
+- In the port every English story with a tracker on gets the extra line, as the presets it runs have no language tag filled (per original's rule).
+- Version 0.13.0 with no source change, on local main, nothing pushed (D-68).

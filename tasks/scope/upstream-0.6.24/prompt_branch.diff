@@ -1,0 +1,17 @@
+--- baseline
++++ now
+@@ -155,10 +155,11 @@
+ Nothing is written down yet about what people have heard of Ari. In this reply, right after the story, before the final <Blocks> envelope if any, in the one HTML comment all updates share, write down what groups already know or say about Ari, as the persona, the character card, the lore and the story so far give it: a public role or title, known ties, deeds that got around, rumors, bounties. One line each, only the kinds that apply, and with | New: yes at its end when it first happened or got around in this reply:
+ <!--<Fame_Update>
+-Deed: Short headline | Among: every group that heard | Seen as: admired, condemned or neutral | Weight: minor, notable or major | Source: who saw or told it | About: one sentence
+-Rumor: What is said | Among: every group that heard | Seen as: admired, condemned or neutral | Source: who told it | About: one sentence
++Deed: Short headline | Among: every group that heard | Seen as: admired, condemned or neutral | To the public: good, bad or neither | Weight: minor, notable, major or legendary | Source: who saw or told it | About: one sentence
++Rumor: What is said | Among: every group that heard | Seen as: admired, condemned or neutral | To the public: good, bad or neither | Source: who told it | About: one sentence
+ Known as: role or tie | Type: occupation, family or connection | Organization: one Ari belongs to or works with, if any | Among: every group that heard | Seen as: admired, condemned or neutral | About: one sentence
+ Bounty: Short headline | Among: every group that heard | Amount: 100 coins | Issuer: who posted it | Side: lawful, or criminals and enemies | Terms: what it asks for
++Faction: an organization's name | Side: lawful, criminal or neither
+ </Fame_Update>-->
+-If no group has heard of Ari yet, write only: Unknown. A group is a village, a household, a guild, an order, never one person (how one person feels belongs in Bonds). Name the lasting group, such as the villagers, not the crowd of the moment, nor the brokers of an underworld apart from it. Seen as is the side most of that group takes: people condemn cruelty and what harms them, even if a few admire it. A Bounty is a price on Ari, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told. Later replies report only what is new.
++If no group has heard of Ari yet, write only: Unknown. A group is a village, a household, a guild, an order, never one person (how one person feels belongs in Bonds). Name the lasting group, such as the villagers, not the crowd of the moment, nor the brokers of an underworld apart from it, and never the whole world. Seen as is the side most of that group takes: people condemn cruelty and what harms them, even if a few admire it. Groups that see it differently get a line each. To the public is how ordinary people would judge the deed itself, whoever wanted it: a killing for a mafia is bad though the mafia admires it, catching a criminal is good though the gang condemns it. Legendary is only for what the whole world would speak of, such as killing or saving a king, or a deed of that weight. Faction tells once, as the lore has it, which side an organization is on. A Bounty is a price on Ari, never one on anybody else. Not for this: chores, small talk, everyday kindness, or anything nobody else saw or was told. Later replies report only what is new.
+ </Player_Reputation>
+ <Current_Rivals>

@@ -465,6 +465,8 @@ export class UserSession {
   startAgain(): void {
     this.presets.clear();
     this.contextChanged();
+    // A lorebook that could not be read counts as one that says nothing (native-group-lore.js).
+    this.loreChanged();
     // A try that failed may go through now. One under way is waited for, so that two never run at once.
     const tried = this.memoryGuard;
     void Promise.resolve(tried).then(done => {
@@ -680,6 +682,7 @@ export class UserSession {
     requestStoryUpdate: async (chat, kind) => await chat?.core.services.requests.queue(kind) === true,
     queuePublicContext: async (chat, selection) => await chat?.core.services.publicContext.queue(selection) === true,
     publicContextStatus: async chat => chat?.core.services.publicContext.status() ?? null,
+    groupLore: async chat => chat?.core.services.fame.read().lore ?? {},
     cards: async () => {
       const cards: CharacterInfo[] = [];
       for (;;) {

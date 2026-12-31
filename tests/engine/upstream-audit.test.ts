@@ -57,12 +57,13 @@ describe('as upstream', () => {
     expect(seen).toEqual(['start A.', 'request Two.', 'start ', 'request ', 'start Two.', 'request Two.']);
   });
 
-  test('in a group the message just sent is seen, and no card\'s book counts as the open one', async () => {
+  test('in a group the message just sent is not seen by the first who answers, only by the next, and no card\'s book counts as the open one', async () => {
     const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { group: true, character_ids: ['mira', 'tomas'] } }), view = await table.view(chat);
     const { eventSource, eventTypes, chat: live } = session(table, chat).core.getContext(), seen: string[] = [];
     eventSource.makeFirst(eventTypes.GENERATION_STARTED, () => { seen.push(live.at(-1).mes); });
-    await table.play(chat, 'One.', 'A.');
-    expect(seen).toEqual(['One.']);
+    host.say(chat, 'One.');
+    for (const speaker of ['mira', 'tomas']) { await host.generate(chat, 'normal', { text: `${speaker} nods.`, speaker }); await host.settle(); }
+    expect(seen).toEqual(['*Mira waves.* "Hello."', 'mira nods.']);
     host.books.set('b', { id: 'b', name: 'Mira', entries: [{ id: '1', uid: '1', key: ['one'], keysecondary: [], content: 'x', comment: '', constant: true, disabled: false }] });
     host.characters.get('mira').world_book_ids = ['b'];
     expect(await view.client.call('readActiveLore')).toEqual({ books: [] });

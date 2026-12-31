@@ -164,8 +164,19 @@ window.addEventListener('radiance-story-updated', () => {`,
   say('ui/world-panels.js', `selected in SillyTavern`, `selected in Lumiverse`),
   say('ui/world-currency.js', `SillyTavern’s active lorebooks`, `Lumiverse’s active lorebooks`),
   say('ui/world-currency.js', `SillyTavern’s lorebook entries`, `Lumiverse’s lorebook entries`),
-  say('ui/world-dock.js', `A smaller size here or a narrower chat in SillyTavern’s settings makes room.`, `A smaller size here or a narrower chat in Lumiverse’s settings makes room.`),
-  say('ui/world-dock.js', `opens the window. A narrower chat in SillyTavern’s settings makes room.`, `opens the window. A narrower chat in Lumiverse’s settings makes room.`),
+  // Lumiverse's chat is as wide as the screen until it is set otherwise, so most players meet these two: they name the setting.
+  {
+    file: 'ui/world-dock.js',
+    find: `A smaller size here or a narrower chat in SillyTavern’s settings makes room.`,
+    replace: `To make room, choose a smaller size here, or a narrower Chat Width in Lumiverse’s settings, under Chat.`,
+    why: 'names the setting that makes room',
+  },
+  {
+    file: 'ui/world-dock.js',
+    find: `opens the window. A narrower chat in SillyTavern’s settings makes room.`,
+    replace: `opens the window. To make room, set Chat Width to Compact or Comfortable in Lumiverse’s settings, under Chat.`,
+    why: 'names the setting that makes room',
+  },
   // A preset made of [[tags]] (src/shared/tags-preset.ts).
   {
     file: 'ui/main.js',

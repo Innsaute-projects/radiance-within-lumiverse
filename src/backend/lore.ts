@@ -36,7 +36,7 @@ async function entriesOf(spindle: SpindleAPI, userId: string, id: string): Promi
   return entries.map(entry => ({ ...entry, disable: entry.disabled, key: keys(entry, entry.key), keysecondary: keys(entry, entry.keysecondary) }));
 }
 
-/** For the trackers' instruction (upstream's native-arc-lore.js). In a group the card of whoever speaks is the open one meanwhile. */
+/** For the trackers' instruction (upstream's native-arc-lore.js and native-group-lore.js). In a group the card of whoever speaks is the open one meanwhile. */
 export const chatLore = (spindle: SpindleAPI, userId: string, context: () => ChatContext): ChatLore => ({
   books: async () => [...(await booksOf(spindle, userId, context(), context().characterId)).keys()],
   entries: id => entriesOf(spindle, userId, id),

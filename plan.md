@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 7)
+## Contracts (version 8)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -30,6 +30,7 @@ Agents never change this section. The orchestrator may add to it (a new optional
 
 - (v6, task 13) `BackendCalls.saveRecords({ chatId, text }): boolean`, true only once the text is on disk; `toast` takes `duration?`; the frame asks its window `continueChat(state, count)` (`src/workspace/messages.ts`).
 - (v7, D-41) `ChatContext.personaText?: string`: the persona's description, at most 20,000 characters, for the original's guess at who admires the player; absent without one. `RadianceClient.byHand(key)`: a save the page itself has just made was a person's own act (the answer to a rival), so `onRefused` tells of it too.
+- (v8, D-68) `BackendCalls.groupLore(): Record<string, string>`: what the lorebooks said of organizations for the last reply, by their names. The backend alone reads them; the workspace shows them in "What the AI receives" of Fame & Infamy.
 
 ### State shape
 - A write that is not confirmed is held by the page, never by the frame alone.

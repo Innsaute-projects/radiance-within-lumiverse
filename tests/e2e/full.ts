@@ -134,6 +134,20 @@ await check('Planted Seeds is given the next canon events from the lorebook, als
   await lab.deleteChat(chat);
 });
 
+await check('Fame & Infamy is told what the lorebook says of an organization, also after it was edited', async () => {
+  const chat = await lab.newChat('Sides'), book = await lab.request('POST', '/world-books', { name: 'The port' });
+  const entry = await lab.request('POST', `/world-books/${book.id}/entries`, { comment: 'Silver Coin', key: ['silver coin'], content: 'A crime ring of Port Vell.' });
+  await lab.request('PUT', `/chats/${chat}/world-books/${book.id}`, { attached: true });
+  await lab.script(['Done.\n<!-- <Fame_Update>\nDeed: Killed the witness | Among: Silver Coin guild | Seen as: admired | To the public: bad | Weight: major | Source: a lookout\n</Fame_Update> -->', 'On.', 'On.']);
+  await lab.send('It is done.', { chatId: chat }); await lab.send('I walk on.', { chatId: chat });
+  assert.ok((await told()).ours.includes('Silver Coin guild (the lorebook: “A crime ring of Port Vell.”)'));
+  await lab.request('PUT', `/world-books/${book.id}/entries/${entry.id}`, { content: 'A guild of moneychangers.' });
+  await lab.send('And on.', { chatId: chat });
+  assert.ok((await told()).ours.includes('Silver Coin guild (the lorebook: “A guild of moneychangers.”)'));
+  await lab.request('DELETE', `/world-books/${book.id}`);
+  await lab.deleteChat(chat);
+});
+
 await check('no saved reply is ever changed: send, swipe, continue, regenerate, stop', async () => {
   const chat = await lab.newChat('Byte for byte');
   const text = (n: number) => `Reply ${n}.  She waits. \n\n\n"Well?"${hide({ World_Update: `Clock: 1${n}:00\nOffscreen: Tomas = away`, Notebook_Update: `Truth+: T1 Secret ${n}.` })}`;

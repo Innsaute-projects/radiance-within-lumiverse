@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.1
+## 0.13.1
 
 An addition of the port alone; the original does not have it.
 
@@ -10,6 +10,47 @@ An addition of the port alone; the original does not have it.
   next message, as in the original.
 
 The instructions sent to the AI are the same.
+
+## 0.13.0
+
+Moved to Radiance Within 0.6.25, from 0.6.24. Its own words are in `upstream/CHANGELOG.md`.
+
+- **All trackers are in English,** whatever language you play in. The story language on the Settings page is for the roleplay only: narration, dialogue
+  and the lines inside the story keep it.
+- **Older chats turn English as you play on.** Names, abilities, places, outfits and the like that were saved in another alphabet are asked for once more,
+  in English. Names of things you already carry and your own character's name stay as they are.
+- **People are still found in the story** when it spells their names differently, such as "Медея" for Medea.
+
+If you wrote a preset of your own that asks for panels or hidden updates in the story's language, that sentence no longer counts, and you can take it out.
+An English story gets one short line more in its instructions.
+
+## 0.12.0
+
+Moved to Radiance Within 0.6.24, from 0.6.23. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Fame & Infamy tells good deeds from bad ones, whoever asked for them.** What an organization thinks of you is now its own "Standing with them",
+  from Hated to Honored. Fame and Infamy are what ordinary people make of a deed: a killing for a mafia pleases the mafia and is no Fame.
+- **Whether an organization is lawful or criminal** comes from its lorebook entry first, then from the story. You can set it on the page. The port reads
+  the lorebooks of the chat, the character, your persona and those that are on everywhere, with the "world_books" permission it asks for already.
+- **The whole world can come to know you:** once five settlements think something of you, or by one extraordinary deed.
+- **A name fades** by one step for every 30 story days without a notable deed.
+- **Nicknames:** a settlement can call you by a name of its own, good or bad. You can write, change or remove each.
+- **Older chats** keep everything. Fame that came from criminals is now standing with them.
+
+The instructions sent to the AI are about 150 to 200 tokens longer.
+
+## 0.11.2
+
+What a search for bugs in what the AI is told has found. (0.11.1 is only on the branch `beating-wound`.)
+
+- **Groups:** the first reply after your message no longer counts that message too early, such as "1 message ago" for "in the last message".
+- **"Edit and send" without a branch** no longer tells the AI what happens later in the chat.
+- **Another persona:** a message sent right after choosing one no longer sends old text of that persona's own blocks along.
+- **Hidden blocks in old replies** also stay out when Lumiverse has changed the reply first, by its "HTML tags" filter or by closing a color tag that was left
+  open. (In rare cases some words of an old block can still stay in a story reply.) With that filter on, a secret of the Notebook could reach Impersonate when the AI had not closed the block it stood in.
+- **"Request update on next reply"** is no longer lost when you hide a message, and is dropped when you delete the version of the reply it was asked at, as in the original.
+- **"Open in the Background":** when there is no room beside the chat, the note on the World State page now names the setting that makes some: Chat Width, in
+  Lumiverse's settings under Chat.
 
 ## 0.11.0
 

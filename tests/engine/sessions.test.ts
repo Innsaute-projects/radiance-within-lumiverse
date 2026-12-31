@@ -5,6 +5,7 @@ import { createClient } from '../../src/frontend/client';
 import type { BackendMessage, FrontendMessage } from '../../src/shared/contract';
 import { preferencesKey } from '#up/preferences.js';
 import { normalizeState } from '#up/ui/workspace-state.js';
+import { takenIn } from '#up/ui/reputation.js';
 import { Table, change, hidden, world } from './harness';
 import { PRESET } from './fake-spindle';
 
@@ -601,6 +602,62 @@ describe('what only the backend can do', () => {
     expect(await next()).toEqual([]);
     expect(await table.peek(chat)).toContain('Planted');
     expect(table.errors()).toEqual([]);
+  });
+
+  test('Fame & Infamy is told what the lorebooks of the chat say of an organization whose side is open', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { chat_world_book_ids: ['b-chat'] } }), view = await table.view(chat);
+    const set = (id: string, content: string) => host.books.set(id, { id, name: id, entries: [{ id: `e-${id}`, uid: id, key: ['silver coin'], keysecondary: [], content, comment: 'Silver Coin', constant: false, disabled: false, use_regex: false, case_sensitive: false }] });
+    const update = (lines: string) => hidden(['Fame_Update', lines]);
+    const open = /Not said yet with Faction: Silver Coin guild(?: \(the lorebook: “([^”]+)”\))?/;
+    set('b-chat', 'A crime ring of Port Vell.');
+    await table.play(chat, 'It is done.', `Done.${update('Deed: Killed the witness | Among: Silver Coin guild | Seen as: admired | To the public: bad | Weight: major | Source: a lookout')}`);
+    const next = async () => open.exec((await table.play(chat, 'On.', 'On.')).told)?.[1];
+    expect(await next()).toBe('A crime ring of Port Vell.');
+    // The page shows what a reply receives, and reads no lorebook itself.
+    expect(await view.client.call('groupLore')).toEqual({ 'Silver Coin guild': 'A crime ring of Port Vell.' });
+    set('b-chat', 'A guild of moneychangers.');
+    host.emit('WORLD_BOOK_ENTRY_CHANGED', { id: 'e-b-chat', worldBookId: 'b-chat', entry: {} }, 'u1'); await host.settle();
+    expect(await next()).toBe('A guild of moneychangers.');
+    // The books of the character, and those that are on everywhere.
+    host.chats.get(chat)!.metadata.chat_world_book_ids = [];
+    set('b-char', 'Known to Mira.'); host.characters.get('mira').world_book_ids = ['b-char'];
+    expect(await next()).toBe('Known to Mira.');
+    host.characters.get('mira').world_book_ids = [];
+    set('b-all', 'Known everywhere.'); host.settings.set('u1 globalWorldBooks', ['b-all']);
+    expect(await next()).toBe('Known everywhere.');
+    // Once the story has said it, nothing is asked any more.
+    await table.play(chat, 'And?', `So.${update('Faction: Silver Coin guild | Side: criminal')}`);
+    const { told } = await table.play(chat, 'On.', 'On.');
+    expect(told).toContain('Silver Coin guild (faction, criminal)'); expect(told).not.toMatch(open);
+    expect(await view.client.call('groupLore')).toEqual({});
+    expect(table.errors()).toEqual([]);
+  });
+
+  test('lorebooks that may be read only later are read then, for Fame & Infamy too', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { chat_world_book_ids: ['b-chat'] } });
+    host.books.set('b-chat', { id: 'b-chat', name: 'b-chat', entries: [{ id: 'e', uid: 'e', key: [], keysecondary: [], content: 'A crime ring of Port Vell.', comment: 'Silver Coin', constant: false, disabled: false, use_regex: false, case_sensitive: false }] });
+    host.permit('world_books', false); await host.settle(400);
+    await table.play(chat, 'It is done.', `Done.${hidden(['Fame_Update', 'Deed: Killed the witness | Among: Silver Coin guild | Seen as: admired | To the public: bad | Weight: major | Source: a lookout'])}`);
+    const before = (await table.play(chat, 'On.', 'On.')).told;
+    expect(before).toContain('Not said yet with Faction: Silver Coin guild'); expect(before).not.toContain('crime ring');
+    host.permit('world_books', true); await host.settle(400);
+    expect((await table.play(chat, 'On.', 'On.')).told).toContain('A crime ring of Port Vell.');
+  });
+
+  test('an extraordinary deed is stored in words that an older version can read, and comes back as what it is', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), deeds = (core: any) => core.values()['reputation.records'].map((item: any) => [item.significance, 'extraordinary' in item]);
+    const reply = `She turns.${hidden(['Fame_Update', 'Deed: Slew the dragon | Among: Arlam villagers | Seen as: admired | To the public: good | Weight: legendary | Source: a shepherd'])}`;
+    await table.play(chat, 'I strike.', reply);
+    await change(view.client, host, values => { Object.assign(values, takenIn({ values, nativeMode: true, host: { reputation: view.core.services.fame.read() } })); });
+    expect(deeds(view.core)).toEqual([['legendary', false]]);
+    const file = [...host.files.keys()].find(name => name.includes('workspaces/') && name.includes(chat))!;
+    expect(JSON.parse(JSON.parse(host.files.get(file)!).value).values['reputation.records'].map((item: any) => item.significance)).toEqual(['major']);
+    view.dispose();
+    await table.restart();
+    const again = await table.view(chat);
+    expect(deeds(again.core)).toEqual([['legendary', false]]);
+    expect(host.last(chat).content).toBe(reply);
+    again.dispose();
   });
 
   test('the preset: installing it, its state, and picking it', async () => {

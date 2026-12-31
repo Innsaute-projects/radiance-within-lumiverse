@@ -1,6 +1,6 @@
 # Done: Lumiverse's jump while scrolling back, mended, and a copy for the user to try
 
-Asked for by the user on 28 December. **Both parts are done, and the pull request is open: https://github.com/prolix-oc/Lumiverse/pull/602.** Below "What is known" stands the brief as it was.
+Asked for by the user on 28 December. **Both parts are done, and the pull request is merged into Lumiverse's `staging` since 30 December: https://github.com/prolix-oc/Lumiverse/pull/602.** Below "What is known" stands the brief as it was.
 
 ## Where it stands
 

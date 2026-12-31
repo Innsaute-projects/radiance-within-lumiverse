@@ -224,7 +224,8 @@ describe('a story', () => {
   });
 
   test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {
-    const RIVERS = 'Land of Rivers underworld', BROKERS = `${RIVERS} brokers`, people = `the people of the ${RIVERS}`;
+    // No criminals: those have only a standing with the player, and no title that a notice could name.
+    const RIVERS = 'Land of Rivers police', BROKERS = `${RIVERS} officers`, people = `the people of the ${RIVERS}`;
     const deed = (title: string, among: string, seen: string) => hidden(['Fame_Update', `Deed: ${title} | Among: ${among} | Seen as: ${seen} | Weight: major | Source: witnesses`]);
     const table = new Table(), { host } = table;
     // What the Fame & Infamy page works on.
@@ -257,6 +258,25 @@ describe('a story', () => {
     expect(titles(view, chat)).toEqual([[true, people]]);
     const branch = host.branch(chat, messageId!); await host.settle(20);
     expect(groups(await table.view(branch))).toEqual([RIVERS]);
+    expect(table.errors()).toEqual([]);
+  });
+
+  test('a story in another language: the trackers stay in English, and whoever is in the scene is still found', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    const alone = 'Write every hidden update, reply panel and character thought in English only', rule = 'TRACKERS MUST BE IN ENGLISH ONLY';
+    const here = () => view.core.services.worldState.view()!.view.cast.filter((person: any) => person.present).map((person: any) => person.name);
+    const first = await table.play(chat, 'Hello.', `Медея открывает дверь и молча смотрит на гостя.${world('Loc: The archive\nClock: 18:00\nMedea.Mood: calm\nMedea.Present: yes')}`);
+    expect(first.told).toContain(alone); expect(first.told).not.toContain(rule);
+    await change(view.client, host, values => { values['story.language'] = 'Russian'; });
+    // She speaks for some replies under the name the story spells, and her line says that it is she.
+    let told = '';
+    for (const clock of ['18:05', '18:10', '18:15', '18:20', '18:25', '18:30']) ({ told } = await table.play(chat, 'Дальше.', `Медея улыбается и ставит чай на стол.${world(`Clock: ${clock}\nMedea.Mood: amused`)}`));
+    expect(told).toContain('ALL OUTPUT EXCEPT THINKING AND TRACKERS MUST BE IN RUSSIAN ONLY.');
+    expect(told.split(rule)).toHaveLength(2); expect(told).not.toContain(alone);
+    expect(here()).toEqual(['Medea']);
+    // A name from before the trackers were in English is asked for once more.
+    await table.play(chat, 'Дальше.', `Лиана входит в комнату.${world('Лиана.Present: yes\nЛиана.Mood: calm')}`);
+    expect((await table.play(chat, 'Дальше.', 'Тишина.')).told).toContain('Listed in another alphabet: Лиана.');
     expect(table.errors()).toEqual([]);
   });
 

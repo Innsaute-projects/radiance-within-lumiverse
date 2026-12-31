@@ -1,0 +1,70 @@
+CONCERNS 5
+Reviewed 09f14e7..c541cef
+
+End state only, from reading, against Lumiverse d59e1369; nothing was run. Only dist/backend.js is uncommitted, as announced. Every change in src/ ties to A-H1, B-H3 = C-H2, C-H1, B-H2/B-H4 or A-H2 (D-66). There is no owner's report; the design choices are read from the code and its comments. The earlier rounds are in task-22.verify-1.txt.
+
+Concerns:
+1. prompt.ts, stripChanged, secret rule (Impersonate): it asks whether the CLEANED stored reply still holds a secret, so it only covers a block that was never closed. A finished Notebook/Seeds/Relations block is gone from that text, and the rule stays silent. But the "HTML tags" filter can take only the tags of a finished block and leave its words, when an open or wrongly nested color tag spans it (the test "among color tags that are nested wrongly" shows this). The words are then taken out only if they stand in a comment and the cleaned reply has no other comment. With a card's own comment in the same reply, or a bare block, they stay: the secret reaches Impersonate, and in a story reply old block text stays. Rare (filter on, plus such a tag), but CHANGELOG says these blocks "also stay out".
+2. prompt.ts, same rule, against what Lumiverse sends in place of a reply: with Memory Cortex on, one history row can be a summary of many messages and carries the id of the last of them. If that reply has an unclosed secret block, the summary holds no secret tag, so it is thrown away and the single stored reply goes out instead: Impersonate loses everything the summary stood for. The same swap undoes anything else that had already removed the block properly, such as a prompt regex or the "keep only" details filter.
+3. prompt.ts, the closed font tag (B-H4): Lumiverse runs the same healing on a generated reply before it SAVES it (generate.service.ts, processResponseText). So for ordinary replies the stored text itself seems to end in </font> behind the block, which is the case the code leaves alone on purpose. The mend then only reaches imported, edited or older messages; the repro and the tests put the message in by hand. The CHANGELOG line would promise more than a player gets.
+4. chat-session.ts, onSwiped "shown" (A-H2): Lumiverse also deletes a version by itself. A swipe or Regenerate stopped or failed early, before its prompt is out, has its empty version removed, and that arrives as "deleted" with the shown version. It now also tells MESSAGE_SWIPED, which drops a requested update. Sequence: start a swipe, ask for the update while it prepares, press Stop: the request is gone without a word, while the original's own comment says one queued meanwhile waits for the next reply. Before this change it was kept.
+5. lab/hunt/faults.ts, not in the diff: three planted faults look for code this change rewrote ("swipe not taken in", "deleted swipe not told", "continue cut short"). They no longer fit and would report BROKEN, so the proof that twin.ts sees such faults has a hole exactly where this task changed things. INDEX.md still says it catches 29 of 34.
+
+Looked at beyond their own case, no concern seen: lengthTold (only a running normal generation announced without a message, which in Lumiverse is "edit and send"; previews and ordinary replies get the whole chat); justSent across group members, a stop and a failure; forHistory's second core (dry store, disposed), also in the lorebook scan; hiding a message no longer telling MESSAGE_EDITED (the views follow the mirror); the changed test in upstream-audit.test.ts (A-H1, D-66). No contract snapshot changed, so no task-22.tsv is needed.
+
+Design choices:
+- For Impersonate, a reply whose unclosed secret block lost its tag goes out as stored and cleaned, not as Lumiverse prepared it. Owner. Doubtful: raw {{user}} and other macros, text a prompt regex or filter had removed, then reach the model (see concern 2).
+- When a reply held our blocks and no other comment is left in its cleaned stored text, EVERY comment in the sent text is removed with its content, also one that a macro or regex put there. Owner.
+- A changed block that these rules do not know stays in rather than risk cutting the story. Owner.
+- In a story reply an unclosed secret block still stays in the history, as in the original. Owner, by the rule on the original's own bugs.
+- With a preset that is not ours, a secret can still reach Impersonate when the filter is on; noted in INDEX.md, not mended. Owner.
+- "Request update on next reply" survives opening another chat, unlike the original; a row in CHANGES.md. INDEX.md's recommendation, taken with D-66.
+- Deleting the shown version drops a requested update without a notice, on any reply, not only the last; deleting another version keeps it. Owner, after the original.
+- Hiding or unhiding a message tells the trackers nothing, so a requested update (and a queued public fact) goes on waiting. Owner, after SillyTavern.
+- In a group only the first member who answers does not count the message just sent. Owner, after SillyTavern's code. Known side effect, noted as A-H3 for later: a message queued long before is now left out of the count in groups too.
+- "Edit and send" in place: the state is told up to the edited message, the later messages stay in the chat, and the next reply knows all of them again. If only hidden or empty messages follow, the whole chat counts, hidden ones included. Owner.
+- Custom block tags come from the persona the request names; the lorebook scan always goes by the selected one. Owner.
+- Version 0.11.2 follows 0.11.0; 0.11.1 is only on the branch beating-wound. D-66.
+
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed c541cef..5137255
+
+Only dist/backend.js is uncommitted; from reading only, nothing was run.
+
+Earlier concerns:
+1. Resolved for Impersonate, finished blocks included, but for the leftover in concern 6. In a story reply old words can still stay; INDEX.md now says so, CHANGELOG ("also stay out") does not.
+2. Resolved: a summary, or a reply something else had already cleaned, is left alone unless it still says a hidden line.
+3. Resolved for the prompt's history: a </font> stored behind the block is set aside too. The lorebook scan is not (concern 7). That the trackers do not read such an update is B-H6, left for later on purpose; not counted.
+4. Resolved: taking back an empty version no longer tells MESSAGE_SWIPED; a test covers it.
+5. Resolved by reading: the rewritten faults fit the code again, and INDEX.md says which two random stories seldom reach.
+
+New concerns, both rare:
+6. prompt.ts, tells()/wordsOf (Impersonate, filter on): the secret is now known by its lines, no longer by its missing tag, so it gets out when no line can be known again. Two ways: (a) the block stands on one line inside its comment, "<!-- <Notebook_Update>Truth: ... -->". Once the filter took the tag, the whole comment looks like one tag to wordsOf and counts as empty, so nothing is found and the comment goes out with the secret. (b) every line of a short block was changed on the way (a macro or <USER> filled in, <br>, a prompt regex). The rule before this commit caught both for a block never closed; the test that said "however it was changed" was narrowed to "one line that is known is enough".
+7. backend.ts, scanLore: it still cleans with plain strip(). A reply stored with </font> behind its bare block is now clean in the history, but the lorebook scan still reads that block, so names in it can wake entries. The same cause as B-H4, in the second place that cleans old replies.
+
+Looked at, no concern seen: ordinary replies now also pass through stripChanged, and one that is sent as stored differs from before only by the closing font tags; the mirror already holds the empty version when Lumiverse takes it back. Text only: the B-H6 row in INDEX.md stands behind a blank line, outside its table.
+
+New design choices:
+- A secret is recognised by whole lines that match the stored ones; one match swaps the entire reply for the stored, cleaned one, without match it goes out as Lumiverse made it. Owner. Doubtful where the lines were changed (concern 6).
+- A </font> that was stored behind a bare block no longer keeps the block in the history, though the original's filter would leave it in. Owner, as Lumiverse put the tag there.
+- Deleting an empty version by hand also keeps a requested update. Owner.
+- The lost update of B-H6 is written down and not mended. Owner; the user may want to know, as tracked state goes missing there.
+
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed 5137255..59ad385
+
+Only dist/backend.js is uncommitted; from reading only, nothing was run.
+
+Earlier concerns:
+1. Resolved; CHANGELOG now says that some words can stay in a story reply.
+2, 3, 4, 5. Still resolved (B-H6 is for later, on purpose).
+6. (a) Resolved: comment marks no longer swallow a one-line block. (b) Mended for a secret in a comment, but only when no other comment is left in the cleaned reply. What stays is therefore a little more than "a bare secret": with every line changed on the way, it also stays when the card has a comment of its own in that reply, or when the reply was cut off before its "-->". Not counted, as it is the leftover accepted on purpose, only wider than described; the test's name ("as long as it stands in a comment") promises more.
+7. Resolved: the lorebook scan sets the closing font tag aside as the history does, and a test covers it.
+
+Looked at beyond their own case: stripChanged as the lorebook scan now uses it (text is given as its own stored form, so only the font rule can act; the message being continued is still left alone); no other caller in src/ cleans with plain strip(). For Impersonate a stored reply that merely ends in blanks now counts as cleaned, which can only trim it or drop a comment that the stored text does not have.
+
+New design choices:
+- For Impersonate, a secret left in a comment is now cut out of the reply as Lumiverse made it, and the swap for the stored text is only for what remains; so macros stay filled in more often. Owner.
+- A secret of which every line was changed on the way may reach Impersonate in the cases under 6. Owner, on purpose; for the user to know. It needs the "HTML tags" filter on.

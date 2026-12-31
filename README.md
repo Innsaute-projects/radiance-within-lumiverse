@@ -1,6 +1,6 @@
 # Radiance Within for Lumiverse
 
-A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.23 to
+A port of the SillyTavern extension [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.25 to
 Lumiverse's extension system (Spindle). It keeps track of a roleplay story in the background: World State, Body State,
 Building Layout, Bonds, Quests, Inventory, Abilities, Fame & Infamy, Rivals, The Notebook, Planted Seeds, Family Tree,
 NPC Relationships, Blocks, Dialogue Colors and Writing Check.
@@ -58,7 +58,7 @@ button will not work.
 | `presets` | Add, check, restore and select the Radiance Within preset |
 | `characters` | Character names, to keep each story separate and to find a card for the Family Tree |
 | `personas` | Your persona's name and id, for the same |
-| `world_books` | Read lorebook entries, for Abilities, story currencies, the canon events of Planted Seeds and the lorebook scan |
+| `world_books` | Read lorebook entries, for Abilities, story currencies, the canon events of Planted Seeds, what an organization is (Fame & Infamy) and the lorebook scan |
 | `ui_panels` | The World State window. Without it that window opens as a pop-up |
 | `regex_scripts` | Add one regex script that keeps hidden blocks out of Lumiverse's long-term memory |
 
@@ -101,8 +101,8 @@ delete it in the same panel.
 It is meant to behave exactly like the original. `CHANGES.md` lists every difference, with the reason. The ones most worth
 knowing:
 
-- "Open in the Background" shows nothing until you set Lumiverse's chat width to "compact" or "comfortable". It only takes
-  room that is free beside the chat, as in the original.
+- "Open in the Background" shows nothing until you set Chat Width to "Compact" or "Comfortable" in Lumiverse's settings, under
+  Chat. It only takes room that is free beside the chat, as in the original.
 - Lumiverse's own summaries and Council read replies with their hidden blocks, Notebook secrets too.
 - Dev mode, Megumin Suite's `[[tags]]` presets and stories saved in SillyTavern are not included. With a `[[tags]]` preset, the port says so and which button to press.
 

@@ -1,14 +1,14 @@
 # Changes from the original
 
 Everything that differs between this port and the original
-[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.23 (commit `371a62e`).
+[Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) 0.6.25 (commit `b2abeb1`).
 
 The aim is that it behaves exactly the same. So each difference below has its reason, and nothing was added or changed because it
 seemed nicer, with one exception: how long the heart of a Body State notice goes on beating, which the owner of the port chose.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 141 of its 146 script files run in the port as they are, 21 of them with
+- The original's code is in `upstream/`, unedited. 144 of its 149 script files run in the port as they are, 21 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -38,7 +38,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 |---|---|
 | On a phone, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
 | The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
-| "Open in the Background" shows nothing at Lumiverse's usual chat width. Set the chat to "compact" or "comfortable" to see it. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
+| "Open in the Background" shows nothing at Lumiverse's usual chat width. Set Chat Width to "Compact" or "Comfortable" in Lumiverse's settings, under Chat, to see it. The World State page says so. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
 | The newest Body State notice goes on moving after your next message and later replies, for as long as your body is in as bad a way as it says, or worse. It stands still once every wound that grave is looked after and no longer critical, and enough blood is back, or with a newer notice. An injury that no reply told of does not count, nor does the loss of an eye or a limb by itself. | The owner of the port chose it. In the original a notice moves under the last message of the chat only, so it stops as you answer. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
@@ -68,6 +68,7 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 | A group's story belongs to its chat. | Lumiverse groups have no id of their own. |
 | Opening Lumiverse in a second tab closes the workspace in the first; an editor that was not saved is lost. | Lumiverse keeps one tab active per browser and switches the other off. Settings → Account → Enforce one active browser tab. |
 | With several tabs or devices, choosing another persona, or opening a chat that has another one, changes it in all of them, and with it the workspace. | Lumiverse keeps one selected persona for the account, and sets it when a chat is opened. |
+| An update asked for with "Request update on next reply" still comes with the next reply after you were in another chat meanwhile. | The original forgets it when another chat is opened. Lumiverse's server goes on with a chat that no page shows, and the request is still what you asked for. |
 | Close can take up to a second when Lumiverse answers slowly. | The window waits for the last save to be confirmed or refused. |
 | A save of the workspace that is refused after its window closed is said by a notice. | The original knows at once; here the answer can come after the window is gone. |
 | Of two devices that change the same setting, the newer choice wins, also when the other one was offline and sends it later. | SillyTavern keeps whatever was saved last. |
@@ -126,7 +127,7 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 |---|---|
 | `host-buttons.js`, `host-dock.js` | `buttons.ts`, `world-window.ts` and `dock.ts` in `src/frontend/inchat/` |
 | `ui/reply-veil.js` | `veil.ts`, there too. It also covers how Lumiverse draws comments and tags. |
-| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks, also for the canon events of Planted Seeds |
+| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks, also for the canon events of Planted Seeds and the organizations of Fame & Infamy |
 | `release-runtime.js` | `src/backend/preset.ts` |
 | `next-chat.js` | `src/frontend/next-chat.ts`, which asks Lumiverse for the new chat |
 

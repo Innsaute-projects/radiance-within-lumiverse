@@ -233,9 +233,10 @@ export function createCore(options: CoreOptions): HostCore {
   const worldState = attachWorld({ ...nativeServices, known: () => bonds.names() });
   const bonds: any = attachBonds({ ...nativeServices, askers: (last: number) => quests.askers(last) });
   const abilities = attachAbilities(nativeServices);
-  const fame = attachReputation(nativeServices);
   // Where SillyTavern keeps which books are on (native-active-lore.js): here one list holds them all, in the same order.
-  const seeds = attachSeeds({ ...nativeServices, importWorldInfo: async () => ({ selected_world_info: await options.lore?.books() ?? [] }) });
+  const importWorldInfo = async () => ({ selected_world_info: await options.lore?.books() ?? [] });
+  const fame = attachReputation({ ...nativeServices, importWorldInfo });
+  const seeds = attachSeeds({ ...nativeServices, importWorldInfo });
   const body = attachBody(nativeServices);
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });

@@ -76,4 +76,4 @@ The fix for 6 and 7 was the port's own, given to the original as pull request 4 
    Still in `staging` on 28 December. Script: `~/lumiverse-pr/greeting-jump`. Run.
 
 Pull requests against `staging`, as of 28 December: item 1 (#590), 2 (#596) and 6 (#599) are merged there, not yet in `main`; 3 (#597) and 4 (#598) are
-open, without a review, their test runs waiting for the maintainer's approval. Item 7 is #602, open since 28 December. Item 5 has none yet.
+open, without a review, their test runs waiting for the maintainer's approval. Item 7 is #602, merged into its `staging` on 30 December. Item 5 has none yet.

@@ -150,15 +150,20 @@ export class ChatSession {
     if (inserted) this.refreshSoon(); else this.put(message);
   }
   onEdited(message: LumiMessage): void {
-    const read = () => { const now = this.mirror.chat[this.mirror.indexOf(message.id)]; return now && `${now.is_system} ${now.mes}`; };
+    // Hiding a message comes the same way, and SillyTavern tells nobody of that.
+    const read = () => this.mirror.chat[this.mirror.indexOf(message.id)]?.mes;
     const before = read();
     if (!this.put(message) || this.user.runningIn(this.chatId) || read() === before) return;
     this.tell('MESSAGE_EDITED', this.mirror.indexOf(message.id));
   }
-  onSwiped(message: LumiMessage, action: string): void {
+  /** shown: whether the version that was on show is the one it is about. */
+  onSwiped(message: LumiMessage, action: string, shown = false): void {
+    const before = this.mirror.find(message?.id)?.content;
     if (!this.put(message)) return;
     const index = this.mirror.indexOf(message.id);
-    if (action === 'deleted') this.tell('MESSAGE_SWIPE_DELETED', index);
+    // SillyTavern then swipes to the version that takes its place. An empty one is no version that somebody deleted:
+    // Lumiverse takes it back when a swipe is stopped before its first words.
+    if (action === 'deleted') { this.tell('MESSAGE_SWIPE_DELETED', index); if (shown && before) this.tell('MESSAGE_SWIPED', index); }
     // Lumiverse tells of a finished swipe the same way as of an edited one; the first is told by settle().
     else if (action !== 'updated') this.tell('MESSAGE_SWIPED', index);
     else if (!this.user.runningIn(this.chatId)) this.tell('MESSAGE_EDITED', index);  }
@@ -169,10 +174,18 @@ export class ChatSession {
     if (shown) this.tell('MESSAGE_DELETED', this.mirror.chat.length);
   }
 
-  /** What cleaning its history needs: the tags of its own hidden blocks. Only inside run(). */
-  async forHistory(): Promise<string[]> {
+  /**
+   * What cleaning its history needs: the tags of its own hidden blocks, in the workspace of the persona the request is for,
+   * or else of the selected one. That can be another than the one this session knows: a persona is chosen without a word
+   * to the backend. Only inside run().
+   */
+  async forHistory(choice: ContextChoice = {}): Promise<string[]> {
     if (!this.loaded) await this.refresh();
-    return customBlockTags(this.core.values());
+    const context = await this.user.contextOf(this.chatId, { speaker: this.context.characterId, ...choice });
+    if (!context || context.personaId === this.context.personaId) return customBlockTags(this.core.values());
+    await this.user.loadFor(context);
+    const core = this.makeCore([], () => context, true);
+    try { return customBlockTags(core.values()); } finally { core.dispose(); }
   }
 
   // ---------------------------------------------------------------- prompt --
@@ -183,8 +196,20 @@ export class ChatSession {
     return type !== 'normal' && last && !last.is_user ? last.lumiId : undefined;
   }
 
-  /** Writes the trackers' instruction into the prompt of a story reply, whose history is clean already. Only inside run(). */
-  async prompt(messages: PromptMessage[], given: PromptContext): Promise<InterceptorResultDTO> {
+  /**
+   * How much of the chat a new reply is told of when the host announced it without a message to write it into. That is "edit and
+   * send" in place, whose history ends with the edited message. Hidden and empty messages are in no history and end nothing.
+   */
+  private lengthTold(history: PromptMessage[]): number {
+    const { chat } = this.mirror, at = this.mirror.indexOf(history.findLast(message => message.__isChatHistory && message.sourceMessageId)?.sourceMessageId);
+    return at >= 0 && chat.slice(at + 1).some(message => !message.is_system && message.mes) ? at + 1 : chat.length;
+  }
+
+  /**
+   * Writes the trackers' instruction into the prompt of a story reply, whose history is clean already. history: the same
+   * messages as the host gave them, as a reply of hidden blocks alone is no longer among the clean ones. Only inside run().
+   */
+  async prompt(messages: PromptMessage[], given: PromptContext, history: PromptMessage[] = messages): Promise<InterceptorResultDTO> {
     const { signal, generationType: type } = given, dry = isPreview(given);
     const check = () => { if (signal?.aborted) throw new Stopped(); };
     check();
@@ -196,7 +221,7 @@ export class ChatSession {
     // The story is told up to the reply being written: a new one is not there yet, and one that is replaced
     // stands last, where upstream leaves it out.
     const at = this.mirror.indexOf(target);
-    const length = at < 0 || type === 'continue' ? this.mirror.chat.length : type === 'normal' ? at : at + 1;
+    const length = type === 'continue' ? this.mirror.chat.length : at < 0 ? type === 'normal' && running && !running.targetMessageId ? this.lengthTold(history) : this.mirror.chat.length : type === 'normal' ? at : at + 1;
     if (dry) {
       const context = await this.user.contextOf(this.chatId, choice);
       if (!context?.presetActive) return { messages };
@@ -239,8 +264,9 @@ export class ChatSession {
     { dry, system, characterId }: { dry: boolean; system: 'system' | 'user'; characterId: string | null }): Promise<InterceptorResultDTO> {
     const { compat } = core, out = [...messages], { chat } = compat.host, last = chat.at(-1);
     // SillyTavern announces a reply before it adds the message that was just sent, so upstream writes its
-    // instruction without having seen that one. In a group the message is there first.
-    const unseen = type === 'normal' && compat.host.groupId === null && last?.is_user && last.lumiId === this.justSent ? last : null;
+    // instruction without having seen that one. In a group it is the same for the first who answers (group-chats.js,
+    // generateGroupWrapper); the others find it there.
+    const unseen = type === 'normal' && last?.is_user && last.lumiId === this.justSent ? last : null;
     if (unseen) chat.length--;
     try { await compat.emit('GENERATION_STARTED', type, { signal }, false); } finally { if (unseen) chat.push(unseen); }
     check();

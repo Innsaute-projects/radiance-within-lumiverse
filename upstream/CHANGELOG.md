@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.25 (2026-12-30)
+
+The story language is for the roleplay only. Every tracker is written in English, whatever language you play in.
+
+- **All trackers in English.** World State, Inventory, Bonds, Abilities, Quests, Body State, Family Tree, Fame & Infamy, Rivals, NPC Relationships, the Notebook, Planted Seeds, Character thoughts and your own blocks. Until now a story in Russian, for example, also filled the trackers with Russian text. Narration, dialogue and the lines inside the story keep the language you chose.
+  - This also holds with "Neutral (mixed languages)", and when the setting is English and you write in another language yourself.
+  - New names get their usual English spelling, such as Medea.
+- **Older chats turn English as you play on.** What was saved in another alphabet is asked for once more, in English: names of people, abilities, season, weather, places, outfits and open threads. An ability in a language with our letters, such as Polish or Spanish, is recognized too. Everything else is written in English the next time it changes. Names of things you already carry, buildings already drawn and your own character's name stay as they are.
+- **People are still found in the story.** When a reply says "Медея", her line or her thought in the same reply tells that Medea is there, so nobody drops out of the scene because the story spells names differently.
+- The instruction about the language is a little shorter than before. An English story gets one short line more with presets that have no language tag of their own, and nothing more with the others.
+
+If you wrote your own preset and it asks for panels or hidden updates in the story's language, that sentence is now overruled. You can take it out.
+
+Checked with 1,354 automated tests, and with five fresh replies by GPT 6.3 Astra in a running SillyTavern: a chat whose trackers were in Russian, a new Russian story, and a mixed one with a German merchant. The story came in the chosen language and the trackers in English. Only names saved in Russian before were still used, until the reply that gave them their English spelling. Other models were not tried.
+
+## 0.6.24 (2026-12-30)
+
+Fame & Infamy knows good deeds from bad ones, whoever asked for them. The whole world can come to know you, places give you nicknames, and a name fades when you do nothing.
+
+- **What an organization thinks of you is no longer Fame.** Every organization has its own "Standing with them", from Hated to Honored. Fame and Infamy are what ordinary people make of a deed.
+  - A police officer who catches a criminal gains Fame. Whoever kills for a mafia gains standing with that mafia, and no Fame. While nobody else knows, a red notice says so once: "You did something terrible. Nobody outside the Moretti mafia knows yet." Infamy comes as word spreads, and the mafia thinks no less of you for it.
+  - Whether an organization is lawful or criminal comes from its lorebook entry first, then from the story. You can set it on the page.
+- **The whole world.** Once five villages, towns or cities see you as Respected or Distrusted at least, everybody has heard of you, and new places start from that. An extraordinary deed, such as killing or saving a king, does it alone as soon as people know that it was you. Until then a line about "the public" means the people around you; before, one small deed could make the whole world know you.
+- **A name fades.** Every 30 story days without a notable deed cost each title one step. An extraordinary deed stays at Respected or Distrusted, bounties stay, the deeds stay listed, and there is no notice. A story without dates does not fade.
+- **Nicknames.** A settlement that thinks something of you can call you by a name of its own, good or bad, and the red or green notice tells you. No other place takes it over. It changes only for a greater deed, or when they turn on you. The whole world can have one too, once it knows you. You can write, change or remove each of them.
+- **Older chats** keep everything. Fame that came from criminals is now standing with them. Old replies get no notice about the whole world.
+- This adds about 150 to 200 tokens to a reply's instructions. To make room, a deed that several groups heard of is described once and only named after that.
+- **Titles in a notice:** with more than three groups at once, the others are counted ("and 2 other groups") instead of left out.
+
+Checked with 1,350 automated tests, 57 of them new, the page in a browser at several widths, and thousands of random stories. In a running SillyTavern an older chat showed the same notices as before, and organizations were found in a large lorebook. Seven fresh replies were written with GPT 6.3 Astra: a killing for a mafia, word of it getting out, a village saved, six quiet weeks, and an attack on an emperor. The model wrote the new lines as asked, and the titles, notices, nicknames and fading came out right. Other models were not tried, and neither was a long story that makes five settlements know you.
+
 ## 0.6.23 (2026-12-29)
 
 Body State notices come only when something new happened to you, and Planted Seeds follows the arc entries of your lorebook.

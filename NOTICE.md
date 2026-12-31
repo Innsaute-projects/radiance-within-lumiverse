@@ -3,7 +3,7 @@
 ## Radiance Within
 
 This is a **modified port** of [Radiance Within](https://github.com/stalinjozef346-cmyk/RadianceWithin) by the Radiance
-Within contributors, version 0.6.23 (commit `371a62e5779c602dd4616d9327352f761eff4db9`). An unchanged copy is in
+Within contributors, version 0.6.25 (commit `b2abeb1e991cf3d0a04a67b78f3669b600495aff`). An unchanged copy is in
 `upstream/`, with its own notice (`upstream/NOTICE.md`) and license (`upstream/UPSTREAM_LICENSE`).
 
 ## Megumin Suite

@@ -1,0 +1,64 @@
+CONCERNS 4
+Reviewed 09f14e7..84e93cf
+
+Source is committed; only dist/backend.js is uncommitted, as the prompt says. Everything is from reading, against Lumiverse d59e1369; nothing was run. Every change in src/ ties to one of A-H1, B-H3 = C-H2, C-H1, B-H2/B-H4 or A-H2.
+
+Concerns:
+1. prompt.ts, stripChanged/placesOf (B-H2, the Notebook secret): a run of lines goes only if every line of it stands in the sent text as stored. Lumiverse changes more than tags on the way: its HTML filter also squeezes double spaces and turns <br> into a new line, macros such as {{user}} or <USER> are filled in, prompt regexes run. One such line in a never closed Notebook block, and the whole block, secret included, still reaches Impersonate. CHANGELOG 0.11.2 ("also stay out") has no such limit; the tests change nothing but tags inside a block.
+2. chat-session.ts, lengthTold (B-H3): this is not only the "edit and send" path. The empty reply Lumiverse stages is not in the mirror, so every normal reply and every preview now takes its length from the last history row that carries a sourceMessageId. If the tail is there but unmarked, or gone (another extension that rewrites, merges or drops the newest messages before ours; one that repeats an older message at the end), the tracked state silently falls back to an older point. Before, such a prompt was told the whole chat. INDEX.md lists a second extension as not covered.
+3. chat-session.ts, write()/justSent (A-H1): dropping the group condition brings A-H3 into groups, where the count was right until now. Lumiverse lets you queue messages in a group too and ask for a reply later with an empty send: the first member then does not count the last queued message, however old it is. INDEX.md notes A-H3 for later without saying that this change widens it.
+4. lab/hunt/twin.ts, the 'hide' action: the comment above it still says hiding drops a waiting request "in the port only", which this commit ends. Text only.
+
+Looked at beyond their own case, no concern seen: onSwiped's "shown" against the real payloads (swipeId and previousSwipeId are both the numbers from before the deletion; Lumiverse's own removal of an empty staged swipe also counts as shown, but the staging has dropped the request already); hiding no longer telling MESSAGE_EDITED (the views get the change through the mirror); justSent across the second member, a stop and a failure (settle runs before the next prompt); forHistory's second core (dry store, disposed), also as the lorebook scan uses it; the changed test in upstream-audit.test.ts (named in A-state.md under A-H1, covered by D-66). No contract snapshot is in the diff, so no task-22.tsv is needed.
+
+Design choices:
+- "Request update on next reply" survives opening another chat, unlike the original; a row in CHANGES.md. INDEX.md's recommendation, taken with D-66.
+- Deleting the version on show drops a requested update without a word, also on a reply that is not the last, which the original cannot do. Owner, after the original.
+- In a group only the first member who answers does not count your message; the others do. Owner, after SillyTavern's code.
+- "Edit and send" in place: the state is told up to the edited message, though the later messages stay in the chat, and the reply after that knows all of them again. Owner; SillyTavern has no such button.
+- Text that no longer matches its stored form is left in rather than guessed at: the story is never cut, at the price of a block that may stay. Owner. Doubtful for secrets (concern 1).
+- In a story reply an unclosed block still stays in the history, as in the original; only other requests get the stricter clean-up. Owner, per "a bug the original has too is not fixed".
+- Own blocks' tags come from the persona the request names, else the selected one; the lorebook scan always goes by the selected one. Owner.
+- The version goes from 0.11.0 to 0.11.2; 0.11.1 is only on the branch beating-wound. D-66.
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 84e93cf..e20083b
+
+Again only dist/backend.js is uncommitted; from reading only, nothing was run.
+
+Earlier concerns:
+1. Resolved: macros, <br> and squeezed blanks are matched, and of a secret the lines that can be found go one by one. Lines a regex rewrote stay, and CHANGELOG says so. The new matching brings concern 5.
+2. Resolved: the shorter length is used only for a running normal generation that was announced without a targetMessageId; previews and ordinary replies are told the whole chat. In Lumiverse only "edit and send" (a generation that comes with its own id) skips the staged reply.
+3. Still there, by decision: noted with A-H3 in INDEX.md, for later. Not counted.
+4. Resolved.
+
+New concern:
+5. prompt.ts, same()/takeOut: a macro in a hidden line now matches any text, and four letters beside it are enough. A stored line like "{{user}} is here" also fits a story line that ends in "is here". The count against the cleaned reply only says how many lines go, and it is always the last fitting one that goes. That was harmless while the lines had to be equal. Now, with such a story line after the block (a block in the middle of a reply, prose added by a Continue), the story line could go and the hidden or secret line stay. Rare: it needs a macro stored inside a hidden block and a reply that Lumiverse changed. The tests cover a line that is nothing but a macro, not this order.
+
+Looked at, no concern seen: <br> splitting puts every line end back; the line-by-line fallback runs only for requests that are no story reply; the two replaced tests still cover the hidden message, but no longer a reply of blocks alone at the end (that reply is told the whole chat anyway now).
+
+New design choices:
+- What a hidden reply reported still counts in the tracked state, also for "edit and send", though its text is not in the history. As in the original; now fixed by a test. The user has just asked about hidden messages and A-H2, so worth telling them in these words.
+- Of a secret block that cannot be matched whole, the known lines go and the rest stays, so a fragment can remain. Owner.
+- A hidden line that is little but macros (fewer than four letters or digits) is not matched and stays. Owner.
+
+--- Round 3 (re-check) ---
+CONCERNS 2
+Reviewed e20083b..eb78bbc
+
+Only dist/backend.js is uncommitted; from reading only, nothing was run. The diff is prompt.ts and its tests.
+
+Earlier concerns:
+1, 2, 4. Still resolved.
+3. Still there, by decision (with A-H3 in INDEX.md). Not counted.
+5. Resolved: the lines are matched in their order and the story's count most, so a story line behind the block keeps its place and the hidden one goes. Tests cover that order.
+
+New concerns, both rare:
+6. prompt.ts, fits(): each macro in a stored line becomes ".*?", and the lines of the story are now tried too, each against every sent line. Several macros side by side (a card's row of {{setvar::..}}) or with only a blank or "|" between them, tried against a long paragraph, make such a pattern backtrack very long, and it runs in the backend's own thread: the prompt, and all else of the extension, would stand still. It needs a message that has a hidden block as well as such a line, so a greeting or an edited reply more than a normal one.
+7. prompt.ts, hiddenLines(): "none of them is ever taken for a hidden one" holds only while the story line can be known again. One that is only a macro, or whose macro was filled with nothing at its edge or with several lines, or that a regex rewrote, stands beside nothing. If its text then equals or fits a hidden line, it is dropped. Example: the story shows the weather by {{getvar::weather}}, the block says "Wx: Rain", and the macro gives "Wx: Rain". This also happens when the block itself was already taken out by its tags. Not new with this commit, but the comment and the test's name now promise it.
+
+Looked at, no concern seen: the size limit (above about 2,000 by 2,000 lines nothing is taken out, a secret neither); the order of equal choices; text in parts. When a block before the story holds the same line as the story, the right words stay but one can be left between the block's comment marks; the made-up replies would not show it, as they compare without the marks.
+
+New design choices:
+- Lines are matched one by one everywhere, no longer as whole runs: in story replies too, part of a changed block can go and the rest stay. Owner.

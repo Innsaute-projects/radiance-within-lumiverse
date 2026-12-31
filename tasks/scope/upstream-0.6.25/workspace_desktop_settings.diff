@@ -1,0 +1,13 @@
+--- baseline
++++ now
+@@ -96,7 +96,7 @@
+     section.panel.settings-language [338,567,1008,215] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+      header.panel-head [339,568,1006,95] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [363,590,467,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [363,590,467,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story language
+-       p [363,619,467,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The language your story is written in, and how it refers to your character.
++      div [363,590,860,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [363,590,860,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story language
++       p [363,619,860,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The language your story is written in, and how it refers to your character. Trackers and everything else in the extension stay in English.
+      div.panel-body [339,662,1006,119] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div.form-grid [363,682,958,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
