@@ -12,7 +12,7 @@ const chatPage: ChatPage = { room: 'tab', dialogue: [{ assignment: 'a', index: 1
 let core: ViewCore, workspace: WorkspaceBridge;
 function open(change: Partial<Snapshot> = {}) {
   sent = []; calls = []; updates = news = presets = closes = 0;
-  answers = { releaseStatus: { state: 'complete' }, publicContextStatus: null, presetEdited: true, useRelease: { state: 'added' }, queuePublicContext: true, requestStoryUpdate: true, readActiveLore: { books: [{ id: 'b' }] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }] };
+  answers = { releaseStatus: { state: 'complete' }, publicContextStatus: null, groupLore: {}, presetEdited: true, useRelease: { state: 'added' }, queuePublicContext: true, requestStoryUpdate: true, readActiveLore: { books: [{ id: 'b' }] }, cards: [{ id: 'char-mira', name: 'Mira' }, { id: 'char-bram', name: 'Bram' }] };
   core = createViewCore(snapshot(change), { clientId: 'frame', send: message => sent.push(message) });
   workspace = createBridge(core, {
     call: (async (method: string, ...args: unknown[]) => { calls.push([method, ...args]); return answers[method]; }) as any,
@@ -128,6 +128,17 @@ test('the backend’s answers are kept for the page, which draws synchronously',
   expect((await bridge.readActiveLore()).books).toHaveLength(1);
 });
 
+test('the Fame & Infamy page is given what the lorebooks said for the last reply, which only the backend read', async () => {
+  const { bridge } = workspace;
+  await workspace.refreshStatus();
+  expect(bridge.readReputation().lore).toEqual({});
+  const before = news;
+  answers.groupLore = { 'Silver Coin guild': 'A crime ring.' };
+  await workspace.refreshStatus();
+  expect(bridge.readReputation()).toMatchObject({ lore: { 'Silver Coin guild': 'A crime ring.' } });
+  expect(news).toBe(before + 1);
+});
+
 test('another preset is news, also when nothing else changed', async () => {
   open();
   answers.releaseStatus = { state: 'selected-awaiting-request' };
@@ -148,7 +159,7 @@ test('without the preset nothing is asked, and the page hears that it is off', a
   expect(bridge.readReleaseStatus()).toEqual({ state: 'not-selected' });
   expect(bridge.presetMode).toBeNull();
   expect(await bridge.presetEdited()).toBe(false);
-  expect(calls.map(call => call[0])).toEqual(['cards', 'publicContextStatus']);
+  expect(calls.map(call => call[0])).toEqual(['cards', 'publicContextStatus', 'groupLore']);
 });
 
 test('without a chat it holds the settings of new chats', () => {

@@ -680,6 +680,7 @@ export class UserSession {
     requestStoryUpdate: async (chat, kind) => await chat?.core.services.requests.queue(kind) === true,
     queuePublicContext: async (chat, selection) => await chat?.core.services.publicContext.queue(selection) === true,
     publicContextStatus: async chat => chat?.core.services.publicContext.status() ?? null,
+    groupLore: async chat => chat?.core.services.fame.read().lore ?? {},
     cards: async () => {
       const cards: CharacterInfo[] = [];
       for (;;) {

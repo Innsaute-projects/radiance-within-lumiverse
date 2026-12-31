@@ -53,9 +53,11 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   let cards: { name: string; avatar: string }[] | null = null;
   if (!home) host.call('cards').then(list => { cards = list.map(card => ({ name: card.name, avatar: card.id })); }, () => {});
 
-  // main.js reads these two while it draws, so the last answers are kept here.
+  // main.js reads these while it draws, so the last answers are kept here.
   let release: unknown = null;
   let publicContext: unknown = null;
+  // Only the backend reads the lorebooks, for the prompt it writes.
+  let groupLore: Record<string, string> = {};
 
   // The workspace as this page last read or saved it.
   let mine = core.storage.getItem(scope);
@@ -66,16 +68,18 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   for (const key of core.snapshot.unsaved ?? []) if (matters(key)) failing.add(key);
 
   /** What the page was last drawn with. The context itself is no measure: it has the new preset before the page is told. */
-  const facts = () => ({ status: JSON.stringify([status(), publicContext]), preset: JSON.stringify([context().presetName, context().presetActive]) });
+  const facts = () => ({ status: JSON.stringify([status(), publicContext, groupLore]), preset: JSON.stringify([context().presetName, context().presetActive]) });
   let drawn = facts();
 
   async function refreshStatus(): Promise<void> {
-    const [nextRelease, nextPublic] = await Promise.all([
+    const [nextRelease, nextPublic, nextLore] = await Promise.all([
       context().presetActive ? host.call('releaseStatus').catch(() => release) : null,
       home ? null : host.call('publicContextStatus').catch(() => publicContext),
+      home ? {} : host.call('groupLore').catch(() => groupLore),
     ]);
     release = nextRelease;
     publicContext = nextPublic;
+    groupLore = nextLore;
     const before = drawn;
     drawn = facts();
     if (drawn.preset !== before.preset || drawn.status !== before.status) host.statusChanged(drawn.preset !== before.preset);
@@ -98,7 +102,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     readWorldChanges: () => worldState.view()?.changes ?? null,
     readBonds: () => bonds.read(),
     readAbilities: () => abilities.read(),
-    readReputation: () => fame.read(),
+    readReputation: () => ({ ...fame.read(), lore: groupLore }),
     readRivals: () => rivals.read(),
     readFamily: () => family.read(),
     readRelations: () => relations.read(),

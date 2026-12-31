@@ -126,7 +126,7 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 |---|---|
 | `host-buttons.js`, `host-dock.js` | `buttons.ts`, `world-window.ts` and `dock.ts` in `src/frontend/inchat/` |
 | `ui/reply-veil.js` | `veil.ts`, there too. It also covers how Lumiverse draws comments and tags. |
-| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks, also for the canon events of Planted Seeds |
+| `native-active-lore.js` | `src/backend/lore.ts`, which reads Lumiverse's lorebooks, also for the canon events of Planted Seeds and the organizations of Fame & Infamy |
 | `release-runtime.js` | `src/backend/preset.ts` |
 | `next-chat.js` | `src/frontend/next-chat.ts`, which asks Lumiverse for the new chat |
 

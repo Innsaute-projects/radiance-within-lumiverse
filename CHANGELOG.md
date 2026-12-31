@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.0
+
+Moved to Radiance Within 0.6.24, from 0.6.23. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Fame & Infamy tells good deeds from bad ones, whoever asked for them.** What an organization thinks of you is now its own "Standing with them",
+  from Hated to Honored. Fame and Infamy are what ordinary people make of a deed: a killing for a mafia pleases the mafia and is no Fame.
+- **Whether an organization is lawful or criminal** comes from its lorebook entry first, then from the story. You can set it on the page. The port reads
+  the lorebooks of the chat, the character, your persona and those that are on everywhere, with the "world_books" permission it asks for already.
+- **The whole world can come to know you:** once five settlements think something of you, or by one extraordinary deed.
+- **A name fades** by one step for every 30 story days without a notable deed.
+- **Nicknames:** a settlement can call you by a name of its own, good or bad. You can write, change or remove each.
+- **Older chats** keep everything. Fame that came from criminals is now standing with them.
+
+The instructions sent to the AI are about 150 to 200 tokens longer.
+
 ## 0.11.2
 
 What a search for bugs in what the AI is told has found. (0.11.1 is only on the branch `beating-wound`.)

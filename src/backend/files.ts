@@ -5,6 +5,7 @@
 // only what is saved again while a write is on its way is put together.
 import type { SpindleAPI } from 'lumiverse-spindle-types';
 import { scopeParts } from '#up/host-state.js';
+import { textAsKept, textToKeep } from '#up/ui/reputation-model.js';
 
 const RECEIPT_PREFIX = 'radiance-within:hud-receipt:v1:';
 export const SETTINGS_KEY = 'radiance-within:port-settings';
@@ -58,11 +59,12 @@ export class UserFiles {
 
   private get disk() { return this.spindle.userStorage; }
 
+  // On disk an extraordinary deed stands in words that versions before the original's 0.6.24 can read (its index.js, storage).
   private parse(text: string, key: string | null): Saved | null {
     try {
       const data = JSON.parse(text);
       return data?.v === 1 && typeof data.key === 'string' && typeof data.value === 'string' && Number.isSafeInteger(data.rev) && (key === null || data.key === key)
-        ? { key: data.key, value: data.value, rev: data.rev } : null;
+        ? { key: data.key, value: textAsKept(data.value) as string, rev: data.rev } : null;
     } catch { return null; }
   }
 
@@ -110,7 +112,7 @@ export class UserFiles {
 
   /** Saves a text, or with null removes it. Does not wait. A text that cannot be saved is tried again for as long as it takes. */
   write(key: string, value: string | null, rev: number): void {
-    const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value }), job = this.jobs.get(path);
+    const path = pathOf(key), text = value === null ? null : JSON.stringify({ v: 1, key, rev, value: textToKeep(value) }), job = this.jobs.get(path);
     if (job) { if (text === null) answer(job, false); job.text = text; job.wake(); return; }
     const next: Job = { text, done: Promise.resolve(), wake() {}, waiting: [] };
     this.jobs.set(path, next);

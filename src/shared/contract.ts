@@ -138,6 +138,8 @@ export interface BackendCalls {
   requestStoryUpdate: { args: [string]; result: boolean };
   queuePublicContext: { args: [unknown]; result: boolean };
   publicContextStatus: { args: []; result: unknown };
+  /** What the lorebooks said of organizations for the last reply, by their names, for the page that shows what a reply receives. */
+  groupLore: { args: []; result: Record<string, string> };
   /** Every card of the library, which upstream's lookupFamilyCards looks through. The context holds only this chat's. */
   cards: { args: []; result: CharacterInfo[] };
   /** A Lumiverse toast, titled "Radiance Within": upstream's toastr, which only a backend can raise here. */

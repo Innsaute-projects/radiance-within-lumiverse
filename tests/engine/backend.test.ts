@@ -224,7 +224,8 @@ describe('a story', () => {
   });
 
   test('one group under two names is one: on the page, in the prompt and the notices, after a swipe and in a branch', async () => {
-    const RIVERS = 'Land of Rivers underworld', BROKERS = `${RIVERS} brokers`, people = `the people of the ${RIVERS}`;
+    // No criminals: those have only a standing with the player, and no title that a notice could name.
+    const RIVERS = 'Land of Rivers police', BROKERS = `${RIVERS} officers`, people = `the people of the ${RIVERS}`;
     const deed = (title: string, among: string, seen: string) => hidden(['Fame_Update', `Deed: ${title} | Among: ${among} | Seen as: ${seen} | Weight: major | Source: witnesses`]);
     const table = new Table(), { host } = table;
     // What the Fame & Infamy page works on.
