@@ -20,3 +20,23 @@ Design choices:
 - Older chats: Fame that came from criminals becomes standing with them; criminals get no titles; names fade after 30 quiet story days (per original).
 - Instructions to the AI are about 150 to 200 tokens longer (per original).
 - Version 0.12.0, worked on in local main, nothing pushed (D-68).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 827ea8f..5d364f0
+
+Earlier concerns:
+1. Resolved: CHANGES.md now says 144 of 149; 0.6.25 adds no script files.
+2. Resolved: startAgain now tells every chat that the lorebooks changed, so an empty answer is forgotten when permissions change; the account says so and sessions.test.ts covers it.
+
+came-in.ts: the recorder still notices what it is for. The removal that actually takes is-new away is still judged, early or not; only the later removals that change nothing are skipped.
+
+0.13.0, "nothing in src/ needed a change": holds as far as read. No file written by hand here is changed upstream; the new readers (namedInUpdates, otherAlphabet) get the stored reply with its blocks (the vault is not in use); native-language's new imports are pure; nothing in src/ keeps its own copy of the changed name, language or world rules. The language instruction is now sent in English stories too while a tracker writes, through the same slot as before.
+Account note, not counted: tasks/upstream-0.6.25.md says "5 different lines in the prompts"; the snapshots show 3 different new lines (5 is how many old lines were replaced, counted per file).
+
+New design choices:
+- A permission change also counts as changed lorebooks, for every reader that listens (owner).
+- came-in.ts notes only the first coming to rest (owner).
+- Trackers in English whatever the story language, older entries in another alphabet asked for again, a preset's own "story's language" sentence overruled (per original).
+- In the port every English story with a tracker on gets the extra line, as the presets it runs have no language tag filled (per original's rule).
+- Version 0.13.0 with no source change, on local main, nothing pushed (D-68).
