@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+
+Moved to Radiance Within 0.6.25, from 0.6.24. Its own words are in `upstream/CHANGELOG.md`.
+
+- **All trackers are in English,** whatever language you play in. The story language on the Settings page is for the roleplay only: narration, dialogue
+  and the lines inside the story keep it.
+- **Older chats turn English as you play on.** Names, abilities, places, outfits and the like that were saved in another alphabet are asked for once more,
+  in English. Names of things you already carry and your own character's name stay as they are.
+- **People are still found in the story** when it spells their names differently, such as "Медея" for Medea.
+
+If you wrote a preset of your own that asks for panels or hidden updates in the story's language, that sentence no longer counts, and you can take it out.
+An English story gets one short line more in its instructions.
+
 ## 0.12.0
 
 Moved to Radiance Within 0.6.24, from 0.6.23. Its own words are in `upstream/CHANGELOG.md`.

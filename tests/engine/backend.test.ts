@@ -261,6 +261,25 @@ describe('a story', () => {
     expect(table.errors()).toEqual([]);
   });
 
+  test('a story in another language: the trackers stay in English, and whoever is in the scene is still found', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat);
+    const alone = 'Write every hidden update, reply panel and character thought in English only', rule = 'TRACKERS MUST BE IN ENGLISH ONLY';
+    const here = () => view.core.services.worldState.view()!.view.cast.filter((person: any) => person.present).map((person: any) => person.name);
+    const first = await table.play(chat, 'Hello.', `Медея открывает дверь и молча смотрит на гостя.${world('Loc: The archive\nClock: 18:00\nMedea.Mood: calm\nMedea.Present: yes')}`);
+    expect(first.told).toContain(alone); expect(first.told).not.toContain(rule);
+    await change(view.client, host, values => { values['story.language'] = 'Russian'; });
+    // She speaks for some replies under the name the story spells, and her line says that it is she.
+    let told = '';
+    for (const clock of ['18:05', '18:10', '18:15', '18:20', '18:25', '18:30']) ({ told } = await table.play(chat, 'Дальше.', `Медея улыбается и ставит чай на стол.${world(`Clock: ${clock}\nMedea.Mood: amused`)}`));
+    expect(told).toContain('ALL OUTPUT EXCEPT THINKING AND TRACKERS MUST BE IN RUSSIAN ONLY.');
+    expect(told.split(rule)).toHaveLength(2); expect(told).not.toContain(alone);
+    expect(here()).toEqual(['Medea']);
+    // A name from before the trackers were in English is asked for once more.
+    await table.play(chat, 'Дальше.', `Лиана входит в комнату.${world('Лиана.Present: yes\nЛиана.Mood: calm')}`);
+    expect((await table.play(chat, 'Дальше.', 'Тишина.')).told).toContain('Listed in another alphabet: Лиана.');
+    expect(table.errors()).toEqual([]);
+  });
+
   test('a group: the one who replies, and the settings of the group', async () => {
     const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { group: true, character_ids: ['mira', 'tomas'] } }), view = await table.view(chat);
     expect(view.core.currentScope()).toContain('"group"');

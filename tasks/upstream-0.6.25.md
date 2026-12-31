@@ -40,3 +40,15 @@ ui/world-model.js:     lacking.length ? `Not recorded yet, too brief or not in E
  ui/writing-check-model.js | 13 +++----------
  14 files changed, 120 insertions(+), 52 deletions(-)
 ```
+
+# What became of each part
+
+- **Parts 1, 2, 3, 4, 5, 6:** nothing. No file written by hand here is changed, and none asks anything new of its host.
+- **Part 4b:** all of them hold for Lumiverse too: *taken as they are*.
+- **Part 7:**
+  - `native-language.js`, `story-language.js`: *taken as they are*. What they read of the host (the preset's cards and whether its tags are filled) is what they read before.
+  - `native-relations.js`, `native-rivals.js`, `ui/reply-blocks.js`, `ui/story-names.js`, `ui/story-prose.js`, `ui/world-model.js`, `ui/abilities-model.js`, `ui/bonds-model.js`: *taken as they are*. They read the stored reply with its hidden blocks, which the port gives them unchanged.
+  - `ui/settings-panel.js`, `ui/writing-check-model.js`: *taken as they are*.
+  - `manifest.json`, `CHANGELOG.md`: the original's own records.
+
+Contracts: 5 different lines in the prompts, all from the original: the line about the trackers' language, and "or not in English" in World State's. Pinned.
