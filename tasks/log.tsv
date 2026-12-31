@@ -253,3 +253,4 @@
 2026-12-30 21:59:14	22	built	concerns 6 and 7 mended; 59ad385; the full run follows the verifier's word
 2026-12-30 21:59:32	22	verify	NO CONCERNS
 2026-12-30 21:59:45	22	done	NO CONCERNS after three rounds with the new verifier; full run with --e2e on 8a5565f before the merge
+2026-12-31 09:08:29	23	verify	CONCERNS 2
