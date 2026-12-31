@@ -1,6 +1,6 @@
 # The port at the original's 0.6.24 (`fa18a86`) and 0.6.25 (`b2abeb1`)
 
-Port versions 0.12.0 and 0.13.0 (D-68), 31 December, made one after the other in the local `main`. Not pushed.
+Port versions 0.12.0 and 0.13.0 (D-68), 31 December, made one after the other in the local `main`. Pushed the same day (D-71).
 
 **New for players:** see `CHANGELOG.md`. 0.12.0: Fame & Infamy tells good deeds from bad ones, standing with organizations, the whole world, fading names, nicknames. 0.13.0: every tracker in English.
 

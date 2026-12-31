@@ -67,3 +67,6 @@
 2026-12-30  D-66: of the bug hunt's list the five from A-H1 to A-H2 are fixed now, as 0.11.2 (0.11.1 is the beating wound's, D-62); A-H3, B-H5, Lumiverse's own and the original's own are noted in `tasks/hunt/INDEX.md` and come later (user). Not pushed
 2026-12-30  D-67: the branch `dock-room-text` is merged and deleted, and `main` with 0.11.2 is pushed (user); only `main`, no tags; everything after that needs a new word
 2026-12-31  D-68: the port moves to the original's 0.6.24 as 0.12.0 and its 0.6.25 as 0.13.0, worked on in the local `main` itself instead of on a branch; then the branch `beating-wound` is brought up to date (user). Nothing is pushed
+2026-12-30  D-69: the branch `beating-wound` (0.11.1) is pushed, so that the user can try it on their own Lumiverse; it stays apart from `main` (user). Until 31 December this one was D-65 here, a number that `main` had given out too
+2026-12-31  D-70: the beating wound is brought to 0.13.0 (D-68) as 0.13.1, on the same branch (user). Not pushed: the pushed branch is still 0.11.1
+2026-12-31  D-71: `main` with 0.13.0 and the branch `beating-wound` with 0.13.1 are pushed (user), the branch while its full run was going on for the second time; no tags; everything after that needs a new word
