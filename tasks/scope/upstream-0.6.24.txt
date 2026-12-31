@@ -1,0 +1,45 @@
+# upstream-0.6.24: b87d825 against f7fc281 (f7fc281)
+# source  package.json                                  |   2 +-
+# source  spindle.json                                  |   2 +-
+# source  src/backend/files.ts                          |   6 +-
+# source  src/backend/lore.ts                           |   2 +-
+# source  src/backend/user-session.ts                   |   3 +
+# source  src/core/core.ts                              |   5 +-
+# source  src/frontend/inchat/drawer.ts                 |   2 +-
+# source  src/shared/contract.ts                        |   2 +
+# source  src/workspace/bridge.ts                       |  12 ++-
+# source  upstream/CHANGELOG.md                         |  16 ++++
+# source  upstream/dev/docs/fame-infamy.md              |  33 +++++--
+# source  upstream/dev/host-tests/fame-storage.test.mjs |  26 ++++++
+# source  upstream/dev/host-tests/group-lore.test.mjs   |  62 ++++++++++++++
+# source  upstream/dev/tests/fame-notice.test.mjs       |   6 +-
+# source  upstream/dev/tests/fame-page.test.mjs         | 214 ++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/fame-tracking.test.mjs     |   4 +-
+# source  upstream/dev/tests/infamy-notice.test.mjs     |   9 +-
+# source  upstream/dev/tests/last-reply.test.mjs        |  15 ++++
+# source  upstream/dev/tests/renown.test.mjs            | 307 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/index.js                             |   5 +-
+# source  upstream/manifest.json                        |   2 +-
+# source  upstream/native-group-lore.js                 |  36 ++++++++
+# source  upstream/native-reputation.js                 |  25 +++---
+# source  upstream/ui/group-lore.js                     |  36 ++++++++
+# source  upstream/ui/infamy-notice.js                  |   9 +-
+# source  upstream/ui/infamy.js                         | 108 ++++++++++++++---------
+# source  upstream/ui/last-reply.js                     |   6 +-
+# source  upstream/ui/main.js                           |   4 +-
+# source  upstream/ui/renown.js                         | 163 +++++++++++++++++++++++++++++++++++
+# source  upstream/ui/reputation-model.js               |  70 +++++++++------
+# source  upstream/ui/reputation-tracking.js            | 291 +++++++++++++++++++++++++++++++++++++++++++++++---------------
+# source  upstream/ui/reputation.css                    |  27 ++++++
+# source  upstream/ui/reputation.js                     | 208 +++++++++++++++++++++++++++++++++++----------
+prompt_after_a_change_on_the_page: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_after_a_change_on_the_page.diff
+prompt_branch: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_branch.diff
+prompt_continue: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_continue.diff
+prompt_first_reply: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_first_reply.diff
+prompt_regenerate: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_regenerate.diff
+prompt_second_reply: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_second_reply.diff
+prompt_swipe: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_swipe.diff
+prompt_third_reply: 4 lines came, 3 went   tasks/scope/upstream-0.6.24/prompt_third_reply.diff
+workspace_desktop_reputation: 116 lines came, 105 went   tasks/scope/upstream-0.6.24/workspace_desktop_reputation.diff
+workspace_phone_reputation: 167 lines came, 156 went   tasks/scope/upstream-0.6.24/workspace_phone_reputation.diff
+CHANGED 10 areas

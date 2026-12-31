@@ -1,0 +1,8 @@
+--- baseline
++++ now
+@@ -156,4 +156,5 @@
+ Kinds: threat, promise, canon, event. When: a time the story can count, such as "within 3 days", "tomorrow evening" or a date. Known: yes when Ari saw or heard it set in motion, such as a threat to Ari's face or Ari's own promise. If this story follows a known canon, or its lore names an event still to come, plant the next one that draws near as kind canon, at the time it comes there. At most two of those in play. One seed at most. When nothing has a real cause yet, leave the block out.
+ </Planted_Seeds>
++Write every hidden update, reply panel and character thought in English only, whatever language the story or Ari uses.
+ World state tracking: this keeps the scene and the people in it, and Ari’s belongings and money between replies. It is a continuity record: keep the story consistent with it, and where it disagrees with events the chat has shown, those events win.
+ <Current_World_State>

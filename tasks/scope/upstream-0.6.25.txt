@@ -1,0 +1,33 @@
+# upstream-0.6.25: 5d364f0 against b87d825 (b87d825)
+# source  package.json                                   |  2 +-
+# source  spindle.json                                   |  2 +-
+# source  upstream/CHANGELOG.md                          | 15 ++++++++++++
+# source  upstream/dev/docs/world-state.md               |  8 +++++++
+# source  upstream/dev/tests/abilities-tracking.test.mjs | 16 +++++++++++++
+# source  upstream/dev/tests/story-language.test.mjs     | 84 ++++++++++++++++++++++++++++++++++++++++++++++++++++++------------
+# source  upstream/dev/tests/story-names.test.mjs        |  6 +++++
+# source  upstream/dev/tests/world-details.test.mjs      |  7 +++++-
+# source  upstream/manifest.json                         |  2 +-
+# source  upstream/native-language.js                    | 12 +++++++++-
+# source  upstream/native-relations.js                   |  4 ++--
+# source  upstream/native-rivals.js                      |  4 ++--
+# source  upstream/story-language.js                     | 34 ++++++++++++++-------------
+# source  upstream/ui/abilities-model.js                 | 14 ++++++++---
+# source  upstream/ui/bonds-model.js                     |  6 +++--
+# source  upstream/ui/reply-blocks.js                    | 17 ++++++++++++++
+# source  upstream/ui/settings-panel.js                  |  2 +-
+# source  upstream/ui/story-names.js                     | 12 +++++++---
+# source  upstream/ui/story-prose.js                     |  9 +++++++
+# source  upstream/ui/world-model.js                     | 28 +++++++++++++---------
+# source  upstream/ui/writing-check-model.js             | 13 +++--------
+prompt_after_a_change_on_the_page: 1 lines came, 0 went   tasks/scope/upstream-0.6.25/prompt_after_a_change_on_the_page.diff
+prompt_branch: 2 lines came, 1 went   tasks/scope/upstream-0.6.25/prompt_branch.diff
+prompt_continue: 1 lines came, 0 went   tasks/scope/upstream-0.6.25/prompt_continue.diff
+prompt_first_reply: 1 lines came, 0 went   tasks/scope/upstream-0.6.25/prompt_first_reply.diff
+prompt_regenerate: 2 lines came, 1 went   tasks/scope/upstream-0.6.25/prompt_regenerate.diff
+prompt_second_reply: 2 lines came, 1 went   tasks/scope/upstream-0.6.25/prompt_second_reply.diff
+prompt_swipe: 2 lines came, 1 went   tasks/scope/upstream-0.6.25/prompt_swipe.diff
+prompt_third_reply: 2 lines came, 1 went   tasks/scope/upstream-0.6.25/prompt_third_reply.diff
+workspace_desktop_settings: 3 lines came, 3 went   tasks/scope/upstream-0.6.25/workspace_desktop_settings.diff
+workspace_phone_settings: 215 lines came, 215 went   tasks/scope/upstream-0.6.25/workspace_phone_settings.diff
+CHANGED 10 areas
