@@ -465,6 +465,8 @@ export class UserSession {
   startAgain(): void {
     this.presets.clear();
     this.contextChanged();
+    // A lorebook that could not be read counts as one that says nothing (native-group-lore.js).
+    this.loreChanged();
     // A try that failed may go through now. One under way is waited for, so that two never run at once.
     const tried = this.memoryGuard;
     void Promise.resolve(tried).then(done => {

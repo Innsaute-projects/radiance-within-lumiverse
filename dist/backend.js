@@ -34155,6 +34155,7 @@ class UserSession {
   startAgain() {
     this.presets.clear();
     this.contextChanged();
+    this.loreChanged();
     const tried = this.memoryGuard;
     Promise.resolve(tried).then((done) => {
       if (done === false && this.memoryGuard === tried) {

@@ -633,6 +633,17 @@ describe('what only the backend can do', () => {
     expect(table.errors()).toEqual([]);
   });
 
+  test('lorebooks that may be read only later are read then, for Fame & Infamy too', async () => {
+    const table = new Table(), { host } = table, chat = host.newChat('u1', { metadata: { chat_world_book_ids: ['b-chat'] } });
+    host.books.set('b-chat', { id: 'b-chat', name: 'b-chat', entries: [{ id: 'e', uid: 'e', key: [], keysecondary: [], content: 'A crime ring of Port Vell.', comment: 'Silver Coin', constant: false, disabled: false, use_regex: false, case_sensitive: false }] });
+    host.permit('world_books', false); await host.settle(400);
+    await table.play(chat, 'It is done.', `Done.${hidden(['Fame_Update', 'Deed: Killed the witness | Among: Silver Coin guild | Seen as: admired | To the public: bad | Weight: major | Source: a lookout'])}`);
+    const before = (await table.play(chat, 'On.', 'On.')).told;
+    expect(before).toContain('Not said yet with Faction: Silver Coin guild'); expect(before).not.toContain('crime ring');
+    host.permit('world_books', true); await host.settle(400);
+    expect((await table.play(chat, 'On.', 'On.')).told).toContain('A crime ring of Port Vell.');
+  });
+
   test('an extraordinary deed is stored in words that an older version can read, and comes back as what it is', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), deeds = (core: any) => core.values()['reputation.records'].map((item: any) => [item.significance, 'extraordinary' in item]);
     const reply = `She turns.${hidden(['Fame_Update', 'Deed: Slew the dragon | Among: Arlam villagers | Seen as: admired | To the public: good | Weight: legendary | Source: a shepherd'])}`;

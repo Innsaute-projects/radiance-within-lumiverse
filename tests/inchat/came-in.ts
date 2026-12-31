@@ -8,7 +8,8 @@ export function watchNotices(): void {
   const remove = DOMTokenList.prototype.remove;
   let node: Element | null = null;
   DOMTokenList.prototype.remove = function (...names: string[]) {
-    if (names.includes('is-new')) { node = [...seen].find(one => one.classList === this) ?? null; if (node) page.cutOff.push(node.getAnimations({ subtree: true }).some(one => one.playState === 'running' && one.effect!.getComputedTiming().endTime !== Infinity)); }
+    // Taken away again by every later end of the same moment: on a busy machine many come in one frame.
+    if (names.includes('is-new') && this.contains('is-new')) { node = [...seen].find(one => one.classList === this) ?? null; if (node) page.cutOff.push(node.getAnimations({ subtree: true }).some(one => one.playState === 'running' && one.effect!.getComputedTiming().endTime !== Infinity)); }
     return remove.apply(this, names);
   };
   const look = () => {

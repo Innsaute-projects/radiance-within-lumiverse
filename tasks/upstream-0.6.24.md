@@ -110,7 +110,7 @@ ui/reputation.js:       if (!gone && !text) throw new TypeError(had?.text ? 'Wri
 - **Part 1:** `index.js`, the browser's storage: *ported to* `src/backend/files.ts`. An extraordinary deed is written to disk in the words that versions before 0.6.24 can read, and read back as what it is. Everything above the file (memory, the page, the frame) has the new words, as everything above `storage` has in the original.
 - **Part 2:**
   - `ui/renown.js`, `ui/group-lore.js`: *taken as they are*; trackers and the page import them.
-  - `native-group-lore.js`: *taken as it is*, but it asks SillyTavern which lorebooks are on, and without an answer it reads fewer of them (none at all here) and says nothing. *Ported to* `src/core/core.ts`: Fame gets the same `importWorldInfo` as Planted Seeds. `loadWorldInfo` and `WORLDINFO_UPDATED` are answered since 0.11.0. `WORLDINFO_SETTINGS_UPDATED` is not: the list of books is asked for anew at each reply and another list forgets what was read, so nothing is missed.
+  - `native-group-lore.js`: *taken as it is*, but it asks SillyTavern which lorebooks are on, and without an answer it reads fewer of them (none at all here) and says nothing. *Ported to* `src/core/core.ts`: Fame gets the same `importWorldInfo` as Planted Seeds. `loadWorldInfo` and `WORLDINFO_UPDATED` are answered since 0.11.0. `WORLDINFO_SETTINGS_UPDATED` is not: the list of books is asked for anew at each reply and another list forgets what was read, so nothing is missed. A changed permission counts as changed books (`UserSession.startAgain`): an entry that could not be read is kept as one that says nothing.
   - What was found is kept for the page's "What the AI receives". In the original one object writes the prompt and is read by the page; here the backend writes it. *Ported to* a new call, `groupLore` (`src/shared/contract.ts`, `src/backend/user-session.ts`), which `src/workspace/bridge.ts` asks for with the other answers it keeps.
 - **Part 3:** none. **Part 4:** two comments. Nothing to patch.
 - **Part 4b:** all of them hold for Lumiverse too: *taken as they are*.
@@ -123,4 +123,6 @@ ui/reputation.js:       if (!gone && !text) throw new TypeError(had?.text ? 'Wri
 
 Contracts: 7 different lines in the prompts, all of the Fame & Infamy instruction and all from the original. Pinned.
 
-Tests changed: the group in `backend.test.ts` that goes by two names was an underworld. Criminals have no titles any more, so it is a police force now. The page may be 2.9 MB instead of 2.8: the original's code grew.
+Tests changed: the group in `backend.test.ts` that goes by two names was an underworld. Criminals have no titles any more, so it is a police force now. The calls that `bridge.test.ts` counts have `groupLore` among them. The page may be 2.9 MB instead of 2.8: the original's code grew.
+
+Found by the full run, and not of this version: `came-in.ts` noted that the notices came to rest once for every animation that ended in the same frame, so a slow frame failed the test. It notes the first now.

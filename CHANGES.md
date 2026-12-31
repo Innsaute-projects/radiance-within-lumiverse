@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 141 of its 146 script files run in the port as they are, 20 of them with
+- The original's code is in `upstream/`, unedited. 144 of its 149 script files run in the port as they are, 20 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
