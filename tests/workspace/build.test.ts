@@ -18,6 +18,8 @@ test('the page is one file that loads nothing', async () => {
   const styles = [...html.matchAll(/<style data-from="([^"]+)">([\s\S]*?)<\/style>/g)];
   expect(styles[0]![1]).toBe('styles.css');
   expect(styles.at(-1)![1]).toBe('frame.css');
+  // The original's sheet for phones and tablets wins over every page's own: nothing but the port's backgrounds after it.
+  expect(styles.at(-2)![1]).toBe('phone.css');
   for (const [, name, css] of styles) expect([name, css!.match(/url\((?!\s*['"]?(?:data:|#))[^)]{0,80}/)?.[0]]).toEqual([name, undefined]);
   expect(html).toContain('<div id="app"></div>');
 }, 60_000);

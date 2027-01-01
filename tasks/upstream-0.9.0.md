@@ -284,3 +284,56 @@ ui/world-panels.js:     : `<p class="w-empty">No status block is listed. If this
  ui/world-panels.js       |   2 +-
  32 files changed, 1091 insertions(+), 234 deletions(-)
 ```
+
+# What became of each part
+
+## Part 1: `host-buttons.js`, change by change
+- `FULL_SCREEN` (the sizes of a phone, upright or on its side): *comes along*, exported by upstream's file; the port asks it in `inchat/place.ts` (`isSheet`), `inchat/world-window.ts` and `workspace-window.ts`.
+- `hud.back` and `fullScreen()`: *ported to* `inchat/world-window.ts` (`gesture`) and `inchat/place.ts` (`isSheet`). A screen narrower than the port's phone width stays a sheet as before; `FULL_SCREEN` covers it.
+- `keepSize`, `keepOnScreen` and the drag's `pointerdown` do nothing on a full screen: *ported to* `inchat/world-window.ts`: a sheet is a full-screen widget, which has no place or size to keep and which Lumiverse does not drag. The place and size kept from a wider screen stay.
+- `CloseWatcher` on opening, destroyed on closing: *ported to* `inchat/world-window.ts` (`hearBack`, `gone`). Lumiverse handles no back gesture itself (its source has no `popstate` or `CloseWatcher`). Lumiverse's pop-up gets it too.
+- `placeMenu`, the height and the sides: *ported to* `inchat/buttons.ts` (`placeMenu`): it scrolls where it is taller than the room above its button, and stays inside both sides.
+- `placeMenu`, measured from the top instead of the bottom: *left out, because* only SillyTavern's page has no height on a phone; the menu stands in a layer of the chat view, which has one.
+- The two comment lines that name SillyTavern (part 4): *left out*, comments.
+
+## Part 1: `host.css`, rule by rule
+- `#radiance-within-dialog` at the sizes of a phone, with the notch's padding and no border: *comes along* (`workspace-window.ts` takes `host.css`); the port's own rule for the UI scale now asks the same sizes.
+- The dialog's header and its button on a phone on its side: *comes along*.
+- `#leftSendForm`, all rules under 450 pixels: *left out, because* they size SillyTavern's message box. At these widths Lumiverse has the port's two buttons in its Extras menu, and its message box is laid out by itself.
+- `#radiance-quick-menu` scrolls, its items do not shrink and are 42 pixels for a finger: *comes along* (the chat page's layer).
+- `.rp-abilities` may be narrower than 320 pixels: *comes along* (the window's shadow root).
+- `#radiance-hud-window:not(.is-docked)` fills the screen (`100vw`, `100dvh`, no minimum, maximum, resize or border, the notch's padding): *left out, by `scripts/patches.ts`, because* the window stands in a widget of Lumiverse's, which is what fills the screen, and the rule's `!important` sizes would break it there. No border or size of its own was already so (`inchat/inchat.css`), and the notch's padding stands there under `.is-sheet`.
+- Grip and size button hidden: *comes along*, and `.is-sheet` says the same.
+- The head's padding and the size of its buttons: *comes along*; the port's `.is-sheet` rules, which were there before and are a little larger, win.
+- `.radiance-hud-body` `overscroll-behavior: contain`: *comes along*; what scrolls in the port is the window's shadow host, which had it already (`inchat/world-frame.ts`).
+
+## `host-character-state.css` (part 7, rule by rule as asked)
+- Under 340 pixels of notices: the fame, infamy, rival and small notices take the whole width: *comes along* (the notices' shadow roots); seen at 320.
+- For a finger: taller answers, links and buttons that take taps from around them: *comes along*.
+- Under 420 pixels of Character State: whose bonds in one line: *comes along*; seen at 320.
+
+## Part 2: new files
+- `ui/family-growth.js`: imported by `family-tracking.js` and `family-tree.js`; *comes along*. It asks nothing of its host.
+- `ui/visible-scene.js`: imported by `native-world.js`; *comes along*. It asks nothing of its host; the text handed to it is the stored message, whole, as Lumiverse's response regex scripts left it (a script for display only changes nothing stored).
+- `ui/phone.css`: *comes along*: `build-workspace.ts` takes every sheet of `ui/index.html` in its order, so it is the last of upstream's sheets.
+
+## Parts 3, 5 and 6
+Nothing: no file is gone, no member or argument of what the workspace asks is new in `host-state.js` or `ui/main.js`, and no preset changed.
+`family.read()` has a new member, the function `asks`. Its only caller is `ui/family-tracking.js` (`familyHost`). In the original it does not reach the page: `host-state.js` hands `readFamily()` on through JSON. The port does the same (`workspace/bridge.ts`); see Upstream bugs in the report.
+
+## Part 4b: new sentences
+*Taken as they are*, all of them: the Family Tree's new fields, hints and messages, its sentences to a model, and those of the World State, the notebook, rooms and abilities. None speaks of a file, setting or place that Lumiverse does not have. "Lorebook" is said as before.
+
+## Part 7: by file
+- `CHANGELOG.md`, `README.md`: the original's; the orchestrator writes the port's.
+- `manifest.json`: the original's version number.
+- `host-buttons.js`, `host.css`: see part 1.
+- `host-character-state.css`: see above.
+- `native-family.js`, `native-world.js`: run in the core as they are.
+- `story-language.js`: [ROLEPLAY FIRST], through `native-language.js`; runs as it is.
+- `ui/abilities-model.js`, `ui/notebook-model.js`, `ui/rooms-model.js`, `ui/world-model.js`, `ui/card-status.js`, `ui/world-clock.js`: run as they are, in the core and the page.
+- `ui/family-model.js`, `ui/family-tracking.js`, `ui/family-tree.js`, `ui/family-diagram.js`, `ui/world-panels.js`: run as they are.
+- `ui/building-diagram.css`, `ui/world-live.css`, `ui/family-diagram.css`, `ui/family-tree.css`, `ui/dev-mode.css`, `ui/reputation.css`, `ui/rivals.css`: in the workspace page, and those of the chat page in its shadow roots; come along.
+- `ui/main.js`: runs in the page; the port's patches still match.
+- `ui/index.html`: names `phone.css`; built into the page.
+- `ui/family-growth.js`, `ui/phone.css`, `ui/visible-scene.js`: see part 2.
