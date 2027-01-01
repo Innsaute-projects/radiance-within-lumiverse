@@ -10123,6 +10123,65 @@ function bodyPrompt(view, { user = "", tracking = true } = {}) {
 `);
 }
 
+// upstream/ui/meter-alerts.js
+var METER_STAGES = Object.freeze([[10, 3], [30, 2], [60, 1]]);
+var METER_CLEAR = 10;
+var FULL = 100;
+var METER_SAYINGS = Object.freeze({
+  stamina: {
+    1: ["You can feel your muscles starting to feel sore.", "You can feel your heart rate increasing with each breath.", "You feel slightly exhausted.", "Your breaths are starting to become heavier."],
+    2: ["You feel like you can barely keep going.", "You can feel your limbs lagging behind.", "You start sweating heavily.", "Your lungs are starting to hurt and feel heavy.", "Each movement takes great effort."],
+    3: ["It starts to hurt between breaths. Your throat feels like barbed wire.", "It hurts to move your limbs.", "You doubt you can lift anything.", "You feel like your body is giving up."],
+    full: ["You\u2019re at your full strength."]
+  },
+  mana: {
+    1: ["You can feel your magic energy draining from you.", "You\u2019re starting to feel as if your power is growing weak.", "Your mana levels are swaying."],
+    2: ["It takes great effort to cast even a basic spell.", "Your arcane fuel is down to its last reserves.", "Your magical mastery is growing dimmer.", "You can feel your hand shake between spells."],
+    3: ["You feel like you can\u2019t cast anything.", "The arcane power you once had feels like a distant memory.", "You used to be a mage.", "The arcane fuel is at the brink of being lost."],
+    full: ["Your arcane fuel is back at full capacity."]
+  }
+});
+var meterOf2 = (view, kind) => {
+  const named = (view?.trackers ?? []).filter((item) => new RegExp(`\\b${kind}\\b`, "i").test(item.label ?? ""));
+  return named.find((item) => item.id === kind) ?? named[0];
+};
+function percentOf(meter) {
+  if (!(meter?.max > 0))
+    return null;
+  return meter.value >= meter.max ? FULL : Math.max(0, Math.min(FULL - 1, Math.round(meter.value / meter.max * 100)));
+}
+function followMeters() {
+  const told = new Map, said = new Map;
+  return function next(before, after) {
+    const news = [];
+    for (const kind of Object.keys(METER_SAYINGS)) {
+      const was = meterOf2(before, kind), now = meterOf2(after, kind), from = percentOf(was), percent = percentOf(now);
+      if (from === null || percent === null)
+        continue;
+      if (!told.has(kind))
+        told.set(kind, new Set([...METER_STAGES.filter(([line]) => from <= line).map(([, stage]) => stage), ...from > FULL - METER_CLEAR ? ["full"] : []]));
+      const known = told.get(kind);
+      const passed = METER_STAGES.filter(([line, stage]) => percent <= line && !known.has(stage)).map(([, stage]) => stage);
+      const stage = percent === FULL ? known.has("full") ? null : "full" : now.value < was.value ? passed[0] : null;
+      for (const [line, id] of METER_STAGES)
+        if (percent <= line)
+          known.add(id);
+        else if (percent >= line + METER_CLEAR)
+          known.delete(id);
+      if (percent === FULL)
+        known.add("full");
+      else if (percent <= FULL - METER_CLEAR)
+        known.delete("full");
+      if (!stage)
+        continue;
+      const list = METER_SAYINGS[kind][stage], key = `${kind}:${stage}`, turn = said.get(key) ?? 0;
+      said.set(key, turn + 1);
+      news.push({ kind, stage, percent, text: list[turn % list.length] });
+    }
+    return news;
+  };
+}
+
 // upstream/ui/body-alerts.js
 var BLOOD_BELOW = Object.freeze([[0.6, 3], [0.7, 2], [0.85, 1]]);
 var RANK2 = Object.fromEntries(INJURY_LEVELS.map((level, rank) => [level.id, rank]));
@@ -10228,7 +10287,7 @@ function sayingFor(stage, wound, heard) {
 var key = ({ kind, id }) => `${kind}:${id}`;
 var partsOf = (view) => [["regions", view.regions], ["organs", view.organs]].flatMap(([kind, list]) => list.map(({ id, severity, conditions, note, treatment }) => ({ kind, id, severity, conditions: [...conditions], note, cared: !!treatment?.trim() && !conditions.includes("bleeding") })));
 function bodyAlerts(stored, replies, { absorbed = [], tail = null } = {}) {
-  const out = new Map, counted = countedReplies(replies, { absorbed, tail }).filter(({ counts }) => counts);
+  const wounds = new Map, meters = new Map, out = { wounds, meters }, follow = followMeters(), counted = countedReplies(replies, { absorbed, tail }).filter(({ counts }) => counts);
   if (!counted.length)
     return out;
   const taken = counted.findLast(({ counts }) => counts === "taken")?.reply.index ?? -1, byPlace = new Map;
@@ -10242,7 +10301,7 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null } = {}) {
   for (const index of [...byPlace.keys()].sort((a, b) => a - b)) {
     if (index > taken)
       view = now;
-    const news = byPlace.get(index), before = { parts: new Map(partsOf(view).map((part) => [key(part), part])), blood: bloodOf(view) }, ended = new Map;
+    const news = byPlace.get(index), amounts = { trackers: view.trackers.map((item) => ({ ...item })) }, before = { parts: new Map(partsOf(view).map((part) => [key(part), part])), blood: bloodOf(view) }, ended = new Map;
     for (const { reply, counts } of news) {
       if (view !== now)
         applyBodyReply(view, reply);
@@ -10252,6 +10311,9 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null } = {}) {
         if (op.ends)
           ended.set(key(op), op.ends);
     }
+    const spent = follow(amounts, view);
+    if (spent.length)
+      meters.set(index + 1, spent);
     const share = bloodOf(view), lost = bloodStage(share), open = partsOf(view).map((part) => ({ ...part, blood: lost > 0, stage: woundStage(part) }));
     const fresh = open.filter((part) => part.stage > 0 && worse(part, before.parts.get(key(part)), had.get(key(part)))).sort((a, b) => b.stage - a.stage || RANK2[b.severity] - RANK2[a.severity] || VITAL.has(b.id) - VITAL.has(a.id));
     for (const part of open) {
@@ -10279,7 +10341,7 @@ function bodyAlerts(stored, replies, { absorbed = [], tail = null } = {}) {
     if (!stage)
       continue;
     const wound = fresh[0]?.stage === stage ? fresh[0] : { blood: true, ...open.some((part) => part.stage > 0 && part.conditions.includes("bleeding")) ? { conditions: ["bleeding"] } : {} };
-    out.set(index + 1, { stage, text: sayingFor(stage, wound, heard) });
+    wounds.set(index + 1, { stage, text: sayingFor(stage, wound, heard) });
   }
   return out;
 }
@@ -20306,6 +20368,7 @@ var UNDER = "(?:downstairs|basement|cellars?|undercroft)";
 var GOES_UP = new RegExp(`\\b${STAIR}\\b[^.;|]{0,30}\\b(?:up|upward|upwards|above)\\b|\\b(?:up|upward)\\b[^.;|]{0,12}\\b${STAIR}\\b|\\b${WAY}\\b[^.;|]{0,40}\\b${ABOVE}\\b|\\b(?:attic|loft|upstairs)[\\s-]+${WAY}\\b|\\b(?:upper|second|2nd)[\\s-]+(?:floor|storey|story|landing)\\b`);
 var GOES_DOWN = new RegExp(`\\b${STAIR}\\b[^.;|]{0,30}\\b(?:down|downward|downwards|below)\\b|\\b(?:down|downward)\\b[^.;|]{0,12}\\b${STAIR}\\b|\\b${WAY}\\b[^.;|]{0,40}\\b${UNDER}\\b|\\b(?:basement|cellar)[\\s-]+${WAY}\\b`);
 var UNDERGROUND = /\b(?:basement|cellars?|undercroft)\b/;
+var HERE_ABOVE = /\b(?:upper|second|2nd)[\s-]+(?:floor|storey|story|landing)\b|\bupstairs[\s-]+(?:hall(?:way)?|corridor|landing|passage(?:way)?|gallery|(?:bed)?rooms?|bath(?:room)?|study)\b/;
 var STAIRCASE = /\b(?:stairs|staircase|stairway|stairwell)\b/;
 function floorsBeside(record, level) {
   if (!record)
@@ -20314,7 +20377,7 @@ function floorsBeside(record, level) {
   const next = level === -1 ? 1 : level + 1, under = level === 1 ? -1 : level - 1, found = [];
   for (const line of lines) {
     if (GOES_UP.test(line))
-      found.push(level > 1 && /\b(?:upper|second|2nd)[\s-]+(?:floor|storey|story|landing)\b/.test(line) ? level : next);
+      found.push(level > 1 && HERE_ABOVE.test(line) ? level : next);
     if (GOES_DOWN.test(line))
       found.push(UNDERGROUND.test(line) ? Math.min(-1, under) : under);
     if (STAIRCASE.test(line) && !GOES_UP.test(line) && !GOES_DOWN.test(line) && level === 1)
@@ -39542,7 +39605,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.14.0",
+  version: "0.15.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",

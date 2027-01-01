@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 162 of its 167 script files run in the port as they are, 20 of them with
+- The original's code is in `upstream/`, unedited. 164 of its 169 script files run in the port as they are, 20 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -145,7 +145,7 @@ Of some other files only the parts that do not touch SillyTavern's page are used
 twice, and two windows that save the same story are told about it in the original's own words.
 
 **Pictures.** The background and the cat are the same pictures, 0.2 MB instead of 0.6 MB, with the cat scaled down to 480 pixels
-(it is shown at 198 at most). The pictures of the Body State notices are the original's, copied by the build into `dist/assets`, where
+(it is shown at 198 at most). The pictures of the Body State, Stamina and Mana notices are the original's, copied by the build into `dist/assets`, where
 Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
@@ -161,7 +161,7 @@ is in `scripts/patches.ts`.
 | One each in `ui/main.js` and `host-world-card.js` | Why a preset made of `[[tags]]` does not count |
 | 32 in all but `host-state.js` and `native-active-lore.js` | Lumiverse instead of SillyTavern in visible texts |
 | One in `native-active-lore.js` | It does not load SillyTavern's own script, which says there which lorebooks are on. The port says it |
-| One in `host-character-state.css` | What moves in a Body State notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
+| One in `host-character-state.css` | What moves in a Body State, Stamina or Mana notice moves under the newest message only. The original finds that message by names that SillyTavern's page has; the port marks it itself. The rule that keeps a notice still when your system is set to reduce motion needs the same change |
 
 ### The message for `[[tags]]` presets
 

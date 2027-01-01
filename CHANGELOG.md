@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+Moved to Radiance Within 0.7.1, from 0.7.0. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Stamina and Mana have notices of their own** under a reply, as either falls to 60, 30 and 10 percent and when it is full again. Older replies of a
+  chat show theirs too. The switch "Body State notices" turns them off as well. They cost no tokens.
+- **A repair:** in a room upstairs, "a door to the upstairs hallway" no longer gives the building one more floor on the plan.
+
 ## 0.14.0
 
 Moved to Radiance Within 0.7.0, from 0.6.25. Its own words are in `upstream/CHANGELOG.md`.
