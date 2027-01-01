@@ -92,7 +92,11 @@ async function both(name: string, run: (at: Visit) => Promise<unknown>) {
   await check(`${name} (original)`, run, 'original');
   await check(`${name} (port)`, run);
 }
-const saves = (page: any) => page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:store-set' && message.key === window.lab.scope));
+/** The saves that reached the window. They come from the frame by message, a moment after its page says so: `least` is how many to wait for. */
+const saves = async (page: any, least = 0) => {
+  await page.waitForFunction((least: number) => window.lab.sent.filter(message => message.type === 'rw:store-set' && message.key === window.lab.scope).length >= least, least);
+  return page.evaluate(() => window.lab.sent.filter(message => message.type === 'rw:store-set' && message.key === window.lab.scope));
+};
 
 console.log(`${(site.size / 1e6).toFixed(2)} MB`);
 
@@ -260,7 +264,7 @@ await check('a change is saved, and export gives a file', async ({ page, frame, 
   const before = (await saves(page)).length;
   await frame.locator('[data-action="system:toggle"][data-system="body"]').first().click();
   await frame.getByText('Body State is off.').waitFor();
-  const made = await saves(page);
+  const made = await saves(page, before + 1);
   assert.equal(made.length, before + 1);
   assert.equal(made.at(-1).clientId, 'page', 'the frame’s writes are the page’s');
   assert.equal(JSON.parse(made.at(-1).value).values['bodyState.enabled'], false);
@@ -276,7 +280,7 @@ await check('a change is saved, and export gives a file', async ({ page, frame, 
   exported.state.values['bodyState.enabled'] = true;
   await chooser.setFiles({ name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported)) });
   await frame.getByText('Your workspace has been imported.').waitFor();
-  assert.equal(JSON.parse((await saves(page)).at(-1).value).values['bodyState.enabled'], true);
+  assert.equal(JSON.parse((await saves(page, made.length + 1)).at(-1).value).values['bodyState.enabled'], true);
 });
 
 await check('links leave through the window', async ({ page, frame, open, context }) => {
@@ -428,7 +432,7 @@ await check('which reply was colored', async ({ page, frame, open }) => {
   await frame.locator('#modal[open] input').first().fill('Mira');
   await frame.getByRole('button', { name: 'Save assignment' }).click();
   await frame.getByText('Assigned by you').waitFor();
-  const id = JSON.parse((await saves(page)).at(-1).value).values['dialogueColors.assignments'][0].id;
+  const id = JSON.parse((await saves(page, 1)).at(-1).value).values['dialogueColors.assignments'][0].id;
   // The chat page has colored a line with it, and says so a moment later.
   await page.evaluate((assignment: string) => { window.labDialogue = [{ assignment, index: 1, color: '#C8B5F1', before: null }]; window.dispatchEvent(new Event('resize')); }, id);
   await frame.getByText('Last displayed on reply 2. Display color applied.').waitFor();
@@ -858,7 +862,7 @@ await check('a save that cannot be read', async ({ page, frame, open, shot }) =>
   await frame.locator('[data-recovery="start"]').click();
   await frame.locator('[data-recovery="start"]').click();
   await frame.locator('.app-shell').waitFor();
-  assert.equal((await saves(page)).length, 1);
+  assert.equal((await saves(page, 1)).length, 1);
   // The page goes on as any other: it hears of another preset.
   await frame.locator('.rail-button[data-nav="preset"]').click();
   await page.evaluate(() => { window.lab.usePreset('Radiant Rays V3.4'); });
@@ -953,7 +957,7 @@ await check('a portrait can be chosen', async ({ page, frame, open, shot }) => {
   await chooser.setFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: await page.screenshot() });
   await frame.locator('.content-wrap img[src^="data:image/"]').first().waitFor();
   await shot('family-portrait');
-  const last = JSON.parse((await saves(page)).at(-1).value);
+  const last = JSON.parse((await saves(page, 1)).at(-1).value);
   assert.match(JSON.stringify(last.values['familyTree.bots']), /data:image\//, 'the picture is saved');
 });
 

@@ -1487,7 +1487,8 @@ await check('on a phone', async ({ page, start, shot, bar, hud, dock, edge, worl
     assert.ok(wide <= 1, `${tab} is ${wide}px too wide`);
   }
   const close = await hud.locator('.radiance-hud-close').boundingBox();
-  assert.ok(close.width >= 40 && close.height >= 40);
+  // Firefox measures the 40 pixels as 39.9999993.
+  assert.ok(Math.round(close.width) >= 40 && Math.round(close.height) >= 40);
   await hud.locator('.radiance-hud-close').tap();
   await drawer();
   await shot('phone-drawer');
@@ -1567,7 +1568,7 @@ await check('a phone on its side: the window fills the screen, and the place fro
   await pause();
   await onScreen(page, '#radiance-quick-menu');
   assert.deepEqual(await menu.evaluate((node: HTMLElement) => [getComputedStyle(node).overflowY, node.scrollHeight > node.clientHeight]), ['auto', true]);
-  assert.ok((await menu.locator('.radiance-quick-item').first().boundingBox())!.height >= 42, 'tall enough for a finger');
+  assert.ok(Math.round((await menu.locator('.radiance-quick-item').first().boundingBox())!.height) >= 42, 'tall enough for a finger');
   await shot('side-quick-menu');
   await menu.locator('.radiance-quick-item', { hasText: 'Open the whole workspace' }).tap();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), [null]);
@@ -1739,7 +1740,7 @@ await check('the notices and the bar on a small phone', async ({ page, start, sh
   assert.equal(await page.locator('.scroller').evaluate((area: HTMLElement) => area.scrollWidth - area.clientWidth), 0);
   // Where the words had a thin column between two ornaments, they have the whole width.
   assert.deepEqual(await notices.locator('.radiance-infamy-notice, .radiance-fame-notice').evaluateAll((all: HTMLElement[]) => all.map(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)), [1, 1]);
-  for (const answer of await notices.locator('[data-answer]').all()) assert.ok((await answer.boundingBox())!.height >= 38);
+  for (const answer of await notices.locator('[data-answer]').all()) assert.ok(Math.round((await answer.boundingBox())!.height) >= 38);
   // Whose bonds: both choices in one line.
   await bar('m11').locator('[data-rp-bonds]').first().scrollIntoViewIfNeeded();
   const tops = await bar('m11').locator('[data-rp-bonds]').evaluateAll((all: HTMLElement[]) => all.map(node => Math.round(node.getBoundingClientRect().top)));

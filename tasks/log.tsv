@@ -278,3 +278,4 @@
 2027-01-01 04:56:50	26	verify	CONCERNS 1
 2027-01-01 04:57:04	26	note	the concern of round 2 is the original's: it settles the back gesture as the window opens (host-buttons.js, openHud), and the port does the same; docs/UPSTREAM-BUGS.md, 13
 2027-01-01 04:57:04	26	done	CONCERNS 1 after round 2, the original's own behaviour; the four of round 1 mended
+2027-01-01 05:15:11	orch	note	0.16.0 (393d1fa): full run failed in two checks, both faults of the tests: Firefox measures a 40px button as 39.9999993 (every time), and a save was read before the frame's message had arrived (WebKit, busy machine). e2e, seams PASS; scope 32 areas explained
