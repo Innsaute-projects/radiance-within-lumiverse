@@ -1,0 +1,35 @@
+# task-25: 11638bc and uncommitted changes against cee1a40 (cee1a40)
+# source  scripts/patches.ts                           |   4 +--
+# source  src/frontend/inchat/character-bar.ts         |  14 +++++----
+# source  upstream/CHANGELOG.md                        |  16 +++++++++++
+# source  upstream/NOTICE.md                           |   2 +-
+# source  upstream/dev/docs/body-state.md              |  15 +++++++++-
+# source  upstream/dev/host-tests/body-notice.test.mjs |  18 ++++++++++++
+# source  upstream/dev/tests/blood-loss.test.mjs       |   4 +--
+# source  upstream/dev/tests/body-notice.test.mjs      |   2 +-
+# source  upstream/dev/tests/building-floors.test.mjs  |   5 ++++
+# source  upstream/dev/tests/meter-notice.test.mjs     |  78 ++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/host-character-state.css            | 104 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+# source  upstream/host-character-state.js             |  10 ++++---
+# source  upstream/manifest.json                       |   2 +-
+# source  upstream/native-body.js                      |   5 ++--
+# source  upstream/ui/assets/mana-crystal-2.webp       | Bin 0 -> 36864 bytes
+# source  upstream/ui/assets/mana-crystal-3.webp       | Bin 0 -> 39442 bytes
+# source  upstream/ui/assets/mana-crystal.webp         | Bin 0 -> 36514 bytes
+# source  upstream/ui/assets/mana-glow.webp            | Bin 0 -> 5190 bytes
+# source  upstream/ui/assets/mana-smear.webp           | Bin 0 -> 69748 bytes
+# source  upstream/ui/assets/stamina-glow.webp         | Bin 0 -> 5160 bytes
+# source  upstream/ui/assets/stamina-lungs.webp        | Bin 0 -> 35166 bytes
+# source  upstream/ui/assets/stamina-smear.webp        | Bin 0 -> 66510 bytes
+# source  upstream/ui/body-alerts.js                   |  13 ++++++---
+# source  upstream/ui/body-state.js                    |   2 +-
+# source  upstream/ui/building-floors.js               |   5 ++--
+# source  upstream/ui/meter-alerts.js                  |  61 +++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/meter-notice.js                  |  14 +++++++++
+chat_desktop_Character_State: 203 lines came, 192 went   tasks/scope/task-25/chat_desktop_Character_State.diff
+chat_desktop_page: 115 lines came, 104 went   tasks/scope/task-25/chat_desktop_page.diff
+chat_phone_Character_State: 233 lines came, 222 went   tasks/scope/task-25/chat_phone_Character_State.diff
+chat_phone_page: 115 lines came, 104 went   tasks/scope/task-25/chat_phone_page.diff
+workspace_desktop_body: 25 lines came, 25 went   tasks/scope/task-25/workspace_desktop_body.diff
+workspace_phone_body: 24 lines came, 24 went   tasks/scope/task-25/workspace_phone_body.diff
+CHANGED 6 areas
