@@ -49,7 +49,9 @@ saved u1/workspaces/character-mira/chat-17
 <json>.value<json>.values.bonds.tailIndex: number
 <json>.value<json>.values.bonds.tailKeys[]: empty
 <json>.value<json>.values.bonds.tracking: boolean
+<json>.value<json>.values.buildingLayout.absorbed[]: empty
 <json>.value<json>.values.buildingLayout.locations[]: empty
+<json>.value<json>.values.buildingLayout.rooms[]: empty
 <json>.value<json>.values.buildingLayout.scene.locationId: string
 <json>.value<json>.values.buildingLayout.scene.mode: string
 <json>.value<json>.values.buildingLayout.scene.occupants[]: empty
