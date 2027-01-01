@@ -1,5 +1,6 @@
 // Where the floating window stands, in layout pixels (Lumiverse zooms its whole page with "UI scale").
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
+import { FULL_SCREEN } from '#up/host-buttons.js';
 import type { Remembered } from './local.ts';
 
 export interface Size { width: number; height: number }
@@ -16,16 +17,24 @@ export const PHONE_WIDTH = 600;
 
 const between = (value: number, least: number, most: number) => Math.round(Math.min(Math.max(value, least), Math.max(least, most)));
 
+const zoom = (): number => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lumiverse-ui-scale')) || 1;
 export function viewport(ctx: SpindleFrontendContext): Size {
   try { const size = ctx.ui.geometry?.layoutViewportSize(); if (size && size.width > 0) return size; } catch { /* An older host. */ }
-  const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lumiverse-ui-scale')) || 1;
+  const scale = zoom();
   return { width: innerWidth / scale, height: innerHeight / scale };
 }
 /** Rendered pixels (pointer moves) to layout pixels. */
 export const uiScale = (ctx: SpindleFrontendContext): number => innerWidth / viewport(ctx).width || 1;
 
-/** Too narrow for a window with the chat behind it: the window fills the screen. */
-export const isSheet = (screen: Size): boolean => screen.width <= PHONE_WIDTH;
+/** As narrow as Lumiverse's own phones: the message box has no room for more buttons. */
+export const isNarrow = (screen: Size): boolean => screen.width <= PHONE_WIDTH;
+/**
+ * A phone, upright or on its side: the World State window fills the screen. By the original's own sizes, which are the
+ * real window's as in host.css, and also where Lumiverse's "UI scale" leaves no more room than its phones have.
+ */
+export const isSheet = (screen: Size): boolean => globalThis.matchMedia?.(FULL_SCREEN).matches === true || isNarrow(screen);
+/** A page as narrow as a phone held upright, for where no context is at hand. */
+export const narrowPage = (): boolean => innerWidth / zoom() <= PHONE_WIDTH;
 
 export function windowRect(saved: Remembered, screen: Size): Rect {
   if (saved.big) return { x: Math.round(screen.width * LARGE.left), y: Math.round(screen.height * LARGE.top), width: Math.round(screen.width * LARGE.width), height: Math.round(screen.height * LARGE.height) };

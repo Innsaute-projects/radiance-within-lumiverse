@@ -9,7 +9,7 @@ import { quickPages } from '#up/host-buttons.js';
 import { icon } from '#up/ui/ui.js';
 import { chatParts } from './dock-room.ts';
 import type { Layer } from './layer.ts';
-import { isSheet, viewport } from './place.ts';
+import { isNarrow, viewport } from './place.ts';
 import type { Readers } from './readers.ts';
 import { styledRoot } from './styles.ts';
 
@@ -131,7 +131,10 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
     if (!shownIn) return;
     const view = shownIn.getBoundingClientRect(), scale = view.width / layer.element.offsetWidth || 1;
     const box = (quick.offsetWidth ? quick : document.querySelector('[data-component="InputArea"]') ?? quick).getBoundingClientRect();
-    menu!.style.left = `${Math.max(4, Math.round((box.left - view.left) / scale))}px`;
+    // As upstream: it stays on the screen, and where it is taller than the room above its button it scrolls, as on a
+    // phone on its side.
+    menu!.style.maxHeight = `${Math.max(120, Math.round((box.top - view.top) / scale) - 10)}px`;
+    menu!.style.left = `${Math.max(4, Math.min(Math.round((box.left - view.left) / scale), Math.round(view.width / scale) - menu!.offsetWidth - 4))}px`;
     menu!.style.bottom = `${Math.max(4, Math.round((view.bottom - box.top) / scale + 6))}px`;
   }
   function closeMenu({ focus = true } = {}) {
@@ -157,7 +160,7 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
   actions[1]!.onClick(fromExtras(() => { setTimeout(openMenu, 60); }));
   let phone: boolean | null = null;
   function fit() {
-    const now = isSheet(viewport(ctx));
+    const now = isNarrow(viewport(ctx));
     if (now === phone) return;
     phone = now;
     host.style.display = now ? 'none' : '';

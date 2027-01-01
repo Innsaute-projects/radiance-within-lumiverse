@@ -1,6 +1,7 @@
 // The World State window: a floating Lumiverse widget, full screen on a phone. Without the ui_panels permission it
 // opens in Lumiverse's own pop-up instead.
 import type { SpindleFloatWidgetHandle, SpindleFrontendContext } from 'lumiverse-spindle-types';
+import { FULL_SCREEN } from '#up/host-buttons.js';
 import { resetBodySelection } from '#up/ui/body-state.js';
 import { createWorldFrame, type FrameServices, type WorldFrame } from './world-frame.ts';
 import { besideDrawer, EDGE, isSheet, LEAST, uiScale, viewport, windowRect, type Rect } from './place.ts';
@@ -22,6 +23,9 @@ export interface WorldWindow {
   dispose(): void;
 }
 
+/** The browser's CloseWatcher, which TypeScript does not know yet. */
+interface Watcher { onclose: (() => void) | null; destroy(): void }
+
 export interface WorldWindowOptions {
   /** The window opened or closed: the dock makes way for it. */
   toggled(): void;
@@ -34,9 +38,21 @@ export interface WorldWindowOptions {
 export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameServices, { toggled, docked, button }: WorldWindowOptions): WorldWindow {
   let now: { frame: WorldFrame; root: HTMLElement; close(): void } | null = null;
   let back: HTMLElement | null = null;
+  /** Hears the phone's back gesture while the window fills the screen. */
+  let gesture: Watcher | null = null;
+
+  // Upstream: there a phone's back gesture closes the window, where the browser can tell us, instead of leaving the chat.
+  // Lumiverse takes no notice of that gesture, for a floating widget or for its pop-up.
+  function hearBack() {
+    const Watcher = (window as { CloseWatcher?: new () => Watcher }).CloseWatcher;
+    if (!Watcher || !matchMedia(FULL_SCREEN).matches) return;
+    try { gesture = new Watcher(); gesture.onclose = () => { gesture = null; close(); }; } catch { gesture = null; }
+  }
 
   function gone() {
     now = null;
+    gesture?.destroy();
+    gesture = null;
     // The dock comes back with what you had open in it.
     if (!docked()) { services.view.open.clear(); resetBodySelection(); }
     toggled();
@@ -58,7 +74,9 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     back = from ?? button();
     let widget: SpindleFloatWidgetHandle | null = null;
     const screen = viewport(ctx), scale = uiScale(ctx), usual = windowRect(services.memory.get(), screen);
-    const rect = drawer ? besideDrawer(usual, screen, { left: drawer.left / scale, right: drawer.right / scale }) : usual, sheet = isSheet(screen);
+    const sheet = isSheet(screen);
+    // One that fills the screen has no room beside the drawer, and would stand behind it: the pop-up stands over it.
+    const rect = !drawer ? usual : sheet ? null : besideDrawer(usual, screen, { left: drawer.left / scale, right: drawer.right / scale });
     if (rect) try {
       widget = ctx.ui.createFloatWidget({ width: rect.width, height: rect.height, initialPosition: { x: rect.x, y: rect.y }, snapToEdge: false, chromeless: true, fullscreen: sheet });
     } catch (error) {
@@ -66,6 +84,7 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
       console.info('[Radiance Within] The World State window opens as a pop-up.', error);
     }
     now = widget && rect ? floating(widget, rect, sheet) : popUp();
+    hearBack();
     toggled();
     // Lumiverse puts the root on the page a moment later.
     const { frame } = now;

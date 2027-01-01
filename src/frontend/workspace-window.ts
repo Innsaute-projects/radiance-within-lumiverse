@@ -6,6 +6,7 @@
 //    open links, select a preset.
 //  - An extension gets a place on the page from Lumiverse, here a modal. The dialog stands in it and covers it.
 import type { SpindleFrontendContext, SpindleSandboxFrameHandle } from 'lumiverse-spindle-types';
+import { FULL_SCREEN } from '#up/host-buttons.js';
 import hostCss from '#up/host.css' with { type: 'text' };
 import type { BackendMessage, RadianceClient } from '../shared/contract';
 import { savesMatter, type ChatPage, type FromFrame, type ToFrame } from '../workspace/messages';
@@ -36,9 +37,10 @@ const CSS = `${hostCss}
 .menu_button { cursor: pointer; }
 #radiance-within-dialog { width: min(96vw / var(--lumiverse-ui-scale, 1), 1580px); height: min(94dvh / var(--lumiverse-ui-scale, 1), 1200px); }
 #radiance-within-dialog iframe { height: auto !important; background: #101e30 !important; }
-@media (max-width: 700px) {
-  /* Lumiverse draws under a phone's status bar. */
-  #radiance-within-dialog { width: 100%; height: calc(100dvh / var(--lumiverse-ui-scale, 1)); padding-top: env(safe-area-inset-top); }
+/* A phone, upright or on its side, by host.css's own sizes: its rule for them stands before the one above, which would
+   win. Its padding for a phone's notch and status bar, under which Lumiverse draws, counts as it is. */
+@media ${FULL_SCREEN} {
+  #radiance-within-dialog { width: 100%; height: calc(100dvh / var(--lumiverse-ui-scale, 1)); }
 }`;
 
 export interface WorkspaceWindow { close(): void }

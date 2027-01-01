@@ -6,7 +6,7 @@ import { icon } from '#up/ui/ui.js';
 import { styledRoot } from './styles.ts';
 import { createWorldPanel, type PanelView } from './world-panel.ts';
 import type { BrowserMemory } from './local.ts';
-import { PHONE_WIDTH } from './place.ts';
+import { narrowPage, PHONE_WIDTH } from './place.ts';
 import type { Readers } from './readers.ts';
 
 export type FramePlace = 'window' | 'sheet' | 'modal' | 'dock';
@@ -126,7 +126,8 @@ export function createWorldFrame({ root, place, services, onClose, onSize, scrol
     current = next;
     frame.classList.toggle('is-sheet', next === 'sheet');
     frame.classList.toggle('is-modal', next === 'modal');
-    frame.classList.toggle('is-narrow', next === 'sheet' || next === 'modal' && innerWidth <= PHONE_WIDTH);
+    // A phone on its side has the whole screen and room across: only an upright one is laid out narrow.
+    frame.classList.toggle('is-narrow', next === 'sheet' && narrowPage() || next === 'modal' && innerWidth <= PHONE_WIDTH);
     frame.classList.toggle('is-docked', next === 'dock');
     frame.setAttribute('role', next === 'dock' ? 'complementary' : 'dialog');
     frame.setAttribute('aria-labelledby', 'radiance-hud-title');

@@ -35,7 +35,7 @@
 #radiance-hud-window.is-sheet .radiance-hud-head { padding-top: env(safe-area-inset-top, 0px); padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); cursor: default; }
 #radiance-hud-window.is-sheet :is(.radiance-hud-grip, .radiance-hud-size) { display: none; }
 #radiance-hud-window.is-sheet .radiance-hud-tools .menu_button { min-width: 44px; min-height: 40px; justify-content: center; }
-#radiance-hud-window.is-sheet .radiance-hud-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+#radiance-hud-window.is-sheet .radiance-hud-body { padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 /* What is in it, also in a pop-up on a phone. */
 #radiance-hud-window.is-narrow .rp-panel { padding: 14px 12px 20px; }
 #radiance-hud-window.is-narrow .rp-character-more { min-width: 36px; min-height: 36px; }
