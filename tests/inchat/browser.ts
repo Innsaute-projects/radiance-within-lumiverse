@@ -1577,34 +1577,126 @@ await check('a phone on its side: the window fills the screen, and the place fro
   await page.locator('.modal #radiance-hud-window .rp-tab').first().waitFor();
 }, SIDE);
 
-// Lumiverse takes no notice of the gesture; Chrome gives the Escape key to the same listener.
+/** The phone's back gesture: Chrome gives the Escape key to the same listener, here with the focus outside the window. */
+const goBack = async (page: any, pause: (ms?: number) => Promise<unknown>) => {
+  await page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; node?.blur(); });
+  await page.keyboard.press('Escape');
+  await pause();
+};
+// Lumiverse takes no notice of the gesture.
 await check('the phone’s back gesture closes the window', async ({ page, start, hud, world, pause }) => {
   await start();
-  const goBack = async () => { await page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; node?.blur(); }); await page.keyboard.press('Escape'); await pause(); };
   if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher, so the back gesture is the browser's own`); return; }
   await world();
-  await goBack();
+  await goBack(page, pause);
   assert.equal(await hud.count(), 0);
   // One that was closed by its button listens no more, and the next one does.
   await world();
   await hud.locator('.radiance-hud-close').tap();
   await world();
-  await goBack();
+  await goBack(page, pause);
   assert.equal(await hud.count(), 0);
   // Also Lumiverse's pop-up, where the window may not float.
   await page.evaluate(() => window.rwLab.host.granted.delete('ui_panels'));
   await page.locator('.action', { hasText: 'World State' }).tap();
   await page.locator('.modal #radiance-hud-window').waitFor();
-  await goBack();
+  await goBack(page, pause);
   assert.equal(await page.locator('.modal').count(), 0);
   // A wide screen's window stays.
   await page.evaluate(() => window.rwLab.host.granted.add('ui_panels'));
   await page.setViewportSize({ width: 1440, height: 900 });
   await pause();
   await world();
-  await goBack();
+  await goBack(page, pause);
   assert.equal(await hud.count(), 1);
 }, PHONE);
+
+// Hidden with Lumiverse's own menu, its root leaves the page; no event says so, and Lumiverse can show it again.
+await check('the back gesture is heard only by a window that is on the page', async ({ page, start, hud, world, pause }) => {
+  await start();
+  if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher`); return; }
+  await page.evaluate(() => {
+    const Real = (window as any).CloseWatcher, lab = window as any;
+    lab.listening = 0;
+    lab.CloseWatcher = class { real = new Real(); live = true; constructor() { lab.listening++; this.real.onclose = () => { this.destroy(); this.onclose?.(); }; } onclose: (() => void) | null = null; destroy() { if (this.live) lab.listening--; this.live = false; this.real.destroy(); } };
+  });
+  const listening = () => page.evaluate(() => (window as any).listening);
+  await world();
+  await pause();
+  assert.equal(await listening(), 1);
+  const hide = () => page.evaluate(() => { const widget = document.querySelector('.widget')!, at = widget.parentElement!; widget.remove(); (window as any).showAgain = () => at.append(widget); });
+  await hide();
+  await pause();
+  assert.equal(await listening(), 0, 'nothing is left to swallow the next back');
+  await page.evaluate(() => (window as any).showAgain());
+  await pause();
+  assert.equal(await listening(), 1);
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+  assert.equal(await listening(), 0);
+}, PHONE);
+
+await check('a window that fills the screen only by the UI scale hears the back gesture too', async ({ page, start, hud, pause }) => {
+  await start();
+  if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher`); return; }
+  await page.evaluate(() => { window.rwLab.host.scale = 1.4; document.documentElement.style.setProperty('--lumiverse-ui-scale', '1.4'); });
+  await page.locator('#radiance-within-hud-button').tap();
+  await page.locator('.widget.fullscreen #radiance-hud-window').waitFor();
+  await pause();
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+}, { viewport: { width: 820, height: 1180 }, ...TOUCH });
+
+await check('the pop-up from the drawer follows the phone as it turns', async ({ page, start, shot, pause, drawer }) => {
+  await start();
+  await drawer();
+  await page.locator('.drawer-body [data-do="world"]').tap();
+  const window_ = page.locator('.modal #radiance-hud-window');
+  await window_.locator('.rp-tab').first().waitFor();
+  const narrow = () => window_.evaluate((node: HTMLElement) => node.classList.contains('is-narrow'));
+  const height = async () => Math.round((await page.locator('.modal').boundingBox())!.height);
+  assert.equal(await narrow(), false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pause();
+  await shot('turned-popup');
+  assert.equal(await narrow(), true);
+  assert.ok(await height() > 600, `${await height()} high`);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await pause();
+  assert.equal(await narrow(), false);
+  assert.ok(await height() <= 390, `${await height()} high`);
+}, SIDE);
+
+await check('Quick access stays on the screen where there is little room above the message box', async ({ page, start, shot, pause }) => {
+  await start();
+  const open = async (what: string) => {
+    await page.locator((page.viewportSize().width > 600 ? '#radiance-within-quick-button' : '.action:has-text("Quick access")')).tap();
+    const menu = page.locator('#radiance-quick-menu');
+    await menu.waitFor();
+    await pause();
+    const box = (await menu.boundingBox())!, view = page.viewportSize();
+    assert.ok(box.y >= 0 && box.y + box.height <= view.height + 1, `${what}: ${JSON.stringify(box)} on ${view.width}x${view.height}`);
+    assert.equal(await menu.evaluate((node: HTMLElement) => getComputedStyle(node).overflowY), 'auto');
+    // Its first entry can be reached by scrolling.
+    await menu.evaluate((node: HTMLElement) => { node.scrollTop = 0; });
+    assert.ok((await menu.locator('.radiance-quick-item').first().boundingBox())!.y >= 0, what);
+    await shot(`little-room-${what}`);
+    await menu.locator('.radiance-quick-item').first().press('Escape');
+    assert.equal(await menu.count(), 0);
+  };
+  const draft = (height: number) => page.locator('.composer textarea').evaluate((node: HTMLElement, height: number) => { node.style.height = `${height}px`; }, height);
+  await draft(300);
+  await open('long-draft');
+  await draft(40);
+  // A keyboard leaves a low window.
+  await page.setViewportSize({ width: 844, height: 160 });
+  await pause();
+  await open('keyboard');
+  await page.setViewportSize({ width: 390, height: 360 });
+  await pause();
+  await draft(230);
+  await open('upright-draft');
+}, SIDE);
 
 await check('phones of every size, upright and on their side, and a tablet', async ({ page, start, shot, hud, world, pause }) => {
   await start();

@@ -89,10 +89,11 @@ const events = new Map<string, Set<Handler>>();
 export const emit = (name: string, payload: unknown) => { for (const handler of events.get(name) ?? []) handler(payload); };
 export const host = {
   granted: new Set(['ui_panels', 'presets']), selected: [] as string[], presetSwitch: true as boolean | 'refuses',
-  widgets: 0, react: true, drawer: new Set<(state: { open: boolean }) => void>(),
+  widgets: 0, react: true, scale: 1, drawer: new Set<(state: { open: boolean }) => void>(),
 };
 const denied = (permission: string) => { if (!host.granted.has(permission)) throw new Error(`PERMISSION_DENIED:${permission}`); };
-const size = () => ({ width: innerWidth, height: innerHeight });
+// With a "UI scale", the page has that much less room in layout pixels.
+const size = () => ({ width: innerWidth / host.scale, height: innerHeight / host.scale });
 const clean = (root: HTMLElement) => root;
 
 function floatWidget(options: any = {}) {
@@ -165,7 +166,7 @@ export const ctx: any = {
     invoke: async (_ref: unknown, params: any) => { denied('presets'); if (host.presetSwitch === 'refuses') throw new Error('HOST_ACTION_UNAVAILABLE:entity_action:switch_preset'); host.selected.push(params.presetId); },
   } },
   ui: {
-    geometry: { layoutViewportSize: size, getUiScale: () => 1 },
+    geometry: { layoutViewportSize: size, getUiScale: () => host.scale },
     createFloatWidget: floatWidget, showModal: modal,
     mount(point: string) { const target = $(`[data-spindle-mount="${point}"]`); return target.querySelector<HTMLElement>(':scope > div') ?? make('div', '', target); },
     registerDrawerTab(options: any) {

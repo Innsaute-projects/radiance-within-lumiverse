@@ -289,11 +289,11 @@ ui/world-panels.js:     : `<p class="w-empty">No status block is listed. If this
 
 ## Part 1: `host-buttons.js`, change by change
 - `FULL_SCREEN` (the sizes of a phone, upright or on its side): *comes along*, exported by upstream's file; the port asks it in `inchat/place.ts` (`isSheet`), `inchat/world-window.ts` and `workspace-window.ts`.
-- `hud.back` and `fullScreen()`: *ported to* `inchat/world-window.ts` (`gesture`) and `inchat/place.ts` (`isSheet`). A screen narrower than the port's phone width stays a sheet as before; `FULL_SCREEN` covers it.
+- `hud.back` and `fullScreen()`: *ported to* `inchat/world-window.ts` (`gesture`) and `inchat/place.ts` (`isSheet`). A screen as narrow as Lumiverse's phones, also by its "UI scale" alone, stays a sheet as before, and `hearBack` asks the same `isSheet`. Lumiverse's own "Hide" takes the window off the page: a hidden one is not listened for.
 - `keepSize`, `keepOnScreen` and the drag's `pointerdown` do nothing on a full screen: *ported to* `inchat/world-window.ts`: a sheet is a full-screen widget, which has no place or size to keep and which Lumiverse does not drag. The place and size kept from a wider screen stay.
 - `CloseWatcher` on opening, destroyed on closing: *ported to* `inchat/world-window.ts` (`hearBack`, `gone`). Lumiverse handles no back gesture itself (its source has no `popstate` or `CloseWatcher`). Lumiverse's pop-up gets it too.
 - `placeMenu`, the height and the sides: *ported to* `inchat/buttons.ts` (`placeMenu`): it scrolls where it is taller than the room above its button, and stays inside both sides.
-- `placeMenu`, measured from the top instead of the bottom: *left out, because* only SillyTavern's page has no height on a phone; the menu stands in a layer of the chat view, which has one.
+- `placeMenu`, measured from the top and kept at 4 or lower: *ported to* `inchat/buttons.ts` as a limit on `bottom`: with too little room above the button the menu covers it instead of leaving the view. It stays hung from the bottom, which the layer of the chat view allows (SillyTavern's page has no height on a phone).
 - The two comment lines that name SillyTavern (part 4): *left out*, comments.
 
 ## Part 1: `host.css`, rule by rule
