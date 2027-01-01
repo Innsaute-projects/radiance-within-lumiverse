@@ -49,7 +49,7 @@ export function createReaders(client: RadianceClient, { people = () => null }: {
     abilities: () => services()?.abilities.view() ?? null,
     colors: () => services()?.palette.speakers() ?? null,
     people: () => people(starting),
-    layout: () => services() ? { worldState: services()!.worldState.read(), colors: services()!.palette.read() } : null,
+    layout: () => services() ? { worldState: services()!.worldState.read(), rooms: services()!.rooms.read(), colors: services()!.palette.read() } : null,
   }, () => reply() !== '');
   const tell = () => { for (const listener of listeners) listener(); };
 

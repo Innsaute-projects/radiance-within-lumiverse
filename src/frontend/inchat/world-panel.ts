@@ -144,14 +144,14 @@ export function createWorldPanel({ content, scroller, readers, presetNote, memor
     try { handleQuestAction(name, control, { state: { nativeMode: true, values: values ?? {} }, render: redraw, changed: nothing, navigate: nothing, toast: nothing }); } catch { redraw(); }
     if (key) focusOn(all('[data-focus-key]').find(item => item.dataset.focusKey === key));
   }
-  // Floors and rooms are picked here.
+  // Floors, rooms, the view and its zoom are picked here.
   function layoutClick(control: HTMLElement) {
     const { action, level, roomId } = control.dataset, onPlan = !!control.closest('svg');
     let done = true;
     try { done = handleBuildingPanel(action, control, { nativeMode: true, values: values ?? {}, host: readers.layout() ?? {} }); } catch { /* The plan is drawn again as it is. */ }
     if (!done) { openPage('layout'); return; }
     redraw();
-    focusOn(all(`[data-action="${action === 'layout:floor' ? 'layout:floor' : 'layout:room-select'}"]`)
+    focusOn(all(`[data-action="${action}"]`)
       .find(item => action === 'layout:floor' ? item.dataset.level === level : item.dataset.roomId === roomId && !!item.closest('svg') === onPlan));
   }
   function act(target: Element) {

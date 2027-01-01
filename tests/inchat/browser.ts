@@ -708,6 +708,50 @@ await check('the World State window', async ({ page, start, shot, hud, world, pa
   assert.equal(await page.locator('.widget').count(), 0);
 });
 
+await check('the room the story describes, in the window and the dock', async ({ page, start, shot, hud, dock, world, pause }) => {
+  const said = (state: string) => page.evaluate((state: string) => {
+    const { story, put, back } = window.rwLab, at = back.chat().length;
+    put(at, [story.reply('Mira lights the lamp.', { World_Update: ['Loc: upstairs room, The Copper Kettle, Harrow'], Room_Update: ['Room: upstairs room, The Copper Kettle', 'Size: 5 x 4 m', 'Story: The innkeeper’s daughter slept here', `State: ${state}`,
+      'Item: bed | far wall, left | 2 x 1.2 m', 'Item: chest | right wall', 'Item: letter | on the chest', 'Useful: letter | on the chest'] })]);
+  }, state);
+  const about = (at: any) => at.locator('.bl-room-about');
+  const focused = () => page.evaluate(() => { let node = document.activeElement; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement; return (node as HTMLElement | null)?.dataset.action ?? ''; });
+  await start();
+  await said('one candle burns');
+  await world();
+  await hud.locator('[data-rw-tab="layout"]').click();
+  await pause();
+  assert.match(await about(hud).innerText(), /innkeeper’s daughter slept here[\s\S]*one candle burns[\s\S]*5 × 4 m/);
+  assert.equal(await hud.locator('.bd-pin').count(), 1, 'the letter has its needle');
+  await shot('window-room');
+  // The view and the zoom are chosen here, and keep the focus over the redraw.
+  await hud.locator('[data-action="layout:view-whole"]').click();
+  await pause();
+  assert.equal(await focused(), 'layout:view-whole');
+  assert.equal(await hud.locator('[data-action="layout:view-whole"]').getAttribute('aria-pressed'), 'true');
+  await shot('window-grounds');
+  await hud.locator('[data-action="layout:zoom-in"]').click();
+  await pause();
+  assert.equal(await focused(), 'layout:zoom-in');
+  await hud.locator('[data-action="layout:view-room"]').press('Enter');
+  await pause();
+  assert.equal(await focused(), 'layout:view-room');
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), [], 'choosing stays here');
+  // What a reply says while it is written is not shown in the background before it is there.
+  await page.evaluate(() => window.rwLab.stop());
+  await start({ settings: { dock: { on: true, side: 'right', size: 100 } } });
+  await said('one candle burns');
+  await dock.locator('[data-rw-tab="layout"]').click();
+  await page.evaluate(() => { const { back, story } = window.rwLab; back.generating(true, 'normal', story.reply('…', {}).lumiId); });
+  await said('the window stands open');
+  await pause(300);
+  assert.match(await about(dock).innerText(), /one candle burns/);
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause(300);
+  assert.match(await about(dock).innerText(), /the window stands open/);
+  await shot('dock-room');
+});
+
 await check('clicks and keys in the window', async ({ page, start, hud, world, pause }) => {
   await start();
   await world();
