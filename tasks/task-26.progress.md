@@ -9,4 +9,4 @@
 - check-scope: 32 areas, all the original's changelog.
 
 ## Next
-- Full scripts/check.sh, report, log built.
+- Done: full scripts/check.sh PASS, report written.

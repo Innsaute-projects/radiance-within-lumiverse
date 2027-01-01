@@ -1,0 +1,11 @@
+--- baseline
++++ now
+@@ -215,6 +215,6 @@
+        div.w-phase [300,853,523,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+         span.w-phase-label [300,855,70,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Arc phase
+-        strong [380,853,283,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Beginning
++        strong [380,853,443,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Beginning
+        div.w-phase [851,853,523,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+         span.w-phase-label [851,855,86,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Scene phase
+-        strong [947,853,267,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Aftermath
++        strong [947,853,427,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Aftermath

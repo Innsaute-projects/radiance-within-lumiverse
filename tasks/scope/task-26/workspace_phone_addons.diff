@@ -1,0 +1,215 @@
+--- baseline
++++ now
+@@ -1,6 +1,6 @@
+-div#app [0,0,388,1496] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,1496] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-  div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
++div#app [0,0,390,1470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,390,1470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.navigation-shell [-304,0,304,740] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   nav.workspace-rail [-304,0,68,740] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+     span.rail-home [-293,14,46,46] rgb(73, 55, 34) rgb(255, 242, 207) 16px hidden 
+      svg [-284,23,28,28] rgb(73, 55, 34) rgba(0, 0, 0, 0) 16px hidden 
+@@ -12,6 +12,6 @@
+     button.rail-button [-293,200,46,46] rgb(195, 209, 223) rgba(212, 227, 240, 0.067) 16px hidden 
+      svg [-281,212,22,22] rgb(195, 209, 223) rgba(0, 0, 0, 0) 16px hidden 
+-    div.rail-spacer [-270,256,0,468] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   aside.sidebar [-236,0,236,738] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
++    div.rail-spacer [-270,256,0,470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   aside.sidebar [-236,0,236,740] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
+     div.brand [-236,0,235,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+      div.brand-heading [-221,12,205,31] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+@@ -27,103 +27,100 @@
+      span [-192,102,81,21] rgb(190, 205, 221) rgba(0, 0, 0, 0) 13px hidden Find a setting
+      kbd [-60,104,38,18] rgb(159, 177, 199) rgba(0, 0, 0, 0) 11px hidden Ctrl K
+-    nav.nav-scroll [-236,136,235,462] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-     div.nav-category-heading [-216,159,195,113] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      h2 [-216,159,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Preset & Writing
+-      p [-216,188,195,66] rgb(174, 191, 208) rgba(0, 0, 0, 0) 13px hidden Your preset and its versions, dialogue colors and sounds, and the Writing Check.
+-     button.nav-link [-226,292,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,304,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,302,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Preset
+-     button.nav-link.active [-226,341,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,353,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,351,127,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Dialogue & Sounds
+-     button.nav-link [-226,389,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,401,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,399,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Writing Check
+-     div.sidebar-cat [-226,434,215,171] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      img [-217,444,198,155] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-    button.sidebar-note [-236,598,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-     svg [-216,626,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
+-     span [-185,616,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
+-      br [-66,618,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-      strong [-185,639,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
+-    div.sidebar-bottom [-236,675,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
+-     div.workspace-profile [-226,689,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      span.profile-avatar [-226,690,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-219,696,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       span.profile-status.online [-200,716,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
+-      div [-182,689,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-       strong [-182,689,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
+-       span [-182,709,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
+-      button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,1496] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-   header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+-    div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    nav.nav-scroll [-236,136,235,464] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++     div.nav-category-heading [-216,150,195,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      h2 [-216,150,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Preset & Writing
++     button.nav-link [-226,197,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,209,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,207,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Preset
++     button.nav-link.active [-226,245,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,258,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,255,127,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Dialogue & Sounds
++     button.nav-link [-226,294,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,306,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,304,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Writing Check
++    button.sidebar-note [-236,600,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++     svg [-216,628,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
++     span [-185,618,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
++      br [-66,620,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++      strong [-185,641,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
++    div.sidebar-bottom [-236,677,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
++     div.workspace-profile [-226,691,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      span.profile-avatar [-226,692,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-219,698,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       span.profile-status.online [-200,718,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
++      div [-182,691,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++       strong [-182,691,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
++       span [-182,711,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
++      button.icon-btn [-40,695,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-34,701,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++  div.main-shell [0,0,390,1470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   header.topbar [0,0,390,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
++    div.topbar-left [9,12,260,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      button.icon-btn.mobile-toggle [9,12,38,38] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [18,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+      span.channel-name [51,20,118,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Dialogue & Sounds
+-    button.toolbar-search [271,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-     svg [280,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-    div.topbar-actions [311,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     button.btn.btn-primary.save-button [311,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
+-      svg [321,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-     button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-      svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,1434] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-    div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    button.toolbar-search [273,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++     svg [282,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++    div.topbar-actions [313,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     button.btn.btn-primary.save-button [313,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
++      svg [323,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++     button.icon-btn.more-button [351,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++      svg [357,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,390,1408] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.workspace-context [16,82,358,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,104,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+       span [16,89,104,19] rgb(217, 225, 232) rgba(0, 0, 0, 0) 12px Dialogue & Sounds
+-     span.profile-button.profile-label [192,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
+-      svg [204,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
+-      span [226,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
+-    div.page-heading [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     div [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      h1 [16,139,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Dialogue & Sounds
+-      p [16,186,356,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Manage character colors and sound cues in your replies.
+-    section.panel.dialogue-colors-panel [16,264,356,802] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,265,354,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     span.profile-button.profile-label [194,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
++      svg [206,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
++      span [228,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
++    div.page-heading [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      h1 [16,139,358,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Dialogue & Sounds
++      p [16,186,358,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Manage character colors and sound cues in your replies.
++    section.panel.dialogue-colors-panel [16,264,358,775] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,265,356,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div [36,284,212,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        h2 [36,284,212,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Character colors
+        p [36,314,212,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Give every voice a color that fits.
+-     div.panel-body [17,358,354,707] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row.sys-row.is-off [36,377,316,280] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-copy [36,377,256,262] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.setting-label [36,377,256,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Dialogue Colors Toggle
++     div.panel-body [17,358,356,681] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row.sys-row.is-off [36,377,318,254] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-copy [36,377,258,236] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.setting-label [36,377,258,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Dialogue Colors Toggle
+          svg [36,379,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
+-         span.sys-state [36,403,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-          b [36,404,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
+-          b.is-now [70,403,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
+-        p [36,431,256,208] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Story replies color each speaker’s quoted speech. The story picks a color for every new speaker by itself, and it is saved below so they keep it for the rest of the chat. Change any of them, or add your own, and the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.
+-       button.switch [310,495,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
+-        span [314,499,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
+-      div.dc-section-head [36,681,316,118] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [36,681,316,73] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        h3 [36,681,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Character palette
+-        p [36,711,316,43] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Your choices stay with each character when you edit their name or notes.
+-       button.btn.btn-sm [36,766,316,33] rgb(248, 245, 236) rgb(33, 53, 73) 13px Add character
+-        svg [137,773,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px 
+-      div.dc-preview-label [36,812,316,77] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px 
+-       span [36,812,316,77] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px While Dialogue Colors is on, each story reply is told these colors. When there are more than 24, it hears of the people around lately and of your own choices. A name you add yourself should be the one the story uses.
+-      div.dc-empty [36,906,316,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-       p [61,931,266,90] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px No character colors yet. With Dialogue Colors on, the story gives each new speaker a color and it shows up here. You can also add one yourself.
+-    section.panel [16,1090,356,266] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,1091,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,1110,141,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,1110,141,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Cinematic Sounds
+-     div.panel-body [17,1153,354,202] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row.sys-row.is-off [36,1172,316,164] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-copy [36,1172,256,147] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.setting-label [36,1172,256,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Cinematic Sounds Toggle
+-         svg [36,1175,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
+-         span.sys-state [36,1199,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-          b [36,1200,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
+-          b.is-now [70,1199,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
+-        p [36,1227,256,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Allow a relevant environmental sound in bold during normal roleplay with the Radiance Within preset. A quiet scene can stay quiet.
+-       button.switch [310,1233,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
+-        span [314,1237,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
+-    footer.content-footer [16,1391,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,1415,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,1419,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,1415,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,1447,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,1449,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++         span.sys-state [221,377,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++          b [221,378,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
++          b.is-now [255,377,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
++        p [36,404,258,208] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Story replies color each speaker’s quoted speech. The story picks a color for every new speaker by itself, and it is saved below so they keep it for the rest of the chat. Change any of them, or add your own, and the story uses your choice. With a fixed Radiance Within preset, also switch on its Dialogue Colors card in the preset editor.
++       button.switch [312,482,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
++        span [316,486,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
++      div.dc-section-head [36,654,318,118] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [36,654,318,73] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h3 [36,654,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Character palette
++        p [36,684,318,43] rgb(190, 201, 215) rgba(0, 0, 0, 0) 13px Your choices stay with each character when you edit their name or notes.
++       button.btn.btn-sm [36,739,318,33] rgb(248, 245, 236) rgb(33, 53, 73) 13px Add character
++        svg [138,747,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px 
++      div.dc-preview-label [36,786,318,77] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px 
++       span [36,786,318,77] rgb(190, 201, 215) rgba(0, 0, 0, 0) 12px While Dialogue Colors is on, each story reply is told these colors. When there are more than 24, it hears of the people around lately and of your own choices. A name you add yourself should be the one the story uses.
++      div.dc-empty [36,880,318,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++       p [61,905,268,90] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px No character colors yet. With Dialogue Colors on, the story gives each new speaker a color and it shows up here. You can also add one yourself.
++    section.panel [16,1063,358,266] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,1064,356,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,1083,141,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,1083,141,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Cinematic Sounds
++     div.panel-body [17,1127,356,202] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row.sys-row.is-off [36,1146,318,164] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-copy [36,1146,258,147] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.setting-label [36,1146,258,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Cinematic Sounds Toggle
++         svg [36,1149,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
++         span.sys-state [36,1172,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++          b [36,1173,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
++          b.is-now [70,1172,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
++        p [36,1200,258,92] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Allow a relevant environmental sound in bold during normal roleplay with the Radiance Within preset. A quiet scene can stay quiet.
++       button.switch [312,1207,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
++        span [316,1211,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
++    footer.content-footer [16,1365,358,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,1389,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,1392,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,1389,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,1420,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,1422,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

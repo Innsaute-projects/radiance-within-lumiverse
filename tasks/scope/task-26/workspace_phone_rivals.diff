@@ -1,0 +1,318 @@
+--- baseline
++++ now
+@@ -1,6 +1,6 @@
+-div#app [0,0,388,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-  div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
++div#app [0,0,390,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,390,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.navigation-shell [-304,0,304,740] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   nav.workspace-rail [-304,0,68,740] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+     span.rail-home [-293,14,46,46] rgb(73, 55, 34) rgb(255, 242, 207) 16px hidden 
+      svg [-284,23,28,28] rgb(73, 55, 34) rgba(0, 0, 0, 0) 16px hidden 
+@@ -12,6 +12,6 @@
+     button.rail-button [-293,200,46,46] rgb(195, 209, 223) rgba(212, 227, 240, 0.067) 16px hidden 
+      svg [-281,212,22,22] rgb(195, 209, 223) rgba(0, 0, 0, 0) 16px hidden 
+-    div.rail-spacer [-270,256,0,468] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   aside.sidebar [-236,0,236,738] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
++    div.rail-spacer [-270,256,0,470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   aside.sidebar [-236,0,236,740] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
+     div.brand [-236,0,235,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+      div.brand-heading [-221,12,205,31] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+@@ -27,91 +27,88 @@
+      span [-192,102,81,21] rgb(190, 205, 221) rgba(0, 0, 0, 0) 13px hidden Find a setting
+      kbd [-60,104,38,18] rgb(159, 177, 199) rgba(0, 0, 0, 0) 11px hidden Ctrl K
+-    nav.nav-scroll [-236,136,235,462] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-     div.nav-category-heading [-216,159,195,113] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      h2 [-216,159,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Extension Configuration
+-      p [-216,188,195,66] rgb(174, 191, 208) rgba(0, 0, 0, 0) 13px hidden Choose your reply blocks and customize the tools around your story.
+-     button.nav-link [-226,292,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,304,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,302,42,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Blocks
+-     button.nav-link [-226,341,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,353,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,351,76,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden World State
+-     button.nav-link [-226,389,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,401,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,399,61,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Inventory
+-     button.nav-link [-226,437,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,450,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,447,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Bonds
+-     button.nav-link [-226,486,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,498,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,496,52,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Abilities
+-     button.nav-link [-226,534,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,546,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,544,99,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Quests & Tasks
+-     button.nav-link [-226,583,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,595,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,593,71,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Body State
+-     button.nav-link [-226,631,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,643,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,641,73,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Family Tree
+-     button.nav-link [-226,679,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,692,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,689,98,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Building Layout
+-     button.nav-link [-226,728,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,740,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,738,96,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Fame & Infamy
+-     button.nav-link.active [-226,776,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,788,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,786,39,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Rivals
+-     button.nav-link [-226,825,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,837,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,835,117,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden NPC Relationships
+-     button.nav-link [-226,873,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,885,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,883,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden The Notebook
+-     div.sidebar-cat [-226,918,215,171] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      img [-217,928,198,155] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-    button.sidebar-note [-236,598,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-     svg [-216,626,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
+-     span [-185,616,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
+-      br [-66,618,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-      strong [-185,639,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
+-    div.sidebar-bottom [-236,675,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
+-     div.workspace-profile [-226,689,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      span.profile-avatar [-226,690,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-219,696,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       span.profile-status.online [-200,716,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
+-      div [-182,689,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-       strong [-182,689,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
+-       span [-182,709,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
+-      button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-   header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+-    div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    nav.nav-scroll [-236,136,235,464] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++     div.nav-category-heading [-216,150,195,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      h2 [-216,150,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Extension Configuration
++     button.nav-link [-226,197,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,209,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,207,42,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Blocks
++     button.nav-link [-226,245,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,258,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,255,76,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden World State
++     button.nav-link [-226,294,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,306,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,304,61,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Inventory
++     button.nav-link [-226,342,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,354,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,352,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Bonds
++     button.nav-link [-226,391,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,403,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,401,52,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Abilities
++     button.nav-link [-226,439,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,451,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,449,99,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Quests & Tasks
++     button.nav-link [-226,487,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,500,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,497,71,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Body State
++     button.nav-link [-226,536,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,548,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,546,73,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Family Tree
++     button.nav-link [-226,584,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,596,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,594,98,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Building Layout
++     button.nav-link [-226,633,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,645,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,643,96,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Fame & Infamy
++     button.nav-link.active [-226,681,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,693,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,691,39,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Rivals
++     button.nav-link [-226,729,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,741,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,739,117,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden NPC Relationships
++     button.nav-link [-226,778,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,790,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,788,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden The Notebook
++    button.sidebar-note [-236,600,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++     svg [-216,628,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
++     span [-185,618,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
++      br [-66,620,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++      strong [-185,641,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
++    div.sidebar-bottom [-236,677,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
++     div.workspace-profile [-226,691,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      span.profile-avatar [-226,692,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-219,698,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       span.profile-status.online [-200,718,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
++      div [-182,691,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++       strong [-182,691,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
++       span [-182,711,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
++      button.icon-btn [-40,695,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-34,701,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++  div.main-shell [0,0,390,1750] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   header.topbar [0,0,390,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
++    div.topbar-left [9,12,260,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      button.icon-btn.mobile-toggle [9,12,38,38] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [18,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+      span.channel-name [51,20,37,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Rivals
+-    button.toolbar-search [271,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-     svg [280,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-    div.topbar-actions [311,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     button.btn.btn-primary.save-button [311,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
+-      svg [321,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-     button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-      svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,1688] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-    div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    button.toolbar-search [273,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++     svg [282,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++    div.topbar-actions [313,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     button.btn.btn-primary.save-button [313,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
++      svg [323,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++     button.icon-btn.more-button [351,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++      svg [357,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,390,1688] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.workspace-context [16,82,358,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,31,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+       span [16,89,31,19] rgb(217, 225, 232) rgba(0, 0, 0, 0) 12px Rivals
+-     span.profile-button.profile-label [192,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
+-      svg [204,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
+-      span [226,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
+-    div.page-heading.page-heading-rivals [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     div [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      h1 [16,139,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Rivals
+-      p [16,186,356,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Who measures themselves against you, why, and what has happened between you.
+-    section.panel.sys-switch [16,264,356,58] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     div.panel-body [17,265,354,56] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row.sys-row.is-on [41,280,306,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     span.profile-button.profile-label [194,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
++      svg [206,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
++      span [228,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
++    div.page-heading.page-heading-rivals [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      h1 [16,139,358,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Rivals
++      p [16,186,358,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Who measures themselves against you, why, and what has happened between you.
++    section.panel.sys-switch [16,264,358,58] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     div.panel-body [17,265,356,56] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row.sys-row.is-on [41,280,308,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div.setting-copy [41,280,202,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         span.setting-label [41,280,202,26] rgb(230, 234, 240) rgba(0, 0, 0, 0) 16px Rivals Toggle
+@@ -120,36 +117,36 @@
+           b.is-now [172,281,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+           b [218,282,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-       button.switch.on [305,280,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-        span [326,284,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    section.rv-workspace [16,346,356,1264] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     section.panel.rv-story-card [16,346,356,423] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,347,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.switch.on [307,280,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++        span [328,284,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++    section.rv-workspace [16,346,358,1264] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     section.panel.rv-story-card [16,346,358,423] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,347,356,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div [36,366,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         h2 [36,366,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story tracking
+-      div.panel-body [17,409,354,358] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row [36,428,316,162] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,428,256,144] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,428,256,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story follow your rivals
+-         p [36,456,256,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px What happens between you, a change of heart, an injury or a death is added to them. Someone new only ever waits under Proposals. How warmly they feel about you stays in Bonds.
+-        button.switch.on [310,488,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 14px 
+-         span [331,492,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 14px 
+-       p.rv-status [36,604,316,86] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++      div.panel-body [17,409,356,358] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-row [36,428,318,162] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,428,258,144] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,428,258,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story follow your rivals
++         p [36,456,258,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px What happens between you, a change of heart, an injury or a death is added to them. Someone new only ever waits under Proposals. How warmly they feel about you stays in Bonds.
++        button.switch.on [312,488,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 14px 
++         span [333,492,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 14px 
++       p.rv-status [36,604,318,86] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+         svg [36,607,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        span [57,604,295,86] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive your rivals and may report what happens: the last report was in reply 4. Reply 4 suggested Dorian as a rival. They wait under Proposals.
+-       div.s-card-actions [36,708,316,41] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span [57,604,297,86] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive your rivals and may report what happens: the last report was in reply 4. Reply 4 suggested Dorian as a rival. They wait under Proposals.
++       div.s-card-actions [36,708,318,41] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         button.btn.secondary [36,708,220,41] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+          svg [52,720,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-     header.rv-workspace-header [16,795,356,239] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [16,798,356,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     header.rv-workspace-header [16,795,358,239] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [16,798,358,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        span.rv-eyebrow [16,798,203,22] rgb(224, 197, 142) rgba(0, 0, 0, 0) 14px Connections with a reason
+         svg [16,800,17,17] rgb(224, 197, 142) rgba(0, 0, 0, 0) 14px 
+-       h2 [16,835,356,30] rgb(248, 245, 236) rgba(0, 0, 0, 0) 21.6px A worthy rival. A story of their own.
+-       p [16,873,356,84] rgb(181, 200, 216) rgba(0, 0, 0, 0) 16px Someone who measures themselves against you, for their own reasons. You decide who becomes one.
+-      div.rv-toolbar [169,972,203,41] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       button.rv-icon-button [169,975,35,35] rgb(181, 202, 221) rgba(213, 226, 237, 0.024) 14px 
+-        svg [178,984,17,17] rgb(181, 202, 221) rgba(0, 0, 0, 0) 14px 
+-       button.btn.btn-primary [216,972,156,41] rgb(48, 39, 27) rgb(255, 240, 198) 14px Draft proposal
+-        svg [232,984,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px 
+-     div.rv-navigation [16,1034,356,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [16,835,358,30] rgb(248, 245, 236) rgba(0, 0, 0, 0) 21.6px A worthy rival. A story of their own.
++       p [16,873,358,84] rgb(181, 200, 216) rgba(0, 0, 0, 0) 16px Someone who measures themselves against you, for their own reasons. You decide who becomes one.
++      div.rv-toolbar [171,972,203,41] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.rv-icon-button [171,975,35,35] rgb(181, 202, 221) rgba(213, 226, 237, 0.024) 14px 
++        svg [180,984,17,17] rgb(181, 202, 221) rgba(0, 0, 0, 0) 14px 
++       button.btn.btn-primary [218,972,156,41] rgb(48, 39, 27) rgb(255, 240, 198) 14px Draft proposal
++        svg [234,984,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px 
++     div.rv-navigation [16,1034,358,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div.rv-sections [16,1034,222,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        button.rv-section-button.is-selected [16,1034,94,48] rgb(239, 210, 155) rgba(0, 0, 0, 0) 14px Proposals
+@@ -157,39 +154,39 @@
+        button.rv-section-button [131,1034,107,48] rgb(174, 191, 209) rgba(0, 0, 0, 0) 14px Established
+         span [217,1044,22,21] rgb(172, 191, 205) rgba(209, 226, 239, 0.035) 14px 0
+-     div.rv-collection [16,1107,356,502] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.rv-card-grid [16,1107,356,502] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       article.rv-proposal-card [16,1107,356,502] rgb(248, 245, 236) rgb(20, 42, 62) 16px 
+-        header.rv-character-header [17,1108,354,172] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div.rv-collection [16,1107,358,502] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.rv-card-grid [16,1107,358,502] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       article.rv-proposal-card [16,1107,358,502] rgb(248, 245, 236) rgb(20, 42, 62) 16px 
++        header.rv-character-header [17,1108,356,172] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          span.rv-avatar [35,1131,47,52] rgb(234, 213, 175) rgba(0, 0, 0, 0) 21.6px D
+-         div [96,1127,257,134] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          div.rv-character-kicker [96,1127,257,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div [96,1127,259,134] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          div.rv-character-kicker [96,1127,259,51] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+            span.rv-origin [96,1127,113,22] rgb(169, 189, 207) rgba(0, 0, 0, 0) 14px Story proposal
+             svg [96,1132,13,13] rgb(169, 189, 207) rgba(0, 0, 0, 0) 14px 
+            span.rv-existing-badge [96,1156,134,22] rgb(201, 217, 168) rgba(0, 0, 0, 0) 14px Existing character
+             svg [96,1160,13,13] rgb(201, 217, 168) rgba(0, 0, 0, 0) 14px 
+-          h3 [96,1183,257,28] rgb(248, 245, 236) rgba(0, 0, 0, 0) 19.2px 
++          h3 [96,1183,259,28] rgb(248, 245, 236) rgba(0, 0, 0, 0) 19.2px 
+            button.rv-title-button [96,1183,61,28] rgb(239, 240, 233) rgba(0, 0, 0, 0) 19.2px Dorian
+-          p [96,1215,257,46] rgb(177, 197, 214) rgba(0, 0, 0, 0) 14px Character from the story so far · Acquaintance
+-        div.rv-card-body [17,1280,354,262] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          p [96,1215,259,46] rgb(177, 197, 214) rgba(0, 0, 0, 0) 14px Character from the story so far · Acquaintance
++        div.rv-card-body [17,1280,356,262] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          span.rv-approach.is-envious [35,1298,209,32] rgb(221, 195, 154) rgba(220, 192, 141, 0.04) 14px Envious
+           svg [45,1307,14,14] rgb(221, 195, 154) rgba(0, 0, 0, 0) 14px 
+           span [67,1303,107,22] rgb(169, 187, 202) rgba(0, 0, 0, 0) 14px Initial approach
+-         div.rv-fit-summary [35,1350,318,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span [35,1350,318,21] rgb(224, 230, 231) rgba(0, 0, 0, 0) 14px What they said or did
+-          p [35,1376,318,28] rgb(185, 203, 218) rgba(0, 0, 0, 0) 16px "I will not lose to you."
+-         div.rv-fit-summary [35,1424,318,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span [35,1424,318,21] rgb(224, 230, 231) rgba(0, 0, 0, 0) 14px What drives them
+-          p [35,1450,318,28] rgb(185, 203, 218) rgba(0, 0, 0, 0) 16px to win
+-         p.rv-readiness.is-ready [35,1501,318,23] rgb(179, 206, 191) rgba(0, 0, 0, 0) 14px 
++         div.rv-fit-summary [35,1350,320,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span [35,1350,320,21] rgb(224, 230, 231) rgba(0, 0, 0, 0) 14px What they said or did
++          p [35,1376,320,28] rgb(185, 203, 218) rgba(0, 0, 0, 0) 16px "I will not lose to you."
++         div.rv-fit-summary [35,1424,320,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span [35,1424,320,21] rgb(224, 230, 231) rgba(0, 0, 0, 0) 14px What drives them
++          p [35,1450,320,28] rgb(185, 203, 218) rgba(0, 0, 0, 0) 16px to win
++         p.rv-readiness.is-ready [35,1501,320,23] rgb(179, 206, 191) rgba(0, 0, 0, 0) 14px 
+           svg [35,1504,16,16] rgb(179, 206, 191) rgba(0, 0, 0, 0) 14px 
+           span [59,1501,139,23] rgb(179, 206, 191) rgba(0, 0, 0, 0) 14px Ready for your review
+-        footer.rv-card-actions [17,1542,354,66] rgb(248, 245, 236) rgba(8, 28, 48, 0.18) 16px 
++        footer.rv-card-actions [17,1542,356,66] rgb(248, 245, 236) rgba(8, 28, 48, 0.18) 16px 
+          button.rv-text-button.rv-muted-action [35,1565,50,22] rgb(168, 188, 205) rgba(0, 0, 0, 0) 14px Decline
+-         span.rv-action-spacer [94,1576,30,0] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         button.btn.btn-sm [133,1558,118,35] rgb(248, 245, 236) rgb(33, 53, 73) 14px Customize
+-          svg [144,1568,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-         button.btn.btn-sm.rv-primary-soft [260,1558,93,35] rgb(240, 213, 160) rgba(234, 209, 154, 0.067) 14px Review
+-          svg [271,1568,17,17] rgb(240, 213, 160) rgba(0, 0, 0, 0) 14px 
+-    footer.content-footer [16,1645,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++         span.rv-action-spacer [94,1576,32,0] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         button.btn.btn-sm [135,1558,118,35] rgb(248, 245, 236) rgb(33, 53, 73) 14px Customize
++          svg [146,1568,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++         button.btn.btn-sm.rv-primary-soft [262,1558,93,35] rgb(240, 213, 160) rgba(234, 209, 154, 0.067) 14px Review
++          svg [273,1568,17,17] rgb(240, 213, 160) rgba(0, 0, 0, 0) 14px 
++    footer.content-footer [16,1645,358,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+      span.save-state.saved [16,1669,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+       svg [16,1672,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 

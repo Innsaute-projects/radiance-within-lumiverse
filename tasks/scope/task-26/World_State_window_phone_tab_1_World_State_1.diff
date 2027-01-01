@@ -1,0 +1,214 @@
+--- baseline
++++ now
+@@ -1,3 +1,3 @@
+-div#radiance-hud-window.is-sheet.is-narrow [0,0,390,1504] rgb(242, 232, 206) rgb(13, 29, 47) 16px 
++div#radiance-hud-window.is-sheet.is-narrow [0,0,390,1525] rgb(242, 232, 206) rgb(13, 29, 47) 16px 
+  header.radiance-hud-head [0,0,390,54] rgb(242, 232, 206) rgb(8, 24, 38) 15px 
+   span.radiance-hud-icon [12,15,16,16] rgb(241, 204, 131) rgba(0, 0, 0, 0) 16px 
+@@ -11,7 +11,7 @@
+    button.menu_button.radiance-hud-close [338,3,44,40] rgb(216, 225, 234) rgb(33, 53, 73) 13.6px 
+     svg [352,15,16,16] rgb(216, 225, 234) rgba(0, 0, 0, 0) 13.6px 
+- div.radiance-hud-body [0,54,390,1450] rgb(242, 232, 206) rgba(0, 0, 0, 0) 15px 
+-  div.rw-ext [0,54,390,1450] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-   section.rp-master.is-open.rp-live [0,54,390,1450] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++ div.radiance-hud-body [0,54,390,1471] rgb(242, 232, 206) rgba(0, 0, 0, 0) 15px 
++  div.rw-ext [0,54,390,1471] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++   section.rp-master.is-open.rp-live [0,54,390,1471] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+     div.rp-tab-bar [0,54,390,47] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+      div.rp-tabs [0,54,390,46] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+@@ -33,11 +33,11 @@
+        span [596,66,49,21] rgb(168, 187, 203) rgba(0, 0, 0, 0) 13px Abilities
+        span.rp-tab-count [652,66,6,20] rgb(236, 199, 126) rgba(0, 0, 0, 0) 12.8px 1
+-    div#rw-live-panel.rp-panel [0,101,390,1403] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++    div#rw-live-panel.rp-panel [0,101,390,1424] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+      details.rp-drawer.is-changes [12,115,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
+       summary [15,116,362,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
+-       svg [29,130,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
+-       span.rp-drawer-title [55,127,129,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Changed this reply
+-       span.rp-drawer-count.is-accent [194,126,80,23] rgb(239, 204, 133) rgba(231, 191, 104, 0.125) 12px 12 changes
+-       svg [349,131,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
++       svg [27,130,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
++       span.rp-drawer-title [51,127,129,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Changed this reply
++       span.rp-drawer-count.is-accent [188,126,80,23] rgb(239, 204, 133) rgba(231, 191, 104, 0.125) 12px 12 changes
++       svg [351,131,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+       div.rp-drawer-body [15,160,362,587] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+        ul.rp-reply-changes [29,162,334,571] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+@@ -119,91 +119,91 @@
+         svg [214,191,14,14] rgb(197, 213, 221) rgba(0, 0, 0, 0) 11px 
+        strong [214,211,149,21] rgb(238, 241, 238) rgba(0, 0, 0, 0) 15px Rain, easing
+-     div.rp-scene-mood [12,485,366,42] rgb(248, 245, 236) rgba(197, 214, 227, 0.016) 15px 
++     div.rp-scene-mood [12,485,366,62] rgb(248, 245, 236) rgba(197, 214, 227, 0.016) 15px 
+       span.rp-scene-label [27,495,104,18] rgb(159, 179, 194) rgba(0, 0, 0, 0) 11px Atmosphere
+        svg [27,497,14,14] rgb(197, 213, 221) rgba(0, 0, 0, 0) 11px 
+-      p [143,495,111,22] rgb(211, 221, 227) rgba(0, 0, 0, 0) 14px Quiet and lamplit
+-     div.rp-section-label [12,542,366,22] rgb(196, 211, 223) rgba(0, 0, 0, 0) 14px 
+-      span [12,542,84,22] rgb(196, 211, 223) rgba(0, 0, 0, 0) 14px In this scene
+-      span [267,544,111,19] rgb(143, 168, 187) rgba(0, 0, 0, 0) 12px 1 character and you
+-     div.rp-character-grid.is-compact [12,576,366,544] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-      article.rp-character.rp-you.is-compact [12,576,366,258] rgb(248, 245, 236) rgb(17, 29, 36) 15px 
+-       header [13,577,364,58] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        span.rp-initial [25,591,29,29] rgb(240, 205, 133) rgba(217, 173, 75, 0.17) 12px A
+-        div.rp-character-who [64,587,303,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-         h3 [64,587,303,19] rgb(240, 215, 158) rgba(0, 0, 0, 0) 14.4px Ari
+-         span.rp-character-mood [64,608,303,17] rgb(185, 201, 214) rgba(0, 0, 0, 0) 12.48px You
+-       dl.rp-facts [13,635,364,197] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        div [23,645,344,57] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,656,44,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Outfit
+-         dd [32,654,294,39] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Rain-dark travelling cloak over a leather jerkin
+-        div [23,709,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,720,57,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Position
+-         dd [95,718,250,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px On the edge of the bed, arm on the table
+-        div [23,749,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,760,68,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Condition
+-         dd [106,758,148,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Bandaged, light-headed
+-        div [23,789,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,800,58,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px In hands
+-         dd [96,798,39,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Empty
+-      article.rp-character.is-compact [12,845,366,275] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
+-       header [13,846,364,58] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        span.rp-initial [25,861,29,29] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
+-        div.rp-character-who [64,856,303,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-         h3 [64,856,303,19] rgb(226, 229, 223) rgba(0, 0, 0, 0) 14.4px Mira
+-         span.rp-character-mood [64,878,303,17] rgb(185, 201, 214) rgba(0, 0, 0, 0) 12.48px Frightened, hiding it badly
+-       dl.rp-facts [13,905,364,214] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        div [23,915,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,926,49,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Agenda
+-         dd [87,924,241,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Get the wound closed before he sleeps
+-        div [23,955,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,966,58,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px In hands
+-         dd [96,964,113,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Needle and thread
+-        div [23,995,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,1006,100,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Opinion of you
+-         dd [138,1004,219,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Reckless, and she is glad he is alive
+-        div [23,1035,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,1046,57,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Position
+-         dd [95,1044,155,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Kneeling beside the table
+-        div [23,1076,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
+-         dt [32,1087,44,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Outfit
+-         dd [82,1085,219,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Green wool dress, sleeves rolled up
+-     div.rp-drawers [12,1136,366,158] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-      details.rp-drawer [12,1136,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
+-       summary [13,1137,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
+-        svg [27,1151,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
+-        span.rp-drawer-title [53,1148,97,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Stepped away
+-        span.rp-drawer-count [160,1147,66,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 0 people
+-        svg [349,1152,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+-       div.rp-drawer-body [13,1181,364,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        p.rp-drawer-empty [27,1183,336,66] rgb(168, 189, 206) rgba(0, 0, 0, 0) 13px Nobody has stepped away. Whoever leaves for a short while, or stays behind when the story moves on, is listed here.
+-      details.rp-drawer [12,1192,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
+-       summary [13,1193,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
+-        svg [27,1207,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
+-        span.rp-drawer-title [53,1204,134,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Unresolved threads
+-        span.rp-drawer-count [197,1203,70,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 3 threads
+-        svg [349,1208,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+-       div.rp-drawer-body [13,1237,364,139] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        ul.rp-threads [27,1239,336,123] rgb(211, 221, 227) rgba(0, 0, 0, 0) 14px 
+-         li [27,1239,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Who knew the caravan’s route?
+-         li [27,1282,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Two strangers in the stable yard
+-         li [27,1326,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Dorian is working for somebody
+-      details.rp-drawer [12,1248,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
+-       summary [13,1249,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
+-        svg [27,1263,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
+-        span.rp-drawer-title [53,1260,96,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Planted seeds
+-        span.rp-drawer-count [159,1259,55,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px Sealed
+-        svg [349,1264,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+-       div.rp-drawer-body [13,1293,364,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        p.rp-drawer-empty [27,1295,336,66] rgb(168, 189, 206) rgba(0, 0, 0, 0) 13px Seeds stay sealed until the story brings them, so they can still surprise you. Nothing about them is shown here.
+-     footer.rp-panel-foot [12,1312,366,99] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-      span [12,1326,366,44] rgb(151, 173, 190) rgba(0, 0, 0, 0) 13px From this chat’s story so far. Change anything on the World State page.
+-      button.btn.btn-sm.btn-subtle [12,1378,157,32] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Open World State
+-       svg [21,1387,15,15] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-     div.rp-phase-dock [0,1426,390,78] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
+-      div.w-phases [12,1439,366,53] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-       div.w-phase [12,1439,366,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        span.w-phase-label [12,1442,70,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Arc phase
+-        strong [92,1439,126,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Beginning
+-       div.w-phase [12,1470,366,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+-        span.w-phase-label [12,1472,86,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Scene phase
+-        strong [108,1470,110,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Aftermath
++      p [27,515,336,22] rgb(211, 221, 227) rgba(0, 0, 0, 0) 14px Quiet and lamplit
++     div.rp-section-label [12,563,366,22] rgb(196, 211, 223) rgba(0, 0, 0, 0) 14px 
++      span [12,563,84,22] rgb(196, 211, 223) rgba(0, 0, 0, 0) 14px In this scene
++      span [267,565,111,19] rgb(143, 168, 187) rgba(0, 0, 0, 0) 12px 1 character and you
++     div.rp-character-grid.is-compact [12,596,366,544] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++      article.rp-character.rp-you.is-compact [12,596,366,258] rgb(248, 245, 236) rgb(17, 29, 36) 15px 
++       header [13,597,364,58] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        span.rp-initial [25,612,29,29] rgb(240, 205, 133) rgba(217, 173, 75, 0.17) 12px A
++        div.rp-character-who [64,607,303,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++         h3 [64,607,303,19] rgb(240, 215, 158) rgba(0, 0, 0, 0) 14.4px Ari
++         span.rp-character-mood [64,629,303,17] rgb(185, 201, 214) rgba(0, 0, 0, 0) 12.48px You
++       dl.rp-facts [13,656,364,197] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        div [23,666,344,57] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,677,44,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Outfit
++         dd [32,675,294,39] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Rain-dark travelling cloak over a leather jerkin
++        div [23,729,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,740,57,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Position
++         dd [95,738,250,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px On the edge of the bed, arm on the table
++        div [23,769,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,780,68,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Condition
++         dd [106,778,148,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Bandaged, light-headed
++        div [23,810,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,821,58,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px In hands
++         dd [96,819,39,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Empty
++      article.rp-character.is-compact [12,866,366,275] rgb(248, 245, 236) rgb(12, 26, 38) 15px 
++       header [13,867,364,58] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        span.rp-initial [25,882,29,29] rgb(202, 216, 223) rgba(197, 217, 225, 0.086) 12px M
++        div.rp-character-who [64,877,303,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++         h3 [64,877,303,19] rgb(226, 229, 223) rgba(0, 0, 0, 0) 14.4px Mira
++         span.rp-character-mood [64,898,303,17] rgb(185, 201, 214) rgba(0, 0, 0, 0) 12.48px Frightened, hiding it badly
++       dl.rp-facts [13,925,364,214] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        div [23,935,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,946,49,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Agenda
++         dd [87,944,241,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Get the wound closed before he sleeps
++        div [23,975,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,986,58,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px In hands
++         dd [96,984,113,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Needle and thread
++        div [23,1016,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,1027,100,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Opinion of you
++         dd [138,1025,219,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Reckless, and she is glad he is alive
++        div [23,1056,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,1067,57,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Position
++         dd [95,1065,155,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Kneeling beside the table
++        div [23,1096,344,33] rgb(248, 245, 236) rgba(197, 214, 227, 0.024) 15px 
++         dt [32,1107,44,14] rgb(158, 179, 195) rgba(0, 0, 0, 0) 11px Outfit
++         dd [82,1105,219,16] rgb(211, 221, 227) rgba(0, 0, 0, 0) 13px Green wool dress, sleeves rolled up
++     div.rp-drawers [12,1156,366,158] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++      details.rp-drawer [12,1156,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
++       summary [13,1157,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
++        svg [25,1171,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
++        span.rp-drawer-title [49,1168,97,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Stepped away
++        span.rp-drawer-count [154,1168,66,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 0 people
++        svg [351,1172,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
++       div.rp-drawer-body [13,1201,364,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        p.rp-drawer-empty [27,1203,336,66] rgb(168, 189, 206) rgba(0, 0, 0, 0) 13px Nobody has stepped away. Whoever leaves for a short while, or stays behind when the story moves on, is listed here.
++      details.rp-drawer [12,1212,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
++       summary [13,1213,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
++        svg [25,1227,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
++        span.rp-drawer-title [49,1224,134,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Unresolved threads
++        span.rp-drawer-count [191,1224,70,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 3 threads
++        svg [351,1228,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
++       div.rp-drawer-body [13,1257,364,139] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        ul.rp-threads [27,1259,336,123] rgb(211, 221, 227) rgba(0, 0, 0, 0) 14px 
++         li [27,1259,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Who knew the caravan’s route?
++         li [27,1303,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Two strangers in the stable yard
++         li [27,1346,336,36] rgb(211, 221, 227) rgba(197, 214, 227, 0.024) 14px Dorian is working for somebody
++      details.rp-drawer [12,1268,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
++       summary [13,1269,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
++        svg [25,1283,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
++        span.rp-drawer-title [49,1280,96,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px Planted seeds
++        span.rp-drawer-count [153,1280,55,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px Sealed
++        svg [351,1284,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
++       div.rp-drawer-body [13,1313,364,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        p.rp-drawer-empty [27,1315,336,66] rgb(168, 189, 206) rgba(0, 0, 0, 0) 13px Seeds stay sealed until the story brings them, so they can still surprise you. Nothing about them is shown here.
++     footer.rp-panel-foot [12,1332,366,99] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++      span [12,1346,366,44] rgb(151, 173, 190) rgba(0, 0, 0, 0) 13px From this chat’s story so far. Change anything on the World State page.
++      button.btn.btn-sm.btn-subtle [12,1399,157,32] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Open World State
++       svg [21,1407,15,15] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++     div.rp-phase-dock [0,1447,390,78] rgb(248, 245, 236) rgb(7, 23, 34) 15px 
++      div.w-phases [12,1460,366,53] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++       div.w-phase [12,1460,366,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        span.w-phase-label [12,1462,70,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Arc phase
++        strong [92,1460,286,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Beginning
++       div.w-phase [12,1490,366,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
++        span.w-phase-label [12,1493,86,18] rgb(151, 171, 193) rgba(0, 0, 0, 0) 11px Scene phase
++        strong [108,1490,270,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px Aftermath
