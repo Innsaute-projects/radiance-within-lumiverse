@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.9.0 (2026-12-31)
+
+Radiance Within works on phones and tablets. Nothing is left out there, and on a computer it looks and works as before.
+
+- **World State pop-up:** it fills the screen of a phone, upright and on its side. It used to be wider than a small phone, with its right side cut off. The tabs slide sideways under a finger, and the phone's back gesture closes it where the browser supports that.
+- **Beside the message box:** the Quick access menu opened above the edge of a phone's screen, where nobody could see it. It now opens above its button and scrolls when the phone lies on its side. The four buttons there leave more room to write.
+- **Pages and pop-ups:** all 18 pages and all dialogs fit screens down to 320 pixels wide. Inventory names, the Arc and Scene phases, Atmosphere, Dev mode, Writing Check, Rivals and Fame & Infamy no longer squeeze their text into thin columns.
+- **Menu:** choosing a category keeps the menu open, so a page can be chosen from it. It used to close first.
+- **Building Layout:** people and furniture can be moved with a finger. Their size and rotation are set in the fields of the piece.
+- **Notices:** Fame, Infamy, Rival and Standing notices use the width of the phone and are much shorter. Their ornaments moved to the corners.
+- **Character State bar:** "In this scene" and "All characters" stand in one line.
+- **Fingers:** small buttons take taps from a little around them. Short messages of the workspace appear at the top and no longer cover the buttons of a dialog.
+
+**Not on a phone:** "Open in the Background" needs room beside the chat, so it shows only on wider screens.
+
+Checked with 1,404 automated tests, four of them new, and 76 checks in a browser, one of them new, which goes through every page at 320 pixels. Every page, dialog, pop-up tab and notice was looked at in Chrome set to the size and touch of a phone, at 320, 360, 390 and 412 pixels upright and on its side, and on a tablet. In a running SillyTavern set to a phone's size, all pages, the pop-up, the menu and one fresh reply were tried. Not tested on a real phone, nor in Safari on an iPhone.
+
+## 0.8.1 (2026-12-31)
+
+The roleplay comes first. Players reported that the date, the time and the season in the World State did not match their story.
+
+- **Date, season and time in every reply.** The AI was asked for a date only when a new day began and for a season only when it turned, so a wrong one stayed. Now every reply says all three as the story stands, and where your message or the story names another day, month, year, season or time than the record, the story's counts.
+- **What you see counts.** Many characters write the date, the time or the season at the top or the end of their reply. Where that disagrees with the hidden update of the same reply, the visible one is taken, without setting anything up. It also counts when a reply forgot its hidden update or was cut off before the end of it. Notices, letters and dialogue are left alone.
+- **One rule for every system.** Bonds, Quests, Family Tree, Abilities, Rooms, Notebook and all others are now sent as a memory of the chat: where one disagrees with what the chat has shown, the chat is right and the record is corrected. Only World State and Body State said so before, and the Family Tree, Abilities, Rooms and Notebook told the AI to hold on to the record.
+- **What you set by hand holds.** After you change the World State yourself, the next reply is told that it is newer than the chat.
+
+Also repaired:
+
+- An earlier time was ignored: with 14:00 on record, a reply that said noon left it at 14:00.
+- "Two weeks later", "three months later" and "a year later" were stored as the date itself, and "+3 days" was lost.
+- "24 April" after "1 May, Year 417" lost its weekday and its year, and so did a date in another month.
+- Day, month and year on lines of their own became "Day 3", and "Year: 420" alone was lost.
+- A reply that went past midnight but repeated the old date stayed on that day.
+
+**Tokens:** about 170 more go out with each reply, and the reply writes two or three short lines more.
+
+Checked with 1,400 automated tests, 6 of them new, 75 checks of the pages in a browser, five long chats that read the same as before wherever their dates were right, and four fresh replies by GPT 6.3 Astra in a running SillyTavern: nine in the morning where the record said 15:26, three months from summer to the first frost, another day, year and time named by the player, and a night's sleep with an item the story had given away long ago. All four ended with the right date, time and season, and the item left the Inventory. Other models and group chats were not tried live.
+
+## 0.8.0 (2026-12-31)
+
+The Family Tree follows how its people change, and handles death and divorce properly.
+
+- **Cards in sections.** A character made in your story has Name, Physical traits, Appearance, Attire, Age, Biography, Occupation and Alignment in the family, each with fields of its own such as height, build, hair and eyes. Species, scent, voice, skills and the fields you added yourself are under "More details". Characters from a card or the lorebook have no card here, as before, and pets keep their small one.
+- **Background changes.** Growing taller, a new tattoo, a learned skill, new work: the reply reports what lasts, also when it happened off screen. The card is updated right away, "160 cm" becomes "170 cm", and a new tattoo or skill joins what is there without removing anything you wrote. Every change is kept in a closed, read-only list on the card with its story date, the value before and after. Characters from a card or the lorebook are never tracked.
+- **Once a story month** the next reply is asked what changed for the characters made in your story, and told how long it has been. If the date in the story does not move, nothing is asked.
+- **Whom they like the most.** Pick a relative and a short reason. The story may change it, and the list shows when.
+- **Death.** The tree and the card say "Deceased", and nothing more is tracked for them. When, how and the last words are filled in by the story, and you can edit them.
+- **Divorce.** A divorced spouse is marked as such and moves to the edge of the tree together with their relatives, who are no longer your in-laws. Shared children stay connected to both of you, and the log keeps the day and the reason.
+- **From the lorebook or made in this story.** You can switch a character between the two in the editor. Before the details of a card are lost, it asks.
+- **Tokens.** Full cards go along only for people who are in the scene. For everyone else it is the name, the tie, the age and the species.
+
+Also repaired:
+
+- "10 cm taller" replaced a height of 160 cm, and "+10 cm" was ignored.
+- A new tattoo or skill replaced everything that was written there before, or was lost when the reply named it in a field of its own.
+- A child born in the story could end up as a character from the lorebook, without any details.
+- "Killed" was not read as a death, and a dead person had only a faint sign beside the name.
+- A divorced wife stayed beside you as "Former wife" with all of her relatives as your in-laws, and "Status: divorced" was lost.
+- A half-sister was shown as "Sibling".
+- Growth told among the looks ("tall, two inches taller than last year") now reaches the height. "10 cm taller than Marta" is a comparison and changes nothing.
+- A biography no longer repeats what it says already, and a line such as "married two years ago" is brought up to date where it stands.
+
+Checked with 1,394 automated tests, 23 of them new, 75 checks of the pages in a browser, and eight fresh replies by GPT 6.3 Astra in a running SillyTavern, one story over several years: a wife, a daughter and in-laws, fourteen months in which the AI noted birthdays, growth and new skills by itself, a tattoo, a learned craft, a death with its last words, a divorce, an adoption by characters from the lorebook, a height typed in by hand that grew by 10 cm, and the monthly question. Other models, pets, moving a character between "from the lorebook" and "made in this story", and group chats were not tried live this time.
+
 ## 0.7.1 (2026-12-31)
 
 Stamina and Mana have notices of their own, the second half of the Body State notices.
