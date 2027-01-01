@@ -1,0 +1,30 @@
+CONCERNS 2
+Reviewed 40a7579389e195c86eec83ad2d6679106506f4e5..6254cf735efa8f0986e847aad1e6b71477d0dfc6
+
+What each change is for:
+- src/core/core.ts: attaches upstream's room tracker, puts it in services (so dispose covers it) and in refresh. Same place as upstream.
+- src/shared/contract.ts: services.rooms, contract version 9.
+- src/workspace/bridge.ts: readRooms for the workspace, null without a chat.
+- src/frontend/inchat/readers.ts: rooms in the layout reader, held with the rest while a reply is written.
+- src/frontend/inchat/world-panel.ts: focus goes back to the button of the same action (view, zoom), as in upstream's host-buttons.js.
+- tests/, tests/contracts/, tasks/: coverage, pinned snapshots (added lines only), accounting and scope output.
+- Uncommitted in the worktree: only dist/ (build output), no source.
+
+Concerns:
+1. src/backend/memory-script.ts (not changed by the diff), a room block under the record's name. The model is now shown <Current_Room> in each prompt, and upstream reads an echo of that name as an update. Inside a comment it is taken out of Lumiverse's memory. Outside a comment the pattern covers only names ending in _Update plus the secrets, so a bare <Current_Room> block looks like it stays in the long-term memory copy and can come back in later prompts as an old room state. Sequence: a reply echoes the block without a comment, memory copies it, the room changes, the memory is recalled. tasks/upstream-0.7.0.md (part 7, reply-blocks.js) says the memory script and the veil take this name from the lists; for the bare form neither does. The new test covers Current_Room only inside a comment, and only for the history. The other record names (Current_Bonds and so on) have the same gap already, and the veil's part of it matches the original. Read from the code, not run.
+2. tests/workspace/build.test.ts, the page size limit raised from 2.9 to 3.2 MB. A changed test that no line in decisions.md covers; the owner logged it as an assumption. The page is 3,170,022 bytes now, so about 30 KB are left and 0.7.1 or 0.8.0 to 0.9.0 (D-72) may well meet it again.
+
+Looked at beyond their own case, nothing found: dispose and refresh, the held readers when a reply begins and ends, a chat switch, the window's keys and focus beside upstream's, "Continue in a new chat" and branches (upstream's own field lists), the styles in the shadow roots.
+Not run by the owner, as the report says: --e2e and --browsers.
+
+Design choices:
+- The original's behaviour is taken whole, with no switch or difference of the port's own (D-72, plan).
+- On by default, also in chats that exist already: every story reply carries the room instruction, about 600 tokens plus 200 to 400 for the current room, and a reply that enters a new room is 300 to 500 tokens longer (the original, through the plan). per plan, but doubtful: a player who never opens the Building Layout pays for it from the update on, and only the changelog tells them.
+- Nothing is asked for while the Building Layout, the World State or its Location is off (the original, plan).
+- A swiped or regenerated reply's rooms do not count; those of a reply that is continued do (the original, plan).
+- "Continue in a new chat" and branches take the rooms along (the original, plan).
+- With the window open in the background, the rooms stay as the reply was told them until it is finished (plan).
+- An update under the name Current_Room is accepted as a room update (the original).
+- After a click on the plan, a view or a zoom button, the focus stays on that button (owner, follows the original).
+- The page size limit is 3.2 MB (owner; concern 2).
+- Changelog text for 0.14.0 is proposed in the report; CHANGES.md is said to need no new difference (owner).

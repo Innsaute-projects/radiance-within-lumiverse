@@ -255,3 +255,9 @@
 2026-12-30 21:59:45	22	done	NO CONCERNS after three rounds with the new verifier; full run with --e2e on 8a5565f before the merge
 2026-12-31 09:08:29	23	verify	CONCERNS 2
 2026-12-31 09:34:37	23	verify	NO CONCERNS
+2027-01-01 03:36:06	24	launched	worktree /home/user/radiance-within-lumiverse/.claude/worktrees/task-24, branch task-24
+2027-01-01 03:46:30	24	assumption	build.test page limit raised 2.9 -> 3.2 MB: the original's new building art (3.17 MB now)
+2027-01-01 03:46:31	24	built	0.7.0 rooms: check PASS, scope 18 areas explained, report tasks/task-24.report.md
+2027-01-01 03:48:26	24	verify	CONCERNS 2
+2027-01-01 03:49:12	24	note	verify concern 1 is no defect: the original leaves a record's name outside a comment in its own history too (withoutHiddenBlocks, tried for all 12 names), as the reader sees it; the sentence in upstream-0.7.0.md is corrected. Concern 2: the page limit follows the original's own drawings (D-72), as at 0.12.0
+2027-01-01 03:49:12	24	done	CONCERNS 2, neither a defect
