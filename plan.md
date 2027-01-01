@@ -255,6 +255,18 @@ Does:        every reader of what `body.turns()` gives goes by its new shape (`w
 Does NOT:    change upstream's rules or test them again; push; touch the version numbers; touch the branch `beating-wound`
 Done-check:  `scripts/check.sh` PASS; a browser check for the new notices in `tests/inchat/browser.ts`, with their pictures and their order; contracts, if any differ, pinned in a commit of their own; `scripts/check-scope.sh --label task-25 --base cee1a40` changes only what the original's changelog explains
 
+### Task 26: the original's 0.8.0, 0.8.1 and 0.9.0: the Family Tree, the story's own time, phones   [owner]
+Depends on:  25 merged, `upstream/` at 0.9.0
+Owns:        as task 24, without `src/shared/contract.ts`; `tests/preset/` too; `tasks/upstream-0.9.0.md` in place of the other
+Accepts:     `docs/UPDATING.md`, steps 3, 4 and 6; `git diff 12fdf24 HEAD -- upstream/` is what the original changed
+Produces:    the three versions as in the original; every changed line of parts 1 to 6 accounted for in `tasks/upstream-0.9.0.md` (`host.css` and `host-buttons.js` rule by rule: ported to where, comes along, or left out because Lumiverse does it or has no such thing), one line for each file of part 7
+Shared:      none
+Does:        0.8.0: `family.read()` has a new member `asks`, a function: find who calls it in the original, whether it reaches them there and here (the frame, `bridge.ts`), and do as the original does. The question once a story month in the prompt of the backend, asked in two replies and not again
+             0.8.1: the date, time and season a reply shows its reader count, also when its hidden update is missing or cut off: the text the core hands to `native-world.js` has to be the whole reply, on the page, in the frame and in the backend alike, also after Lumiverse's own regex scripts and in a group; `world.savedAt` and "what you set by hand holds"; the new sentence [ROLEPLAY FIRST] in every prompt that has trackers
+             0.9.0: the page's `phone.css` is in the built page, last of the sheets; its rules by width, height and touch hold in the frame, whose size is the window's. The World State window fills the screen of a phone upright and on its side (the original's FULL_SCREEN; here `isSheet` in `place.ts` asks for the width alone), its place and size from a wider screen kept and not overwritten, no grip and no size there; the phone's back gesture closes it, if Lumiverse does not do that already; the workspace's window likewise. Quick access stays on the screen at every size, also on its side, and scrolls. The new rules of `host.css` and `host-character-state.css` in the shadow roots. What is about SillyTavern's own message box is looked at in Lumiverse before it is left out. Looked at: 320, 360, 390 and 412 wide, upright and on its side, and a tablet
+Does NOT:    change upstream's rules or test them again; push; touch the version numbers; change what a wide screen shows
+Done-check:  `scripts/check.sh` PASS; tests for what the port wrote, each at the sizes it is about; contracts pinned in a commit of their own, each difference found in the original's diff; `scripts/check-scope.sh --label task-26 --base 12fdf24` changes only what the original's changelog explains
+
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
 
