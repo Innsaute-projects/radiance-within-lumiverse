@@ -1525,6 +1525,228 @@ const hang = (page: any, id: string, card: string) => page.evaluate(([message, h
   box.firstElementChild.innerHTML = html;
 }, [id, card, MEGUMIN_STYLE]);
 
+// ------------------------------------------------------- phones and tablets --
+const TOUCH = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+const SIDE = { viewport: { width: 844, height: 390 }, ...TOUCH };
+const onScreen = async (page: any, selector: string) => {
+  const box = await page.locator(selector).boundingBox(), view = page.viewportSize();
+  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width + 1 && box.y + box.height <= view.height + 1, `${selector} at ${JSON.stringify(box)} on ${view.width}x${view.height}`);
+};
+const tooWide = (hud: any): Promise<number> => hud.evaluate((node: HTMLElement) => { const host = (node.getRootNode() as ShadowRoot).host; return host.scrollWidth - host.clientWidth; });
+
+await check('a phone on its side: the window fills the screen, and the place from a wider one is kept', async ({ page, start, shot, hud, world, pause, drawer }) => {
+  const wider = { left: 40, top: 50, width: 700, height: 500 };
+  await page.evaluate((saved: any) => localStorage.setItem('radiance-within:hud-window', JSON.stringify(saved)), wider);
+  await start();
+  await world();
+  const widget = () => page.locator('.widget').boundingBox().then((box: { x: number; y: number; width: number; height: number } | null) => [box!.x, box!.y, box!.width, box!.height].map(Math.round));
+  assert.deepEqual(await widget(), [0, 0, 844, 390]);
+  assert.deepEqual([await hud.locator('.radiance-hud-size').isVisible(), await hud.locator('.radiance-hud-grip').isVisible(), await page.locator('.widget [data-spindle-float-resize-handle]').isVisible()], [false, false, false]);
+  // As wide as it is, it is laid out as a wide window, and upstream's own rule for a phone's window is not in it.
+  assert.equal(await hud.evaluate((node: HTMLElement) => node.classList.contains('is-narrow')), false);
+  assert.deepEqual(await hud.evaluate((node: HTMLElement) => { const style = getComputedStyle(node); return [style.position, Math.round(node.getBoundingClientRect().width)]; }), ['relative', 844]);
+  for (const tab of ['world', 'layout', 'inventory', 'quests', 'body', 'abilities']) {
+    await hud.locator(`[data-rw-tab="${tab}"]`).tap();
+    await pause(80);
+    assert.ok(await tooWide(hud) <= 1, `${tab} is too wide`);
+    await shot(`side-${tab}`);
+  }
+  // Turned to a wide screen and back while it is open.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await pause();
+  assert.deepEqual(await widget(), [40, 50, 700, 500]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await pause();
+  assert.deepEqual(await widget(), [0, 0, 844, 390]);
+  await hud.locator('.radiance-hud-close').tap();
+  assert.deepEqual(await memory(page), wider);
+  // Quick access stays on the screen and scrolls.
+  await page.locator('#radiance-within-quick-button').tap();
+  const menu = page.locator('#radiance-quick-menu');
+  await menu.waitFor();
+  await pause();
+  await onScreen(page, '#radiance-quick-menu');
+  assert.deepEqual(await menu.evaluate((node: HTMLElement) => [getComputedStyle(node).overflowY, node.scrollHeight > node.clientHeight]), ['auto', true]);
+  assert.ok((await menu.locator('.radiance-quick-item').first().boundingBox())!.height >= 42, 'tall enough for a finger');
+  await shot('side-quick-menu');
+  await menu.locator('.radiance-quick-item', { hasText: 'Open the whole workspace' }).tap();
+  assert.deepEqual(await page.evaluate(() => window.rwLab.opened), [null]);
+  // From the drawer it opens over the drawer, not behind it.
+  await drawer();
+  await page.locator('.drawer-body [data-do="world"]').tap();
+  await page.locator('.modal #radiance-hud-window .rp-tab').first().waitFor();
+}, SIDE);
+
+/** The phone's back gesture: Chrome gives the Escape key to the same listener, here with the focus outside the window. */
+const goBack = async (page: any, pause: (ms?: number) => Promise<unknown>) => {
+  await page.evaluate(() => { let node = document.activeElement as HTMLElement | null; while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement as HTMLElement; node?.blur(); });
+  await page.keyboard.press('Escape');
+  await pause();
+};
+// Lumiverse takes no notice of the gesture.
+await check('the phone’s back gesture closes the window', async ({ page, start, hud, world, pause }) => {
+  await start();
+  if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher, so the back gesture is the browser's own`); return; }
+  await world();
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+  // One that was closed by its button listens no more, and the next one does.
+  await world();
+  await hud.locator('.radiance-hud-close').tap();
+  await world();
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+  // Also Lumiverse's pop-up, where the window may not float.
+  await page.evaluate(() => window.rwLab.host.granted.delete('ui_panels'));
+  await page.locator('.action', { hasText: 'World State' }).tap();
+  await page.locator('.modal #radiance-hud-window').waitFor();
+  await goBack(page, pause);
+  assert.equal(await page.locator('.modal').count(), 0);
+  // A wide screen's window stays.
+  await page.evaluate(() => window.rwLab.host.granted.add('ui_panels'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await pause();
+  await world();
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 1);
+}, PHONE);
+
+// Hidden with Lumiverse's own menu, its root leaves the page; no event says so, and Lumiverse can show it again.
+await check('the back gesture is heard only by a window that is on the page', async ({ page, start, hud, world, pause }) => {
+  await start();
+  if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher`); return; }
+  await page.evaluate(() => {
+    const Real = (window as any).CloseWatcher, lab = window as any;
+    lab.listening = 0;
+    lab.CloseWatcher = class { real = new Real(); live = true; constructor() { lab.listening++; this.real.onclose = () => { this.destroy(); this.onclose?.(); }; } onclose: (() => void) | null = null; destroy() { if (this.live) lab.listening--; this.live = false; this.real.destroy(); } };
+  });
+  const listening = () => page.evaluate(() => (window as any).listening);
+  await world();
+  await pause();
+  assert.equal(await listening(), 1);
+  const hide = () => page.evaluate(() => { const widget = document.querySelector('.widget')!, at = widget.parentElement!; widget.remove(); (window as any).showAgain = () => at.append(widget); });
+  await hide();
+  await pause();
+  assert.equal(await listening(), 0, 'nothing is left to swallow the next back');
+  await page.evaluate(() => (window as any).showAgain());
+  await pause();
+  assert.equal(await listening(), 1);
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+  assert.equal(await listening(), 0);
+}, PHONE);
+
+await check('a window that fills the screen only by the UI scale hears the back gesture too', async ({ page, start, hud, pause }) => {
+  await start();
+  if (!await page.evaluate(() => 'CloseWatcher' in window)) { console.log(`exception: ${BROWSER}: no CloseWatcher`); return; }
+  await page.evaluate(() => { window.rwLab.host.scale = 1.4; document.documentElement.style.setProperty('--lumiverse-ui-scale', '1.4'); });
+  await page.locator('#radiance-within-hud-button').tap();
+  await page.locator('.widget.fullscreen #radiance-hud-window').waitFor();
+  await pause();
+  await goBack(page, pause);
+  assert.equal(await hud.count(), 0);
+}, { viewport: { width: 820, height: 1180 }, ...TOUCH });
+
+await check('the pop-up from the drawer follows the phone as it turns', async ({ page, start, shot, pause, drawer }) => {
+  await start();
+  await drawer();
+  await page.locator('.drawer-body [data-do="world"]').tap();
+  const window_ = page.locator('.modal #radiance-hud-window');
+  await window_.locator('.rp-tab').first().waitFor();
+  const narrow = () => window_.evaluate((node: HTMLElement) => node.classList.contains('is-narrow'));
+  const height = async () => Math.round((await page.locator('.modal').boundingBox())!.height);
+  assert.equal(await narrow(), false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pause();
+  await shot('turned-popup');
+  assert.equal(await narrow(), true);
+  assert.ok(await height() > 600, `${await height()} high`);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await pause();
+  assert.equal(await narrow(), false);
+  assert.ok(await height() <= 390, `${await height()} high`);
+}, SIDE);
+
+await check('Quick access stays on the screen where there is little room above the message box', async ({ page, start, shot, pause }) => {
+  await start();
+  const open = async (what: string) => {
+    await page.locator((page.viewportSize().width > 600 ? '#radiance-within-quick-button' : '.action:has-text("Quick access")')).tap();
+    const menu = page.locator('#radiance-quick-menu');
+    await menu.waitFor();
+    await pause();
+    const box = (await menu.boundingBox())!, view = page.viewportSize();
+    assert.ok(box.y >= 0 && box.y + box.height <= view.height + 1, `${what}: ${JSON.stringify(box)} on ${view.width}x${view.height}`);
+    assert.equal(await menu.evaluate((node: HTMLElement) => getComputedStyle(node).overflowY), 'auto');
+    // Its first entry can be reached by scrolling.
+    await menu.evaluate((node: HTMLElement) => { node.scrollTop = 0; });
+    assert.ok((await menu.locator('.radiance-quick-item').first().boundingBox())!.y >= 0, what);
+    await shot(`little-room-${what}`);
+    await menu.locator('.radiance-quick-item').first().press('Escape');
+    assert.equal(await menu.count(), 0);
+  };
+  const draft = (height: number) => page.locator('.composer textarea').evaluate((node: HTMLElement, height: number) => { node.style.height = `${height}px`; }, height);
+  await draft(300);
+  await open('long-draft');
+  await draft(40);
+  // A keyboard leaves a low window.
+  await page.setViewportSize({ width: 844, height: 160 });
+  await pause();
+  await open('keyboard');
+  await page.setViewportSize({ width: 390, height: 360 });
+  await pause();
+  await draft(230);
+  await open('upright-draft');
+}, SIDE);
+
+await check('phones of every size, upright and on their side, and a tablet', async ({ page, start, shot, hud, world, pause }) => {
+  await start();
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [412, 915], [568, 320], [640, 360], [915, 412], [820, 1180], [1180, 820]] as const) {
+    const size = `${width}x${height}`, fills = width <= 700 || width <= 1000 && height <= 500;
+    await page.setViewportSize({ width, height });
+    await pause();
+    await world();
+    const box = (await page.locator('.widget').boundingBox())!;
+    if (fills) assert.deepEqual([size, box.x, box.y, box.width, box.height], [size, 0, 0, width, height]);
+    else { assert.ok(box.width < width && box.height < height, `${size}: a window`); await onScreen(page, '.widget'); }
+    await onScreen(page, '.radiance-hud-close');
+    assert.equal(await page.locator('.widget [data-spindle-float-resize-handle]').isVisible(), !fills, size);
+    for (const tab of ['world', 'layout', 'inventory', 'quests', 'body', 'abilities']) {
+      await hud.locator(`[data-rw-tab="${tab}"]`).tap();
+      await pause(80);
+      assert.ok(await tooWide(hud) <= 1, `${size}: ${tab} is too wide`);
+      if (tab === 'world' || width === 320) await shot(`size-${size}-${tab}`);
+    }
+    // The tabs slide sideways under a finger where they do not all fit.
+    assert.deepEqual(await hud.locator('.rp-tabs').evaluate((tabs: HTMLElement) => [getComputedStyle(tabs).overflowX, tabs.getBoundingClientRect().right <= innerWidth + 1]), ['auto', true], size);
+    await hud.locator('.radiance-hud-close').tap();
+    await page.locator(width > 600 ? '#radiance-within-quick-button' : '.action:has-text("Quick access")').tap();
+    await page.locator('#radiance-quick-menu').waitFor();
+    await pause();
+    await onScreen(page, '#radiance-quick-menu');
+    await shot(`size-${size}-quick`);
+    await page.locator('#radiance-quick-menu .radiance-quick-item').first().press('Escape');
+    assert.equal(await page.locator('#radiance-quick-menu').count(), 0, size);
+  }
+}, PHONE);
+
+await check('the notices and the bar on a small phone', async ({ page, start, shot, pause, bar }) => {
+  await start();
+  await tells(page, pause, TOLD);
+  const notices = page.locator('.row[data-message-id="m11"] .radiance-notices');
+  await notices.evaluate((node: HTMLElement) => node.scrollIntoView());
+  await pause(1200);
+  await shot('small-notices');
+  assert.equal(await page.locator('.scroller').evaluate((area: HTMLElement) => area.scrollWidth - area.clientWidth), 0);
+  // Where the words had a thin column between two ornaments, they have the whole width.
+  assert.deepEqual(await notices.locator('.radiance-infamy-notice, .radiance-fame-notice').evaluateAll((all: HTMLElement[]) => all.map(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)), [1, 1]);
+  for (const answer of await notices.locator('[data-answer]').all()) assert.ok((await answer.boundingBox())!.height >= 38);
+  // Whose bonds: both choices in one line.
+  await bar('m11').locator('[data-rp-bonds]').first().scrollIntoViewIfNeeded();
+  const tops = await bar('m11').locator('[data-rp-bonds]').evaluateAll((all: HTMLElement[]) => all.map(node => Math.round(node.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1, `${tops}`);
+  await shot('small-bar');
+}, { viewport: { width: 320, height: 640 }, ...TOUCH });
+
 await check('a preset made of [[tags]]', async ({ page, start, shot, hud, drawer, pause }) => {
   const context = { chatId: 'chat-1', account: 'user-1', personaId: 'persona-ari', userName: 'Ari', characterId: 'char-mira', characters: [{ id: 'char-mira', name: 'Mira' }], groupId: null, branchedFrom: null, presetName: 'Radiance_Within_V1.0_Alpha', presetActive: false, presetTags: true as const };
   const NOTE = /“Radiance_Within_V1.0_Alpha” is made for SillyTavern\. Its \[\[tags\]\] are not filled in here\. Press “Use the Radiance Within preset”/, MEGUMIN = /“Megumin Suite V11 Universal” is made of \[\[tags\]\], which nothing fills in here\./;

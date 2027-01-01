@@ -9,7 +9,7 @@ import { quickPages } from '#up/host-buttons.js';
 import { icon } from '#up/ui/ui.js';
 import { chatParts } from './dock-room.ts';
 import type { Layer } from './layer.ts';
-import { isSheet, viewport } from './place.ts';
+import { isNarrow, viewport } from './place.ts';
 import type { Readers } from './readers.ts';
 import { styledRoot } from './styles.ts';
 
@@ -131,8 +131,14 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
     if (!shownIn) return;
     const view = shownIn.getBoundingClientRect(), scale = view.width / layer.element.offsetWidth || 1;
     const box = (quick.offsetWidth ? quick : document.querySelector('[data-component="InputArea"]') ?? quick).getBoundingClientRect();
-    menu!.style.left = `${Math.max(4, Math.round((box.left - view.left) / scale))}px`;
-    menu!.style.bottom = `${Math.max(4, Math.round((view.bottom - box.top) / scale + 6))}px`;
+    const high = Math.round(view.height / scale), above = Math.round((box.top - view.top) / scale);
+    // As upstream: it stays on the screen, and where it is taller than the room above its button it scrolls, as on a
+    // phone on its side.
+    menu!.style.maxHeight = `${Math.min(Math.max(120, above - 10), high - 8)}px`;
+    menu!.style.left = `${Math.max(4, Math.min(Math.round((box.left - view.left) / scale), Math.round(view.width / scale) - menu!.offsetWidth - 4))}px`;
+    // Hung over its button, but never past the top of the view: with too little room above, as with a long draft or the
+    // keyboard up, it covers the button, as upstream's does.
+    menu!.style.bottom = `${Math.max(4, Math.min(Math.round((view.bottom - box.top) / scale + 6), high - menu!.offsetHeight - 4))}px`;
   }
   function closeMenu({ focus = true } = {}) {
     if (!menu) return;
@@ -157,7 +163,7 @@ export function createButtons({ ctx, layer, readers, toggleWorld, openPage, turn
   actions[1]!.onClick(fromExtras(() => { setTimeout(openMenu, 60); }));
   let phone: boolean | null = null;
   function fit() {
-    const now = isSheet(viewport(ctx));
+    const now = isNarrow(viewport(ctx));
     if (now === phone) return;
     phone = now;
     host.style.display = now ? 'none' : '';

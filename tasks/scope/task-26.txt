@@ -1,0 +1,92 @@
+# task-26: dd096e4 against 12fdf24 (12fdf24)
+# source  scripts/patches.ts                           |  12 +++
+# source  src/frontend/inchat/buttons.ts               |  14 +++-
+# source  src/frontend/inchat/inchat.css               |   2 +-
+# source  src/frontend/inchat/place.ts                 |  15 +++-
+# source  src/frontend/inchat/world-frame.ts           |   5 +-
+# source  src/frontend/inchat/world-window.ts          |  45 ++++++++++-
+# source  src/frontend/workspace-window.ts             |   8 +-
+# source  upstream/CHANGELOG.md                        |  64 ++++++++++++++++
+# source  upstream/README.md                           |   2 +-
+# source  upstream/dev/browser-tests/checks.js         |  20 +++++
+# source  upstream/dev/docs/family-tree.md             |  42 +++++++---
+# source  upstream/dev/docs/feature-inventory.md       |   2 +-
+# source  upstream/dev/docs/world-state.md             |  27 ++++---
+# source  upstream/dev/host-tests/going-back.test.mjs  |   7 +-
+# source  upstream/dev/host-tests/next-chat.test.mjs   |   6 +-
+# source  upstream/dev/host-tests/phone.test.mjs       |  80 +++++++++++++++++++
+# source  upstream/dev/tests/building-decor.test.mjs   |   2 +-
+# source  upstream/dev/tests/family-growth.test.mjs    | 279 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/family-refresh.test.mjs   |   2 +-
+# source  upstream/dev/tests/family-tracking.test.mjs  |  26 ++++---
+# source  upstream/dev/tests/join-entries.test.mjs     |   2 +-
+# source  upstream/dev/tests/preset-alignment.test.mjs |   7 +-
+# source  upstream/dev/tests/roleplay-first.test.mjs   |  92 ++++++++++++++++++++++
+# source  upstream/dev/tests/story-language.test.mjs   |   5 +-
+# source  upstream/dev/tests/world-checks.test.mjs     |   4 +-
+# source  upstream/dev/tests/world-clock.test.mjs      |   4 +-
+# source  upstream/dev/tests/world-fixes.test.mjs      |   2 +-
+# source  upstream/dev/tests/world-season.test.mjs     |  11 +--
+# source  upstream/host-buttons.js                     |  26 +++++--
+# source  upstream/host-character-state.css            |  29 +++++++
+# source  upstream/host.css                            |  36 ++++++++-
+# source  upstream/manifest.json                       |   2 +-
+# source  upstream/native-family.js                    |  55 +++++++++++---
+# source  upstream/native-world.js                     |  17 ++++-
+# source  upstream/story-language.js                   |   5 +-
+# source  upstream/ui/abilities-model.js               |   2 +-
+# source  upstream/ui/building-diagram.css             |   3 +-
+# source  upstream/ui/card-status.js                   |   6 +-
+# source  upstream/ui/dev-mode.css                     |   2 +-
+# source  upstream/ui/family-diagram.css               |   2 +
+# source  upstream/ui/family-diagram.js                |  34 ++++++---
+# source  upstream/ui/family-growth.js                 | 179 +++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/family-model.js                  | 109 ++++++++++++++++++--------
+# source  upstream/ui/family-tracking.js               | 279 ++++++++++++++++++++++++++++++++++++++++++++++---------------------
+# source  upstream/ui/family-tree.css                  |  36 ++++++++-
+# source  upstream/ui/family-tree.js                   | 112 +++++++++++++++++++--------
+# source  upstream/ui/index.html                       |   1 +
+# source  upstream/ui/main.js                          |   5 +-
+# source  upstream/ui/notebook-model.js                |   2 +-
+# source  upstream/ui/phone.css                        |  53 +++++++++++++
+# source  upstream/ui/reputation.css                   |   1 +
+# source  upstream/ui/rivals.css                       |   1 +
+# source  upstream/ui/rooms-model.js                   |   2 +-
+# source  upstream/ui/visible-scene.js                 |  96 +++++++++++++++++++++++
+# source  upstream/ui/world-clock.js                   |  56 ++++++++++++--
+# source  upstream/ui/world-live.css                   |  21 ++++-
+# source  upstream/ui/world-model.js                   |  85 +++++++++++++++------
+# source  upstream/ui/world-panels.js                  |   2 +-
+World_State_window_desktop_tab_1_World_State_1: 2 lines came, 2 went   tasks/scope/task-26/World_State_window_desktop_tab_1_World_State_1.diff
+World_State_window_phone_tab_1_World_State_1: 96 lines came, 96 went   tasks/scope/task-26/World_State_window_phone_tab_1_World_State_1.diff
+World_State_window_phone_tab_3_Inventory_6: 4 lines came, 4 went   tasks/scope/task-26/World_State_window_phone_tab_3_Inventory_6.diff
+chat_phone_Character_State: 235 lines came, 235 went   tasks/scope/task-26/chat_phone_Character_State.diff
+chat_phone_page: 65 lines came, 65 went   tasks/scope/task-26/chat_phone_page.diff
+prompt_after_a_change_on_the_page: 13 lines came, 10 went   tasks/scope/task-26/prompt_after_a_change_on_the_page.diff
+prompt_branch: 12 lines came, 9 went   tasks/scope/task-26/prompt_branch.diff
+prompt_continue: 13 lines came, 10 went   tasks/scope/task-26/prompt_continue.diff
+prompt_first_reply: 7 lines came, 4 went   tasks/scope/task-26/prompt_first_reply.diff
+prompt_regenerate: 13 lines came, 10 went   tasks/scope/task-26/prompt_regenerate.diff
+prompt_second_reply: 12 lines came, 9 went   tasks/scope/task-26/prompt_second_reply.diff
+prompt_swipe: 13 lines came, 10 went   tasks/scope/task-26/prompt_swipe.diff
+prompt_third_reply: 13 lines came, 10 went   tasks/scope/task-26/prompt_third_reply.diff
+workspace_desktop_family: 44 lines came, 39 went   tasks/scope/task-26/workspace_desktop_family.diff
+workspace_desktop_world: 110 lines came, 110 went   tasks/scope/task-26/workspace_desktop_world.diff
+workspace_phone_abilities: 130 lines came, 133 went   tasks/scope/task-26/workspace_phone_abilities.diff
+workspace_phone_addons: 95 lines came, 98 went   tasks/scope/task-26/workspace_phone_addons.diff
+workspace_phone_blocks: 199 lines came, 202 went   tasks/scope/task-26/workspace_phone_blocks.diff
+workspace_phone_body: 239 lines came, 242 went   tasks/scope/task-26/workspace_phone_body.diff
+workspace_phone_bonds: 290 lines came, 293 went   tasks/scope/task-26/workspace_phone_bonds.diff
+workspace_phone_family: 182 lines came, 180 went   tasks/scope/task-26/workspace_phone_family.diff
+workspace_phone_inventory: 207 lines came, 210 went   tasks/scope/task-26/workspace_phone_inventory.diff
+workspace_phone_layout: 185 lines came, 188 went   tasks/scope/task-26/workspace_phone_layout.diff
+workspace_phone_notebook: 126 lines came, 129 went   tasks/scope/task-26/workspace_phone_notebook.diff
+workspace_phone_preset: 123 lines came, 126 went   tasks/scope/task-26/workspace_phone_preset.diff
+workspace_phone_quests: 160 lines came, 163 went   tasks/scope/task-26/workspace_phone_quests.diff
+workspace_phone_relationships: 173 lines came, 176 went   tasks/scope/task-26/workspace_phone_relationships.diff
+workspace_phone_reputation: 187 lines came, 190 went   tasks/scope/task-26/workspace_phone_reputation.diff
+workspace_phone_rivals: 133 lines came, 136 went   tasks/scope/task-26/workspace_phone_rivals.diff
+workspace_phone_settings: 270 lines came, 273 went   tasks/scope/task-26/workspace_phone_settings.diff
+workspace_phone_world: 416 lines came, 419 went   tasks/scope/task-26/workspace_phone_world.diff
+workspace_phone_writing: 124 lines came, 127 went   tasks/scope/task-26/workspace_phone_writing.diff
+CHANGED 32 areas

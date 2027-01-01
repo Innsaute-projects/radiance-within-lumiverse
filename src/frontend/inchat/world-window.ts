@@ -22,6 +22,9 @@ export interface WorldWindow {
   dispose(): void;
 }
 
+/** The browser's CloseWatcher, which TypeScript does not know yet. */
+interface Watcher { onclose: (() => void) | null; destroy(): void }
+
 export interface WorldWindowOptions {
   /** The window opened or closed: the dock makes way for it. */
   toggled(): void;
@@ -34,9 +37,25 @@ export interface WorldWindowOptions {
 export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameServices, { toggled, docked, button }: WorldWindowOptions): WorldWindow {
   let now: { frame: WorldFrame; root: HTMLElement; close(): void } | null = null;
   let back: HTMLElement | null = null;
+  /** Hears the phone's back gesture while the window fills the screen. */
+  let gesture: Watcher | null = null;
+
+  // Upstream: there a phone's back gesture closes the window, where the browser can tell us, instead of leaving the chat.
+  // Lumiverse takes no notice of that gesture, for a floating widget or for its pop-up. Asked as the window is shown.
+  function hearBack() {
+    const Watcher = (window as { CloseWatcher?: new () => Watcher }).CloseWatcher;
+    if (!Watcher || !isSheet(viewport(ctx))) return;
+    try { gesture = new Watcher(); gesture.onclose = () => { gesture = null; close(); }; } catch { gesture = null; }
+  }
+
+  function deafen() {
+    gesture?.destroy();
+    gesture = null;
+  }
 
   function gone() {
     now = null;
+    deafen();
     // The dock comes back with what you had open in it.
     if (!docked()) { services.view.open.clear(); resetBodySelection(); }
     toggled();
@@ -58,7 +77,9 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     back = from ?? button();
     let widget: SpindleFloatWidgetHandle | null = null;
     const screen = viewport(ctx), scale = uiScale(ctx), usual = windowRect(services.memory.get(), screen);
-    const rect = drawer ? besideDrawer(usual, screen, { left: drawer.left / scale, right: drawer.right / scale }) : usual, sheet = isSheet(screen);
+    const sheet = isSheet(screen);
+    // One that fills the screen has no room beside the drawer, and would stand behind it: the pop-up stands over it.
+    const rect = !drawer ? usual : sheet ? null : besideDrawer(usual, screen, { left: drawer.left / scale, right: drawer.right / scale });
     if (rect) try {
       widget = ctx.ui.createFloatWidget({ width: rect.width, height: rect.height, initialPosition: { x: rect.x, y: rect.y }, snapToEdge: false, chromeless: true, fullscreen: sheet });
     } catch (error) {
@@ -66,6 +87,7 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
       console.info('[Radiance Within] The World State window opens as a pop-up.', error);
     }
     now = widget && rect ? floating(widget, rect, sheet) : popUp();
+    hearBack();
     toggled();
     // Lumiverse puts the root on the page a moment later.
     const { frame } = now;
@@ -73,11 +95,17 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
   }
 
   function popUp() {
-    const modal = ctx.ui.showModal({ title: 'World State', width: 1120, maxHeight: Math.round(viewport(ctx).height * .9) });
+    // Lumiverse fits the height asked for into the screen anew at every resize, so a phone asks for what does when it is
+    // turned upright as well.
+    const screen = viewport(ctx), high = isSheet(screen) ? Math.max(screen.width, screen.height) : screen.height;
+    const modal = ctx.ui.showModal({ title: 'World State', width: 1120, maxHeight: Math.round(high * .9) });
     const scroller = () => { for (let node = modal.root as HTMLElement | null; node; node = node.parentElement) if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node; return modal.root; };
     const frame = createWorldFrame({ root: modal.root, place: 'modal', services, scroller, onClose: close });
+    // Laid out anew for an upright or a turned phone, as the floating window is.
+    const fit = () => frame.setPlace('modal');
+    window.addEventListener('resize', fit);
     let dismissed = false;
-    modal.onDismiss(() => { if (dismissed) return; dismissed = true; frame.dispose(); if (now?.frame === frame) { back = null; gone(); } });
+    modal.onDismiss(() => { if (dismissed) return; dismissed = true; window.removeEventListener('resize', fit); frame.dispose(); if (now?.frame === frame) { back = null; gone(); } });
     return { frame, root: modal.root, close() { if (!dismissed) modal.dismiss(); } };
   }
 
@@ -142,7 +170,16 @@ export function createWorldWindow(ctx: SpindleFrontendContext, services: FrameSe
     });
     window.addEventListener('resize', fit);
     look(memory.get().big === true);
-    return { frame, root, close() { window.removeEventListener('resize', fit); undrag(); frame.dispose(); call(() => widget.destroy()); } };
+    // Lumiverse's own menu hides a widget by taking its root off the page, and can show it again, with no event for
+    // either. The back gesture is a window's that can be seen.
+    let there: 'coming' | 'shown' | 'hidden' = 'coming';
+    const watch = new ResizeObserver(() => {
+      if (!root.isConnected) { if (there === 'shown') { there = 'hidden'; deafen(); } return; }
+      if (there === 'hidden') hearBack();
+      there = 'shown';
+    });
+    watch.observe(root);
+    return { frame, root, close() { watch.disconnect(); window.removeEventListener('resize', fit); undrag(); frame.dispose(); call(() => widget.destroy()); } };
   }
 
   return {
