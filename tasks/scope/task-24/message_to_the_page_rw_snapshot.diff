@@ -1,0 +1,10 @@
+--- baseline
++++ now
+@@ -60,5 +60,7 @@
+ snapshot.fresh<json>.values.bonds.tailKeys[]: empty
+ snapshot.fresh<json>.values.bonds.tracking: boolean
++snapshot.fresh<json>.values.buildingLayout.absorbed[]: empty
+ snapshot.fresh<json>.values.buildingLayout.locations[]: empty
++snapshot.fresh<json>.values.buildingLayout.rooms[]: empty
+ snapshot.fresh<json>.values.buildingLayout.scene.locationId: string
+ snapshot.fresh<json>.values.buildingLayout.scene.mode: string

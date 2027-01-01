@@ -9,4 +9,4 @@ Env: CHROME=/opt/pw-browsers/chromium for every check/browser script. No helper/
 - looked at window/dock at 1440x900 and window at 390x844: fine
 
 ## Next
-- full check.sh; tasks/upstream-0.7.0.md account; commit (code, then contracts); check-scope; report
+- nothing: full check PASS, committed, scope run, report written

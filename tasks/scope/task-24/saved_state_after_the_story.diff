@@ -1,0 +1,9 @@
+--- baseline
++++ now
+@@ -252,4 +252,6 @@
+  "familyTree.tracking": true,
+  "familyTree.absorbed": [],
++ "buildingLayout.rooms": [],
++ "buildingLayout.absorbed": [],
+  "buildingLayout.locations": [],
+  "buildingLayout.scene": {
