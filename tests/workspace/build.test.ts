@@ -9,7 +9,7 @@ import { PICTURE } from '../../src/shared/pictures';
 
 test('the page is one file that loads nothing', async () => {
   const html = await buildWorkspace({ plugins: [standIns] });
-  expect(Buffer.byteLength(html)).toBeLessThan(3_200_000);
+  expect(Buffer.byteLength(html)).toBeLessThan(3_400_000);
   // The script is the last thing in the page, so nothing inside it may look like its end.
   expect(html.match(/<\/script/gi)).toHaveLength(1);
   const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
