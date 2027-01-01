@@ -200,7 +200,7 @@ export interface Core {
   setDock(patch: any): boolean;
   services: {
     story: any; requests: any; dialogue: any; notebook: any; worldState: any; bonds: any; abilities: any; fame: any;
-    seeds: any; body: any; quests: any; palette: any; scene: any; rivals: any; family: any; relations: any; writing: any;
+    seeds: any; rooms: any; body: any; quests: any; palette: any; scene: any; rivals: any; family: any; relations: any; writing: any;
     publicContext: any; sounds: any; language: any;
   };
   /** Settings or workspace changed: every service re-reads what it caches. */

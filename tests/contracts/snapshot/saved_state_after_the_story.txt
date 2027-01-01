@@ -252,6 +252,8 @@ saved state after the story
  "familyTree.bots": [],
  "familyTree.tracking": true,
  "familyTree.absorbed": [],
+ "buildingLayout.rooms": [],
+ "buildingLayout.absorbed": [],
  "buildingLayout.locations": [],
  "buildingLayout.scene": {
   "mode": "outside",

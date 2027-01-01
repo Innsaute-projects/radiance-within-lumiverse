@@ -24,15 +24,16 @@ const REPLIES = [
     ['Seeds_Update', 'Planted: S1 | threat | A tax man comes to the inn | When: within 3 days'],
     ['Family_Update', 'Family: Edda | Cousin of Ari | Kind: story | Age: 51'],
     ['Relations_Update', 'New: Mildred (baker) & Edwin (miller) | Love interest, warm | He brings flour every week. | Ari knows: yes'],
-    ['Colors_Update', 'Odric = #b7894a']),
+    ['Colors_Update', 'Odric = #b7894a'],
+    ['Room_Update', 'Room: Common Room, Lantern Rest Inn\nSize: 7 x 5 m\nState: the hearth is lit\nStory: Peddlers sleep on its benches\nItem: bench | left wall']),
   hidden(['World_Update', 'Time: 11:30\nOdric.Position: At the gate'], ['Bonds_Update', 'Sela.Trust: +4 (kept a promise)'], ['Quests_Update', 'Progress: The missing caravan | Look around 1/3']),
   hidden(['World_Update', 'Time: 13:00'], ['Inventory_Update', 'Item-: Rope x1 | Why: used']),
   hidden(['World_Update', 'Time: 15:45'], ['Bonds_Update', 'Sela.Affection: +3 (a shared meal)']),
   hidden(['World_Update', 'Time: 18:20'], ['Inventory_Update', 'Item+: Lantern x1 (belt) | Why: found'], ['Notebook_Update', 'Truth+: The carter was paid.\nHidden from: Ari']),
-  hidden(['World_Update', 'Time: 20:05'], ['Bonds_Update', 'Sela.Trust: +2 (told the truth)'], ['Body_Update', 'Left arm: injured | bandaged | cut by a scythe']),
+  hidden(['World_Update', 'Time: 20:05'], ['Bonds_Update', 'Sela.Trust: +2 (told the truth)'], ['Body_Update', 'Left arm: injured | bandaged | cut by a scythe'], ['Room_Update', 'Room: Common Room, Lantern Rest Inn\nState: the shutters are barred\nItem: Sela\u2019s cloak | on the bench | left by Sela']),
 ].map(text => `Mira nods and pours the tea.${text}`);
 
-const READERS = { worldState: 'readWorldState', bonds: 'readBonds', abilities: 'readAbilities', reputation: 'readReputation', rivals: 'readRivals', family: 'readFamily', relations: 'readRelations', seeds: 'readSeeds', body: 'readBody', quests: 'readQuests', notebook: 'readNotebook', colors: 'readColors', writing: 'readWriting' };
+const READERS = { worldState: 'readWorldState', bonds: 'readBonds', abilities: 'readAbilities', reputation: 'readReputation', rivals: 'readRivals', family: 'readFamily', relations: 'readRelations', seeds: 'readSeeds', rooms: 'readRooms', body: 'readBody', quests: 'readQuests', notebook: 'readNotebook', colors: 'readColors', writing: 'readWriting' };
 type View = Awaited<ReturnType<Table['view']>>;
 
 /** The workspace of the chat a page shows, as the frame holds it. */
@@ -82,6 +83,9 @@ describe('the new chat goes on where the old one stopped', () => {
     const { table, host, chat, view, go } = await story({ sharing });
     const before = await asks(table, chat), old = everything(table, chat), texts = host.messages(chat).map(row => [row.is_user, row.content, row.send_date, row.swipes]);
     expect(before).toContain('Sealed letter');
+    // What the first reply said of the room, which stays behind, and what the last one changed there.
+    expect(before).toContain('Peddlers sleep on its benches');
+    expect(before).toContain('the shutters are barred');
     expect(await go(2)).toBe('Mira - Part 2');
     const next = open(view);
     expect(next).not.toBe(chat);

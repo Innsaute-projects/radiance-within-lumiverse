@@ -41,7 +41,7 @@ test('reads the story at once', () => {
   expect(bridge.hasChat).toBe(true);
   expect(bridge.presetMode).toBe('release');
   expect(bridge.presetName).toBe(chat.presetName);
-  for (const name of ['readWorldState', 'readBonds', 'readQuests', 'readBody', 'readRivals', 'readFamily', 'readRelations', 'readReputation', 'readAbilities', 'readNotebook', 'readSeeds']) {
+  for (const name of ['readWorldState', 'readBonds', 'readQuests', 'readBody', 'readRivals', 'readFamily', 'readRelations', 'readReputation', 'readAbilities', 'readNotebook', 'readSeeds', 'readRooms']) {
     expect([name, JSON.stringify(bridge[name]()).includes('"replies":[{')]).toEqual([name, true]);
   }
   expect(bridge.readColors().story.map((pick: any) => pick.name)).toEqual(['Mira', 'Tomas']);
@@ -167,6 +167,7 @@ test('without a chat it holds the settings of new chats', () => {
   expect(bridge.hasChat).toBe(false);
   expect(bridge.load().values).toBeObject();
   expect(bridge.readWorldState()).toBeNull();
+  expect(bridge.readRooms()).toBeNull();
   expect(bridge.requestStoryUpdate('body')).toBe(false);
   expect(calls).toEqual([]);
 });

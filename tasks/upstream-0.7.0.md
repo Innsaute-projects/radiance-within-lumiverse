@@ -307,3 +307,60 @@ index e2ec6b9..07b9b92 100644
  ui/world-panels.js         |   4 +-
  41 files changed, 5301 insertions(+), 488 deletions(-)
 ```
+
+# What became of each part
+
+## Part 1: `index.js`, line by line
+- `import { attachRooms }`: *ported to `src/core/core.ts`*.
+- `'readRooms'` in `CHAT_READERS`: *ported to `src/workspace/bridge.ts`* (`CHAT_READERS`).
+- `let rooms = null;`: *ported to `src/core/core.ts`* (`const rooms`, in `services.rooms`, Contracts version 9).
+- `rooms?.refresh()` in `didSave`: *ported to `src/core/core.ts`* (`refresh()`, which the bridge's `didSave` and the backend call).
+- `readRooms: () => rooms?.read()` in `addFrame`: *ported to `src/workspace/bridge.ts`*.
+- The comment and `rooms = attachRooms(nativeServices)`, after Planted Seeds: *ported to `src/core/core.ts`*, at the same place.
+- `readLayout` gives `rooms`: *ported to `src/frontend/inchat/readers.ts`* (`layout`). It goes through upstream's `heldReads` with the rest, so with "Open in the Background" the rooms too are held while a reply is written.
+- `rooms?.dispose()`: *ported to `src/core/core.ts`* (`dispose()` goes over all `services`).
+
+No other file written by hand is changed in the original. But one of the port's counterparts was too narrow for the new `building-layout.js`: after a click in the World State window's Building Layout tab, `src/frontend/inchat/world-panel.ts` gave the focus back only to floors and rooms. The new view and zoom buttons lost it. It now does as upstream's `host-buttons.js`: the button of the same action.
+
+## Part 2: new files
+- `native-rooms.js`: imported by `index.js` and `native-language.js`. It and what it imports ask of their host: `getContext().chat` and `.name1`, `currentScope`, `storage`, `isReleaseSelected`, and through `native-story-slot.js` the events and `setExtensionPrompt`. The port's compat context answers all of them; no `importWorldInfo`, cards or extension settings are asked for.
+- `ui/rooms-model.js`, `ui/rooms-track.js`, and the `ui/building-*.js` files (`art-more`, `decor`, `facing`, `grounds-art`, `grounds`, `keep`, `mass`, `pieces`, `pins`, `plans`, `rooms`, `seats`, `shapes`, `site`, `ways`): *come along by the imports*. None reads the page, the browser's storage or the host, and none loads a picture. The pictures are SVG written in the code. `ui/building-diagram.js` measures its signs for SillyTavern's font, taking the widest of the usual ones, which holds here too.
+
+## Parts 3 and 4
+Nothing: no file is gone, and no new line names SillyTavern or the browser as the place of saves.
+
+## Part 4b: new sentences
+*Taken as they are*, all of them: names of furniture and of things on the grounds, labels and hints of the plan and its editor, the words for a model in `ui/rooms-model.js`, and the switch's `without` line in `ui/systems.js`. None speaks of a file, setting or place that Lumiverse does not have.
+
+## Part 5: what the workspace asks of its host
+- `readRooms` (a parameter of `openWorkspace`, `host.readRooms`, and `get rooms()` in `ui/main.js`): *answered in `src/workspace/bridge.ts`*; without a chat it is null, as the other readers. No old member got a new argument.
+
+## Part 6: presets
+Nothing.
+
+## Part 7: by file
+- `CHANGELOG.md`: the original's; the orchestrator writes the port's.
+- `chat-branch.js`: the rooms on record go into a branch and a new chat; runs in the core as it is.
+- `host-state.js`: `readRooms`; see part 5.
+- `index.js`: see part 1.
+- `manifest.json`: the original's version number.
+- `native-language.js`: the Building Layout now writes words of its own, so it counts for the story language; runs as it is.
+- `native-rooms.js`: see part 2.
+- `ui/building-art.js`, `ui/building-art-more.js`: drawings of furniture; run as they are.
+- `ui/building-diagram.css`, `ui/building-layout.css`: both are in the shadow roots already (`inchat/styles.ts`) and in the workspace page.
+- `ui/building-diagram.js`, `ui/building-facing.js`, `ui/building-mass.js`, `ui/building-pieces.js`, `ui/building-pins.js`, `ui/building-seats.js`, `ui/building-shapes.js`, `ui/building-ways.js`: how the plan is drawn; run as they are.
+- `ui/building-decor.js`, `ui/building-floors.js`, `ui/building-furnish.js`, `ui/building-grounds.js`, `ui/building-grounds-art.js`, `ui/building-plans.js`, `ui/building-rooms.js`, `ui/building-site.js`, `ui/building-track.js`: what stands in a building and around it; run as they are.
+- `ui/building-keep.js`, `ui/building-model.js`: saved plans and their checks; run as they are.
+- `ui/building-people.js`: where people stand, also for the instruction; runs as it is.
+- `ui/building-layout.js`: the page and the window's tab (with `takeInRooms`); runs as it is, with the focus repair of part 1.
+- `ui/main.js`: `rooms` from the host; see part 5.
+- `ui/reply-blocks.js`: `<Room_Update>` is a hidden block, `Current_Room` its misnaming. The history filter, the lorebook scan, the memory script (`memory-script.ts` builds its pattern from these lists) and the veil (`veil.ts` likewise) take it from there.
+- `ui/rooms-model.js`, `ui/rooms-track.js`: see part 2.
+- `ui/system-switch.js`: `takeInStory` takes the rooms in, which is how "Continue in a new chat" gets them; runs in the frame.
+- `ui/systems.js`, `ui/workspace-state.js`, `ui/world-model.js`, `ui/world-panels.js`: the switch's words, the two new saved fields, place names, and what the plan is told of the sky and of who is away; run as they are.
+
+## Contracts
+Pinned from the original (no approval line): the saved fields `buildingLayout.rooms` and `buildingLayout.absorbed`, and in the prompts the `[ROOMS: …]` instruction. Only additions.
+
+## Tests
+New: `tests/engine/rooms.test.ts`; in `tests/inchat/browser.ts` the room in the window and the dock. Extended: `tests/engine/next-chat.test.ts` (the rooms go along), `tests/workspace/bridge.test.ts` and `story.ts` (`readRooms`, so the side-by-side comparison has rooms to draw). Changed: `tests/workspace/build.test.ts` allows a page of 3.2 MB instead of 2.9; the original's new drawings add about 0.3 MB.

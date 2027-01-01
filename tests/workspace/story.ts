@@ -24,6 +24,8 @@ export const messages: StMessage[] = [
     Notebook_Update: ['Truth+: T1 Tomas sold the caravan\'s route to the bandits.', 'Hidden from: Ari, Mira'],
     Seeds_Update: ['Planted: S1 | threat | the bandits come for Tomas | When: within 3 days'],
     NPC_Inner_Chatter: ['Mira: He really came. Now I have to tell him.', 'Tomas: Keep smiling.'],
+    Room_Update: ['Room: common room, The Copper Kettle', 'Size: 8 x 6 m', 'Door: near wall, middle | leads to the street', 'Story: The ferrymen drink here', 'State: the fire is high',
+      'Item: long table | center | 3 x 1 m', 'Item: fireplace | far wall, middle', 'Item: bench | left wall'],
     Colors_Update: ['Mira = #c8b5f1', 'Tomas = #5fa8ff'],
   }),
   said(2, 'I follow the tracks to the river and pull the girl out.'),
@@ -35,6 +37,8 @@ export const messages: StMessage[] = [
     Rivals_Update: ['Dorian.New: envious | Cause: competition | Tie: acquaintance | Said: "I will not lose to you." | Wants: to win'],
     Relations_Update: ['New: Mira & Tomas | Love interest, warm | He saves her the seat by the fire. | Ari knows: yes'],
     Family_Update: ['Bram | Cousin of Ari | Kind: story | Age: 51'],
+    Room_Update: ['Room: upstairs room, The Copper Kettle', 'Size: 5 x 4 m', 'Door: near wall, left | leads to the stairs', 'Window: far wall, middle | over the yard', 'Story: The innkeeper’s daughter slept here', 'State: one candle burns',
+      'Item: bed | far wall, left | 2 x 1.2 m', 'Item: chest | right wall', 'Item: letter | on the chest', 'Useful: letter | on the chest'],
     Quests_Update: ['Progress: The missing caravan | Goal: Find the wagon tracks 2/4 | Why: found them by the river'],
   }),
 ];

@@ -35,7 +35,7 @@ export interface WorkspaceBridge {
 
 // What the page asks of the open chat (index.js, CHAT_READERS). Without a chat they all answer null.
 const CHAT_READERS = ['readStoryUpdates', 'requestStoryUpdate', 'queuePublicContext', 'publicContextStatus', 'currentSpeaker', 'inspectDialogue',
-  'readNotebook', 'readWorldState', 'readWorldChanges', 'readBonds', 'readAbilities', 'readReputation', 'readRivals', 'readFamily', 'readRelations', 'readSeeds',
+  'readNotebook', 'readWorldState', 'readWorldChanges', 'readBonds', 'readAbilities', 'readReputation', 'readRivals', 'readFamily', 'readRelations', 'readSeeds', 'readRooms',
   'readBody', 'readQuests', 'readColors', 'readBlocks', 'readWriting', 'readActiveLore'];
 
 export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge {
@@ -45,7 +45,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
   const { chatId, account, personaId } = core.snapshot.context;
   const context = () => core.snapshot.context;
   const status = () => context().presetActive ? release ?? { state: 'selected-awaiting-request' } : { state: 'not-selected' };
-  const { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, body, quests, palette, scene, rivals, family,
+  const { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, rooms, body, quests, palette, scene, rivals, family,
     relations, writing } = core.services;
 
   // The whole library: the core's context holds only the characters of this chat. Until it is here, upstream's
@@ -107,6 +107,7 @@ export function createBridge(core: ViewCore, host: BridgeHost): WorkspaceBridge 
     readFamily: () => family.read(),
     readRelations: () => relations.read(),
     readSeeds: () => seeds.read(),
+    readRooms: () => rooms.read(),
     readBody: () => body.read(),
     readQuests: () => quests.read(),
     readColors: () => palette.read(),

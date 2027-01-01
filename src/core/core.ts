@@ -21,6 +21,7 @@ import { attachWorld } from '#up/native-world.js';
 import { attachBonds } from '#up/native-bonds.js';
 import { attachAbilities } from '#up/native-abilities.js';
 import { attachReputation } from '#up/native-reputation.js';
+import { attachRooms } from '#up/native-rooms.js';
 import { attachSeeds } from '#up/native-seeds.js';
 import { attachBody } from '#up/native-body.js';
 import { attachQuests } from '#up/native-quests.js';
@@ -237,6 +238,8 @@ export function createCore(options: CoreOptions): HostCore {
   const importWorldInfo = async () => ({ selected_world_info: await options.lore?.books() ?? [] });
   const fame = attachReputation({ ...nativeServices, importWorldInfo });
   const seeds = attachSeeds({ ...nativeServices, importWorldInfo });
+  // The rooms of the Building Layout: replies describe the one they enter, and are shown the one they are in.
+  const rooms = attachRooms(nativeServices);
   const body = attachBody(nativeServices);
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });
@@ -246,7 +249,7 @@ export function createCore(options: CoreOptions): HostCore {
   const relations = attachRelations(nativeServices);
   const writing = attachWriting(nativeServices);
   const publicContext = createPublicContext({ ...nativeServices, readWorld: () => story.read(chat, requests.receiptFor).world });
-  const services = { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, body, quests, palette, scene, rivals, family, relations, writing, publicContext, sounds, language };
+  const services = { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, rooms, body, quests, palette, scene, rivals, family, relations, writing, publicContext, sounds, language };
 
   let read: { text: string; values: Record<string, any> | null } | null = null;
   function values(): Record<string, any> | null {
@@ -260,7 +263,7 @@ export function createCore(options: CoreOptions): HostCore {
     return read.values;
   }
   function refresh(): void {
-    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing]) service.refresh();
+    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, rooms, writing]) service.refresh();
   }
   return {
     getContext, currentScope, workspaceScope, values, freshState, sharing, setSharing, dock, setDock, services, refresh, keepPlayed, compat,

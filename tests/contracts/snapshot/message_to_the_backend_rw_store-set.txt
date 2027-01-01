@@ -51,7 +51,9 @@ value<json>.values.bonds.standing.titles[]: string
 value<json>.values.bonds.tailIndex: number
 value<json>.values.bonds.tailKeys[]: empty
 value<json>.values.bonds.tracking: boolean
+value<json>.values.buildingLayout.absorbed[]: empty
 value<json>.values.buildingLayout.locations[]: empty
+value<json>.values.buildingLayout.rooms[]: empty
 value<json>.values.buildingLayout.scene.locationId: string
 value<json>.values.buildingLayout.scene.mode: string
 value<json>.values.buildingLayout.scene.occupants[]: empty
