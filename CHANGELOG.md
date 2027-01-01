@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0
+
+Moved to Radiance Within 0.7.0, from 0.6.25. Its own words are in `upstream/CHANGELOG.md`.
+
+- **The Building Layout is overhauled.** Every room gets its own size, shape, furniture and story, taken from the roleplay, and keeps up with it. The
+  plan opens on the room you are in; "Whole building" shows the rest, with the ground around it.
+- **The AI describes each room once, in hidden lines of its reply,** and is shown the room the scene is in. No extra requests are made.
+- **Your saved plans stay.** They get the new detail when the story is in a room again. What you changed by hand stays as you left it.
+- **"Continue in a new chat"** takes the rooms along.
+
+The instructions sent to the AI are about 600 tokens longer, plus 200 to 400 for the room the scene is in. A reply that describes a new room is 300 to
+500 tokens longer, once. None of it is sent while the Building Layout, the World State or its Location is off.
+
 ## 0.13.0
 
 Moved to Radiance Within 0.6.25, from 0.6.24. Its own words are in `upstream/CHANGELOG.md`.

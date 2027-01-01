@@ -1779,7 +1779,7 @@ function scopeParts(key) {
 var keyFromParts = (parts) => KEY_PREFIX + JSON.stringify(parts);
 
 // upstream/ui/reply-blocks.js
-var HIDDEN_BLOCK_TAGS = Object.freeze(["Notebook_Update", "Notebook", "World_Update", "Inventory_Update", "Bonds_Update", "Abilities_Update", "Seeds_Update", "Body_Update", "Quests_Update", "Fame_Update", "Rivals_Update", "Family_Update", "Relations_Update", "Colors_Update", "CYOA", "NPC_Inner_Chatter", "Character_Sheet"]);
+var HIDDEN_BLOCK_TAGS = Object.freeze(["Notebook_Update", "Notebook", "World_Update", "Inventory_Update", "Bonds_Update", "Abilities_Update", "Seeds_Update", "Body_Update", "Quests_Update", "Fame_Update", "Rivals_Update", "Family_Update", "Relations_Update", "Room_Update", "Colors_Update", "CYOA", "NPC_Inner_Chatter", "Character_Sheet"]);
 var COMMENT_ONLY_TAGS = Object.freeze(["World_State"]);
 var ALL_HIDDEN_TAGS = Object.freeze([...HIDDEN_BLOCK_TAGS, ...COMMENT_ONLY_TAGS]);
 var RESERVED_BLOCK_TAGS = Object.freeze([...new Set([
@@ -1811,6 +1811,8 @@ var RESERVED_BLOCK_TAGS = Object.freeze([...new Set([
   "Current_Rivals",
   "Current_Family",
   "Current_Relations",
+  "Current_Room",
+  "Known_Room",
   "Dialogue_Colors",
   "Colors_Update",
   ...ALL_HIDDEN_TAGS,
@@ -1841,7 +1843,7 @@ var BLOCK_PLACEMENT = "right after the story, before the final <Blocks> envelope
 var MAX_TEXT = 1e5;
 var MAX_OPENERS = 32;
 var ALT = HIDDEN_BLOCK_TAGS.join("|");
-var MISNAMED = Object.freeze({ Current_Family: "Family_Update", Current_Relations: "Relations_Update", Player_Reputation: "Fame_Update", Current_Rivals: "Rivals_Update", Current_Inventory: "Inventory_Update", Current_Bonds: "Bonds_Update", Current_Quests: "Quests_Update", Player_Abilities: "Abilities_Update", Planted_Seeds: "Seeds_Update", Author_Notebook: "Notebook_Update", Dialogue_Colors: "Colors_Update" });
+var MISNAMED = Object.freeze({ Current_Room: "Room_Update", Current_Family: "Family_Update", Current_Relations: "Relations_Update", Player_Reputation: "Fame_Update", Current_Rivals: "Rivals_Update", Current_Inventory: "Inventory_Update", Current_Bonds: "Bonds_Update", Current_Quests: "Quests_Update", Player_Abilities: "Abilities_Update", Planted_Seeds: "Seeds_Update", Author_Notebook: "Notebook_Update", Dialogue_Colors: "Colors_Update" });
 var RECORD_TAGS = Object.freeze(Object.keys(MISNAMED));
 var ANY = [...ALL_HIDDEN_TAGS, ...RECORD_TAGS].join("|");
 var OPENER = new RegExp(`<(?:${ANY})>`, "gi");
@@ -4340,7 +4342,13 @@ var FLOOR = /\b(?:floor|storey|story|level)\b/i;
 var RIDE = /\b(?:carriage|coach|wagon|cart|car|van|taxi|train|bus|ship|boat|airship|ferry|plane)\b/i;
 var placeWords = (text) => words3(text).filter((word) => !PLACE_FILLER.has(word));
 var holds = (a, b) => b.length > 0 && b.every((word) => a.includes(word));
-function samePlace(a, b) {
+var BESIDE = /^\s*(?:just\s+)?(?:behind|beside|next to|near|off|adjacent to|adjoining|opposite|across from|above|below|beneath|under)\b/i;
+var itself = (text) => {
+  const parts = String(text ?? "").split(/(?=[,;\u2013\u2014])/), own = parts.filter((part, index) => !index || !BESIDE.test(part.slice(1)));
+  return own.length < parts.length && placeWords(own[0]).length ? own.join("") : text;
+};
+function samePlace(one, two) {
+  const [a, b] = [one, two].map(itself);
   const [x, y] = [a, b].map(placeWords);
   if (!x.length || !y.length)
     return true;
@@ -4402,7 +4410,7 @@ function speaksOf(reply, person, playerWords) {
   return said.names.get(person.name);
 }
 var ALONE = /\b(?:alone|by yourself|on your own|sol[oa]|seule?|allein|sozinh[oa]|sam[ao]? jeden)\b|(?<!\p{L})\u043E\u0434\u0438\u043D(?!\p{L})|(?<!\p{L})\u043E\u0434\u043D\u0430(?!\p{L})|\u4E00\u4EBA\u3067|\u72EC\u81EA|\u7368\u81EA|\uD63C\uC790/iu;
-var TOGETHER = /\b(?:the others|the rest of (?:them|the)|all of you|you all|the (?:whole )?(?:group|party) (?:\p{L}+)|both of them|the (?:two|three|four|five|six) of (?:you|them))\b/iu;
+var TOGETHER = /\b(?:(?<!\b(?:from|than|of|among|amongst|like|unlike|between)\s)the others|the rest of (?:them|the)|all of you|you all|the (?:whole )?(?:group|party) (?:\p{L}+)|both of them|the (?:two|three|four|five|six) of (?:you|them))\b/iu;
 var COMPANY = { both: 2, two: 2, three: 3, four: 4, five: 5, six: 6 };
 var cameAlong = (prose, spoken) => [...prose.matchAll(new RegExp(TOGETHER, "giu"))].some(([words]) => {
   const said = /^(?:the )?(\p{L}+) of (you|them)$/iu.exec(words), many = COMPANY[said?.[1].toLowerCase()];
@@ -10285,7 +10293,7 @@ var SYSTEMS = Object.freeze([
   { id: "quests", title: "Quests & Tasks", key: "questState.tracking", block: "quests", symbol: "flag" },
   { id: "body", title: "Body State", key: "bodyState.enabled", block: "body", symbol: "activity" },
   { id: "family", title: "Family Tree", key: "familyTree.enabled", symbol: "tree" },
-  { id: "layout", title: "Building Layout", key: "layout.enabled", symbol: "home", without: "No floor plan is drawn. Your saved buildings are kept, and are back when you switch it on." },
+  { id: "layout", title: "Building Layout", key: "layout.enabled", symbol: "home", without: "No floor plan is drawn, and replies are no longer asked to describe the rooms. Your saved buildings are kept, and are back when you switch it on." },
   { id: "reputation", title: "Fame & Infamy", key: "reputation.enabled", symbol: "flag" },
   { id: "rivals", title: "Rivals", key: "rivalState.enabled", symbol: "users" },
   { id: "relationships", title: "NPC Relationships", key: "npcRelations.enabled", symbol: "heart" },
@@ -14780,7 +14788,7 @@ var CELLS = new RegExp(`^([^:|]{1,80}?)\\s*(?:\\|\\s*|\\.\\s*)(${VERB_ALT4})\\s*
 var KIND_SAID = new RegExp(`^([^:|]{1,80}?)\\s*\\.\\s*(${VERB_ALT4})\\s*\\(([^()|:]{1,40})\\)\\s*:\\s*(.*)$`, "i");
 var WRAPPED = new RegExp(`^([^:|()[\\]]{1,80}?)\\s*[([](${VERB_ALT4})[)\\]]\\s*[:|=]\\s*(.*)$`, "i");
 var APART2 = new RegExp(`^([^:|]{1,80}?)\\s*(?:-+>|=>|[\u2192\u21D2>/,\u2013\u2014]|\\s-)\\s*(${VERB_ALT4})\\s*[:=]\\s*(.*)$`, "i");
-var BESIDE = new RegExp(`^(\\p{Lu}[^:|.]{0,79}?)(?:['\u2019]s?)?\\s+(?:new |current )?(event|approach|attitude|stance|role|condition|status|learned|last seen)\\s*[:=]\\s*(.*)$`, "iu");
+var BESIDE2 = new RegExp(`^(\\p{Lu}[^:|.]{0,79}?)(?:['\u2019]s?)?\\s+(?:new |current )?(event|approach|attitude|stance|role|condition|status|learned|last seen)\\s*[:=]\\s*(.*)$`, "iu");
 var LED = new RegExp(`^(?:rival|name|character|who)\\s*:\\s*([^|:]{1,80}?)\\s*\\|\\s*((?:${VERB_ALT4})\\s*:.*)$`, "i");
 var AFTER2 = new RegExp(`^(${VERB_ALT4})\\s*(?:\\|\\s*([^|]+\\|.*)|[([]([^()[\\]|:]{1,80})[)\\]]\\s*[:|]\\s*(.*))$`, "i");
 var TITLED2 = /^(?:name|character|who)\s*:\s*([^|:]{1,80})$/i;
@@ -14804,7 +14812,7 @@ function canon(row) {
     return VERBS4[after[1].toLowerCase()] === "event" && pick(KIND, after[3]) && !/\s/.test(after[3]) ? `${after[1]}: ${after[4]} | Kind: ${after[3]}` : /^(?:why|now|new|changed|updated?|current)$/i.test(after[3]) ? `${after[1]}: ${after[4]}` : `${after[3]}.${after[1]}: ${after[4]}`;
   if (labelOf4(text.split(":")[0]))
     return text;
-  const said = CELLS.exec(text) || WRAPPED.exec(text) || APART2.exec(text) || BESIDE.exec(text);
+  const said = CELLS.exec(text) || WRAPPED.exec(text) || APART2.exec(text) || BESIDE2.exec(text);
   if (!said || NO_NAME.test(said[1]) && !THEIRS.test(said[1]))
     return text;
   return `${THEIRS.test(said[1]) ? "" : `${said[1]}.`}${said[2]}: ${said[3]}`;
@@ -18385,33 +18393,501 @@ var searches = new Map;
 var held = new Map;
 var takeInQuests = (state) => setQuests(state, getQuests(state));
 
+// upstream/ui/building-pieces.js
+var piece = (id, label, w, d, where = "floor", more = {}) => Object.freeze({ id, label, w, d, where, ...more });
+var PIECES = Object.freeze([
+  piece("sofa", "Sofa", 4.4, 2),
+  piece("bed", "Bed", 3.4, 4.4, "wall"),
+  piece("table", "Table", 3, 2),
+  piece("chair", "Chair", 1.1, 1.1),
+  piece("cabinet", "Cabinet", 2.4, 1.1, "wall", { tall: true }),
+  piece("desk", "Desk", 3, 1.5, "wall"),
+  piece("counter", "Counter", 4, 1.3, "wall"),
+  piece("plant", "Plant", 1, 1),
+  piece("stairs", "Stairs", 2.6, 5, "wall"),
+  piece("armchair", "Armchair", 1.8, 1.8),
+  piece("bookshelf", "Bookshelf", 3, 0.9, "wall", { tall: true }),
+  piece("wardrobe", "Wardrobe", 3, 1.3, "wall", { tall: true }),
+  piece("nightstand", "Nightstand", 1, 1, "wall"),
+  piece("stove", "Stove", 2, 1.4, "wall", { tall: true }),
+  piece("sink", "Sink", 1.6, 1.2, "wall"),
+  piece("bath", "Bath", 3.6, 1.8, "wall"),
+  piece("fireplace", "Fireplace", 3.4, 1.2, "wall", { tall: true }),
+  piece("rug", "Rug", 5, 3.4, "floor", { flat: true }),
+  piece("bench", "Bench", 3.2, 0.9, "wall"),
+  piece("piano", "Piano", 3, 3.6),
+  piece("barrel", "Barrel", 1.3, 1.3, "wall"),
+  piece("crate", "Crate", 1.4, 1.2, "wall"),
+  piece("fourposter", "Four-poster bed", 4.2, 4.6, "wall", { tall: true }),
+  piece("bunkbed", "Bunk bed", 2.2, 4.2, "wall", { tall: true }),
+  piece("crib", "Cradle", 1.4, 2.2, "wall"),
+  piece("bedroll", "Bedroll", 1.6, 3.8, "floor"),
+  piece("hammock", "Hammock", 1.8, 5, "floor"),
+  piece("stool", "Stool", 0.8, 0.8),
+  piece("chaise", "Chaise longue", 1.7, 3.8, "floor"),
+  piece("throne", "Throne", 2.2, 2.2, "wall", { tall: true }),
+  piece("cushion", "Cushion", 1, 1, "floor", { flat: true }),
+  piece("vanity", "Dressing table", 2.4, 1.2, "wall"),
+  piece("workbench", "Workbench", 4, 1.6, "wall"),
+  piece("lectern", "Lectern", 1.2, 1),
+  piece("altar", "Altar", 4, 1.6, "wall"),
+  piece("easel", "Easel", 1.6, 1.4),
+  piece("loom", "Loom", 3, 2.2),
+  piece("forge", "Forge", 3.4, 2.4, "wall", { tall: true }),
+  piece("anvil", "Anvil", 1.5, 0.8),
+  piece("cauldron", "Cauldron", 1.6, 1.6),
+  piece("alchemy", "Alchemy set", 2, 1, "top"),
+  piece("computer", "Computer", 1.4, 0.9, "top"),
+  piece("chest", "Chest", 2, 1.1, "wall"),
+  piece("dresser", "Dresser", 2.6, 1.1, "wall"),
+  piece("displaycase", "Display case", 2.4, 1.1, "wall"),
+  piece("weaponrack", "Weapon rack", 3, 0.8, "wall", { tall: true }),
+  piece("armorstand", "Armor stand", 1.3, 1.1, "wall", { tall: true }),
+  piece("coatrack", "Coat rack", 1.1, 1.1, "wall", { tall: true }),
+  piece("winerack", "Wine rack", 2.8, 1, "wall", { tall: true }),
+  piece("sacks", "Sacks", 1.8, 1.4, "wall"),
+  piece("basket", "Basket", 1, 1),
+  piece("luggage", "Luggage", 1.4, 0.9),
+  piece("fridge", "Fridge", 1.4, 1.4, "wall", { tall: true }),
+  piece("washer", "Washing machine", 1.3, 1.3, "wall"),
+  piece("lamp", "Lamp", 0.9, 0.9, "top"),
+  piece("candles", "Candles", 0.8, 0.8, "top"),
+  piece("brazier", "Brazier", 1.4, 1.4),
+  piece("mirror", "Mirror", 1.4, 0.5, "hang"),
+  piece("screen", "Folding screen", 3.2, 0.8),
+  piece("curtain", "Curtain", 2.6, 0.5, "hang"),
+  piece("statue", "Statue", 1.4, 1.4),
+  piece("painting", "Painting", 1.8, 0.4, "hang"),
+  piece("banner", "Banner", 1.4, 0.4, "hang"),
+  piece("wallshelf", "Wall shelf or hooks", 2.2, 0.6, "hang"),
+  piece("vase", "Vase", 0.8, 0.8, "top"),
+  piece("clock", "Clock", 1.1, 0.8, "wall", { tall: true }),
+  piece("globe", "Globe", 1.1, 1.1),
+  piece("trophy", "Trophy", 1.2, 0.8, "hang"),
+  piece("sconce", "Wall lamp", 0.8, 0.7, "hang"),
+  piece("television", "Television", 2.6, 0.5, "wall"),
+  piece("harp", "Harp", 1.8, 1.2),
+  piece("pillar", "Pillar", 1.2, 1.2),
+  piece("fountain", "Fountain", 3.6, 3.6),
+  piece("pool", "Pool", 7, 4.6),
+  piece("bars", "Iron bars", 5, 0.5),
+  piece("ladder", "Ladder", 1.2, 0.7, "wall", { tall: true }),
+  piece("toilet", "Toilet", 1.1, 1.5, "wall"),
+  piece("cage", "Cage", 1.8, 1.8),
+  piece("dummy", "Training dummy", 1.2, 1.2),
+  piece("books", "Books", 0.9, 0.8, "top"),
+  piece("papers", "Papers", 1, 0.8, "top"),
+  piece("dishes", "Dishes", 1.1, 0.8, "top"),
+  piece("bottles", "Bottles", 0.8, 0.7, "top"),
+  piece("clothes", "Clothes", 1.3, 1, "top", { flat: true }),
+  piece("weapon", "Weapon", 2, 0.5, "top"),
+  piece("arms", "Weapon on the wall", 2.2, 0.4, "hang"),
+  piece("blackboard", "Blackboard", 5, 0.4, "hang"),
+  piece("whiteboard", "Whiteboard", 4, 0.4, "hang"),
+  piece("noticeboard", "Notice board", 2.6, 0.4, "hang"),
+  piece("gun", "Gun", 0.9, 0.6, "top"),
+  piece("rifle", "Rifle", 2.2, 0.5, "top"),
+  piece("key", "Key", 0.8, 0.4, "top"),
+  piece("debris", "Debris", 2, 1.6, "floor", { flat: true }),
+  piece("flowers", "Flowers", 0.8, 0.8, "top"),
+  piece("prop", "Prop", 0.9, 0.9, "top")
+]);
+var BY_ID = new Map(PIECES.map((item) => [item.id, item]));
+var pieceOf = (id) => BY_ID.get(id) ?? BY_ID.get("prop");
+var NAMES = [
+  ["prop", /\b(?:music(?:al)?|jewel(?:l?ery|ry|s)?|trinket|snuff|pill|match|tinder|lunch|ring|puzzle|cigar|cigarette|sewing|pencil|cash|letter|money|tackle|bento|first[- ]aid) ?box(?:es)?\b/],
+  ["nightstand", /\b(?:night ?stands?|night tables?|bedside (?:tables?|cabinets?|stands?|cupboards?))\b/],
+  ["fourposter", /\b(?:four[- ]?posters?(?: beds?)?|canop(?:y|ied) beds?|(?:royal|king'?s|queen'?s) bed)\b/],
+  ["bunkbed", /\b(?:bunks?|bunk ?beds?|double[- ]decker beds?)\b/],
+  ["crib", /\b(?:cribs?|cradles?|cots? for (?:a|the) baby|bassinets?)\b/],
+  ["bedroll", /\b(?:bed ?rolls?|sleeping (?:bags?|mats?|rolls?)|futons?|pallets?|straw (?:beds?|mattress(?:es)?|pallets?)|mattress(?:es)?|nest of blankets|pile of (?:furs|blankets))\b/],
+  ["hammock", /\bhammocks?\b/],
+  ["sconce", /\b(?:(?:wall|mounted) (?:lamps?|lanterns?|lights?|torch(?:es)?|candles?|sconces?)|sconces?|gas ?lamps?)\b/],
+  ["wallshelf", /\b(?:(?:wall|spice|hanging|floating) shel(?:f|ves)|(?:pots?|pans?|cookware|spice|key|utensil|tool|hanging|wall|mug|plate) racks?|racks? of (?:pots|pans|keys|tools|spices)|hanging (?:pots|pans|herbs|utensils)|peg ?boards?|(?:coat|cloak|hat|key|wall|clothes) ?(?:hooks?|pegs?)|row of (?:hooks|pegs))\b/],
+  ["weaponrack", /\b(?:(?:weapons?|swords?|spears?|guns?|rifles?|bows?|axes?|blades?) (?:racks?|stands?|walls?|displays?)|racks? of (?:weapons|swords|spears|guns|blades|training (?:swords|weapons)|practice (?:swords|weapons)))\b/],
+  ["armorstand", /\b(?:armou?r (?:stands?|racks?|displays?)|suits? of armou?r|mannequins?|dress forms?)\b/],
+  ["coatrack", /\b(?:(?:coat|cloak|hat|clothes) (?:racks?|stands?|trees?|hooks?|pegs?)|row of (?:hooks|pegs))\b/],
+  ["winerack", /\b(?:wine (?:racks?|shel(?:f|ves)|cabinets?)|bottle racks?)\b/],
+  ["bookshelf", /\b(?:book ?shel(?:f|ves)|book ?cases?|book ?stacks?|shel(?:f|ves)(?: (?:of|with|full of) books)?|shelving)\b/],
+  ["displaycase", /\b(?:display (?:cases?|cabinets?)|glass (?:cases?|cabinets?)|vitrines?|show ?cases?|curio cabinets?|trophy cases?)\b/],
+  ["vanity", /\b(?:vanit(?:y|ies)(?: (?:tables?|desks?))?|dressing tables?|makeup tables?)\b/],
+  ["dresser", /\b(?:dressers?|chests? of drawers|drawers|commodes?|bureaus?|sideboards?|credenzas?|console tables?|buffets?)\b/],
+  ["wardrobe", /\b(?:wardrobes?|armoires?|closets?|lockers?)\b/],
+  ["workbench", /\b(?:work ?benches|work ?bench|work ?tables?|tool benches|tool bench|carpenter'?s bench|butcher'?s (?:block|table)|operating tables?|examination tables?)\b/],
+  ["alchemy", /\b(?:alchem\w+(?: (?:sets?|tables?|tools|equipment|apparatus))?|alembics?|retorts?|distillation (?:sets?|apparatus)|glassware|beakers?|flasks? and vials|test tubes?|microscopes?)\b/],
+  ["altar", /\b(?:altars?|shrines?)\b/],
+  ["lectern", /\b(?:lecterns?|pulpits?|podiums?|music stands?|book stands?|reading stands?)\b/],
+  ["easel", /\b(?:easels?|canvas(?:es)? on (?:a|an) (?:stand|easel)|(?:standing|wheeled|rolling|small) (?:blackboards?|chalkboards?|whiteboards?))\b/],
+  ["blackboard", /\b(?:black ?boards?|chalk ?boards?)\b/],
+  ["whiteboard", /\b(?:white ?boards?|projector screens?|projection screens?)\b/],
+  ["noticeboard", /\b(?:notice ?boards?|notices? board|bulletin ?boards?|cork ?boards?|(?:quest|request|job|mission|bounty|message|evidence|key) ?boards?)\b/],
+  ["loom", /\b(?:looms?|spinning wheels?|sewing (?:machines?|tables?))\b/],
+  ["forge", /\b(?:forges?|furnaces?|kilns?|smelters?)\b/],
+  ["anvil", /\banvils?\b/],
+  ["cauldron", /\b(?:cauldrons?|kettles? over|big pots?|cooking pots?|vats?)\b/],
+  ["throne", /\bthrones?\b/],
+  ["chaise", /\b(?:chaises?(?: longues?| lounges?)?|day ?beds?|fainting couch(?:es)?|divans?|loungers?|sun ?beds?)\b/],
+  ["sofa", /\b(?:sofas?|couch(?:es)?|settees?|love ?seats?)\b/],
+  ["armchair", /\b(?:arm ?chairs?|easy chairs?|wing(?:back|ed)? chairs?|recliners?|rocking chairs?|leather chairs?|upholstered chairs?)\b/],
+  ["stool", /\b(?:stools?|ottomans?|poufs?|foot ?rests?|foot ?stools?)\b/],
+  ["cushion", /\b(?:cushions?|pillows?|floor (?:seats?|pillows?)|zabutons?|bean ?bags?)\b/],
+  ["bench", /\b(?:benches|bench|pews?|window seats?)\b/],
+  ["chair", /\b(?:chairs?|seats?)\b/],
+  ["computer", /\b(?:computers?|laptops?|monitors?|terminals?|workstations?)\b/],
+  ["television", /\b(?:televisions?|tvs?|(?:flat|projector|projection) ?screens?|projectors?)\b/],
+  ["fridge", /\b(?:fridges?|refrigerators?|freezers?|ice ?box(?:es)?|vending machines?)\b/],
+  ["washer", /\b(?:washing machines?|washers?|dryers?|dish ?washers?)\b/],
+  ["toilet", /\b(?:toilets?|latrines?|priv(?:y|ies)|chamber ?pots?|urinals?|commodes?)\b/],
+  ["desk", /\b(?:desks?|writing tables?|secretar(?:y|ies)|escritoires?)\b/],
+  ["counter", /\b(?:counters?|bar|kitchen islands?|islands?|reception|worktops?)\b/],
+  ["dishes", /\b(?:tea ?(?:sets?|pots?|cups?|trays?|services?)|trays?|plates?|bowls?|cups?|mugs?|goblets?|dishes|cutlery|breakfast|(?:left ?over )?(?:food|meals?)|fruit bowls?|bread|pitchers?|jugs?|water basins?|samovars?)\b/],
+  ["table", /\btables?\b/],
+  ["stove", /\b(?:stoves?|ovens?|cookers?|ranges?|hobs?|cook ?tops?|hearth oven)\b/],
+  ["fireplace", /\b(?:fire ?places?|hearths?|mantel(?:piece)?s?|fire ?pits?|chimneys?)\b/],
+  ["sink", /\b(?:sinks?|wash ?basins?|wash ?stands?|basins?|troughs?|water pumps?)\b/],
+  ["bath", /\b(?:baths?|bath ?tubs?|tubs?|showers?|shower (?:stalls?|cabins?))\b/],
+  ["pool", /\b(?:pools?|hot ?springs?|ponds?)\b/],
+  ["fountain", /\b(?:fountains?|wells?)\b/],
+  ["basket", /\b(?:baskets?|hampers?|(?:umbrella|waste|paper|laundry) (?:stands?|bins?|baskets?)|bins?|buckets?|pails?|trash ?cans?)\b/],
+  ["luggage", /\b(?:luggage|suitcases?|travel(?:ling|ing)? (?:bags?|cases?|chests?|trunks?|packs?)|duffels?|back ?packs?|satchels?|bags?|packs?|knapsacks?|briefcases?|sports bags?)\b/],
+  ["sacks", /\b(?:sacks?|grain|flour|hay ?(?:bales?|stacks?)?|bales?|straw|coal|firewood|wood ?piles?|log ?piles?|logs)\b/],
+  ["barrel", /\b(?:barrels?|kegs?|casks?)\b/],
+  ["crate", /\b(?:crates?|box(?:es)?|parcels?|packages?|cases)\b/],
+  ["chest", /\b(?:chests?|trunks?|coffers?|strong ?box(?:es)?|safes?|coffins?|sarcophag(?:us|i))\b/],
+  ["cabinet", /\b(?:cabinets?|cupboards?|hutch(?:es)?|pantr(?:y|ies)|racks?|stands?|larders?)\b/],
+  ["mirror", /\b(?:mirrors?|looking glass(?:es)?)\b/],
+  ["screen", /\b(?:folding screens?|(?:privacy|room|paper|dressing) screens?|screens?|room dividers?|partitions?)\b/],
+  ["curtain", /\b(?:curtains?|drapes?|draper(?:y|ies)|veils?)\b/],
+  ["banner", /\b(?:banners?|flags?|standards?|pennants?|tapestr(?:y|ies)|wall hangings?|crests?|coats? of arms|posters?)\b/],
+  ["painting", /\b(?:paintings?|portraits?|pictures?|photographs?|photos?|murals?|frescos?|framed \w+|maps? on the wall|wall maps?|maps?)\b/],
+  ["trophy", /\b(?:troph(?:y|ies)|mounted (?:heads?|antlers?)|antlers?|deer heads?|taxiderm\w+)\b/],
+  ["clock", /\b(?:clocks?|grandfather clocks?)\b/],
+  ["globe", /\b(?:globes?|orrer(?:y|ies)|astrolabes?|telescopes?|crystal balls?)\b/],
+  ["candles", /\b(?:candles?|candelabr(?:a|um|as)|candle ?sticks?|candle ?holders?|incense(?: burners?)?)\b/],
+  ["brazier", /\b(?:braziers?|torch(?:es)?|fire ?bowls?|charcoal burners?)\b/],
+  ["lamp", /\b(?:lamps?|lanterns?|lights?|chandeliers?|sconces?|crystal lights?|lumines?)\b/],
+  ["statue", /\b(?:statues?|busts?|sculptures?|figurines?|idols?|gargoyles?|totems?)\b/],
+  ["pillar", /\b(?:pillars?|columns?|posts?|beams?)\b/],
+  ["ladder", /\bladders?\b/],
+  ["stairs", /\b(?:stairs?|staircases?|steps|stairways?)\b/],
+  ["bars", /\b(?:(?:iron |cell |prison )?bars|grates?|railings?|balustrades?|fences?|portcullis)\b/],
+  ["cage", /\b(?:(?:bird|animal)? ?cages?|kennels?|dog (?:beds?|houses?)|aquariums?|fish tanks?|terrariums?)\b/],
+  ["dummy", /\b(?:(?:training|practice|straw|target|sparring) (?:dumm(?:y|ies)|targets?)|dumm(?:y|ies)|targets?|punching bags?)\b/],
+  ["harp", /\b(?:harps?|lutes?|guitars?|violins?|cellos?|drums?|instruments?)\b/],
+  ["piano", /\b(?:pianos?|organs?|harpsichords?|keyboards?)\b/],
+  ["flowers", /\b(?:flowers?|bouquets?|roses|lilies|wreaths?)\b/],
+  ["vase", /\b(?:vases?|urns?|amphorae?|jars?)\b/],
+  ["plant", /\b(?:plants?|ferns?|potted \w+|pots? of \w+|bonsais?|palms?|trees?|ivy|herbs?|shrubs?|cact(?:us|i)|planters?)\b/],
+  ["bottles", /\b(?:bottles?|vials?|potions?|flasks?|decanters?|wine|sake|liquor|medicines?|glass(?:es)?)\b/],
+  ["papers", /\b(?:rolled maps?|map rolls?|(?:sealed )?correspondence|papers?|letters?|documents?|scrolls?|reports?|notes?|parchments?|files?|contracts?|ink ?wells?|quills?|newspapers?|envelopes?|sheet music)\b/],
+  ["books", /\b(?:books?|tomes?|ledgers?|journals?|grimoires?|diar(?:y|ies)|magazines?|novels?)\b/],
+  ["clothes", /\b(?:clothes|clothing|laundry|garments?|cloaks?|coats?|jackets?|dress(?:es)?|robes?|uniforms?|shirts?|boots|shoes|towels?|blankets?|linens?|scarf|scarves|apron|track ?suits?)\b/],
+  ["gun", /\b(?:guns?|pistols?|revolvers?|handguns?|flintlocks?)\b/],
+  ["rifle", /\b(?:rifles?|muskets?|shotguns?|carbines?|arquebus(?:es)?)\b/],
+  ["key", /\b(?:keys?|key ?rings?|key ?chains?)\b/],
+  ["weapon", /\b(?:swords?|spears?|axes?|bows?|crossbows?|sabers?|sabres?|rapiers?|staffs?|staves|daggers?|knives|knife|katanas?|blades?|maces?|morning ?stars?|shields?|halberds?|whips?|hammers?|weapons?|broken lance)\b/],
+  ["debris", /\b(?:(?:broken|shattered|smashed) (?:\w+ )*?(?:pieces?|fragments?|bits|remains|tea ?pots?|tea ?cups?|cups?|plates?|vases?|bottles?|jars?|mugs?|china|crockery|pottery|porcelain|dishes)|debris|rubble|shards?|splinters?|broken glass|wreckage|ash(?:es)?|scorch marks?|blood ?stains?|pool of blood|blood|rubbish|garbage|puddles?|stains?|dust|cobwebs?|ruins?)\b/],
+  ["bed", /\b(?:beds?|cots?|berths?)\b/],
+  ["rug", /\b(?:rugs?|carpets?|mats?|runners?|tatami|pelts?|(?:bear|animal|wolf) ?skins?|furs?)\b/]
+];
+var fold15 = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`\u00B4]/g, "'");
+var known3 = new Map;
+function pieceNamed(name) {
+  const text = String(name ?? "");
+  if (!known3.has(text)) {
+    if (known3.size > 2000)
+      known3.clear();
+    known3.set(text, readName(text));
+  }
+  return known3.get(text);
+}
+var PATTERNS = NAMES.map(([id, test]) => [id, new RegExp(test.source, "g")]);
+function readName(name) {
+  const whole = fold15(name).replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim(), head = whole.replace(/\s(?:with|without|from|made of|covered (?:in|with)|carved|bearing|holding|showing|depicting|for)\s.*$/u, "");
+  const search = (text) => {
+    let best = null;
+    PATTERNS.forEach(([id, test], order) => {
+      const match = [...text.matchAll(test)].at(-1);
+      if (match) {
+        const end = match.index + match[0].length;
+        if (!best || end > best.end || end === best.end && (match[0].length > best.size || match[0].length === best.size && order < best.order))
+          best = { id, end, size: match[0].length, order };
+      }
+    });
+    return best?.id;
+  };
+  const named = NAMES.find(([, test]) => new RegExp(`^(?:${test.source})$`, "u").test(head));
+  if (named)
+    return named[0];
+  const of = /^(.+?)\s+of\s+(.+)$/u.exec(head), counts = /\b(?:pile|stack|heap|set|pair|row|bundle|bunch|collection|number|lot|couple|scattering|mess|assortment|armful|handful|group|line|piece|bits|trail|pool|wall|suit)s?$/u;
+  const found = of ? counts.test(of[1]) ? search(head) : search(of[1]) ?? search(head) : search(head);
+  return found ?? search(whole) ?? "prop";
+}
+
+// upstream/ui/building-shapes.js
+var SHAPE_KINDS = Object.freeze(["l", "u", "t", "z", "cross", "triangle", "alcove", "bay", "round", "corners"]);
+var SHAPE_PLACES = Object.freeze(["nw", "ne", "sw", "se", "north", "east", "south", "west"]);
+var SHAPE_LABELS = Object.freeze([{ id: "rectangle", label: "Rectangle" }, { id: "l", label: "L-shaped" }, { id: "u", label: "U-shaped" }, { id: "t", label: "T-shaped" }, { id: "z", label: "Zigzag" }, { id: "cross", label: "Cross-shaped" }, { id: "triangle", label: "Triangle" }, { id: "alcove", label: "With an alcove" }, { id: "bay", label: "With a bay" }, { id: "round", label: "Round" }, { id: "corners", label: "Cut corners" }]);
+var EPS = 0.000001;
+var r2 = (value) => Math.round(value * 100) / 100;
+var NONE2 = Object.freeze([]);
+var known4 = new WeakMap;
+function cutsOf(room) {
+  const shape = room?.shape;
+  if (!shape || room.kind === "hall" || !(Math.min(room.width, room.height) >= 5))
+    return NONE2;
+  const memo = known4.get(shape), size = `${room.width}/${room.height}`;
+  if (memo?.size === size)
+    return memo.cuts;
+  const cuts = makeCuts(shape, room.width, room.height);
+  known4.set(shape, { size, cuts });
+  return cuts;
+}
+function makeCuts({ kind, at = "" }, width, height) {
+  const pair = (side) => ({ north: ["nw", "ne"], south: ["sw", "se"], west: ["nw", "sw"], east: ["ne", "se"] })[side] ?? ["nw", "ne"];
+  const sideOf = (value) => ["north", "east", "south", "west"].includes(value) ? value : "north", isFlat = (side) => side === "north" || side === "south", cornerOf = (value) => ["nw", "ne", "sw", "se"].includes(value) ? value : "ne";
+  if (kind === "z") {
+    const corner = cornerOf(at), across = { nw: "se", se: "nw", ne: "sw", sw: "ne" }[corner];
+    return [corner, across].map((one) => ({ corner: one, kind: "notch", w: r2(width * 0.42), h: r2(height * 0.36) }));
+  }
+  if (kind === "cross")
+    return ["nw", "ne", "sw", "se"].map((corner) => ({ corner, kind: "notch", w: r2(width * 0.3), h: r2(height * 0.3) }));
+  if (kind === "u") {
+    const side = sideOf(at), along = isFlat(side) ? width : height, deep = isFlat(side) ? height : width;
+    return [{ side, kind: "gap", from: r2(along * 0.3), w: r2(along * 0.4), h: r2(deep * 0.55) }];
+  }
+  if (kind === "t") {
+    const side = sideOf(at), flat = isFlat(side);
+    return pair(side).map((corner) => ({ corner, kind: "notch", w: r2(width * (flat ? 0.32 : 0.5)), h: r2(height * (flat ? 0.5 : 0.32)) }));
+  }
+  if (kind === "triangle") {
+    if (["nw", "ne", "sw", "se"].includes(at))
+      return [{ corner: at, kind: "cut", w: r2(width * 0.93), h: r2(height * 0.93) }];
+    const side = sideOf(at), flat = isFlat(side);
+    return pair(side).map((corner) => ({ corner, kind: "cut", w: r2(width * (flat ? 0.46 : 0.94)), h: r2(height * (flat ? 0.94 : 0.46)) }));
+  }
+  if (kind === "l")
+    return [{ corner: ["nw", "ne", "sw", "se"].includes(at) ? at : "ne", kind: "notch", w: r2(width * 0.42), h: r2(height * 0.42) }];
+  if (kind === "alcove" || kind === "bay") {
+    const side = ["north", "east", "south", "west"].includes(at) ? at : "north", flat = side === "north" || side === "south", along = flat ? width : height, deep = flat ? height : width;
+    const a = r2(along * (kind === "bay" ? 0.2 : 0.29)), d = r2(kind === "bay" ? Math.min(2.6, deep * 0.26) : Math.min(5, deep * 0.3));
+    return pair(side).map((corner) => ({ corner, kind: kind === "bay" ? "cut" : "notch", w: flat ? a : d, h: flat ? d : a }));
+  }
+  const all = ["nw", "ne", "sw", "se"];
+  if (kind === "round") {
+    const flat = Math.min(0.6, Math.max(2.2 / Math.min(width, height), 0.17)), out = Math.hypot(1, flat) / 2;
+    return all.map((corner) => ({ corner, kind: "arc", w: r2(width / 2 * (1 - flat)), h: r2(height / 2 * (1 - flat)), rx: width * out, ry: height * out }));
+  }
+  const c = r2(Math.min(width, height) * 0.24);
+  return all.map((corner) => ({ corner, kind: "cut", w: c, h: c }));
+}
+var gapAt = ({ side }, room, x, y) => side === "north" ? [x, y] : side === "south" ? [x, room.height - y] : side === "west" ? [y, x] : [y, room.width - x];
+function depthPast(cut, room, x, y) {
+  if (cut.kind === "gap") {
+    const [along, deep] = gapAt(cut, room, x, y);
+    return Math.max(cut.from - along, along - cut.from - cut.w, deep - cut.h);
+  }
+  const u = cut.corner.endsWith("w") ? x : room.width - x, v = cut.corner.startsWith("n") ? y : room.height - y;
+  if (u >= cut.w && v >= cut.h)
+    return Infinity;
+  if (cut.kind === "notch")
+    return Math.max(u - cut.w, v - cut.h);
+  if (cut.kind === "cut")
+    return (u / cut.w + v / cut.h - 1) * (cut.w * cut.h) / Math.hypot(cut.w, cut.h);
+  if (u >= cut.w || v >= cut.h)
+    return Infinity;
+  return (1 - Math.hypot((room.width / 2 - u) / cut.rx, (room.height / 2 - v) / cut.ry)) * Math.min(cut.rx, cut.ry);
+}
+var insideShape = (room, x, y, margin = 0) => cutsOf(room).every((cut) => depthPast(cut, room, x, y) >= margin - EPS);
+function boxInShape(room, { x, y, width, height }, margin = 0) {
+  return cutsOf(room).every((cut) => {
+    if (cut.kind === "gap") {
+      const [a, d] = gapAt(cut, room, x, y), [b, e] = gapAt(cut, room, x + width, y + height);
+      return Math.max(cut.from - Math.max(a, b), Math.min(a, b) - cut.from - cut.w, Math.min(d, e) - cut.h) >= margin - EPS;
+    }
+    const u = cut.corner.endsWith("w") ? x : x + width, v = cut.corner.startsWith("n") ? y : y + height;
+    return depthPast(cut, room, u, v) >= margin - EPS;
+  });
+}
+function wallSpans(room, wall) {
+  const flat = wall === "north" || wall === "south";
+  let from = 0, to = flat ? room.width : room.height, gap = null;
+  for (const cut of cutsOf(room)) {
+    if (cut.kind === "gap") {
+      if (cut.side === wall)
+        gap = cut;
+      continue;
+    }
+    const on = flat ? cut.corner.startsWith(wall === "north" ? "n" : "s") : cut.corner.endsWith(wall === "west" ? "w" : "e");
+    if (!on)
+      continue;
+    const size = flat ? cut.w : cut.h, first = flat ? cut.corner.endsWith("w") : cut.corner.startsWith("n");
+    if (first)
+      from = Math.max(from, size);
+    else
+      to = Math.min(to, (flat ? room.width : room.height) - size);
+  }
+  return (gap ? [[from, gap.from], [gap.from + gap.w, to]] : [[from, to]]).map(([a, b]) => [r2(a), r2(Math.max(a, b))]);
+}
+var OPPOSITE = Object.freeze({ north: "south", south: "north", east: "west", west: "east" });
+function meeting(a, b, wall) {
+  const flat = wall === "north" || wall === "south", base = (room) => flat ? room.x : room.y, spans = [];
+  const gap = wall === "north" ? a.y - b.y - b.height : wall === "south" ? a.y + a.height - b.y : wall === "west" ? a.x - b.x - b.width : a.x + a.width - b.x;
+  if (Math.abs(gap) > EPS)
+    return spans;
+  for (const [from, to] of wallSpans(a, wall))
+    for (const [low, high] of wallSpans(b, OPPOSITE[wall])) {
+      const start = Math.max(base(a) + from, base(b) + low), end = Math.min(base(a) + to, base(b) + high);
+      if (end - start > EPS)
+        spans.push([r2(start - base(a)), r2(end - base(a))]);
+    }
+  return spans.sort((x, y) => y[1] - y[0] - x[1] + x[0]);
+}
+var isOnWall = (room, { wall, offset, width }, slack = EPS) => wallSpans(room, wall).some(([from, to]) => offset >= from - slack && offset + width <= to + slack);
+var FACING = { north: { far: "north", near: "south", left: "west", right: "east" }, south: { far: "south", near: "north", left: "east", right: "west" }, east: { far: "east", near: "west", left: "north", right: "south" }, west: { far: "west", near: "east", left: "south", right: "north" } };
+var wallFacing = (far, side) => FACING[far][side];
+function shapeFacing(shape, far) {
+  if (!shape || !SHAPE_KINDS.includes(shape.kind))
+    return null;
+  const sides = String(shape.at ?? "").split(" ").map((side) => FACING[far][side]).filter(Boolean);
+  if (shape.kind === "l" || shape.kind === "z" || shape.kind === "triangle" && sides.length > 1) {
+    const up = sides.find((side) => side === "north" || side === "south") ?? "north", across = sides.find((side) => side === "east" || side === "west") ?? "east";
+    return { kind: shape.kind, at: up[0] + across[0] };
+  }
+  if (["alcove", "bay", "u", "t", "triangle"].includes(shape.kind))
+    return { kind: shape.kind, at: sides[0] ?? FACING[far].far };
+  return { kind: shape.kind };
+}
+
+// upstream/ui/building-ways.js
+var STEP2 = 0.5;
+var BODY = 0.42;
+var REACH = 0.95;
+var POCKET = 6;
+var LIGHT2 = new Set(["chair", "stool", "cushion", "bars"]);
+var isObstacle = (type) => {
+  const piece = pieceOf(type);
+  return !piece.flat && piece.where !== "hang" && piece.where !== "top" && !LIGHT2.has(type);
+};
+function groundOf(room, doors = []) {
+  const nx = Math.max(1, Math.floor(room.width / STEP2)), ny = Math.max(1, Math.floor(room.height / STEP2)), open = new Uint8Array(nx * ny), at = (i) => (i + 0.5) * STEP2, stack = new Int32Array(nx * ny), pieces = [];
+  for (let j = 0;j < ny; j++)
+    for (let i = 0;i < nx; i++) {
+      const x = at(i), y = at(j);
+      if (x >= BODY && y >= BODY && x <= room.width - BODY && y <= room.height - BODY && insideShape(room, x, y, BODY))
+        open[j * nx + i] = 1;
+    }
+  const each = ({ x, y, width, height }, by, visit) => {
+    const i0 = Math.max(0, Math.ceil((x - by) / STEP2 - 0.5 + 0.000001)), i1 = Math.min(nx - 1, Math.floor((x + width + by) / STEP2 - 0.5 - 0.000001)), j0 = Math.max(0, Math.ceil((y - by) / STEP2 - 0.5 + 0.000001)), j1 = Math.min(ny - 1, Math.floor((y + height + by) / STEP2 - 0.5 - 0.000001));
+    for (let j = j0;j <= j1; j++)
+      for (let i = i0;i <= i1; i++)
+        if (visit(j * nx + i))
+          return true;
+    return false;
+  };
+  function spread(from, seen, mark = 1) {
+    let top = 0, count = 0;
+    if (!open[from] || seen[from])
+      return 0;
+    stack[top++] = from;
+    seen[from] = mark;
+    while (top) {
+      const cell = stack[--top], i = cell % nx;
+      count++;
+      for (const next of [i ? cell - 1 : -1, i < nx - 1 ? cell + 1 : -1, cell - nx, cell + nx])
+        if (next >= 0 && next < open.length && open[next] && !seen[next]) {
+          seen[next] = mark;
+          stack[top++] = next;
+        }
+    }
+    return count;
+  }
+  const nearest = (x, y, within) => {
+    let best = -1, far = within;
+    for (let j = 0;j < ny; j++)
+      for (let i = 0;i < nx; i++)
+        if (open[j * nx + i]) {
+          const away = Math.hypot(at(i) - x, at(j) - y);
+          if (away < far) {
+            far = away;
+            best = j * nx + i;
+          }
+        }
+    return best;
+  };
+  const entries = doors.map(({ wall, offset, width }) => {
+    const mid = offset + width / 2;
+    return wall === "north" ? nearest(mid, 0.8, 2) : wall === "south" ? nearest(mid, room.height - 0.8, 2) : wall === "west" ? nearest(0.8, mid, 2) : nearest(room.width - 0.8, mid, 2);
+  }).filter((cell) => cell >= 0);
+  function walk() {
+    const seen = new Uint8Array(open.length);
+    let count = 0;
+    if (entries.length) {
+      count = spread(entries[0], seen);
+      if (count)
+        return { seen, count };
+    }
+    let best = null;
+    const all = new Uint8Array(open.length);
+    for (let cell = 0;cell < open.length; cell++)
+      if (open[cell] && !all[cell]) {
+        const own = new Uint8Array(open.length), size = spread(cell, own);
+        own.forEach((value, i) => {
+          if (value)
+            all[i] = 1;
+        });
+        if (!best || size > best.count)
+          best = { seen: own, count: size };
+      }
+    return best ?? { seen, count: 0 };
+  }
+  let now = null;
+  const bare = open.slice();
+  const walked = () => now ??= walk();
+  return {
+    leavesWay(rect, loose = false) {
+      const before = walked(), taken = [];
+      if (!before.count)
+        return true;
+      each(rect, BODY, (cell) => {
+        if (open[cell]) {
+          taken.push(cell);
+          open[cell] = 0;
+        }
+        return false;
+      });
+      if (!taken.length)
+        return true;
+      const after = walk(), lost = before.count - taken.filter((cell) => before.seen[cell]).length - after.count;
+      const fine = after.count > 0 && lost <= (loose ? POCKET * 4 : POCKET) && entries.every((cell) => !before.seen[cell] || after.seen[cell]) && each(rect, REACH, (cell) => !!after.seen[cell]) && (loose || pieces.every((piece) => !each(piece, REACH, (cell) => !!before.seen[cell]) || each(piece, REACH, (cell) => !!after.seen[cell])));
+      for (const cell of taken)
+        open[cell] = 1;
+      return fine;
+    },
+    add(rect) {
+      each(rect, BODY, (cell) => {
+        open[cell] = 0;
+        return false;
+      });
+      pieces.push(rect);
+      now = null;
+    },
+    clear() {
+      open.set(bare);
+      pieces.length = 0;
+      now = null;
+    },
+    canReach(x, y) {
+      const { seen, count } = walked();
+      return !count || each({ x, y, width: 0, height: 0 }, STEP2 * 0.75, (cell) => !!seen[cell]);
+    }
+  };
+}
+
 // upstream/ui/building-model.js
 var metadata4 = (entries) => Object.freeze(entries.map((entry) => Object.freeze(entry)));
-var FURNITURE_TYPES = metadata4([
-  { id: "sofa", label: "Sofa" },
-  { id: "bed", label: "Bed" },
-  { id: "table", label: "Table" },
-  { id: "chair", label: "Chair" },
-  { id: "cabinet", label: "Cabinet" },
-  { id: "desk", label: "Desk" },
-  { id: "counter", label: "Counter" },
-  { id: "plant", label: "Plant" },
-  { id: "stairs", label: "Stairs" },
-  { id: "armchair", label: "Armchair" },
-  { id: "bookshelf", label: "Bookshelf" },
-  { id: "wardrobe", label: "Wardrobe" },
-  { id: "nightstand", label: "Nightstand" },
-  { id: "stove", label: "Stove" },
-  { id: "sink", label: "Sink" },
-  { id: "bath", label: "Bath" },
-  { id: "fireplace", label: "Fireplace" },
-  { id: "rug", label: "Rug" },
-  { id: "bench", label: "Bench" },
-  { id: "piano", label: "Piano" },
-  { id: "barrel", label: "Barrel" },
-  { id: "crate", label: "Crate" }
-]);
-var WALKABLE_FURNITURE = Object.freeze(new Set(["rug"]));
+var FURNITURE_TYPES = metadata4(PIECES.map(({ id, label }) => ({ id, label })));
+var WALKABLE_FURNITURE = Object.freeze(new Set(PIECES.filter((item) => item.flat || item.where === "hang").map((item) => item.id)));
 var ROOM_KINDS = metadata4([{ id: "room", label: "Room" }, { id: "hall", label: "Hallway" }]);
 var FLOOR_TYPES = metadata4([
   { id: "wood", label: "Wood" },
@@ -18422,6 +18898,7 @@ var FLOOR_TYPES = metadata4([
 ]);
 var LEVEL_RANGE = Object.freeze({ lowest: -5, highest: 60 });
 var levelOf2 = (room) => Number.isInteger(room?.level) && room.level !== 0 ? room.level : 1;
+var levelsOf = (location) => [...new Set((location?.rooms || []).map(levelOf2))].sort((a, b) => a - b);
 var countedFromAbove = false;
 function levelName(floor) {
   if (floor === 1)
@@ -18435,10 +18912,10 @@ function levelName(floor) {
 var BUILDING_LIMITS = Object.freeze({
   locations: 24,
   rooms: 40,
-  openings: 120,
-  furniture: 240,
+  openings: 160,
+  furniture: 640,
   occupants: 60,
-  dimension: 100,
+  dimension: 240,
   minBuildingDimension: 2,
   minRoomDimension: 1,
   minObjectDimension: 0.2,
@@ -18575,6 +19052,8 @@ function normalizeLocation(item, at, strict) {
       else
         invalid3(`${roomAt}: choose a supported floor.`, strict);
     }
+    if (own5(room, "tone") && /^#[0-9A-F]{6}$/u.test(room.tone))
+      result.tone = room.tone;
     if (own5(room, "level") && room.level !== 1 && room.level !== null) {
       if (Number.isInteger(room.level) && room.level !== 0 && room.level >= LEVEL_RANGE.lowest && room.level <= LEVEL_RANGE.highest)
         result.level = room.level;
@@ -18586,6 +19065,21 @@ function normalizeLocation(item, at, strict) {
         result.unexplored = true;
       else
         invalid3(`${roomAt}: a room is either explored or not.`, strict);
+    }
+    if (own5(room, "shape") && room.shape !== null && room.shape?.kind !== "rectangle") {
+      if (isRecord12(room.shape) && SHAPE_KINDS.includes(room.shape.kind) && (room.shape.at === undefined || SHAPE_PLACES.includes(room.shape.at)))
+        result.shape = { kind: room.shape.kind, ...room.shape.at ? { at: room.shape.at } : {} };
+      else
+        invalid3(`${roomAt}: choose a supported room shape.`, strict);
+    }
+    if (room.own === true)
+      result.own = true;
+    if (typeof room.told === "string" && /^[0-9a-z]{1,12}$/.test(room.told))
+      result.told = room.told;
+    if (Array.isArray(room.gone)) {
+      const gone = room.gone.filter((key) => typeof key === "string" && key).map((key) => key.slice(0, 80)).slice(0, 60);
+      if (gone.length)
+        result.gone = gone;
     }
     if (!contained(result.x, result.y, result.width, result.height, { width, height })) {
       invalid3(`${roomAt} must fit inside the building.`, strict);
@@ -18623,6 +19117,8 @@ function normalizeLocation(item, at, strict) {
       offset: number2(opening.offset, 0, wallSize, the(openingAt, "offset"), strict),
       width: number2(opening.width, BUILDING_LIMITS.minObjectDimension, wallSize, the(openingAt, "width"), strict)
     };
+    if (typeof opening.note === "string" && opening.note.trim())
+      result.note = opening.note.trim().slice(0, 120);
     if (!finite3(result.offset, result.width))
       return null;
     if (result.offset + result.width > wallSize + EPSILON) {
@@ -18661,6 +19157,15 @@ function normalizeLocation(item, at, strict) {
       height: number2(entry.height, BUILDING_LIMITS.minObjectDimension, room.height, `${entryAt}: the depth`, strict),
       rotation
     };
+    for (const [name, max] of [["key", 80], ["place", 120], ["by", 80], ["note", 120]])
+      if (typeof entry[name] === "string" && entry[name].trim())
+        result[name] = entry[name].trim().slice(0, max);
+    if (entry.left === true)
+      result.left = true;
+    if (entry.own === true)
+      result.own = true;
+    if (entry.decor === true)
+      result.decor = true;
     if (!entryName || !finite3(result.x, result.y, result.width, result.height))
       return null;
     if (!contained(result.x, result.y, result.width, result.height, room)) {
@@ -18669,7 +19174,7 @@ function normalizeLocation(item, at, strict) {
     }
     return result;
   });
-  return { id, name, description: textField(item, "description", "", at, strict, 800), width, height, revision, rooms, openings, furniture };
+  return { id, name, description: textField(item, "description", "", at, strict, 800), width, height, revision, ...typeof item.edited === "boolean" ? { edited: item.edited } : {}, rooms, openings, furniture };
 }
 function normalizeBuildingLocations(value, { strict = false } = {}) {
   const result = records(value, BUILDING_LIMITS.locations, "Building Layout", "saved location", "saved locations", strict, (location, at) => normalizeLocation(location, at, strict));
@@ -18777,8 +19282,161 @@ function normalizeBuildingScene(value, locations, { strict = false } = {}) {
   }
   return { mode: "inside", locationId: location.id, roomId: current.id, occupants };
 }
+var PERSON_SPACING = 1.3;
+var MIN_PERSON_SPACING = 1.02;
+var WALL_CLEARANCE = 0.75;
+var MIN_WALL_CLEARANCE = 0.55;
+var FURNITURE_MARGIN = 0.4;
+var SEARCH_STEP = 0.5;
+var FINE_STEP = 0.25;
+var round2 = (value) => Math.round(value * 100) / 100;
+var inset = (size, comfortable = true) => Math.min(comfortable ? WALL_CLEARANCE : MIN_WALL_CLEARANCE, size / 2);
+function absolute(location, person) {
+  const room = location.rooms.find((item) => item.id === person.roomId);
+  return room ? { x: room.x + person.x, y: room.y + person.y, level: levelOf2(room) } : null;
+}
+var apart3 = (a, b) => a.level !== b.level ? Infinity : Math.hypot(a.x - b.x, a.y - b.y);
 var furnitureMemo = new WeakMap;
+function furnitureCheck(location, roomId) {
+  let rooms = furnitureMemo.get(location.furniture);
+  if (!rooms)
+    furnitureMemo.set(location.furniture, rooms = new Map);
+  if (!rooms.has(roomId)) {
+    const pieces = location.furniture.filter((item) => item.roomId === roomId && !WALKABLE_FURNITURE.has(item.type)), seen = new Map, room = location.rooms.find((item) => item.id === roomId), ground = room && pieces.length ? groundOf(room) : null;
+    for (const item of ground ? pieces : [])
+      if (isObstacle(item.type))
+        ground.add(item.real ?? item);
+    rooms.set(roomId, (point) => {
+      const key = Math.round(point.x * 100) * 1e6 + Math.round(point.y * 100);
+      if (!seen.has(key))
+        seen.set(key, pieces.every((item) => point.x < item.x - FURNITURE_MARGIN || point.x > item.x + item.width + FURNITURE_MARGIN || point.y < item.y - FURNITURE_MARGIN || point.y > item.y + item.height + FURNITURE_MARGIN) && (!ground || ground.canReach(point.x, point.y)));
+      return seen.get(key);
+    });
+  }
+  return rooms.get(roomId);
+}
 var floorMemo = new WeakMap;
+function hasOpenFloor(location, room) {
+  let rooms = floorMemo.get(location.furniture);
+  if (!rooms)
+    floorMemo.set(location.furniture, rooms = new Map);
+  if (!rooms.has(room.id))
+    rooms.set(room.id, !!nearestSpot(room, { x: room.width / 2, y: room.height / 2 }, furnitureCheck(location, room.id), WALL_CLEARANCE, SEARCH_STEP));
+  return rooms.get(room.id);
+}
+var clearOfFurniture = (location, roomId, point) => furnitureCheck(location, roomId)(point);
+function nearestSpot(room, start, fits, clearance, step) {
+  const accept = room.shape ? (point) => insideShape(room, point.x, point.y, clearance) && fits(point) : fits;
+  const lowX = Math.min(clearance, room.width / 2), lowY = Math.min(clearance, room.height / 2);
+  const highX = room.width - lowX, highY = room.height - lowY;
+  const from = { x: Math.min(highX, Math.max(lowX, start.x)), y: Math.min(highY, Math.max(lowY, start.y)) };
+  if (accept(from))
+    return from;
+  const columns = Math.floor((highX - lowX) / step + EPSILON), rows = Math.floor((highY - lowY) / step + EPSILON);
+  const gx = Math.round((from.x - lowX) / step), gy = Math.round((from.y - lowY) / step);
+  let best = null, bestDistance = Infinity;
+  const consider = (i, j) => {
+    if (i < 0 || j < 0 || i > columns || j > rows)
+      return;
+    const point = { x: lowX + i * step, y: lowY + j * step }, distance = Math.hypot(point.x - from.x, point.y - from.y);
+    if (distance < bestDistance - EPSILON && accept(point)) {
+      best = point;
+      bestDistance = distance;
+    }
+  };
+  const last = Math.max(gx, columns - gx, gy, rows - gy);
+  for (let ring = 0;ring <= last && (ring - 0.5) * step <= bestDistance; ring++) {
+    if (!ring) {
+      consider(gx, gy);
+      continue;
+    }
+    for (let i = gx - ring;i <= gx + ring; i++) {
+      consider(i, gy - ring);
+      consider(i, gy + ring);
+    }
+    for (let j = gy - ring + 1;j < gy + ring; j++) {
+      consider(gx - ring, j);
+      consider(gx + ring, j);
+    }
+  }
+  return best;
+}
+function findFreeSpot(location, roomId, target, others = [], { avoidFurniture = true } = {}) {
+  const room = location?.rooms.find((item) => item.id === roomId);
+  if (!room)
+    return null;
+  const start = { x: Number.isFinite(target?.x) ? target.x : room.width / 2, y: Number.isFinite(target?.y) ? target.y : room.height / 2 };
+  const placed = others.map((person) => absolute(location, person)).filter((point) => point?.level === levelOf2(room)).map((point) => ({ x: point.x - room.x, y: point.y - room.y }));
+  const spaced = (gap) => (point) => placed.every((other) => Math.hypot(other.x - point.x, other.y - point.y) >= gap - EPSILON);
+  const roomy = spaced(PERSON_SPACING), clear = furnitureCheck(location, room.id);
+  const pick = avoidFurniture && hasOpenFloor(location, room) && nearestSpot(room, start, (point) => clear(point) && roomy(point), WALL_CLEARANCE, SEARCH_STEP) || avoidFurniture && nearestSpot(room, start, (point) => clear(point) && spaced(MIN_PERSON_SPACING)(point), MIN_WALL_CLEARANCE, FINE_STEP) || nearestSpot(room, start, roomy, WALL_CLEARANCE, SEARCH_STEP) || nearestSpot(room, start, spaced(MIN_PERSON_SPACING), MIN_WALL_CLEARANCE, FINE_STEP);
+  return pick ? { x: round2(pick.x), y: round2(pick.y) } : null;
+}
+function packedSpots(room, count) {
+  for (const [clearance, gap] of [[WALL_CLEARANCE, PERSON_SPACING], [MIN_WALL_CLEARANCE, MIN_PERSON_SPACING]]) {
+    const axis = (size) => {
+      const low = Math.min(clearance, size / 2), usable = size - 2 * low, slots = Math.floor(usable / gap + EPSILON) + 1;
+      return Array.from({ length: slots }, (_, index) => slots === 1 ? size / 2 : low + index * usable / (slots - 1));
+    };
+    const xs = axis(room.width), ys = axis(room.height);
+    const spots = ys.flatMap((y) => xs.map((x) => ({ x: round2(x), y: round2(y) }))).filter((spot) => insideShape(room, spot.x, spot.y, MIN_WALL_CLEARANCE));
+    if (spots.length >= count)
+      return spots;
+  }
+  return null;
+}
+function settleOccupants(location, scene, movers = {}) {
+  if (!location || scene?.mode !== "inside")
+    return { scene, moved: [], unplaced: [] };
+  const moving = (person) => own5(movers, person.id);
+  const order = [...scene.occupants.filter((person) => !moving(person)), ...scene.occupants.filter(moving)];
+  const settled = [], moved = [], unplaced = [], byId = new Map;
+  for (const person of order) {
+    const room = location.rooms.find((item) => item.id === person.roomId);
+    if (!room) {
+      byId.set(person.id, person);
+      continue;
+    }
+    const avoidFurniture = moving(person) ? movers[person.id]?.avoidFurniture !== false : true;
+    const comfortable = moving(person), mx = inset(room.width, comfortable), my = inset(room.height, comfortable), here = absolute(location, person);
+    const gap = comfortable ? PERSON_SPACING : MIN_PERSON_SPACING;
+    const free = person.x >= mx - EPSILON && person.x <= room.width - mx + EPSILON && person.y >= my - EPSILON && person.y <= room.height - my + EPSILON && insideShape(room, person.x, person.y, 0.3) && settled.every((other) => {
+      return apart3(absolute(location, other), here) >= gap - EPSILON;
+    }) && (!moving(person) || !avoidFurniture || clearOfFurniture(location, room.id, person));
+    let next = person;
+    if (!free) {
+      const spot = findFreeSpot(location, room.id, person, settled, { avoidFurniture });
+      const roommates = spot ? [] : settled.filter((other) => other.roomId === room.id), slots = spot ? null : packedSpots(room, roommates.length + 1);
+      if (spot)
+        next = { ...person, ...spot };
+      else if (!slots)
+        unplaced.push(person);
+      else {
+        const take = (who) => {
+          let best = 0;
+          slots.forEach((slot, index) => {
+            if (Math.hypot(slot.x - who.x, slot.y - who.y) < Math.hypot(slots[best].x - who.x, slots[best].y - who.y))
+              best = index;
+          });
+          return slots.splice(best, 1)[0];
+        };
+        for (const mate of roommates) {
+          const placedMate = { ...mate, ...take(mate) }, original = scene.occupants.find((item) => item.id === mate.id);
+          settled[settled.indexOf(mate)] = placedMate;
+          byId.set(mate.id, placedMate);
+          if (!moving(mate) && Math.hypot(placedMate.x - original.x, placedMate.y - original.y) > 0.01 && !moved.includes(original))
+            moved.push(original);
+        }
+        next = { ...person, ...take(person) };
+      }
+      if (next !== person && !moving(person) && Math.hypot(next.x - person.x, next.y - person.y) > 0.01)
+        moved.push(person);
+    }
+    settled.push(next);
+    byId.set(person.id, next);
+  }
+  return { scene: { ...scene, occupants: scene.occupants.map((person) => byId.get(person.id) || person) }, moved, unplaced };
+}
 var room = (id, name, x, y, width, height) => ({ id, name, x, y, width, height });
 var opening = (id, roomId, type, wall, offset, width) => ({ id, roomId, type, wall, offset, width });
 var furnishing = (id, roomId, type, name, x, y, width, height, rotation = 0) => ({ id, roomId, type, name, x, y, width, height, rotation });
@@ -18835,6 +19493,8 @@ var sampleLocation = {
   ]
 };
 var buildingDefaults = {
+  "buildingLayout.rooms": [],
+  "buildingLayout.absorbed": [],
   "buildingLayout.locations": normalizeBuildingLocations([sampleLocation], { strict: true }),
   "buildingLayout.scene": {
     mode: "inside",
@@ -18849,94 +19509,1424 @@ var buildingDefaults = {
 };
 
 // upstream/ui/building-furnish.js
+var fold16 = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`\u00B4]/g, "'");
+var ROOM_TYPES = [
+  ["cell", /\b(?:(?:prison|jail|dungeon|holding) (?:cells?|room)|cells?|dungeon|oubliette)\b/],
+  ["class", /\b(?:class ?rooms?|lecture (?:halls?|rooms?)|school ?rooms?)\b/],
+  ["smithy", /\b(?:smith(?:y|ies)|forge|blacksmith'?s?)\b/],
+  ["shop", /\b(?:shop|sales floor|shop floor|boutique|show ?room|general store)\b/],
+  ["hallway", /\b(hallways?|corridors?|passages?|passageways?|galler(y|ies)|cloisters?)\b/],
+  ["bath", /\b(bath ?rooms?|bath ?house|baths?|wash ?rooms?|lavator(y|ies)|rest ?rooms?|toilets?|privy|latrines?|powder room|showers?|hot springs?|onsen|sauna)\b/],
+  ["kitchen", /\b(kitchens?|galley|scullery|bakery|cookhouse)\b/],
+  ["dining", /\b(dining|banquet|mess hall|refectory|feast)\b/],
+  ["library", /\b(librar(y|ies)|archives?|reading rooms?|scriptorium)\b/],
+  ["throne", /\b(throne|audience (hall|chamber|room))\b/],
+  ["ballroom", /\b(ball ?room|great hall|grand hall|main hall|dance hall)\b/],
+  ["chapel", /\b(chapel|shrine|sanctuary|altar|nave|prayer room)\b/],
+  ["infirmary", /\b(infirmar(y|ies)|clinic|sick ?room|sick bay|ward|medical|surgery|hospital room)\b/],
+  ["training", /\b(training|dojo|gym(nasium)?|armou?r(y|ies)|practice|sparring|fencing)\b/],
+  ["tavern", /\b(tavern|taproom|bar|pub|common room|saloon|inn|cafe|canteen)\b/],
+  ["study", /\b(study|office|studio|workroom|workshop|laborator(y|ies)|lab|atelier|den|war room|meeting room|council)\b/],
+  ["storage", /\b(storage|store ?rooms?|pantry|larder|cellars?|basement|attic|warehouse|stock ?room|closets?|vaults?|shed|treasury|wine)\b/],
+  ["entrance", /\b(entrance|entry|entryway|foyer|lobby|vestibule|reception|atrium|gatehouse|front hall|mudroom)\b/],
+  ["stairs", /\b(stairs?|staircase|stairwell|landing)\b/],
+  ["garden", /\b(greenhouse|conservatory|orangery|solarium|garden room|winter garden|sun ?room|balcon(y|ies)|terrace|veranda|porch|patio)\b/],
+  ["music", /\b(music|piano)\b/],
+  ["living", /\b(living|parlou?rs?|lounge|sitting|drawing|salon|family room|day room|tea room|smoking room|recreation|rec room)\b/],
+  ["nursery", /\b(nursery|playroom|children'?s room)\b/],
+  ["bedroom", /\b(bed ?rooms?|bed ?chambers?|chambers?|guest rooms?|quarters|suites?|dorm(itor(y|ies))?s?|bunk ?rooms?|sleeping|boudoir|loft)\b|\w's (room|bedroom)\b|\b(?:your|my|our|his|her|their|hotel|motel|rented|spare) rooms?\b/],
+  ["great", /\bhalls?\b/]
+];
+var STAIRS = /\b(stairs?|staircase|stairwell|landing)\b/;
+var LODGING = /\b(inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|guesthouse|dormitory|dorm)\b/;
+var nameIn = (building, name) => /^(?:the )?rooms?(?: (?:no\.? ?|number |#)?[a-z0-9]{1,4})?$/.test(fold16(name)) && LODGING.test(fold16(building)) ? `Guest ${name}` : name;
+function roomType(name, kind = "") {
+  const text = fold16(name);
+  if (kind === "hall")
+    return STAIRS.test(text) ? "stairs" : "hallway";
+  if (/\b(?:bed ?rooms?|bed ?chambers?)$/.test(text))
+    return "bedroom";
+  for (const [type, test] of ROOM_TYPES)
+    if (test.test(text))
+      return type;
+  return "room";
+}
+var SIZES = {
+  hallway: [14, 5],
+  bath: [8, 8],
+  kitchen: [13, 11],
+  dining: [16, 11],
+  library: [17, 14],
+  throne: [24, 26],
+  ballroom: [26, 20],
+  chapel: [16, 22],
+  infirmary: [18, 12],
+  training: [20, 16],
+  tavern: [20, 15],
+  study: [11, 10],
+  storage: [8, 7],
+  entrance: [14, 12],
+  stairs: [7, 9],
+  garden: [16, 12],
+  music: [14, 12],
+  living: [15, 12],
+  nursery: [11, 9],
+  bedroom: [11, 10],
+  great: [22, 16],
+  room: [11, 10],
+  cell: [7, 8],
+  class: [17, 16],
+  smithy: [14, 12],
+  shop: [14, 12]
+};
+var GRAND_ROOM = /\b(master|royal|lord'?s?|lady'?s?|king'?s?|queen'?s?|prince(ss)?'?s?|emperor'?s?|empress'?s?|duke'?s?|duchess'?s?|marquis|count'?s?|countess)\b/;
+function roomSize(name, kind = "") {
+  const type = roomType(name, kind), [width, height] = SIZES[type];
+  return type === "bedroom" && GRAND_ROOM.test(fold16(name)) ? { type, width: 15, height: 13 } : { type, width, height };
+}
+var MATCHING = /\b(?:cells?|barracks?|bunk ?rooms?|dorm(?:itor(?:y|ies))?s?|guest rooms? \w{1,4}|rooms? \d{1,4}|cabins? \w{1,3})$/;
+var NAMED_SHAPE = [["round", /\b(?:round|circular|rotunda|turret|domed?)\b/], ["corners", /\b(?:octagon(?:al)?|hexagon(?:al)?)\b/], ["triangle", /\btriangular\b/], ["l", /\bl[- ]shaped\b/]];
+var ROUND_BUILDING = /\b(?:round ?tower|tower|turret|lighthouse|observatory|windmill|yurt|igloo)\b(?! (?:block|hotel|house|hall|inn))/;
+var BAYS = new Set(["library", "living", "music", "ballroom", "study"]);
+function shapeOf(name, building, type, seed) {
+  const said = NAMED_SHAPE.find(([, test]) => test.test(fold16(name)))?.[0] ?? (ROUND_BUILDING.test(fold16(building)) && !["bath", "storage"].includes(type) ? "round" : "");
+  if (said)
+    return { kind: said, ...said === "l" ? { at: "far right" } : said === "triangle" ? { at: "far" } : {} };
+  if (type === "chapel")
+    return seed >>> 13 & 1 ? { kind: "alcove", at: "far" } : null;
+  return BAYS.has(type) && GRAND_BUILDING.test(fold16(building)) && (seed >>> 13) % 6 === 0 ? { kind: "bay", at: "far" } : null;
+}
+function roomLook(name, building = "", kind = "") {
+  const { type, width, height } = roomSize(name, kind), same = MATCHING.test(fold16(name)), seed = hashOf(`${fold16(building)}/${same ? type : fold16(name)}`);
+  if (kind === "hall" || type === "stairs" || type === "hallway")
+    return { type, width, height, seed };
+  const vary = (bits) => 0.86 + (seed >>> bits) % 9 * 0.05, odd = !same && (seed >>> 9) % 5 === 0, w = Math.max(5, Math.round(width * vary(2) * (odd ? 1.2 : 1))), h = Math.max(5, Math.round(height * vary(5) * (odd ? 0.82 : 1)));
+  const shape = same ? null : shapeOf(name, building, type, seed);
+  return { type, width: w, height: h, seed, ...shape ? { shape } : {} };
+}
+var typeSize = (type) => {
+  const [width, height] = SIZES[type] || SIZES.room;
+  return { type, width, height };
+};
 var floorIds = new Set(FLOOR_TYPES.map((item) => item.id));
+var GRAND_BUILDING = /\b(mansions?|manors?|palaces?|estates?|villas?|chateaux?|residence|embassy|consulate|hotel|museum|opera|theat(er|re)|academy)\b/;
+function hashOf(text) {
+  let hash = 2166136261;
+  for (const letter of String(text)) {
+    hash ^= letter.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
 var FABRICS = Object.freeze(["#8B3A46", "#35548A", "#2F6A52", "#69458A", "#8A6634", "#2F6676", "#7B3F62"]);
-var TALL = new Set(["bookshelf", "wardrobe", "cabinet", "fireplace", "stove"]);
-var ESSENTIAL = new Set(["bed", "stove", "sink", "bath", "piano", "desk", "counter", "bookshelf"]);
+var TOLD_COLORS = [["#8B3A46", "red|crimson|scarlet|wine|burgundy|maroon|ruby|cherry"], ["#35548A", "blue|navy|azure|sapphire|indigo|cobalt"], ["#2F6A52", "green|emerald|olive|moss|jade"], ["#69458A", "purple|violet|lavender|plum|lilac|mauve"], ["#2F6676", "teal|turquoise|aqua|cyan"], ["#A4577E", "pink|rose|magenta|fuchsia"], ["#A85A2C", "orange|rust|copper|terracotta"], ["#B08A34", "gold|golden|yellow|amber|mustard|ochre"], ["#C9BDA4", "white|cream|ivory|beige|pale|linen"], ["#6E7480", "gray|grey|silver|slate"], ["#3A3842", "black|charcoal"], ["#7A4E31", "brown|tan|leather|chocolate|chestnut"]].map(([color, words]) => [color, new RegExp(`(?:^|[^\\p{L}])(?:${words})(?![\\p{L}])`, "u")]);
+function colorTold(text) {
+  const said = fold16(text), found = TOLD_COLORS.map(([color, test]) => [said.search(test), color]).filter(([at]) => at >= 0).sort((a, b) => a[0] - b[0]);
+  return found[0]?.[1] ?? "";
+}
+var CLOTH = new Set(["rug", "sofa", "armchair", "chair", "stool", "bench", "chaise", "throne", "bed", "fourposter", "bunkbed", "crib", "bedroll", "hammock", "curtain", "banner", "tapestry"]);
+var EPS2 = 0.000001;
+function openingsAround(location, room) {
+  const byId = new Map(location.rooms.map((item) => [item.id, item])), result = [];
+  for (const opening of location.openings || []) {
+    const owner = byId.get(opening.roomId);
+    if (!owner || levelOf2(owner) !== levelOf2(room))
+      continue;
+    if (owner.id === room.id) {
+      result.push({ type: opening.type, wall: opening.wall, offset: opening.offset, width: opening.width, ...opening.note ? { note: opening.note } : {} });
+      continue;
+    }
+    const horizontal = opening.wall === "north" || opening.wall === "south";
+    const line = opening.wall === "north" ? owner.y : opening.wall === "south" ? owner.y + owner.height : opening.wall === "west" ? owner.x : owner.x + owner.width;
+    const start = (horizontal ? owner.x : owner.y) + opening.offset, end = start + opening.width;
+    const walls = horizontal ? [["north", room.y], ["south", room.y + room.height]] : [["west", room.x], ["east", room.x + room.width]];
+    for (const [wall, at] of walls) {
+      if (Math.abs(at - line) > EPS2)
+        continue;
+      const low = horizontal ? room.x : room.y, high = low + (horizontal ? room.width : room.height);
+      const from = Math.max(start, low), to = Math.min(end, high);
+      if (to - from > EPS2)
+        result.push({ type: opening.type, wall, offset: from - low, width: to - from });
+    }
+  }
+  return result;
+}
+function jointsAround(location, room) {
+  if (room.kind !== "hall")
+    return [];
+  const low = (side) => side === "north" || side === "south" ? room.x : room.y, joints = [];
+  for (const other of location.rooms) {
+    if (other.id === room.id || other.kind !== "hall" || levelOf2(other) !== levelOf2(room))
+      continue;
+    const across = [Math.max(room.x, other.x), Math.min(room.x + room.width, other.x + other.width)], down = [Math.max(room.y, other.y), Math.min(room.y + room.height, other.y + other.height)];
+    for (const [wall, meets, [from, to]] of [["north", other.y + other.height - room.y, across], ["south", room.y + room.height - other.y, across], ["west", other.x + other.width - room.x, down], ["east", room.x + room.width - other.x, down]])
+      if (Math.abs(meets) < 0.05 && to - from > 0.5)
+        joints.push({ type: "joint", wall, offset: from - low(wall), width: to - from });
+  }
+  return joints;
+}
+function outsideStretches(location, room, wall) {
+  const horizontal = wall === "north" || wall === "south";
+  const line = wall === "north" ? room.y : wall === "south" ? room.y + room.height : wall === "west" ? room.x : room.x + room.width;
+  const low = horizontal ? room.x : room.y, high = low + (horizontal ? room.width : room.height);
+  const covered = [];
+  for (const other of location.rooms) {
+    if (other.id === room.id || levelOf2(other) !== levelOf2(room))
+      continue;
+    const edges = horizontal ? [other.y, other.y + other.height] : [other.x, other.x + other.width];
+    if (!edges.some((edge) => Math.abs(edge - line) < EPS2))
+      continue;
+    const from = Math.max(low, horizontal ? other.x : other.y), to = Math.min(high, horizontal ? other.x + other.width : other.y + other.height);
+    if (to - from > EPS2)
+      covered.push([from, to]);
+  }
+  covered.sort((a, b) => a[0] - b[0]);
+  const free = [];
+  let cursor = low;
+  for (const [from, to] of covered) {
+    if (from > cursor + EPS2)
+      free.push([cursor - low, from - low]);
+    cursor = Math.max(cursor, to);
+  }
+  if (high > cursor + EPS2)
+    free.push([cursor - low, high - low]);
+  return free;
+}
+function windowsFor(location, room, { hall = false } = {}) {
+  const around = openingsAround(location, room), windows = [];
+  const walls = hall ? room.width >= room.height ? ["east", "west"] : ["north", "south"] : ["north", "south", "east", "west"];
+  for (const wall of walls) {
+    const busy = around.filter((item) => item.wall === wall);
+    for (const [from, to] of outsideStretches(location, room, wall)) {
+      const length = to - from;
+      if (length < 3)
+        continue;
+      const count = hall || wall === "east" || wall === "west" ? 1 : Math.max(1, Math.min(3, Math.floor(length / 6))), size = length >= 5 ? 2 : 1.4;
+      for (let index = 0;index < count; index++) {
+        const middle = from + length * (index + 0.5) / count, offset = Math.round((middle - size / 2) * 20) / 20;
+        if (busy.some((item) => offset < item.offset + item.width + 0.4 && offset + size > item.offset - 0.4))
+          continue;
+        busy.push({ offset, width: size });
+        windows.push({ type: "window", wall, offset, width: size });
+      }
+    }
+  }
+  return windows;
+}
+var INSET = 0.4;
+var BACK = 1.4;
+var TALL_BACK = 1;
+var HANG_BACK = 0.4;
+var HANG_INSET = 0.3;
+var GAP = 0.2;
+var TALL = { has: (type) => !!pieceOf(type).tall };
+var HANGS = { has: (type) => pieceOf(type).where === "hang" };
+var SMALL4 = { has: (type) => pieceOf(type).where === "top" };
+var ESSENTIAL = new Set(["bed", "fourposter", "bunkbed", "stove", "sink", "bath", "piano", "desk", "counter", "bookshelf"]);
+var LABELS7 = Object.fromEntries(PIECES.map((item) => [item.id, item.label]));
+var TURN2 = { north: 0, east: 90, south: 180, west: 270 };
+var SIDE = { north: { left: "west", right: "east" }, south: { left: "east", right: "west" }, east: { left: "north", right: "south" }, west: { left: "south", right: "north" } };
+var r22 = (value) => Math.round(value * 100) / 100;
+var overlap2 = (a, b, gap) => a.x < b.x + b.width + gap - EPS2 && a.x + a.width + gap > b.x + EPS2 && a.y < b.y + b.height + gap - EPS2 && a.y + a.height + gap > b.y + EPS2;
+var USED = { bath: 1.4, toilet: 1, sink: 1, stove: 1.3, counter: 1, fireplace: 1.6, forge: 1.8, wardrobe: 1.1, cabinet: 1, dresser: 1, bookshelf: 1, displaycase: 1, vanity: 1.2, workbench: 1.1, altar: 1.6, throne: 2, chest: 0.7, winerack: 1, weaponrack: 1, blackboard: 1.6, whiteboard: 1.4, fridge: 1.1, washer: 1, piano: 1.4, sofa: 0.8, armchair: 0.6, bench: 0.7, chaise: 0.6, stairs: 1.4 };
+var SEAT = new Set(["sofa", "armchair", "chair", "stool", "bench", "chaise", "cushion", "throne"]);
+var BEDS = new Set(["bed", "fourposter", "bunkbed"]);
+function usedFrom({ type, x, y, width, height, rotation = 0 }) {
+  if (BEDS.has(type)) {
+    const upright = rotation % 180 === 0, from = 1.6, side = 1;
+    return upright ? [{ x: x - side, y: rotation ? y : y + from, width: side, height: height - from }, { x: x + width, y: rotation ? y : y + from, width: side, height: height - from }] : [{ x: rotation === 270 ? x + from : x, y: y - side, width: width - from, height: side }, { x: rotation === 270 ? x + from : x, y: y + height, width: width - from, height: side }];
+  }
+  const deep = USED[type];
+  if (!deep)
+    return [];
+  return [rotation === 0 ? { x, y: y + height, width, height: deep } : rotation === 180 ? { x, y: y - deep, width, height: deep } : rotation === 90 ? { x: x - deep, y, width: deep, height } : { x: x + width, y, width: deep, height }];
+}
 var RINGS = Array.from({ length: 17 * 17 }, (_, n) => [n % 17 - 8, Math.floor(n / 17) - 8]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || Math.abs(a[0]) - Math.abs(b[0]));
+function placer(room, far, around, limit, fixed = [], { flip = false, swap = (type) => type } = {}) {
+  const { width: W, height: H } = room, sideways = far === "east" || far === "west";
+  const LW = sideways ? H : W, LD = sideways ? W : H;
+  const toRoom = (u, v, a, b) => far === "north" ? { x: u, y: v, width: a, height: b } : far === "south" ? { x: W - u - a, y: H - v - b, width: a, height: b } : far === "east" ? { x: W - v - b, y: u, width: b, height: a } : { x: v, y: H - u - a, width: b, height: a };
+  const zones = around.map((item) => {
+    const deep = item.type === "door" ? item.width + 0.5 : item.type === "joint" ? 2.2 : 1.1, from = item.offset - (item.type === "door" ? 0.3 : 0), size = item.width + (item.type === "door" ? 0.6 : 0);
+    const zone = item.wall === "north" ? { x: from, y: 0, width: size, height: deep } : item.wall === "south" ? { x: from, y: H - deep, width: size, height: deep } : item.wall === "west" ? { x: 0, y: from, width: deep, height: size } : { x: W - deep, y: from, width: deep, height: size };
+    return { ...zone, door: item.type !== "window" };
+  });
+  const toFrame = (item) => far === "north" ? { u: item.x, v: item.y, a: item.width, b: item.height } : far === "south" ? { u: W - item.x - item.width, v: H - item.y - item.height, a: item.width, b: item.height } : far === "east" ? { u: item.y, v: W - item.x - item.width, a: item.height, b: item.width } : { u: H - item.y - item.height, v: item.x, a: item.height, b: item.width };
+  const items = fixed.map((item) => ({ ...item, fixed: true, turn: ((item.rotation || 0) - TURN2[far] + 720) % 360, local: toFrame(item) }));
+  const ground = groundOf(room, around.filter((item) => item.type !== "window"));
+  for (const item of items)
+    if (isObstacle(item.type))
+      ground.add(item);
+  const back = (type) => HANGS.has(type) ? HANG_BACK : TALL.has(type) || room.kind === "hall" ? TALL_BACK : BACK;
+  const shaped = cutsOf(room).length > 0, slanted = ["round", "corners", "bay", "triangle"].includes(room.shape?.kind);
+  const inset = (type, side) => (side === "far" ? far : side === "near" ? OPPOSITE[far] : SIDE[far][side]) === "north" ? back(type) : HANGS.has(type) ? HANG_INSET : INSET;
+  const layer = (type) => HANGS.has(type) ? "hang" : WALKABLE_FURNITURE.has(type) ? type === "rug" ? "rug" : "flat" : SMALL4.has(type) ? "small" : "solid";
+  const inWay = (rect, type, turned) => {
+    if (HANGS.has(type) || pieceOf(type).flat)
+      return false;
+    const own = usedFrom({ type, ...rect, rotation: turned }), light = SEAT.has(type) || type === "table" || type === "nightstand";
+    return items.some((item) => item !== api.ignore && !(light && SEAT.has(item.type)) && usedFrom(item).some((zone) => overlap2(zone, rect, 0))) || own.some((zone) => items.some((item) => item !== api.ignore && layer(item.type) === "solid" && !SEAT.has(item.type) && !(SEAT.has(type) && item.type === "table") && overlap2(item, zone, 0)));
+  };
+  const free = (rect, type, mate) => {
+    if (!(rect.x >= -EPS2 && rect.y >= (mate && SMALL4.has(type) ? 0.4 : back(type)) - EPS2 && rect.x + rect.width <= W + EPS2 && rect.y + rect.height <= H + EPS2) || shaped && !boxInShape(room, rect, HANGS.has(type) ? 0.1 : 0.25))
+      return false;
+    const own = layer(type);
+    if (own === "hang")
+      return items.every((item) => layer(item.type) !== "hang" || !overlap2(item, rect, 0.1)) && zones.every((zone) => !overlap2(zone, rect, 0));
+    if (own === "rug" || own === "flat")
+      return items.every((item) => layer(item.type) !== own && !((type === "debris" || type === "clothes" && !mate) && layer(item.type) === "solid") || !overlap2(item, rect, 0)) && (type === "rug" || type === "debris" || zones.every((zone) => !zone.door || !overlap2(zone, rect, 0)));
+    return items.every((item) => item === mate || !["solid", "small"].includes(layer(item.type)) || mate && own === "small" && layer(item.type) === "solid" && item !== mate && !overlap2(item, rect, 0) || !overlap2(item, rect, own === "small" ? 0.05 : GAP)) && zones.every((zone) => mate && own === "small" || !(zone.door || TALL.has(type)) || !overlap2(zone, rect, 0));
+  };
+  function at(type, w, d, u, v, turn, name, mate) {
+    if (items.length >= limit)
+      return null;
+    const side = turn % 180 !== 0, a = side ? d : w, b = side ? w : d;
+    if (flip && side)
+      turn = (turn + 180) % 360;
+    if (!name)
+      type = swap(type);
+    const rect = toRoom(r22(flip ? LW - u - a : u), r22(v), a, b);
+    rect.x = r22(rect.x);
+    rect.y = r22(rect.y);
+    if (!free(rect, type, mate) || api.clear && !mate && inWay(rect, type, (turn + TURN2[far]) % 360))
+      return null;
+    const solid = isObstacle(type);
+    if (solid && !mate && type !== "stairs" && !ground.leavesWay(rect, api.loose))
+      return null;
+    const item = { type, name: name || LABELS7[type], ...rect, width: r22(rect.width), height: r22(rect.height), rotation: (turn + TURN2[far]) % 360, turn: turn % 360, local: { u, v, a, b } };
+    items.push(item);
+    if (solid)
+      ground.add(rect);
+    return item;
+  }
+  function slide(type, w, d, turn, name, fixed, along, preferred, low, high) {
+    if (high < low - EPS2)
+      return null;
+    const start = Math.round(preferred * 4) / 4, steps = type === "plant" ? 4 : Math.ceil((high - low) / 0.25) + 1;
+    for (let step = 0;step <= steps; step++)
+      for (const sign of step ? [1, -1] : [1]) {
+        const spot = Math.min(high, Math.max(low, start + sign * step * 0.25));
+        const item = along === "u" ? at(type, w, d, spot, fixed, turn, name) : at(type, w, d, fixed, spot, turn, name);
+        if (item)
+          return item;
+      }
+    return null;
+  }
+  const api = {
+    LW,
+    LD,
+    far,
+    items,
+    inset,
+    tidy: false,
+    clear: false,
+    ignore: null,
+    wall(type, w, d, where, share = 0.5, name) {
+      const close = (...place) => {
+        api.tidy = true;
+        const item = api.against(...place);
+        api.tidy = false;
+        return item;
+      };
+      const item = close(type, w, d, where, share, name);
+      if (item || !ESSENTIAL.has(type) || items.some((other) => other.type === type))
+        return item;
+      for (const side of ["far", "left", "right", "near"]) {
+        const other = side !== where && close(type, w, d, side, 0.5, name);
+        if (other)
+          return other;
+      }
+      if (api.clear) {
+        api.clear = false;
+        const cramped = close(type, w, d, where, share, name);
+        api.clear = true;
+        if (cramped)
+          return cramped;
+      }
+      return slanted ? api.against(type, w, d, where, share, name) : null;
+    },
+    against(type, w, d, where, share, name, away = 0) {
+      const [low, high] = where === "far" || where === "near" ? [inset(type, "left"), LW - inset(type, "right") - w] : [inset(type, "far"), LD - inset(type, "near") - w];
+      for (const into of away ? [away] : slanted && !HANGS.has(type) ? api.tidy ? [0, 0.3, 0.6] : [0, 0.3, 0.6, 1.2, 1.8, 2.6] : [0]) {
+        const item = where === "far" ? slide(type, w, d, 0, name, inset(type, "far") + into, "u", share * LW - w / 2, low, high) : where === "near" ? slide(type, w, d, 180, name, LD - inset(type, "near") - d - into, "u", share * LW - w / 2, low, high) : where === "left" ? slide(type, w, d, 270, name, inset(type, "left") + into, "v", share * LD - w / 2, low, high) : slide(type, w, d, 90, name, LW - inset(type, "right") - d - into, "v", share * LD - w / 2, low, high);
+        if (item)
+          return item;
+      }
+      return null;
+    },
+    center(type, w, d, cu = 0.5, cv = 0.5, turn = 0, name) {
+      const side = turn % 180 !== 0, a = side ? d : w, b = side ? w : d;
+      const u0 = cu * LW - a / 2, v0 = cv * LD - b / 2, edge = WALKABLE_FURNITURE.has(type) ? 0.2 : INSET;
+      for (const [i, j] of RINGS) {
+        const u = u0 + i * 0.5, v = v0 + j * 0.5;
+        if (u < edge - EPS2 || v < edge - EPS2 || u + a > LW - edge + EPS2 || v + b > LD - edge + EPS2)
+          continue;
+        const item = at(type, w, d, u, v, turn, name);
+        if (item)
+          return item;
+      }
+      return null;
+    },
+    around(table, sides, count = 1, type = "chair", size = 1.3) {
+      if (!table)
+        return;
+      const { u, v, a, b } = table.local, tuck = type === "chair" ? 0.2 : -0.1;
+      for (const side of sides) {
+        const along = side === "far" || side === "near" ? a : b, n = Math.max(1, Math.min(count, Math.floor(along / (size + 0.5))));
+        for (let index = 0;index < n; index++) {
+          const middle = along * (index + 0.5) / n - size / 2;
+          if (side === "far")
+            at(type, size, size, u + middle, v - size + tuck, 0, undefined, table);
+          else if (side === "near")
+            at(type, size, size, u + middle, v + b - tuck, 180, undefined, table);
+          else if (side === "left")
+            at(type, size, size, u - size + tuck, v + middle, 270, undefined, table);
+          else
+            at(type, size, size, u + a - tuck, v + middle, 90, undefined, table);
+        }
+      }
+    },
+    beside(item, type, w, d, gapSize = 0.35) {
+      if (!item)
+        return;
+      const { u, v } = item.local;
+      at(type, w, d, u - w - gapSize, v, 0);
+      at(type, w, d, u + item.local.a + gapSize, v, 0);
+    },
+    put: at,
+    take(item) {
+      items.splice(items.indexOf(item), 1);
+      ground.clear();
+      for (const one of items)
+        if (isObstacle(one.type))
+          ground.add(one);
+    }
+  };
+  return api;
+}
+var FURNISH = {
+  bedroom(p, { grand }) {
+    const bed = p.wall("bed", grand && p.LW >= 11 ? 4.6 : p.LW >= 9 ? 4 : p.LW >= 7 ? 3.2 : 2.6, Math.min(5.2, Math.max(3.6, p.LD - 2.7)), "far", p.LW >= 11 ? 0.5 : p.LW >= 7 ? 0.42 : 0.9);
+    if (bed) {
+      p.beside(bed, "nightstand", 1.3, 1.3);
+      p.put("rug", Math.min(p.LW - 2, bed.local.a + 2.4), 3, bed.local.u - 1.2, bed.local.v + bed.local.b - 1.4, 0);
+    }
+    const desk = p.wall("desk", 3.4, 1.8, "right", 0.5);
+    p.around(desk, ["left"], 1);
+    if (!p.wall("wardrobe", 4, 1.6, "left", 0.6))
+      p.wall("wardrobe", 4, 1.6, "near", 0.75);
+    p.wall("cabinet", 3, 1.3, "near", 0.8, "Dresser");
+    p.wall("plant", 1.3, 1.3, "near", 0.95);
+    if (grand && p.LD >= 10)
+      p.center("armchair", 2, 2, 0.25, 0.78, 0);
+  },
+  nursery(p) {
+    p.wall("bed", 2.8, 4.4, "far", 0.3);
+    p.center("rug", 4, 3, 0.55, 0.55);
+    p.wall("crate", 2, 1.4, "right", 0.4, "Toy chest");
+    p.center("armchair", 2, 2, 0.75, 0.7);
+    p.wall("plant", 1.2, 1.2, "far", 0.97);
+  },
+  kitchen(p) {
+    p.wall("stove", 2.4, 1.8, "far", 0.5);
+    p.wall("sink", 2.2, 1.8, "far", 0.25);
+    p.wall("counter", 3, 1.8, "far", 0.8);
+    p.wall("counter", 3, 1.8, "far", 0.08);
+    const table = p.center("table", 4.4, 2.6, 0.5, 0.6);
+    p.around(table, ["far", "near"], 2);
+    p.wall("cabinet", 3.4, 1.4, "left", 0.45, "Pantry shelf");
+    p.wall("barrel", 1.5, 1.5, "right", 0.2);
+    p.wall("crate", 1.6, 1.6, "right", 0.5);
+  },
+  library(p) {
+    for (const share of [0.2, 0.5, 0.8])
+      p.wall("bookshelf", 4, 1.3, "left", share);
+    for (const share of [0.2, 0.5, 0.8])
+      p.wall("bookshelf", 4, 1.3, "right", share);
+    const desk = p.center("desk", 4, 2, 0.5, 0.38);
+    p.around(desk, ["far"], 1);
+    const rug = p.center("rug", 6.6, 3.6, 0.5, 0.74);
+    if (rug) {
+      p.put("armchair", 2, 2, rug.local.u + 0.2, rug.local.v + 0.8, 270);
+      p.put("armchair", 2, 2, rug.local.u + rug.local.a - 2.2, rug.local.v + 0.8, 90);
+      p.center("table", 1.4, 1.4, (rug.local.u + rug.local.a / 2) / p.LW, (rug.local.v + rug.local.b / 2) / p.LD, 0, "Side table");
+    }
+    p.wall("bookshelf", 4, 1.3, "far", 0.15);
+    p.wall("bookshelf", 4, 1.3, "far", 0.85);
+    p.wall("plant", 1.3, 1.3, "near", 0.95);
+  },
+  study(p) {
+    const desk = p.center("desk", 4, 2, 0.5, Math.min(0.5, 4.4 / p.LD));
+    p.around(desk, ["far"], 1, "armchair", 1.7);
+    if (!p.items.some((item) => item.type === "armchair"))
+      p.around(desk, ["far"], 1);
+    p.wall("bookshelf", 4, 1.3, "left", 0.35);
+    p.wall("bookshelf", 4, 1.3, "right", 0.35);
+    p.center("rug", 4.6, 3, 0.5, 0.72);
+    p.center("armchair", 1.9, 1.9, 0.5, 0.8, 180);
+    p.wall("cabinet", 2.4, 1.3, "near", 0.85);
+    p.wall("plant", 1.3, 1.3, "far", 0.95);
+  },
+  dining(p) {
+    const length = Math.max(4, Math.min(12, p.LW - 6)), table = p.center("table", length, 3, 0.5, 0.52, 0, "Dining table");
+    p.around(table, ["far", "near"], Math.floor(length / 1.9));
+    p.around(table, ["left", "right"], 1);
+    p.wall("fireplace", 3.4, 1.4, "far", 0.5);
+    p.wall("cabinet", 3.4, 1.4, "left", 0.5, "Sideboard");
+    p.wall("plant", 1.4, 1.4, "far", 0.04);
+    p.wall("plant", 1.4, 1.4, "far", 0.96);
+  },
+  living(p, { grand }) {
+    p.wall("fireplace", 3.6, 1.4, "far", 0.5);
+    const rug = p.center("rug", Math.min(6.4, p.LW - 3), Math.min(4.6, p.LD - 4), 0.5, 0.56);
+    const middle = rug ? (rug.local.u + rug.local.a / 2) / p.LW : 0.5;
+    p.center("sofa", 4.8, 2.1, middle, 0.8, 180);
+    if (rug) {
+      p.put("armchair", 2, 2, rug.local.u - 0.4, rug.local.v + 0.4, 270);
+      p.put("armchair", 2, 2, rug.local.u + rug.local.a - 1.6, rug.local.v + 0.4, 90);
+    }
+    p.center("table", 2.4, 1.5, middle, 0.58, 0, "Low table");
+    p.wall("bookshelf", 4, 1.3, "left", 0.5);
+    if (grand)
+      p.wall("piano", 3.6, 4, "right", 0.3);
+    else
+      p.wall("cabinet", 3, 1.3, "right", 0.4);
+    p.wall("plant", 1.4, 1.4, "far", 0.04);
+    p.wall("plant", 1.4, 1.4, "far", 0.96);
+  },
+  bath(p) {
+    const tub = p.wall("bath", Math.min(4.4, p.LD - 2.4), 2.4, "left", 0.4);
+    p.wall("sink", 1.8, 1.3, "far", 0.78);
+    p.wall("toilet", 1.1, 1.5, "near", 0.06);
+    p.wall("cabinet", 1.8, 1.1, "right", 0.7, "Linen cabinet");
+    if (tub)
+      p.put("rug", 1.4, 2.2, tub.local.u < p.LW / 2 ? tub.local.u + tub.local.a + 0.15 : tub.local.u - 1.55, tub.local.v + tub.local.b / 2 - 1.1, 0, "Bath mat");
+  },
+  storage(p) {
+    p.wall("cabinet", 3.6, 1.3, "far", 0.3, "Shelves");
+    p.wall("cabinet", 3.6, 1.3, "left", 0.5, "Shelves");
+    p.wall("barrel", 1.6, 1.6, "far", 0.85);
+    p.wall("barrel", 1.6, 1.6, "right", 0.3);
+    p.center("crate", 1.8, 1.8, 0.45, 0.55);
+    p.center("crate", 1.5, 1.5, 0.62, 0.62);
+    p.wall("crate", 1.6, 1.6, "right", 0.7);
+  },
+  ballroom(p) {
+    p.center("rug", Math.max(4, p.LW - 7), Math.max(3, p.LD - 7), 0.5, 0.5);
+    p.wall("fireplace", 4, 1.5, "far", 0.5);
+    for (const share of [0.03, 0.97]) {
+      p.wall("plant", 1.5, 1.5, "far", share);
+      p.wall("plant", 1.5, 1.5, "near", share);
+    }
+    for (const share of [0.3, 0.7]) {
+      p.wall("bench", 4, 1.2, "left", share);
+      p.wall("bench", 4, 1.2, "right", share);
+    }
+    p.wall("piano", 3.6, 4, "far", 0.15);
+  },
+  great(p) {
+    FURNISH.ballroom(p);
+    if (p.LW >= 18)
+      for (const cv of [0.28, 0.72])
+        for (const cu of [0.2, 0.8])
+          p.center("pillar", 1.4, 1.4, cu, cv);
+  },
+  cell(p) {
+    p.wall("bed", 2.1, 4.2, "far", 0.02, "Cot");
+    p.wall("stool", 0.9, 0.9, "right", 0.3);
+    p.wall("basket", 1, 1, "far", 0.97, "Bucket");
+    p.center("debris", 2, 1.5, 0.62, 0.62, 0, "Straw");
+  },
+  class(p) {
+    p.wall("blackboard", 5, 0.4, "far", 0.5, "Blackboard");
+    p.center("desk", 3, 1.5, 0.3, 3.3 / p.LD, 180, "Teacher's desk");
+    const columns = Math.max(2, Math.min(5, Math.floor((p.LW - 2) / 2.9))), rows = Math.max(1, Math.min(4, Math.floor((p.LD - 6.4) / 2.5)));
+    for (let row = 0;row < rows; row++)
+      for (let column = 0;column < columns; column++)
+        p.around(p.center("desk", 1.7, 1, (column + 0.5) / columns * 0.86 + 0.07, (6 + row * 2.5) / p.LD, 0, "Desk"), ["near"], 1, "chair", 1);
+    p.wall("cabinet", 3, 1.1, "near", 0.85, "Lockers");
+    p.wall("bookshelf", 3, 1, "left", 0.95);
+  },
+  smithy(p) {
+    p.wall("forge", 3.6, 2.4, "far", 0.5);
+    p.center("anvil", 1.6, 0.9, 0.5, 5 / p.LD);
+    p.wall("workbench", 4, 1.6, "left", 0.35);
+    p.wall("weaponrack", 3.4, 0.9, "right", 0.35);
+    p.wall("barrel", 1.4, 1.4, "far", 0.9, "Quenching barrel");
+    p.wall("sacks", 1.8, 1.4, "far", 0.1, "Coal");
+    p.wall("crate", 1.6, 1.4, "left", 0.85, "Iron bars crate");
+    p.wall("armorstand", 1.3, 1.1, "right", 0.8);
+  },
+  shop(p) {
+    p.wall("counter", Math.min(6, p.LW * 0.5), 1.4, "left", 0.4, "Sales counter");
+    for (const share of [0.25, 0.75])
+      p.wall("cabinet", 3.4, 1.1, "far", share, "Goods shelf");
+    for (const share of [0.3, 0.75])
+      p.wall("displaycase", 2.6, 1.1, "right", share);
+    p.center("table", 3, 1.8, 0.55, 0.55, 0, "Display table");
+    p.wall("crate", 1.4, 1.2, "near", 0.9);
+    p.wall("barrel", 1.3, 1.3, "near", 0.1);
+    p.wall("plant", 1.2, 1.2, "far", 0.02);
+  },
+  throne(p) {
+    p.center("rug", 2.6, Math.max(3, p.LD - 3), 0.5, 0.55, 0, "Carpet");
+    p.wall("throne", 2.4, 2.4, "far", 0.5, "Throne");
+    p.wall("plant", 1.5, 1.5, "far", 0.36);
+    p.wall("plant", 1.5, 1.5, "far", 0.64);
+    if (p.LW >= 16)
+      for (const cv of [0.3, 0.55, 0.8])
+        for (const cu of [0.24, 0.76])
+          p.center("pillar", 1.4, 1.4, cu, cv);
+    for (const share of [0.35, 0.7]) {
+      p.wall("bench", 4, 1.2, "left", share);
+      p.wall("bench", 4, 1.2, "right", share);
+    }
+  },
+  chapel(p) {
+    p.wall("table", 4, 1.6, "far", 0.5, "Altar");
+    p.center("rug", 2.2, Math.max(3, p.LD - 4), 0.5, 0.58, 0, "Aisle runner");
+    const from = p.inset("bench", "left") + 0.2, to = p.LW - p.inset("bench", "right") - 0.2, pew = Math.max(2.4, Math.min(p.LW / 2 - 1.7 - from, to - p.LW / 2 - 1.7));
+    for (let v = 4.4;v + 1.2 < p.LD - 2; v += 2.6) {
+      p.put("bench", pew, 1.2, p.LW / 2 - 1.7 - pew, v, 180, "Pew");
+      p.put("bench", pew, 1.2, p.LW / 2 + 1.7, v, 180, "Pew");
+    }
+    p.wall("plant", 1.3, 1.3, "far", 0.2);
+    p.wall("plant", 1.3, 1.3, "far", 0.8);
+  },
+  infirmary(p) {
+    for (const share of [0.15, 0.5, 0.85])
+      p.wall("bed", 2.8, 5, "far", share, "Cot");
+    p.wall("cabinet", 3, 1.3, "left", 0.7, "Medicine cabinet");
+    p.wall("sink", 2, 1.4, "right", 0.7);
+    p.center("table", 2.4, 1.6, 0.5, 0.78, 0, "Work table");
+  },
+  training(p) {
+    p.center("rug", Math.max(4, p.LW - 6), Math.max(3, p.LD - 6), 0.5, 0.5, 0, "Training mat");
+    p.wall("cabinet", 4, 1.2, "left", 0.4, "Weapon rack");
+    p.wall("cabinet", 4, 1.2, "right", 0.4, "Weapon rack");
+    p.wall("bench", 4, 1.2, "far", 0.5);
+    p.wall("barrel", 1.5, 1.5, "far", 0.95);
+  },
+  tavern(p) {
+    const long = Math.min(8, p.LW * 0.5), served = p.LD >= 11 && p.put("counter", long, 1.6, (p.LW - long) / 2, p.far === "north" ? 3.2 : 2.2, 0, "Bar counter"), bar = served || p.wall("counter", long, 1.8, "far", 0.5, "Bar counter");
+    p.wall("barrel", 1.6, 1.6, "far", 0.05);
+    p.wall("barrel", 1.6, 1.6, "far", 0.95);
+    p.wall("fireplace", 3.4, 1.4, "right", served ? 0.28 : 0.45);
+    const rows = served ? [[0.19, 0.6], [0.5, 0.6], [0.81, 0.62], [0.38, 0.86], [0.7, 0.86]] : [[0.25, 0.5], [0.55, 0.55], [0.8, 0.5], [0.35, 0.8], [0.7, 0.82]];
+    for (const [cu, cv] of rows) {
+      const table = p.center("table", 2.4, 2.4, cu, cv, 0);
+      p.around(table, served ? ["left", "right"] : ["far", "near"], 1);
+    }
+    if (!bar)
+      p.center("counter", 4, 1.6, 0.5, 0.3, 0, "Bar counter");
+  },
+  entrance(p, { floors }) {
+    if (floors)
+      p.wall("stairs", 6, 3.4, "left", 0.45, "Staircase");
+    p.center("rug", 4, 3, 0.58, 0.55);
+    p.wall("bench", 3, 1.2, "right", 0.4);
+    p.wall("cabinet", 2.4, 1.2, "far", 0.6, "Console table");
+    p.wall("plant", 1.4, 1.4, "far", 0.96);
+    p.wall("plant", 1.4, 1.4, "right", 0.9);
+  },
+  stairs(p, { bay, doorway }) {
+    if (bay) {
+      p.put("stairs", p.LW - (doorway ? 1.5 : 0.9), p.LD - 2.1, 0.45, 1.5, 0, "Staircase");
+      return;
+    }
+    p.wall("stairs", Math.min(3.6, p.LW - 2), Math.max(3, p.LD - 4.6), "far", 0.5, "Staircase");
+    p.wall("plant", 1.2, 1.2, "near", 0.1);
+  },
+  garden(p) {
+    for (const share of [0.1, 0.5, 0.9])
+      p.wall("plant", 1.7, 1.7, "far", share);
+    for (const share of [0.3, 0.7]) {
+      p.wall("plant", 1.5, 1.5, "left", share);
+      p.wall("plant", 1.5, 1.5, "right", share);
+    }
+    const table = p.center("table", 2.4, 2.4, 0.5, 0.55);
+    p.around(table, ["left", "right"], 1);
+    p.wall("bench", 3.4, 1.2, "near", 0.25);
+  },
+  music(p) {
+    p.wall("piano", 3.6, 4, "far", 0.3);
+    p.center("rug", 4.6, 3.4, 0.55, 0.6);
+    p.center("armchair", 2, 2, 0.7, 0.52, 180);
+    p.center("chair", 1.3, 1.3, 0.4, 0.62, 180);
+    p.wall("bookshelf", 3.6, 1.2, "right", 0.45, "Music shelf");
+    p.wall("plant", 1.3, 1.3, "far", 0.95);
+  },
+  hallway(p) {
+    p.center("rug", Math.max(2, p.LW - 2.4), 1.4, 0.5, p.far === "north" ? 0.6 : 0.5, 0, "Runner");
+  },
+  room(p) {
+    const table = p.center("table", 3.4, 2.4, 0.5, 0.55);
+    if (table)
+      p.put("rug", table.local.a + 2.4, table.local.b + 2.4, table.local.u - 1.2, table.local.v - 1.2, 0);
+    p.around(table, ["far", "near"], 1);
+    p.wall("cabinet", 3, 1.3, "far", 0.5);
+    p.wall("bookshelf", 3.6, 1.2, "left", 0.4);
+    p.wall("plant", 1.3, 1.3, "far", 0.95);
+  }
+};
+function doorWall(around, room) {
+  const door = around.find((item) => item.type === "door");
+  if (door)
+    return door.wall;
+  return room.width >= room.height ? "south" : "east";
+}
+function furnishRoom(location, room, limit = 12) {
+  if (limit <= 0 || room.width < 3 || room.height < 3)
+    return [];
+  const type = roomType(nameIn(location.name, room.name), room.kind), hall = type === "hallway", bay = type === "stairs" && room.kind === "hall", around = [...openingsAround(location, room), ...bay ? [] : jointsAround(location, room)];
+  if (room.unexplored)
+    return [];
+  const far = bay ? "north" : hall ? room.width >= room.height ? "north" : "west" : OPPOSITE[doorWall(around, room)];
+  const look = roomLook(nameIn(location.name, room.name), location.name, room.kind), seed = look.seed, dorm = /\b(?:barracks?|bunk ?rooms?|dorm(?:itor(?:y|ies))?s?)\b/.test(fold16(room.name));
+  const SWAPS = { bed: dorm ? ["bunkbed"] : GRAND_ROOM.test(fold16(room.name)) ? ["fourposter"] : ["bed"], plant: ["plant", "plant", "vase", "lamp"], chair: type === "tavern" || type === "kitchen" ? ["chair", "stool"] : ["chair"], wardrobe: ["wardrobe", "wardrobe", "dresser"], cabinet: ["cabinet", "dresser", "displaycase"] };
+  const doorway = bay && around.some((item) => item.type === "door" && item.wall === "east"), p = placer(room, far, doorway ? around.filter((item) => item.type !== "door") : around, limit, [], { flip: !hall && !bay && !!(seed >>> 19 & 1), swap: (one) => SWAPS[one]?.[(seed >>> 21) % SWAPS[one].length] ?? one });
+  p.clear = !bay;
+  (FURNISH[type] || FURNISH.room)(p, { bay, doorway, floors: levelsOf(location).length > 1, grand: GRAND_ROOM.test(fold16(room.name)) || GRAND_BUILDING.test(fold16(location.name)) });
+  return [...p.items.filter((item) => WALKABLE_FURNITURE.has(item.type)), ...p.items.filter((item) => !WALKABLE_FURNITURE.has(item.type))].map(({ local, turn, ...item }) => item);
+}
 
-// upstream/ui/building-diagram.js
-var COLORS = Object.freeze({ background: "#0D1922", text: "#E3E9EA", muted: "#A9BAC4", gold: "#F0BE87", glass: "#A8DCEA" });
-var FURNITURE_LABELS = Object.fromEntries(FURNITURE_TYPES.map((item) => [item.id, item.label]));
+// upstream/ui/building-art-more.js
+var CAPS = 'stroke-linecap="round"';
+var ROUND_ENDS = `${CAPS} stroke-linejoin="round"`;
+var PIECE_ROUND = new Set(["hammock", "stool", "anvil", "cauldron", "armorstand", "coatrack", "sacks", "basket", "lamp", "candles", "brazier", "vase", "globe", "fountain", "toilet", "cage", "dummy", "bottles", "flowers"]);
+
+// upstream/ui/building-art.js
+var UPRIGHT = new Set(["plant", "statue", "armorstand", "coatrack", "barrel", "basket", "globe", "brazier", "dummy", "lamp", "vase", "candles", "flowers", "bottles", "dishes", "books", "papers", "harp", "easel", "cage", "cauldron", "sacks", "fountain", "pillar", "luggage", "prop", "computer", "alchemy"]);
+var OPEN = new Set(["easel", "harp", "trophy", "weapon", "gun", "rifle", "key", "papers", "books", "clothes", "dishes", "debris", "bars", "screen", "ladder", "alchemy", "computer"]);
+
+// upstream/ui/building-grounds-art.js
+var n = (value) => Math.round(value * 10) / 10;
+var INK = "#17130F";
+var line3 = (width = 2, color = INK, more = "") => `stroke="${color}" stroke-width="${width}" ${more}`;
+var E = (x, y, rx, ry, fill, more = "") => `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(rx)}" ry="${n(ry)}" fill="${fill}" ${more}/>`;
+var P = (d, fill, more = "") => `<path d="${d}" fill="${fill}" ${more}/>`;
+var L = (d, color, width, more = "") => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${more}/>`;
+var headstone = E(56, 92, 34, 8, "#000", 'fill-opacity=".3"') + P("M22 90V40Q22 12 50 12T78 40V90Z", "#8D918F", line3(4)) + P("M30 86V42Q30 21 50 21T70 42V86Z", "#A9ADA9") + L("M40 46H60M50 36V62M38 72H62", "#666B69", 4);
 
 // upstream/ui/building-floors.js
+var fold17 = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`\u00B4]/g, "'");
 var NUMBERS4 = { ground: 1, first: 1, main: 1, entry: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 var FLOOR2 = "(?:floor|storey|story|level)";
 var NAMED5 = new RegExp(`\\b(${Object.keys(NUMBERS4).join("|")})[\\s-]+${FLOOR2}\\b`);
 var NTH2 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)[\\s-]+${FLOOR2}\\b`);
+var SHORT = /(?:^|[^\p{L}\p{N}])(\d{1,2})\/?f(?![\p{L}\p{N}])/u;
 var AFTER3 = new RegExp(`\\b${FLOOR2}\\s*:?\\s+(\\d{1,2}|${Object.keys(NUMBERS4).slice(-10).join("|")})\\b`);
+var STOREYS = new RegExp(`\\b(\\d{1,2}|${Object.keys(NUMBERS4).slice(-10).join("|")}|single|double)(?:[\\s-]*(?:stor(?:e?ys?|ies|ied|eyed)|floors|levels|levell?ed)|-(?:floor|level))\\b(?!\\s*(?:up|above|below|down))`);
+var inRange = (level) => Math.max(LEVEL_RANGE.lowest, Math.min(LEVEL_RANGE.highest, level));
+function readFloor(text, up = false) {
+  const line = fold17(text).replace(STOREYS, " ");
+  const under = /\b(?:basement|cellar|underground|subterranean)\s+(?:level|floor)\s+(\d)\b|\bb(\d)f?\b/.exec(line);
+  if (under)
+    return inRange(-Number(under[1] || under[2]) || -1);
+  const deep = new RegExp(`\\b(${Object.keys(NUMBERS4).join("|")}|\\d(?:st|nd|rd|th))[\\s-]+(?:basement|underground|cellar)[\\s-]+${FLOOR2}\\b`).exec(line)?.[1];
+  if (deep)
+    return inRange(-(NUMBERS4[deep] ?? parseInt(deep, 10)) || -1);
+  if (/\bsub-?basement\b/.test(line))
+    return -2;
+  if (new RegExp(`\\b(?:basement|cellar|underground|subterranean|lowest)[\\s-]+${FLOOR2}\\b|\\b(?:in|to) the basement\\b|(?:^|[,;>/|\u2192-]\\s*)(?:the\\s+)?(?:basement|cellars?|underground)\\s*(?:$|[,;>/|\u2192-])`).test(line))
+    return -1;
+  const named = NAMED5.exec(line), nth = NTH2.exec(line), after = AFTER3.exec(line);
+  const above = up ? 1 : 0, short = !named && !nth && !after && SHORT.exec(line);
+  if (short)
+    return inRange(Number(short[1]) || 1);
+  if (named)
+    return inRange(NUMBERS4[named[1]] + (/^(?:ground|main|entry)$/.test(named[1]) ? 0 : above));
+  if (nth || after) {
+    const value = (nth || after)[1], level = NUMBERS4[value] ?? Number(value);
+    return level > 0 ? inRange(level + above) : 1;
+  }
+  if (new RegExp(`\\b(?:top|topmost|uppermost|highest)[\\s-]+${FLOOR2}\\b`).test(line))
+    return "top";
+  if (new RegExp(`\\bupper[\\s-]+(?:${FLOOR2}s?|landing|hall|hallway|corridor)\\b|\\bupstairs\\b`).test(line))
+    return "up";
+  if (new RegExp(`\\blower[\\s-]+${FLOOR2}\\b|\\bdownstairs\\b`).test(line))
+    return "down";
+  return null;
+}
+var floorsAgree = (a, b) => a === b || a == null || b == null || (a === "up" || a === "top") && (b === "up" || b === "top" || b > 1) || (b === "up" || b === "top") && a > 1 || a === "down" && b <= 1 || b === "down" && a <= 1;
 var list7 = (text) => text.split(" ");
 var GRAND = { 1: list7("living entrance kitchen dining great study storage bath"), 2: list7("bedroom bedroom library study bedroom bath bedroom bedroom"), "-1": list7("storage storage room storage") };
-var SMALL4 = { 1: list7("living kitchen bedroom bath") };
+var SMALL5 = { 1: list7("living kitchen bedroom bath") };
 var ONE_ROOM = /\b(?:huts?|shacks?|hovels?|outhouse|boathouse|(?:wood|tool|cow)?sheds?)$/;
+var isFlat = (name) => /\b(?:apartment|flat|penthouse|studio|condo|suite)\b(?!\s+(?:building|block|complex|house|tower)s?\b)/.test(fold17(name));
+var isOneRoom = (name) => ONE_ROOM.test(fold17(name));
 var BLUEPRINTS = [
   [/\b(castles?|palaces?|fortress|citadel|stronghold|bastion|keep)\b/, { 1: list7("throne entrance dining kitchen great training chapel storage"), 2: list7("bedroom library study bedroom living bath bedroom bedroom"), 3: list7("bedroom study bedroom room"), "-1": list7("storage storage room storage room room") }],
   [/\b(mansion|manor|manse|manorhouse|estate|villa|residence|chateau|embassy)\b/, GRAND],
-  [/\b(inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/, { 1: list7("tavern kitchen storage dining bath"), 2: list7("bedroom bedroom bedroom bedroom bedroom bedroom"), "-1": list7("storage") }],
+  [/\b(inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/, { 1: list7("tavern kitchen storage dining bath"), 2: list7("bedroom bedroom bedroom bedroom bedroom bedroom"), "-1": list7("storage"), only: list7("bedroom bedroom") }],
   [/\b(academy|school|university|college|dojo)\b/, { 1: list7("great study study library dining infirmary training storage"), 2: list7("study study study study bedroom bath") }],
-  [/\b(dormitory|dorm|barracks|orphanage|convent)\b/, { 1: list7("dining kitchen living bath storage study"), 2: list7("bedroom bedroom bedroom bedroom bedroom bath") }],
+  [/\b(dormitory|dorm|barracks|orphanage|convent)\b/, { 1: list7("dining kitchen living bath storage study"), 2: list7("bedroom bedroom bedroom bedroom bedroom bath"), only: list7("bedroom bedroom") }],
   [/\b(hospital|clinic|infirmary|sanatorium|asylum)\b/, { 1: list7("infirmary entrance study storage infirmary bath"), 2: list7("infirmary infirmary infirmary study") }],
   [/\b(guild|guildhall|headquarters|hq|bank|town hall|city hall|office|guard ?house|outpost)\b/, { 1: list7("great entrance study storage study bath"), 2: list7("study study study bedroom") }],
   [/\b(cathedral|church|temple|abbey|monastery|priory|shrine|chapel)\b/, { 1: list7("chapel study storage bedroom"), "-1": list7("storage") }],
-  [/\b(prison|jail|gaol|dungeon)\b/, { 1: list7("study entrance room storage"), "-1": list7("bedroom bedroom bedroom bedroom") }],
+  [/\b(prison|jail|gaol|dungeon)\b/, { 1: list7("study entrance room storage"), "-1": list7("bedroom bedroom bedroom bedroom"), only: list7("bedroom bedroom bedroom bedroom") }],
   [/\b(tower|lighthouse|observatory)\b/, { 1: list7("storage entrance"), 2: list7("study living"), 3: list7("library bedroom") }],
   [/\b(museum|gallery|library|theat(er|re)|opera)\b/, { 1: list7("great entrance library study storage bath"), 2: list7("library study room room") }],
   [/\b(shop|store|boutique|bakery|smithy|forge|cafe|restaurant|teahouse|diner|studio|bar)\b/, { 1: list7("room storage kitchen study"), 2: list7("living bedroom bath") }],
   [/\b(warehouse|barn|stables?|mill|arena|hall)\b/, { 1: list7("storage great storage study") }],
   [ONE_ROOM, { 1: list7("room") }],
-  [/\b(cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|bunker|chalet)\b/, SMALL4],
-  [/\b(house|home|townhouse|farmhouse|homestead|longhouse|parsonage|rectory|vicarage)\b/, { 1: list7("living kitchen dining storage"), 2: list7("bedroom bedroom study bath") }]
+  [/\b(cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|bunker|chalet)\b/, SMALL5],
+  [/\b(house|home|townhouse|farmhouse|homestead|longhouse|parsonage|rectory|vicarage)\b/, { 1: list7("living kitchen dining storage"), 2: list7("bedroom bedroom study bath"), only: list7("bedroom bath") }]
 ];
 var PLAIN3 = { 1: list7("room room room room") };
 var UPPER = list7("bedroom bedroom study bedroom");
 var LOWER = list7("storage storage");
 var GENERIC2 = list7("room room room room");
+var TOLD_BY_ROOM = [[/\b(common room|tap ?room|bar ?room)\b/, "inn"], [/\bthrone\b/, "castle"], [/\bclass ?room\b/, "school"], [/\bnave\b/, "church"]];
+var buildingKind = (name) => BLUEPRINTS.findIndex(([test]) => test.test(fold17(name)));
+var kindName = (name, rooms) => kindTest(fold17(name)) ? fold17(name) : TOLD_BY_ROOM.find(([test]) => test.test(fold17(rooms.map((room) => room.name).join(", "))))?.[1] ?? fold17(name);
+var kindTest = (value) => BLUEPRINTS.find(([test]) => test.test(value));
+function blueprintFor(name, rooms = [], levels = null) {
+  const { only = [], ...found } = kindTest(kindName(name, rooms))?.[1] ?? PLAIN3;
+  const plan = new Map(Object.entries(found).map(([level, rooms]) => [Number(level), rooms]).sort((a, b) => a[0] - b[0]));
+  if (levels && !levels.some((level) => level > 1))
+    plan.set(1, [...plan.get(1), ...only]);
+  return plan;
+}
+var TALL2 = /\b(castles?|palaces?|fortress|citadel|stronghold|bastion|keep|mansion|manor|manse|manorhouse|chateau|tower|lighthouse|observatory|hotel|townhouse)\b/;
+var SLEEPS_ABOVE = /\b(inn|tavern|motel|hostel|lodge|lodgings|ryokan|pub|saloon|guesthouse|izakaya)\b/;
+var JAIL = /\b(prison|jail|gaol|dungeon)\b/;
+function storeysIn(text) {
+  const line = fold17(text), said = STOREYS.exec(line)?.[1];
+  if (!said)
+    return /\bbungalow\b/.test(line) ? 1 : null;
+  const count = { single: 1, double: 2 }[said] ?? NUMBERS4[said] ?? Number(said);
+  return count > 0 ? Math.min(LEVEL_RANGE.highest, count) : null;
+}
+var NO_WAY = /\b(?:no|without|lacks?|missing|never had)\b[^.;|]{0,24}\b(?:stair\w*|upstairs|upper|second|basement|cellar|attic)\b/g;
+var STAIR = "(?:stairs|staircase|stairway|stairwell)";
+var WAY = `(?:${STAIR}|steps|ladder|trap ?door|hatch|door|leads?|passage)`;
+var ABOVE = "(?:upstairs|attic|garret|loft(?! bed)|(?:upper|second|2nd)[\\s-]+(?:floor|storey|story|landing|level))";
+var UNDER = "(?:downstairs|basement|cellars?|undercroft)";
+var GOES_UP = new RegExp(`\\b${STAIR}\\b[^.;|]{0,30}\\b(?:up|upward|upwards|above)\\b|\\b(?:up|upward)\\b[^.;|]{0,12}\\b${STAIR}\\b|\\b${WAY}\\b[^.;|]{0,40}\\b${ABOVE}\\b|\\b(?:attic|loft|upstairs)[\\s-]+${WAY}\\b|\\b(?:upper|second|2nd)[\\s-]+(?:floor|storey|story|landing)\\b`);
+var GOES_DOWN = new RegExp(`\\b${STAIR}\\b[^.;|]{0,30}\\b(?:down|downward|downwards|below)\\b|\\b(?:down|downward)\\b[^.;|]{0,12}\\b${STAIR}\\b|\\b${WAY}\\b[^.;|]{0,40}\\b${UNDER}\\b|\\b(?:basement|cellar)[\\s-]+${WAY}\\b`);
+var UNDERGROUND = /\b(?:basement|cellars?|undercroft)\b/;
+var STAIRCASE = /\b(?:stairs|staircase|stairway|stairwell)\b/;
+function floorsBeside(record, level) {
+  if (!record)
+    return [];
+  const lines = [record.story, record.state, ...[...record.doors ?? [], ...record.items ?? []].map((item) => `${item.name ?? ""} ${item.place ?? ""} ${item.note ?? ""}`)].filter(Boolean).map((line) => fold17(line).replace(NO_WAY, " "));
+  const next = level === -1 ? 1 : level + 1, under = level === 1 ? -1 : level - 1, found = [];
+  for (const line of lines) {
+    if (GOES_UP.test(line))
+      found.push(level > 1 && /\b(?:upper|second|2nd)[\s-]+(?:floor|storey|story|landing)\b/.test(line) ? level : next);
+    if (GOES_DOWN.test(line))
+      found.push(UNDERGROUND.test(line) ? Math.min(-1, under) : under);
+    if (STAIRCASE.test(line) && !GOES_UP.test(line) && !GOES_DOWN.test(line) && level === 1)
+      found.push(2);
+  }
+  return found;
+}
+function floorsOn(buildingName, rooms, told = []) {
+  const name = kindName(buildingName, rooms), counts = [storeysIn(buildingName), ...told.map((item) => item?.storeys)].filter(Number.isInteger), count = counts.length ? Math.max(...counts) : null, have = new Set([1]);
+  if (count === null && TALL2.test(name)) {
+    for (const level of blueprintFor(buildingName, rooms).keys())
+      if (level > 1)
+        have.add(level);
+  }
+  if (count > 1) {
+    have.add(2);
+    have.add(count);
+  }
+  for (const floor of told) {
+    if (Number.isInteger(floor))
+      have.add(floor);
+    else if (["up", "down", "top"].includes(floor))
+      have.add(2);
+  }
+  for (const room of rooms) {
+    const level = Number.isInteger(room.level) && room.level ? room.level : 1;
+    have.add(level);
+    for (const other of floorsBeside(room.record, level))
+      have.add(other);
+  }
+  if (have.size === 1 && rooms.some((room) => roomType(room.name) === "stairs" && !/\b(?:front|porch|entrance|outside)\b/.test(fold17(room.name))))
+    have.add(2);
+  const high = Math.max(...have), low = Math.min(...have);
+  if (high <= 4)
+    for (let level = 2;level < high; level++)
+      have.add(level);
+  for (let level = -1;level > low; level--)
+    have.add(level);
+  return [...have].map(inRange).filter((level, at, all) => level && all.indexOf(level) === at).sort((a, b) => a - b);
+}
+var HOLY = /\b(cathedral|church|temple|abbey|monastery|priory|shrine|chapel|convent)\b/;
+var SECRET = /\b(?:secret|hidden|concealed)\b/i;
+var ATTIC = /\b(attic|garret|loft|rooftop)\b/;
+var CELLAR = /\b(cellars?|basement|undercroft|catacombs?|crypt|dungeons?|oubliette|wine)\b/;
+var moreRooms = (level, room = "") => level < 0 || ATTIC.test(fold17(room)) ? LOWER : level > 1 ? UPPER : GENERIC2;
+function assignFloors(buildingName, rooms, levels = []) {
+  const plan = blueprintFor(buildingName, rooms), kind = kindName(buildingName, rooms), have = new Set([...floorsOn(buildingName, []), ...floorsOn(kind, []), ...levels]);
+  const stated = rooms.map((room) => Number.isInteger(room.level) && room.level ? room.level : Number.isInteger(room.floor) ? room.floor : null);
+  const upperOf = (type) => [...plan].find(([level, types]) => level > 1 && types.includes(type))?.[0] ?? 2;
+  const top = Math.max(1, ...have, ...stated.filter(Number.isInteger), ...rooms.some((room) => room.floor === "up") ? [2] : []);
+  let last = 1;
+  return rooms.map((room, index) => {
+    const type = roomType(nameIn(buildingName, room.name)), name = fold17(room.name);
+    let level = stated[index];
+    if (level == null && room.floor === "up")
+      level = upperOf(type);
+    if (level == null && room.floor === "down")
+      level = 1;
+    if (level == null && room.floor === "top")
+      level = Math.max(2, top);
+    if (level == null && ATTIC.test(name))
+      level = inRange(top + 1);
+    if (level == null && CELLAR.test(name) && !CELLAR.test(fold17(buildingName)))
+      level = -1;
+    if (level == null && /\bcells?\b/.test(name) && plan.has(-1) && !HOLY.test(kind) && (!JAIL.test(kind) || have.has(-1)))
+      level = -1;
+    if (level == null && /\bbalcon(?:y|ies)\b/.test(name) && plan.has(2))
+      level = 2;
+    if (level == null && type === "bedroom" && SLEEPS_ABOVE.test(kind) && storeysIn(buildingName) !== 1)
+      level = 2;
+    if (level == null && (type === "hallway" || type === "stairs" || SECRET.test(name)))
+      level = last;
+    if (level == null)
+      level = [...plan].filter(([, types]) => types.includes(type)).map(([at]) => at).filter((at) => have.has(at) && (at > 0 || type !== "room")).sort((a, b) => (a < 0) - (b < 0) || a - b)[0] ?? 1;
+    last = level;
+    for (const at of [level, ...floorsBeside(room.record, level)])
+      have.add(at);
+    if (level > 1)
+      have.add(2);
+    return level;
+  });
+}
 
-// upstream/ui/building-track.js
-var words7 = (list) => list.trim().split(/\s*\|\s*/u);
-var BUILDINGS = new Set(words7(`house | home | inn | tavern | castle | keep | museum | temple | tower | lodge | palace | manor | mansion
-  | estate | villa | residence | manse | chateau | ch\xE2teau | hotel | motel | hostel | hospital | clinic | school | academy | university
-  | college | shop | store | boutique | bakery | smithy | forge | cottage | hut | shack | warehouse | barn | stable | stables
-  | cathedral | church | shrine | monastery | abbey | convent | priory | guildhall | guild | headquarters | hq | fortress | fort
-  | citadel | stronghold | bastion | prison | jail | gaol | barracks | bathhouse | apartment | apartments | flat | embassy | mill
-  | lighthouse | watchtower | observatory | arena | colosseum | theater | theatre | brothel | pub | saloon | restaurant | cafe | caf\xE9 | teahouse
-  | diner | mall | bank | outpost | hideout | lair | safehouse | orphanage | asylum | sanatorium | parsonage | rectory | vicarage
-  | homestead | farmhouse | lodgings | bunker | compound | skyscraper | building | mausoleum | pagoda | dojo | ryokan | izakaya
-  | longhouse | townhouse | penthouse | dormitory | dorm | manorhouse | chalet | bungalow | hall | library | chapel | gallery
-  | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | shed | woodshed | toolshed | cowshed | hovel | brewery | winery | distillery | tannery | granary
-  | factory | station`));
-var EITHER = new Set(words7("hall | library | chapel | gallery | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | dormitory | dorm"));
-var ROOM = new Set(words7(`room | rooms | bedroom | bedchamber | guestroom | kitchen | hallway | corridor | foyer | lobby | entrance
-  | entryway | vestibule | antechamber | study | cellar | attic | workshop | chamber | chambers | quarters | office | bathroom | bath
-  | baths | washroom | restroom | toilet | lavatory | basement | parlor | parlour | pantry | lounge | laboratory | lab | nursery
-  | closet | wardrobe | storeroom | storage | vault | cell | sanctum | suite | den | loft | landing | stairwell | staircase | stairs
-  | balcony | terrace | veranda | porch | conservatory | greenhouse | solar | scullery | larder | buttery | sickroom | classroom
-  | taproom | kitchenette | armory | armoury | ballroom | boudoir | cabin | garret | alcove | nook | hall | library | chapel
-  | gallery | infirmary | studio | bar | crypt | dungeon | dormitory | dorm | bedside | sitting-room | dining-room | washhouse
-  | laundry | kennel | cloister | refectory | dining | throne | cafeteria | canteen | gym | gymnasium | auditorium | garage | battlements
-  | treasury | sunroom | playroom | tearoom | cloakroom | strongroom | showroom | reception | atrium | passage | passageway | patio
-  | dungeons | kitchens | undercroft | catacombs`));
-var DETACHED = new Set(words7("shed | woodshed | toolshed | cowshed | hut | shack | hovel | barn | cottage | outhouse | boathouse"));
-var OUTDOOR = new Set(words7(`outside | outdoors | garden | gardens | courtyard | yard | backyard | grounds | lawn | street | streets
-  | road | path | trail | forest | woods | wood | field | fields | meadow | plaza | square | market | marketplace | park | rooftop
-  | roof | gate | gates | lake | river | beach | shore | bridge | alley | alleyway | orchard | cemetery | graveyard | hill | hills
-  | mountain | mountains | cliff | cliffs | cave | caves | wilderness | plains | road | highway | docks | dock | harbor | harbour
-  | pier | village | town | city | capital | camp | campsite | clearing | ruins | sea | ocean | desert | swamp`));
-var TOWN = new Set(words7("village | town | city | capital"));
-var LAND = new Set(words7(`forest | woods | wood | meadow | lake | river | hill | hills | mountain
-  | mountains | cliff | cliffs | wilderness | plains | harbor | harbour | docks | camp | campsite | ruins | sea | ocean | desert | swamp`));
-var ROADS = new Set(words7("street | streets | road | highway | plaza | square | market | marketplace | park | bridge | alley | pier | dock | beach | shore"));
-var KIND_FIRST = new Set(words7(`castle | chateau | ch\xE2teau | fort | fortress | citadel | palace | villa | manor | mansion | hotel | motel
-  | inn | tavern | temple | tower | abbey | monastery | church | cathedral | shrine | academy | school | university | college | hospital | museum | cafe | caf\xE9 | restaurant | orphanage | prison`));
-var NO_NAME2 = new Set(words7("wall | walls | rampart | ramparts | step | steps | bus | van | car | lot | campus | post | block | row | top | moat | drawbridge | driveway | pool | pews | altar | guard | guards | staff | ward | festival | fair | council | club | trip | colony"));
-var FLOOR_WORDS = "(?:\\d{1,2}/?F\\b|(?:\\d{1,2}(?:st|nd|rd|th)|ground|main|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|top|upper|lower)[\\s-]+(?:floor|storey|story|level)|upstairs|downstairs)";
-var NAME_THEN_FLOOR = new RegExp(`^(.+?)\\s+(?:the\\s+)?${FLOOR_WORDS}(?:\\s+(.+))?$`, "iu");
-var ON_FLOOR = new RegExp(`^(?:the\\s+)?${FLOOR_WORDS}\\s+(.+)$`, "iu");
-var REPEATED = new Set(["hallway", "stairs", "bath", "bedroom", "storage", "room"]);
-var SKETCH_ROOM_LIMIT = BUILDING_LIMITS.rooms - 6;
+// upstream/ui/building-plans.js
+var HALL = 5;
+var STAIRS2 = 4;
+var PER_BAND = 8;
+var LIGHT3 = 2.5;
+var MEET = 3.4;
+var MOST = 16;
+var EPS3 = 0.000001;
+var fold18 = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+var r1 = (value) => Math.round(value * 10) / 10;
+var HALLS = { turn: ["Hallway", "Around the corner"], branch: ["Hallway", "Side hallway"], bend: ["Hallway", "Around the corner", "Far hallway"], wings: ["Hallway", "Left hallway", "Right hallway"], ring: ["Hallway", "Left hallway", "Right hallway", "Back hallway"], hub: [] };
+var HALL_NAMES = [...new Set(Object.values(HALLS).flat())];
+var FEWEST = { straight: 0, turn: 3, branch: 4, bend: 5, wings: 6, ring: 7, hub: 2 };
+var ROWS = /\b(?:barracks|dorm(?:itory)?|orphanage|prison|jail|gaol|dungeon|motel|hostel|train|ship|submarine|bunker)\b/;
+var LODGING2 = /\b(?:inn|tavern|hotel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/;
+var COURT = /\b(?:castles?|palaces?|fortress|citadel|stronghold|bastion|keep|cathedral|abbey|monastery|priory|convent|academy|university|college|museum)\b/;
+var GRAND2 = /\b(?:mansion|manor|manse|manorhouse|estate|villa|residence|chateau|embassy|school|hospital|sanatorium|asylum|theat(?:er|re)|opera|library)\b/;
+var SMALL6 = /\b(?:house|home|cottage|cabin|bungalow|flat|apartments?|penthouse|safehouse|hideout|chalet|farmhouse|homestead|longhouse|parsonage|rectory|vicarage|studio|shop|store|boutique|bakery|smithy|forge|cafe|restaurant|teahouse|diner|bar|church|chapel|temple|shrine|dojo|barn|mill|warehouse|arena|tower|lighthouse|observatory)\b/;
+var CHOICES = [
+  [ROWS, () => ["straight"]],
+  [LODGING2, (level) => level === 1 ? ["hub", "turn"] : ["straight"]],
+  [COURT, (level) => level < 0 ? ["turn", "branch"] : ["ring", "ring", "wings", "bend"]],
+  [GRAND2, (level) => level < 0 ? ["turn", "branch"] : ["wings", "branch", "bend", "turn"]],
+  [SMALL6, (level) => level === 1 ? ["hub", "hub", "hub", "turn", "branch"] : level < 0 ? ["straight"] : ["turn", "branch", "straight"]],
+  [/./, () => ["turn", "branch", "bend", "straight"]]
+];
+var TOLD3 = { rectangle: "straight", l: "turn", t: "branch", cross: "branch", z: "bend", u: "wings", round: "ring" };
+function planKind(sort, level, usual, { name = sort, shape = "", hall = false, count = usual } = {}) {
+  const told = TOLD3[shape];
+  if (told)
+    return told;
+  if (count > MOST)
+    return "straight";
+  const wanted = CHOICES.find(([test]) => test.test(fold18(sort) || "?"))[1](level).filter((kind) => usual >= FEWEST[kind] && !(kind === "hub" && (hall || count > PER_BAND)));
+  return wanted.length ? wanted[hashOf(`${fold18(name)}/${level > 0 ? 1 : level}/plan`) % wanted.length] : usual >= FEWEST.turn && !isUniform(sort, level) ? "turn" : "straight";
+}
+var hallCount = (kind, rooms) => {
+  if (kind !== "straight")
+    return HALLS[kind].length;
+  const bands = Math.max(1, Math.ceil(rooms / PER_BAND));
+  return bands > 1 ? bands + 1 : 1;
+};
+var isUniform = (building, level) => ROWS.test(fold18(building)) || LODGING2.test(fold18(building)) && level !== 1;
+var DOORS = { above: "south", below: "north", left: "east", right: "west" };
+var hits = (a, b) => a.x < b.x + b.width - EPS3 && a.x + a.width > b.x + EPS3 && a.y < b.y + b.height - EPS3 && a.y + a.height > b.y + EPS3;
+var evenDepth = (specs, scale) => {
+  const own = specs.map((spec) => depthOf(spec, scale)), most = Math.max(0, ...own);
+  return specs.map((spec, at) => !spec.told && spec.type !== "garden" && own[at] >= most * 0.55 && most <= 18 ? most : own[at]);
+};
+var lengthOf = (spec, scale) => spec.told ? r1(spec.width) : Math.max(5, Math.round(spec.width * scale));
+var depthOf = (spec, scale) => spec.told ? r1(spec.height) : Math.max(5, Math.round(spec.height * scale));
+var shaped = (box, spec, far) => {
+  const shape = spec.name ? shapeFacing(spec.shape, far) : null;
+  return shape ? { ...box, shape } : box;
+};
+function row(plan, specs, side, line, from) {
+  const flat = side === "above" || side === "below", door = DOORS[side], far = OPPOSITE[door];
+  const depths = evenDepth(specs, plan.scale);
+  let at = from, start = from;
+  for (const [index, spec] of specs.entries()) {
+    const long = lengthOf(spec, plan.scale), deep = depths[index], box = flat ? { x: at, y: side === "above" ? line - deep : line, width: long, height: deep } : { x: side === "left" ? line - deep : line, y: at, width: deep, height: long };
+    const first = far === "north" || far === "east" ? "left" : "right", gaps = spec.windows ?? [], axis = flat ? "x" : "y";
+    if (gaps.includes(first) && at > from)
+      box[axis] += LIGHT3;
+    for (let hit;hit = [...plan.rooms, ...plan.kept].find((other) => hits(box, other)); )
+      box[axis] = r1(flat ? hit.x + hit.width : hit.y + hit.height);
+    plan.rooms.push({ spec, ...box, door });
+    start = Math.ceil((box[axis] + wallSpans(shaped(box, spec, far), door)[0][0]) * 10 - EPS3) / 10;
+    at = r1(box[axis] + long + (gaps.includes(first === "left" ? "right" : "left") && spec !== specs.at(-1) ? LIGHT3 : 0));
+  }
+  return { start, end: at };
+}
+function ending(plan, spec, x, y) {
+  if (!spec)
+    return y;
+  const width = lengthOf(spec, plan.scale), box = { x: r1(x + (HALL - width) / 2), y, width, height: depthOf(spec, plan.scale) };
+  for (let hit;hit = plan.rooms.find((other) => hits(box, other)); )
+    box.y = r1(hit.y + hit.height);
+  plan.rooms.push({ spec, ...box, door: "north" });
+  return box.y;
+}
+var PLACES3 = {
+  turn: { front: "A", order: ["A", "B", "C", "A", "E", "D", "C", "A", "B", "D"] },
+  branch: { front: "A", order: ["A", "B", "F", "C", "A", "D", "E", "A", "F", "C", "B", "D"] },
+  bend: { front: "A", order: ["A", "G", "B", "F", "A", "G", "D", "F", "G", "A"] },
+  wings: { front: "A", order: ["A", "W", "R", "A", "X", "E", "A", "W", "R", "A"] },
+  ring: { front: "G", order: ["A", "G", "W", "R", "A", "G", "R", "W", "A", "G"] }
+};
+function groupsFor(kind, specs) {
+  const { front, order } = PLACES3[kind], places = specs.map((_, index) => order[index % order.length]), used = new Set;
+  places.forEach((place, index) => {
+    if (place === "E" || place === "X") {
+      if (used.has(place))
+        places[index] = "A";
+      used.add(place);
+    }
+  });
+  const hall = specs.findIndex((spec) => spec.type === "entrance"), here = places.indexOf(front);
+  if (hall >= 0 && here >= 0 && places[hall] !== front)
+    [places[hall], places[here]] = [places[here], places[hall]];
+  const groups = Object.fromEntries(["A", "B", "C", "D", "E", "F", "G", "W", "R", "X"].map((name) => [name, []]));
+  specs.forEach((spec, index) => groups[places[index]].push(spec));
+  return groups;
+}
+var hallway = (x, y, width, height) => ({ x: r1(x), y: r1(y), width: r1(width), height: r1(height) });
+var upTo2 = (plan, specs, x, end) => {
+  for (const room of plan.rooms)
+    if (specs.includes(room.spec))
+      room.x = r1(room.x + x - end);
+};
+function forked(plan, g, { deep, long, like }) {
+  const above = row(plan, g.A, "above", 0, 0), left = row(plan, g.B, "below", deep, 0);
+  const turns = !g.F.length, x = r1(Math.max(6, left.end, turns ? Math.max(above.start + MEET - HALL, long - HALL) : 0, like?.x ?? 0));
+  upTo2(plan, g.B, x, left.end);
+  plan.kept.push({ x, y: deep, width: HALL, height: 1e4 });
+  const right = turns ? { end: 0 } : row(plan, g.F, "below", deep, x + HALL);
+  const end = turns ? x + HALL : Math.max(x + HALL + 4, above.start + MEET, right.end, long, like?.end ?? 0);
+  const down = ending(plan, g.E[0], x, Math.max(deep + 7, like?.y ?? 0, row(plan, g.C, "right", x + HALL, turns ? 0 : deep).end, row(plan, g.D, "left", x, deep).end));
+  plan.frame = { x, y: down, end };
+  plan.halls.push(hallway(0, 0, end, deep), hallway(x, deep, HALL, down - deep));
+}
+function bent(plan, g, { deep, long, like }) {
+  const above = row(plan, g.A, "above", 0, 0), left = row(plan, g.B, "below", deep, 0), x = r1(Math.max(6, left.end, above.start + MEET - HALL, long - HALL, like?.x ?? 0));
+  upTo2(plan, g.B, x, left.end);
+  plan.kept.push({ x, y: deep, width: HALL, height: 1e4 });
+  const beside = row(plan, g.D, "left", x, deep), y = r1(Math.max(deep + 6, like?.y ?? 0, beside.end - HALL, ...g.F.map((spec) => depthOf(spec, plan.scale))));
+  plan.kept.pop();
+  const over = row(plan, g.F, "above", y, x + HALL), under = row(plan, g.G, "below", y + HALL, x);
+  const end = Math.max(x + HALL + 6, over.end, under.start + MEET, like?.end ?? 0);
+  plan.frame = { x, y, end };
+  plan.halls.push(hallway(0, 0, x + HALL, deep), hallway(x, deep, HALL, y - deep), hallway(x, y, end - x, HALL));
+}
+function winged(plan, g, { deep, long, like }, closed) {
+  const yard = g.A.concat(g.G, g.W, g.R).find((spec) => spec.type === "garden");
+  for (const name of ["A", "G", "W", "R"])
+    g[name] = g[name].filter((spec) => spec !== yard);
+  const wide = (specs) => specs.reduce((sum, spec) => sum + lengthOf(spec, plan.scale), 0) - (specs.length ? Math.max(0, lengthOf(specs.at(-1), plan.scale) / 2 - 2) : 0), above = row(plan, g.A, "above", 0, 0);
+  const x = r1(Math.max(HALL + 12, above.start + MEET - HALL, closed ? wide(g.G) - HALL : 0, long - HALL, yard ? HALL + lengthOf(yard, plan.scale) : 0, like?.x ?? 0));
+  const left = row(plan, g.W, "left", 0, deep), right = row(plan, g.R, "right", x + HALL, 0), least = Math.max(like?.y ?? 0, deep + (yard ? Math.max(8, depthOf(yard, plan.scale)) : 8));
+  const ends = closed ? Array(2).fill(Math.max(least, left.end, right.end)) : [Math.max(least, left.end), Math.max(least, right.end)];
+  plan.frame = { x, y: Math.max(...ends) };
+  if (closed)
+    row(plan, g.G, "below", ends[0] + HALL, 0);
+  else {
+    ends[0] = ending(plan, g.X[0], 0, ends[0]);
+    ends[1] = ending(plan, g.E[0], x, ends[1]);
+  }
+  plan.halls.push(hallway(0, 0, x + HALL, deep), hallway(0, deep, HALL, ends[0] - deep), hallway(x, deep, HALL, ends[1] - deep), ...closed ? [hallway(0, ends[0], x + HALL, HALL)] : []);
+  if (yard)
+    plan.rooms.push({ spec: yard, x: HALL, y: deep, width: yard.told ? lengthOf(yard, plan.scale) : r1(x - HALL), height: yard.told ? depthOf(yard, plan.scale) : r1(Math.min(...ends) - deep), door: "north" });
+}
+function stacked(specs, scale, way) {
+  const bands = [];
+  for (let index = 0;index < specs.length; index += PER_BAND)
+    bands.push(specs.slice(index, index + PER_BAND));
+  if (!bands.length)
+    bands.push([]);
+  const spine = bands.length > 1 ? HALL : 0, wide = (spec) => lengthOf(spec, scale), high = (spec) => depthOf(spec, scale), rooms = [], halls = [];
+  let y = 0;
+  bands.forEach((band, number) => {
+    const list = band.filter((spec) => !spec.extra), hall = !number && way?.deep || HALL;
+    const sides = [list.filter((_, index) => index % 2 === 0), list.filter((_, index) => index % 2 === 1)], sum = (side) => side.reduce((total, spec) => total + wide(spec), 0);
+    for (const spec of band.filter((item) => item.extra))
+      sides.reduce((a, b) => sum(b) < sum(a) ? b : a).push(spec);
+    const deep = sides.map((side) => side.length ? Math.max(...side.map(high)) : 0), length = Math.max(12, ...sides.map(sum), !number && way?.long || 0), hallY = y + deep[0];
+    const ends = sides.map((side, row) => {
+      const free = side.filter((spec) => !spec.told), stretch = free.length ? Math.max(1, Math.min(1.25, (length - sum(side) + sum(free)) / sum(free))) : 1;
+      const depths = evenDepth(side, scale);
+      let x = spine;
+      side.forEach((spec, index) => {
+        const w = spec.told ? wide(spec) : Math.round(wide(spec) * stretch), h = depths[index];
+        const gaps = spec.windows ?? [], west = gaps.includes(row ? "right" : "left"), east = gaps.includes(row ? "left" : "right");
+        if (west && index)
+          x += LIGHT3;
+        rooms.push({ spec, x, y: row ? hallY + hall : hallY - h, width: w, height: h, door: row ? "north" : "south" });
+        x += w + (east && index < side.length - 1 ? LIGHT3 : 0);
+      });
+      return x;
+    });
+    halls.push({ x: spine, y: hallY, width: Math.max(spine + length, ...ends) - spine, height: hall, name: "Hallway" });
+    y = hallY + hall + deep[1];
+  });
+  if (spine)
+    halls.push({ x: 0, y: halls[0].y, width: HALL, height: halls.at(-1).y + halls.at(-1).height - halls[0].y, name: "Main hall" });
+  const top = halls[0].y;
+  for (const box of [...rooms, ...halls])
+    box.y -= top;
+  return { kind: "straight", rooms, halls, left: 0, top: -top, right: Math.max(...halls.map((hall) => hall.x + hall.width)), bottom: y - top };
+}
+var CENTER = ["tavern", "great", "chapel", "throne", "living", "entrance"];
+var hubOf2 = (specs) => {
+  for (const type of CENTER) {
+    const at = specs.findIndex((spec) => spec.type === type);
+    if (at >= 0)
+      return at;
+  }
+  return 0;
+};
+function around(plan, specs) {
+  const at = hubOf2(specs), spec = specs[at], width = lengthOf(spec, plan.scale), height = Math.max(HALL + 1, depthOf(spec, plan.scale)), down = Math.min(3, height - HALL - 0.5);
+  const hub = shaped({ x: 0, y: -Math.max(0, down), width, height }, spec, "north");
+  plan.rooms.push({ spec, x: hub.x, y: hub.y, width, height, door: "south", hub: true });
+  const ends = { above: 0, right: hub.y, below: r1(Math.min(width / 2, width - MEET)) }, sides = ["above", "right", "above", "below", "right", "above", "below"];
+  specs.filter((item) => item !== spec).forEach((item, index) => {
+    const long = lengthOf(item, plan.scale), deep = depthOf(item, plan.scale), order = [sides[index % sides.length], "above", "right", "below"];
+    for (const side of [...order, null]) {
+      if (!side)
+        throw new RangeError("no wall left");
+      const box = side === "right" ? { x: width, y: ends.right, width: deep, height: long } : { x: ends[side], y: side === "above" ? r1(hub.y - deep) : r1(hub.y + height), width: long, height: deep };
+      if (plan.rooms.some((other) => hits(box, other)) || !meeting(shaped(box, item, OPPOSITE[DOORS[side]]), hub, DOORS[side]).some(([from, to]) => to - from >= 2.4))
+        continue;
+      plan.rooms.push({ spec: item, ...box, door: DOORS[side] });
+      ends[side] = r1(ends[side] + long);
+      return;
+    }
+  });
+}
+function planFloor(kind, specs, { scale = 1, way = null, flip = false, like = null } = {}) {
+  if (kind === "straight")
+    return stacked(specs, scale, way);
+  const plan = { kind, scale, rooms: [], halls: [], kept: [{ x: -STAIRS2, y: 0, width: STAIRS2, height: way?.deep ?? HALL }] }, size = { deep: way?.deep ?? HALL, long: way?.long ?? 0, like };
+  let turned = false;
+  if (kind === "hub") {
+    try {
+      around(plan, specs);
+    } catch {
+      return planFloor("turn", specs, { scale, way, flip, like });
+    }
+  } else {
+    const groups = groupsFor(kind, specs);
+    if (kind === "turn" || kind === "branch")
+      forked(plan, groups, size);
+    else if (kind === "bend")
+      bent(plan, groups, size);
+    else
+      winged(plan, groups, size, kind === "ring");
+    turned = kind !== "ring" && (like ? like.turned : specs.some((spec) => spec.type === "entrance") || flip);
+    if (turned)
+      for (const box of [...plan.rooms, ...plan.halls]) {
+        box.y = r1(size.deep - box.y - box.height);
+        if (box.door === "north" || box.door === "south")
+          box.door = OPPOSITE[box.door];
+      }
+  }
+  const all = [...plan.rooms, ...plan.halls];
+  return { kind, frame: { ...plan.frame, turned }, rooms: plan.rooms, halls: plan.halls.map((hall, index) => ({ ...hall, name: HALLS[kind][index] })), left: Math.min(0, ...all.map((box) => box.x)), top: Math.min(0, ...all.map((box) => box.y)), right: Math.max(...all.map((box) => box.x + box.width)), bottom: Math.max(...all.map((box) => box.y + box.height)) };
+}
+
+// upstream/ui/building-diagram.js
+var COLORS = Object.freeze({ background: "#0D1922", text: "#E3E9EA", muted: "#A9BAC4", gold: "#F0BE87", glass: "#A8DCEA" });
+var FURNITURE_LABELS = Object.fromEntries(FURNITURE_TYPES.map((item) => [item.id, item.label]));
+var FIRES = new Set(["fireplace", "forge", "brazier"]);
+var courses = (base, joint, edge) => `<rect width="36" height="28" fill="${base}"/><path d="M0 14H36M0 28H36M9 0V14M27 0V14M0 14V28M18 14V28M36 14V28" stroke="${joint}" stroke-width="2"/><path d="M0 2H36M0 16H36" stroke="${edge}" stroke-width="1.6"/>`;
+var ROOFING = {
+  slate: courses("#4A535B", "#343B42", "#5D6770"),
+  tiles: courses("#8A4A38", "#5E3127", "#A9654F"),
+  shingles: courses("#6A4C35", "#483222", "#836145"),
+  thatch: '<rect width="36" height="28" fill="#8D7643"/><path d="M3 0V11M10 4V17M17 0V9M24 6V20M31 1V13M6 15V28M14 19V28M21 12V25M28 17V28M35 14V27" stroke="#6E5A30" stroke-width="2"/><path d="M6 2V12M13 0V7M20 13V24M27 3V14M33 16V26M10 20V28M2 16V26" stroke="#B49C5F" stroke-width="1.8"/><path d="M0 27H36" stroke="#5F4D29" stroke-width="1.6" stroke-opacity=".6"/>'
+};
+
+// upstream/ui/building-decor.js
+var fold19 = (text) => String(text ?? "").toLowerCase();
+var r23 = (value) => Math.round(value * 100) / 100;
+var STYLES = {
+  bedroom: { walls: ["Painting", "Tapestry", "Small painting", "Mirror"], lights: "Wall lamp", corners: ["Potted plant", "Coat rack", "Tall fern"], tops: ["Vase of flowers", "Books", "Water jug", "Letters"], floor: ["Dresser", "Bookcase", "Chest", "Dresser"], rug: "Rug" },
+  living: { walls: ["Landscape painting", "Portrait", "Mirror", "Tapestry"], lights: "Wall lamp", corners: ["Potted plant", "Tall fern", "Bust"], tops: ["Vase of flowers", "Books", "Tea set", "Candles"], floor: ["Bookcase", "Sideboard", "Grandfather clock", "Display case"], rug: "Rug" },
+  study: { walls: ["Portrait", "Wall map", "Painting"], lights: "Wall lamp", corners: ["Potted plant", "Globe", "Bust"], tops: ["Papers", "Books", "Bottles"], floor: ["Bookcase", "Filing cabinet", "Display case", "Grandfather clock"], rug: "Rug" },
+  library: { walls: ["Portrait", "Wall map", "Tapestry"], lights: "Wall lamp", corners: ["Potted plant", "Globe", "Bust"], tops: ["Books", "Scrolls", "Candles"], floor: ["Bookcase", "Bookcase", "Display case", "Bench"], rug: "Rug" },
+  kitchen: { walls: ["Pot rack", "Spice rack", "Hanging herbs"], lights: "Wall lamp", corners: ["Potted herbs", "Barrel"], tops: ["Bread", "Bottles", "Fruit bowl", "Plates"], floor: ["Pantry shelf", "Barrel+Sacks", "Crate+Basket", "Butcher's block"] },
+  dining: { walls: ["Landscape painting", "Portrait", "Mirror", "Tapestry"], lights: "Wall lamp", corners: ["Potted plant", "Tall fern", "Bust"], tops: ["Candles", "Vase of flowers", "Fruit bowl", "Bottles"], floor: ["Sideboard", "Display case", "Grandfather clock", "Wine rack"], rug: "Rug" },
+  bath: { walls: ["Mirror", "Towel hooks"], lights: "Wall lamp", corners: ["Potted plant", "Laundry basket"], tops: ["Towels", "Bottles"], floor: ["Linen cabinet", "Bench"], rug: "Bath mat" },
+  entrance: { walls: ["Mirror", "Portrait", "Tapestry", "Landscape painting"], lights: "Wall lamp", corners: ["Potted plant", "Coat rack", "Suit of armor"], tops: ["Vase of flowers", "Letters", "Candles"], floor: ["Console table", "Bench", "Console table"], rug: "Rug" },
+  hallway: { walls: ["Painting", "Portrait", "Tapestry", "Mirror", "Landscape painting"], lights: "Wall lamp", corners: ["Potted plant", "Tall fern", "Bust"], tops: ["Vase of flowers", "Candles", "Vase"], floor: ["Console table", "Bench", "Bust", "Potted plant"], rug: "Runner" },
+  tavern: { walls: ["Notice board", "Mounted antlers", "Painting", "Trophy"], lights: "Wall lamp", corners: ["Coat rack", "Barrel", "Potted plant"], tops: ["Mugs", "Candles", "Bread", "Bottles"], floor: ["Barrel+Barrel", "Wine rack", "Bench", "Crate+Sacks"] },
+  throne: { walls: ["Banner", "Tapestry", "Banner"], lights: "Wall torch", corners: ["Brazier", "Suit of armor"], tops: ["Candles", "Vase of flowers"], floor: ["Suit of armor", "Statue", "Bench", "Statue"], rug: "Carpet" },
+  ballroom: { walls: ["Mirror", "Tapestry", "Portrait", "Mirror"], lights: "Wall lamp", corners: ["Tall fern", "Statue"], tops: ["Vase of flowers", "Goblets", "Candles"], floor: ["Side table", "Statue", "Bench", "Console table"], rug: "Carpet" },
+  chapel: { walls: ["Tapestry", "Icon painting", "Banner"], lights: "Wall torch", corners: ["Statue", "Potted plant"], tops: ["Holy book", "Candles", "Vase of flowers"], floor: ["Statue", "Candle stand"], rug: "Carpet" },
+  infirmary: { walls: ["Notice board", "Mirror", "Medicine shelf"], lights: "Wall lamp", corners: ["Potted herbs", "Laundry basket"], tops: ["Bottles", "Towels", "Papers", "Water jug"], floor: ["Medicine cabinet", "Linen cabinet", "Bench"] },
+  training: { walls: ["Banner", "Mounted trophy", "Notice board"], lights: "Wall torch", corners: ["Training dummy", "Suit of armor"], tops: ["Towels", "Water jug"], floor: ["Weapon rack", "Bench", "Chest", "Barrel+Barrel"] },
+  music: { walls: ["Portrait", "Tapestry", "Mirror"], lights: "Wall lamp", corners: ["Potted plant", "Bust"], tops: ["Sheet music", "Vase of flowers", "Candles"], floor: ["Music shelf", "Settee", "Sideboard"], rug: "Rug" },
+  nursery: { walls: ["Small painting", "Tapestry", "Small painting"], lights: "Wall lamp", corners: ["Potted plant", "Toy basket"], tops: ["Books", "Flowers"], floor: ["Dresser", "Bookcase", "Toy chest"], rug: "Rug" },
+  garden: { walls: ["Hanging herbs", "Wall shelf"], lights: "Wall lamp", corners: ["Tall fern", "Potted palm"], tops: ["Flowers", "Tea set"], floor: ["Potted palm+Flower pots", "Bench", "Potted plant", "Statue", "Shrub+Shrub"] },
+  storage: { walls: ["Tool rack", "Wall hooks"], lights: "Wall lamp", corners: ["Barrel", "Sacks"], tops: ["Jars", "Bottles"], floor: ["Crate+Crate", "Shelves", "Barrel+Barrel", "Sacks+Crate", "Chest"] },
+  class: { walls: ["Wall map", "Notice board", "Framed certificate"], lights: "Wall lamp", corners: ["Potted plant", "Globe"], tops: ["Books", "Papers"], floor: ["Bookcase", "Lockers"] },
+  smithy: { walls: ["Tool rack", "Wall hooks"], lights: "Wall torch", corners: ["Barrel", "Firewood"], tops: ["Daggers", "Jug"], floor: ["Weapon rack", "Crate+Barrel", "Chest", "Sacks+Crate"] },
+  shop: { walls: ["Notice board", "Wall shelf", "Painting"], lights: "Wall lamp", corners: ["Potted plant", "Barrel"], tops: ["Jars", "Bottles", "Ledger", "Vase"], floor: ["Goods shelf", "Display case", "Barrel+Crate", "Goods shelf"] },
+  rough: { walls: ["Wall hooks"], lights: "Wall torch", corners: ["Barrel", "Bucket"], tops: ["Candles", "Jug"], floor: ["Crate+Barrel", "Sacks"] },
+  room: { walls: ["Painting", "Mirror", "Tapestry"], lights: "Wall lamp", corners: ["Potted plant", "Tall fern"], tops: ["Vase of flowers", "Books", "Candles"], floor: ["Bookcase", "Cabinet", "Chest"], rug: "Rug" }
+};
+STYLES.great = STYLES.throne;
+STYLES.cell = STYLES.rough;
+var ROUGH = /\b(?:cells?|dungeons?|prisons?|jails?|gaols?|torture|oubliette|caves?|caverns?|sewers?|barns?|stables?|sheds?|crypts?|tombs?|catacombs?|mines?|tunnels?|ruins?|shacks?)\b/;
+var EMPTY2 = /\b(?:(?:almost |nearly |completely |entirely )?(?:bare|empty|unfurnished|emptied|stripped|cleared out|spartan|austere|spare(?:ly)?|sparse(?:ly)?)|nothing (?:but|else|in it))\b(?! (?:bottles?|jars?|cups?|glass\w*|hooks?|wood\w*|stone|walls?|floor\w*|feet|hands?))/;
+var WORN = /\b(?:abandoned|derelict|ruined|burn(?:t|ed)[- ]?out|looted|ransacked|long unused|decay\w*|dilapidated|crumbling)\b/;
+var MODERN = /\b(?:apartments?|flats?|school|academy|hospital|clinic|office|mall|stations?|hotel|motel|condo\w*|penthouse|garage|gym|campus|dormitor\w+|diner|cafe|loft|studio|supermarket|airport|precinct|laborator\w+|lab)\b/;
+var NOW = new Map(Object.entries({ "Tapestry": "Poster", "Wall torch": "Wall lamp", "Candles": "Table lamp", "Inkwell and quill": "Laptop", "Trophy": "Framed certificate", "Mounted antlers": "Poster", "Suit of armor": "Tall fern", "Portrait": "Framed photograph", "Hanging herbs": "Poster", "Banner": "Poster", "Firewood": "Waste bin", "Goblets": "Glasses", "Water jug": "Glasses", "Grandfather clock": "Television" }));
+var ABOVE2 = { sink: "Mirror", vanity: "Mirror", dresser: "Mirror", stove: "", bookshelf: "", wardrobe: "", cabinet: "", clock: "", winerack: "", weaponrack: "", easel: "", stairs: "" };
+var LAID = new Set(["table", "nightstand", "counter", "dresser", "cabinet", "workbench", "altar"]);
+var SIDES = ["north", "south", "west", "east"];
+var UPRIGHT2 = new Set(["plant", "statue", "armorstand", "coatrack", "barrel", "basket", "globe", "brazier", "dummy", "lamp", "vase", "candles"]);
+var without = (runs, from, to) => runs.flatMap(([low, high]) => to <= low || from >= high ? [[low, high]] : [[low, from], [to, high]].filter(([a, b]) => b - a > 0.3));
+function decorate(location, room, pieces, { record = null, limit = 18 } = {}) {
+  const name = nameIn(location.name, room.name), type = roomType(name, room.kind), said = fold19([record?.story, record?.state].filter(Boolean).join(". ")), all = fold19(`${name} ${location.name}`);
+  if (limit <= 0 || type === "stairs" || EMPTY2.test(said))
+    return [];
+  const rough = ROUGH.test(fold19(name)) || ROUGH.test(all) && !/\bstud(?:y|io)\b/.test(all), worn = WORN.test(said) || WORN.test(all), sparse = rough || worn, style = STYLES[sparse ? "rough" : type] ?? STYLES.room, modern = MODERN.test(all) && !rough;
+  const seed = hashOf(`${fold19(location.name)}/${fold19(name)}/decor`), { width: W, height: H } = room, area = W * H, hall = room.kind === "hall", openings = [...openingsAround(location, room), ...jointsAround(location, room)];
+  const told = pieces.filter((item) => item.key).length, most = Math.min(limit, told ? Math.max(5, 16 - told) : limit), spare = told < 12;
+  const p = placer(room, "north", openings, pieces.length + most, pieces), added = [];
+  p.clear = true;
+  p.tidy = true;
+  const now = (one) => modern ? NOW.get(one) ?? one : one, has = (...types) => p.items.some((item) => types.includes(item.type)), taken = new Set(pieces.map((item) => fold19(item.name)));
+  const steps = new Map;
+  const next = (list, from = 0) => {
+    for (let tries = 0;tries < list.length; tries++) {
+      const step = steps.get(list) ?? from;
+      steps.set(list, step + 1);
+      const one = now(list[step % list.length]);
+      if (!taken.has(fold19(one)) || step >= list.length) {
+        taken.add(fold19(one));
+        return one;
+      }
+    }
+    return now(list[0]);
+  };
+  const put = (one, x, y, turn = 0, { w, d, mate, scale = 1 } = {}) => {
+    const kind = pieceNamed(one), base = pieceOf(kind), item = p.put(kind, r23((w ?? base.w) * scale), r23((d ?? base.d) * scale), r23(x), r23(y), turn, one, mate);
+    if (item)
+      added.push(item);
+    return item;
+  };
+  const take = (item) => {
+    p.take(item);
+    added.splice(added.indexOf(item), 1);
+  };
+  const sizeOf = (one) => {
+    const base = pieceOf(pieceNamed(one));
+    return [base.w, base.d];
+  };
+  const long = (side) => side === "north" || side === "south" ? W : H;
+  const runs = (side, deep, ways = 0.5) => {
+    let list = [[side === "west" || side === "east" ? 1.4 : 0.4, long(side) - 0.4]];
+    const flat = side === "north" || side === "south", strip = side === "north" ? { x: 0, y: 0, width: W, height: 1 + deep } : side === "south" ? { x: 0, y: H - 0.4 - deep, width: W, height: deep + 0.4 } : side === "west" ? { x: 0, y: 0, width: 0.4 + deep, height: H } : { x: W - 0.4 - deep, y: 0, width: deep + 0.4, height: H };
+    for (const item of openings)
+      if (item.wall === side && item.type !== "window")
+        list = without(list, item.offset - ways, item.offset + item.width + ways);
+    for (const item of p.items)
+      if (isObstacle(item.type) && item.x < strip.x + strip.width && item.x + item.width > strip.x && item.y < strip.y + strip.height && item.y + item.height > strip.y)
+        list = without(list, (flat ? item.x : item.y) - 0.3, (flat ? item.x + item.width : item.y + item.height) + 0.3);
+    return list;
+  };
+  const runner = p.items.find((item) => item.type === "rug"), strips = { north: runner && W > H ? runner.y - 1 : 1.2, south: runner && W > H ? H - 0.4 - runner.y - runner.height : 1.2, side: runner && H >= W ? Math.min(runner.x, W - runner.x - runner.width) - 0.4 : 1.2 };
+  const MOST = { winerack: 1, clock: 1, globe: 1, chest: 1, displaycase: 2, bench: 2, dresser: 2, weaponrack: 2, cabinet: 3, bookshelf: type === "library" ? 9 : 2, statue: 2, armorstand: 2, plant: hall ? 6 : 5, sofa: 1 };
+  const enough = (one) => {
+    const kind = pieceNamed(now(one.split("+")[0]));
+    return p.items.filter((item) => item.type === kind).length >= (MOST[kind] ?? 4);
+  };
+  const atWall = (one, side, at, scale = 1) => {
+    const kind = pieceNamed(one), tall = pieceOf(kind).tall || hall;
+    if (hall) {
+      const slim = (side === "north" ? strips.north : side === "south" ? strips.south : strips.side) / sizeOf(one)[1];
+      if (slim < 0.68)
+        return null;
+      scale = Math.min(1, slim);
+    }
+    const [w, d] = sizeOf(one).map((value) => value * scale);
+    return side === "north" ? put(one, at - w / 2, tall ? 1 : 1.4, 0, { scale }) : side === "south" ? put(one, at - w / 2, H - 0.4 - d, 180, { scale }) : side === "west" ? put(one, 0.4, at - w / 2, 270, { scale }) : put(one, W - 0.4 - d, at - w / 2, 90, { scale });
+  };
+  if (style.rug && !has("rug") && !hall && area >= 36 && spare) {
+    const group = ["sofa", "table", "bed", "fourposter", "desk", "bath"].map((kind) => p.items.find((item) => item.type === kind)).find(Boolean), beds = group && /bed|fourposter/.test(group.type), tub = group?.type === "bath";
+    const seats = group && !beds && !tub ? p.items.filter((item) => ["sofa", "table", "armchair"].includes(item.type) && Math.hypot(item.x + item.width / 2 - group.x - group.width / 2, item.y + item.height / 2 - group.y - group.height / 2) < 5) : [];
+    const box = tub ? null : beds ? { x: group.x - 1.2, y: group.y - (group.rotation % 180 ? 1.2 : 0), width: group.width + 2.4, height: group.height + (group.rotation % 180 ? 2.4 : 1.2) } : seats.length ? { x: Math.min(...seats.map((item) => item.x)) - 0.8, y: Math.min(...seats.map((item) => item.y)) - 0.8, width: 0, height: 0 } : { x: W * 0.25, y: H * 0.3, width: W * 0.5, height: H * 0.45 };
+    if (box) {
+      if (seats.length) {
+        box.width = Math.max(...seats.map((item) => item.x + item.width)) + 0.8 - box.x;
+        box.height = Math.max(...seats.map((item) => item.y + item.height)) + 0.8 - box.y;
+      }
+      for (const by of [0, 0.4, 0.8]) {
+        const x = Math.max(0.6, box.x + by), y = Math.max(1.5, box.y + by), w = Math.min(W - 0.6, box.x + box.width - by) - x, d = Math.min(H - 0.6, box.y + box.height - by) - y, own = new Set([group, ...seats]);
+        if (w < 2 || d < 1.6 || p.items.some((item) => !own.has(item) && isObstacle(item.type) && item.x < x + w && item.x + item.width > x && item.y < y + d && item.y + item.height > y))
+          continue;
+        if (put(now(style.rug), x, y, 0, { w, d }))
+          break;
+      }
+    } else if (tub) {
+      const { x, y, width, height, rotation } = group, [w, d] = rotation % 180 ? [1.4, 2.2] : [2.2, 1.4];
+      put(now(style.rug), rotation === 270 ? x + width + 0.15 : rotation === 90 ? x - w - 0.15 : x + width / 2 - w / 2, rotation === 0 ? y + height + 0.15 : rotation === 180 ? y - d - 0.15 : y + height / 2 - d / 2, 0, { w, d });
+    }
+  }
+  const near = (item, kinds, by) => p.items.some((one) => kinds.includes(one.type) && one.x < item.x + item.width + by && one.x + one.width > item.x - by && one.y < item.y + item.height + by && one.y + one.height > item.y - by);
+  if (spare && !sparse && !hall)
+    for (const seat of p.items.filter((item) => item.type === "sofa" || item.type === "armchair").slice(0, 3)) {
+      if (near(seat, ["table", "nightstand", "desk", "lamp"], seat.type === "sofa" ? 0.6 : 1.6) && seat.type !== "sofa" || added.filter((item) => item.name === "Side table").length > 1)
+        continue;
+      const flat = seat.rotation % 180 === 0, back = { 0: [0, 0], 180: [0, 1], 90: [1, 0], 270: [0, 0] }[seat.rotation ?? 0], spots = flat ? [[seat.x + seat.width + 0.25, seat.y + back[1] * (seat.height - 1.1)], [seat.x - 1.35, seat.y + back[1] * (seat.height - 1.1)]] : [[seat.x + back[0] * (seat.width - 1.1), seat.y - 1.35], [seat.x + back[0] * (seat.width - 1.1), seat.y + seat.height + 0.25]];
+      p.ignore = seat;
+      for (const [x, y] of spots) {
+        const table = put("Side table", x, y, 0, { w: 1.1, d: 1.1 });
+        if (table) {
+          put("Table lamp", x + 0.13, y + 0.13, 0, { w: 0.84, d: 0.84, mate: table });
+          break;
+        }
+      }
+      p.ignore = null;
+    }
+  const covered = () => p.items.reduce((sum, item) => sum + (isObstacle(item.type) ? item.width * item.height : 0), 0), goal = (sparse ? 0.14 : hall ? 0.16 : type === "storage" ? 0.34 : 0.27) * area, pieceMost = spare ? sparse ? 2 : hall ? Math.min(6, Math.round(Math.max(W, H) / 4.5)) : 7 : 2;
+  const groupOf = (one) => one.split("+"), widthOf = (one) => groupOf(one).reduce((sum, part) => sum + sizeOf(now(part))[0] + 0.15, -0.15);
+  const stand = (one, side, at) => {
+    const parts = groupOf(one).map(now);
+    let from = at - widthOf(one) / 2;
+    const done = [];
+    for (const part of parts) {
+      const w = sizeOf(part)[0], item = atWall(part, side, from + w / 2);
+      if (!item) {
+        done.forEach(take);
+        return null;
+      }
+      done.push(item);
+      from += w + 0.15;
+    }
+    return done;
+  };
+  const refused = new Set;
+  let stood = 0;
+  while (stood < pieceMost && covered() < goal && added.length < most) {
+    const open = SIDES.flatMap((side) => runs(side, 2.1).filter(([from, to]) => to - from >= 2.2).map(([from, to]) => ({ side, from, to, size: to - from }))).filter((run) => !refused.has(`${run.side}${r23(run.from)}`)).sort((a, b) => b.size - a.size || SIDES.indexOf(a.side) - SIDES.indexOf(b.side));
+    const run = open[0];
+    if (!run)
+      break;
+    const twin = open.find((other) => other !== run && other.side === run.side && Math.abs(other.size - run.size) < 0.8), room_ = run.size - (hall ? 1.4 : 0.8), list = style.floor.filter((one) => widthOf(one) <= room_);
+    let done = false;
+    for (let tries = 0;tries < list.length && !done; tries++) {
+      const one = list[((steps.get("floor") ?? seed % 2) + tries) % list.length], middle = (run.from + run.to) / 2;
+      if (enough(one))
+        continue;
+      const first = stand(one, run.side, middle);
+      if (!first)
+        continue;
+      if (twin && stood + 2 <= pieceMost && !enough(one)) {
+        if (stand(one, twin.side, (twin.from + twin.to) / 2))
+          stood++;
+      }
+      steps.set("floor", (steps.get("floor") ?? seed % 2) + tries + 1);
+      stood++;
+      done = true;
+    }
+    if (!done)
+      refused.add(`${run.side}${r23(run.from)}`);
+  }
+  const corner = (one, side, end) => {
+    const scale = hall ? Math.min(1, (W > H ? strips[side] : strips.side) / sizeOf(one)[1]) : 1, [w, d] = sizeOf(one).map((value) => value * scale), tall = pieceOf(pieceNamed(one)).tall || hall;
+    return scale < 0.68 ? null : put(one, end ? W - 0.4 - w : 0.4, side === "north" ? tall ? 1 : 1.4 : H - 0.4 - d, 0, { scale });
+  };
+  const away = (x, y) => openings.every((item) => item.type !== "joint" || Math.abs({ north: y, south: H - y, west: x, east: W - x }[item.wall]) > 2.4 || (item.wall === "north" || item.wall === "south" ? x < item.offset - 0.3 || x > item.offset + item.width + 0.3 : y < item.offset - 0.3 || y > item.offset + item.width + 0.3));
+  let filled = p.items.filter((item) => UPRIGHT2.has(item.type) && (item.x < 1.6 || item.x + item.width > W - 1.6) && (item.y < 2.4 || item.y + item.height > H - 1.6)).length;
+  const cornerMost = spare ? Math.min(sparse ? 1 : hall ? 2 : 4, Math.max(1, Math.round(area / 38))) : 1;
+  for (const side of seed & 1 ? ["north", "south"] : ["south", "north"]) {
+    if (filled >= cornerMost || added.length >= most)
+      break;
+    const one = next(style.corners, has("plant") ? 1 : 0), y = side === "north" ? 1.5 : H - 1;
+    const pair = [0, 1].map((end) => filled < cornerMost && away(end ? W - 1 : 1, y) ? corner(one, side, end) : null).filter(Boolean);
+    filled += pair.length;
+  }
+  const HUNG = { has: (type) => pieceOf(type).where === "hang" };
+  const wall = () => {
+    let list = [[0.3, W - 0.3]];
+    for (const item of openings)
+      if (item.wall === "north")
+        list = without(list, item.offset - 0.25, item.offset + item.width + 0.25);
+    for (const item of p.items)
+      if (HUNG.has(item.type) && item.y < 1.2)
+        list = without(list, item.x - 0.3, item.x + item.width + 0.3);
+    return list;
+  };
+  const hang = (one, middle) => {
+    const [w] = sizeOf(one);
+    return wall().some(([from, to]) => middle - w / 2 >= from - 0.01 && middle + w / 2 <= to + 0.01) && added.length < most ? put(one, middle - w / 2, 0.4) : null;
+  };
+  const pictures = p.items.filter((item) => HUNG.has(item.type) && item.type !== "sconce" && item.type !== "curtain").length, pictureMost = Math.max(0, (sparse ? 1 : Math.min(hall ? 5 : 4, Math.max(1, Math.round(W / 4.5)))) - pictures);
+  let hung = 0;
+  const below = p.items.filter((item) => item.rotation === 0 && item.y < 2.6 && (isObstacle(item.type) || item.type === "fireplace") && !UPRIGHT2.has(item.type)).sort((a, b) => Number(b.type === "fireplace") - Number(a.type === "fireplace") || b.width - a.width);
+  for (const item of below)
+    if (hung < pictureMost && ABOVE2[item.type] !== "") {
+      const one = ABOVE2[item.type] && !has("mirror") ? "Mirror" : next(style.walls, seed % style.walls.length);
+      if (hang(one, item.x + item.width / 2))
+        hung++;
+    }
+  if (!has("sconce") && (spare || !pictures)) {
+    const light = now(style.lights), [w] = sizeOf(light), hearth = p.items.find((item) => item.type === "fireplace" && item.y < 2), at = [...hearth ? [[hearth.x, hearth.x + hearth.width]] : [], ...openings.filter((item) => item.wall === "north" && item.type !== "joint").sort((a, b) => Number(b.type === "door") - Number(a.type === "door")).map((item) => [item.offset, item.offset + item.width])];
+    let pairs = 0;
+    for (const [from, to] of at) {
+      if (pairs >= (W > 16 ? 2 : 1))
+        break;
+      const left = hang(light, from - 0.35 - w / 2), right = left && hang(light, to + 0.35 + w / 2);
+      if (left && !right)
+        take(left);
+      else if (right)
+        pairs++;
+    }
+    if (!pairs && !at.length && W >= 7) {
+      const middle = W / 2, left = hang(light, middle - W * 0.2), right = left && hang(light, middle + W * 0.2);
+      if (left && !right)
+        take(left);
+    }
+  }
+  for (let tries = 0;tries < 6 && hung < pictureMost; tries++) {
+    const [from, to] = wall().sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] ?? [0, 0], one = to - from >= 2.6 && next(style.walls, seed % style.walls.length);
+    if (!one || !hang(one, (from + to) / 2))
+      break;
+    hung++;
+  }
+  let laid = 0;
+  for (const host of p.items.filter((item) => LAID.has(item.type) && !/shel(?:f|ves)|locker|filing/i.test(item.name))) {
+    if (laid >= (sparse ? 1 : 6) || added.length >= most)
+      break;
+    if (p.items.some((item) => pieceOf(item.type).where === "top" && item.x + item.width / 2 > host.x && item.x + item.width / 2 < host.x + host.width && item.y + item.height / 2 > host.y && item.y + item.height / 2 < host.y + host.height))
+      continue;
+    const flat = host.width >= host.height, size = Math.max(host.width, host.height), shares = host.type === "table" && size >= 7 ? [0.5, 0.2, 0.8] : [0.5], first = next(style.tops, seed % style.tops.length), second = shares.length > 1 ? now(first === "Candles" ? "Vase of flowers" : "Candles") : "";
+    for (const [n, share] of shares.entries()) {
+      const one = n ? second : first, [w, d] = sizeOf(one), scale = Math.min(1, (flat ? host.height : host.width) * 0.85 / Math.max(w, d));
+      put(one, host.x + (flat ? host.width * share : host.width / 2) - w * scale / 2, host.y + (flat ? host.height / 2 : host.height * share) - d * scale / 2, 0, { mate: host, scale });
+    }
+    laid++;
+  }
+  return added.map(({ local, turn, fixed, ...item }) => ({ ...item, decor: true }));
+}
 
 // upstream/ui/building-words.js
-var L = "(?<![\\p{L}])";
+var L2 = "(?<![\\p{L}])";
 var R = "(?![\\p{L}])";
 var WORDS3 = [
   ["dining room", "esszimmer|speisesaal|salle \xE0 manger|comedor|sala da pranzo|sala de jantar|eetkamer|jadaln\\p{L}*|yemek odas\\p{L}*|\u0441\u0442\u043E\u043B\u043E\u0432(?:\u043E\u0439|\u0430\u044F|\u0443\u044E)", "\u9910\u5385|\u9910\u5EF3|\u98DF\u5802|\uC2DD\uB2F9"],
@@ -18973,21 +20963,4897 @@ var WORDS3 = [
 ];
 var ROOMS = 11;
 var IN = "(?:in|im|en|em|dans|nella|nel|nello|no|na|w|we|\u0432|\u0432\u043E|\u043D\u0430|op|\xE0|au)(?: (?:der|dem|den|la|le|el|il|lo|de|het|una?|une|seiner|ihrer|su|sa|son))? $";
-var before = new RegExp(L + IN, "iu");
+var before = new RegExp(L2 + IN, "iu");
+var LOCATIVE = /(?:[td][ae])$/iu;
+var SMALL7 = /(?<!\p{L})(?:(?:de|du|des|dell[ao]|del|do|da|von|vom|van|der|den|dem|die|la|le|el|il|het)\s)+(?=(?:of|in) the (?:dining|bath|bed|living|library|kitchen|hallway|cellar|garden|street|balcony|stairs))/giu;
 var list8 = WORDS3.map(([word, spaced, joined = ""], index) => ({
   word,
   place: index < ROOMS,
-  test: new RegExp([`${L}(?:${spaced})${R}`, joined && `(\u5728?)(?:${joined})(\u306B(?!\u5411)|\u3067|\u306E\u4E2D|\u5185|\u91CC|\u88E1|\uC5D0\uC11C?)?`].filter(Boolean).join("|"), "giu")
+  test: new RegExp([`${L2}(?:${spaced})${R}`, joined && `(\u5728?)(?:${joined})(\u306B(?!\u5411)|\u3067|\u306E\u4E2D|\u5185|\u91CC|\u88E1|\uC5D0\uC11C?)?`].filter(Boolean).join("|"), "giu")
 }));
+var JOINED3 = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u;
+function inEnglish2(text) {
+  let result = text;
+  result = result.replace(/(?<!\p{L})(k\u00FCche|keller|garten|schlafzimmer|wohnzimmer)n?(t\u00FCr|tisch|fenster|boden)(?!\p{L})/giu, (_, room, thing) => `${{ k\u{fc}che: "kitchen", keller: "cellar", garten: "garden", schlafzimmer: "bedroom", wohnzimmer: "living room" }[room.toLowerCase()]} ${{ t\u{fc}r: "door", tisch: "table", fenster: "window", boden: "floor" }[thing.toLowerCase()]}`);
+  for (const { word, place, test } of list8)
+    result = result.replace(test, (match, ...parts) => {
+      const at = parts.find((item) => typeof item === "number"), joined = JOINED3.test(match);
+      const inside = place && (joined ? parts[0] || parts[1] : before.test(result.slice(0, at)) && !/[\u044E\u0431-\u0434\u0436\u0437\u043a-\u043d\u043f-\u0442]$/iu.test(match) || LOCATIVE.test(match) && /^(?:mutfa|koridor|bodrum|banyo|bah\u00E7e|sokak|salon|k\u00FCt\u00FCphane|yemek|yatak)/iu.test(match));
+      if (inside)
+        return ` in the ${word} `;
+      const rest = result.slice(at + match.length);
+      return place && word !== "outside" && (at > 0 || joined && /^\p{L}/u.test(rest)) ? ` of the ${word} ` : joined ? ` ${word} ` : word;
+    });
+  return result.replace(/\s+/gu, " ").replace(SMALL7, "").trim();
+}
+
+// upstream/ui/building-rooms.js
+var r24 = (value) => Math.round(value * 100) / 100;
+var fold20 = (text) => String(text ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`\u00B4]/g, "'").replace(/\b(north|south)[- ]?(east|west)(?:ern)?\b/g, (all, a, b) => `${a === "north" ? "far" : "near"} ${b === "east" ? "right" : "left"}`).replace(/\b(?:north(?:ern)?|rear|back)(?= (?:wall|side|end|corner|left|right)\b)/g, "far").replace(/\b(?:south(?:ern)?|front)(?= (?:wall|side|end|corner|left|right)\b)/g, "near").replace(/\bwest(?:ern)?(?= (?:wall|side|end|corner)\b)/g, "left").replace(/\beast(?:ern)?(?= (?:wall|side|end|corner)\b)/g, "right").replace(/\b(?:door|entrance) wall\b/g, "near wall").replace(/\bwall (?:opposite|across from|facing) (?:the )?(?:main )?(?:door|entrance)\b/g, "far wall").replace(/\bcentre\b/g, "center").replace(/\s+/g, " ").trim();
+var AREA2 = "end|half|part|third|quarter|area|section|portion";
+var floorPart = (text) => text.replace(/\b(?:(?:to|on) the )?(left|right)(?:-hand)?(?: side)?(?: of (?:the )?|[- ])(?:room's )?(?:center|middle|midline)\b(?! (?:of|wall))/g, "$1 area").replace(/\b(?:center|middle)(?:,|[- ])\s*(left|right)\b(?! (?:wall|side|end|of|area|corner))/g, "$1 area");
+function shareOn(wall, text) {
+  const across = wall === "far" || wall === "near", first = across ? /\bleft\b/ : /\bfar\b/, last = across ? /\bright\b/ : /\b(?:near|door|entrance)\b/;
+  const center = /\b(?:middle|center(?:ed|ing)?|centrally|mid|area)\b/.test(text);
+  if (first.test(text))
+    return center ? 0.33 : 0.14;
+  if (last.test(text))
+    return center ? 0.67 : 0.86;
+  return center ? 0.5 : null;
+}
+var RELATION = /\b((?:(?:at|by|near|on|to) )?(?:the )?(?:left|right|far|near)(?:-hand)? (?:end|side|edge) of|(?:at |by |near )?(?:the )?(?:foot|head|end|edge) of|(?:to the |on the |at the )?(?:left|right)(?:-hand)?(?: side)? of|(?:on |at )?(?:both|either|each) (?:sides?|ends?) of|on top of|in front of|next to|close to|across from|atop|on|upon|over|above|under(?:neath)?|beneath|below|beside|besides|alongside|by|near|against|around|at|before|facing|towards?|opposite|behind|between|flanking|inside|in|within|into|along)\s+(?:the |a |an |his |her |their |its |your |each |one |that )*/gu;
+var WALLS = ["far", "left", "right", "near"];
+var LIES = /[,;]?\s*(?:\b(?:with |its |the )*(?:long|short)(?:er|est)? (?:axis|sides?|edges?|ends?) ?)?(?:\b(?:running|runs|aligned|oriented|lying|set|stretching|extending|reaching|spanning) )?(?:\bfrom )?\b(?:the )?(?:far|near|left|right)(?: wall| side| end)? to (?:the )?(?:far|near|left|right)\b(?: wall| side| end)?/gu;
+function readSpot(place) {
+  const said = floorPart(fold20(place).replace(LIES, "")).replace(/\b(windows?) ?(?:sills?|ledges?)\b/gu, "$1").replace(/^(?:(?!(?:far|near|left|right|by|on|at|in|under|below|beside|above|over|between|next|against|along|in|facing|the|a)\b)[\p{L}-]+ )?windows?\b/u, "by the $&").replace(/^(?:one|two|three|four|five|six|some|all|both|scattered|spread|strewn) (?:of them )?(?=(?:beneath|under|below|on|beside|by|across|around|near|over|in|at|along|against)\b)/, "").replace(/\b(?:slightly|just|directly|right|immediately|close|neatly|half|partly|standing|hanging|hung|leaning|propped|mounted|placed|set|pushed|built|tucked|stacked|folded|draped|lying)\s+(?=(?:beside|next|by|under|over|above|behind|in front|on|against|at|in|into|before|between)\b)/g, ""), spot = {};
+  if (!said)
+    return spot;
+  let rest = said;
+  const found = [...said.matchAll(RELATION)];
+  found.forEach((match, i) => {
+    const how = match[1].replace(/^(?:to the |on the |at the |by the |near the |at |the |on )(?=.)/, ""), object = said.slice(match.index + match[0].length, found[i + 1]?.index ?? said.length).replace(/[,;(].*$/u, "").trim(), whole = match[0] + object;
+    if (!object || /^(?:far|near|left|right)\b.*\b(?:walls?|sides?|ends?|corners?|area|half|part|third|quarter)$|^(?:far|near|left|right|walls?|corners?|floor|ground|ceiling|side|end)$|^(?:both|all|side|long|opposite|two|other|every) (?:of the |other |side |long |opposite )?walls?$|^(?:[\p{L}-]+ ){1,2}walls?$/u.test(object))
+      return;
+    if (/^(?:very )?(?:center|middle|room|rows?|pairs?)\b/.test(object)) {
+      if (!/^r|^p/.test(object)) {
+        spot.center = true;
+        rest = rest.replace(whole, " ");
+      }
+      return;
+    }
+    if (spot.how || spot.at) {
+      rest = rest.replace(whole, " ");
+      return;
+    }
+    const [, first, second] = /^(.+?) and (?:the |a |his |her )?(.+)$/.exec(object) ?? [null, object, ""];
+    if (how === "facing" && /\b(?:windows?|doors?|doorway|entrance|entry)\b/.test(first) && /\p{L}/u.test(said.slice(0, match.index))) {
+      rest = rest.replace(whole, " ");
+      return;
+    }
+    if (/\bwindows?\b/.test(first) && how !== "between")
+      spot.at = "window";
+    else if (/\b(?:doors?|doorway|entrance|entry)\b/.test(first))
+      spot.at = "door";
+    else if (/\b(?:alcove|niche|nook|recess|bay|apse)$/.test(first) && !/^(?:near|by|before|in front)/.test(how))
+      spot.at = "alcove";
+    else
+      Object.assign(spot, { how, of: first, ...second ? { and: second } : {} });
+    const side = /\b(far|near|left|right)\b/.exec(first);
+    if (spot.at && /^(?:left|right)\b/.test(how))
+      spot.beside = how.slice(0, 5).trim();
+    if (spot.at && side)
+      spot.which = side[1];
+    rest = rest.replace(whole, " ");
+  });
+  if (/\brows?\b/.test(said) && (!spot.how || /^(?:facing|in front of|before)$/.test(spot.how)))
+    return { center: true };
+  const toward = /\b(?:center|middle|central)\b.*\btowards? (?:the )?(far|near|left|right)\b(?! (?:corner|side of|end of))/.exec(rest);
+  if (toward)
+    return { ...spot, part: toward[1] === "left" || toward[1] === "right" ? [toward[1], ""] : ["", toward[1]], toward: true };
+  const corner = /\b(far|near)?[ -]*(left|right)?(?:-hand)?[ -]*(?:hand )?corners?\b/.exec(rest);
+  if (corner) {
+    const deep = corner[1] ?? /\b(far|near)\b/.exec(rest)?.[1], side = corner[2] ?? /\b(left|right)\b/.exec(rest)?.[1];
+    spot.corner = [deep ?? "", side ?? ""];
+  } else {
+    const wall = /\b(far|near|left|right)(?:-hand)?(?: hand)? (?:walls?|side)\b/.exec(rest) ?? new RegExp(`^(?:(?:along|against|on|at|by) )?(?:the )?(far|near|left|right)\\b(?! (?:of|${AREA2})\\b)`).exec(rest);
+    const parts = wall ? [] : [...rest.matchAll(new RegExp(`\\b(far|near|left|right)(?:-hand)? (?:${AREA2})\\b`, "g"))].map((match) => match[1]);
+    if (parts.length) {
+      const more = rest.replace(new RegExp(`\\b(?:far|near|left|right)(?:-hand)? (?:${AREA2})\\b`, "g"), " "), across = parts.find((part) => part === "left" || part === "right") ?? /\b(left|right)\b/.exec(more)?.[1], deep = parts.find((part) => part === "far" || part === "near") ?? /\b(far|near)\b/.exec(more)?.[1];
+      spot.part = [across ?? "", deep ?? ""];
+    }
+    if (wall) {
+      spot.wall = wall[1];
+      const other = /\b(far|near|left|right) and (?:the )?(far|near|left|right) walls?\b/.exec(rest) ?? /\bboth (?:side )?walls\b/.exec(rest);
+      if (other) {
+        spot.walls = other[1] ? [other[1], other[2]] : ["left", "right"];
+      }
+      const share = shareOn(spot.wall, rest.replace(other?.[0] ?? wall[0], " "));
+      if (share !== null)
+        spot.share = share;
+    } else if (/\b(?:both|two|opposite|side|long) (?:side |long |opposite )?walls\b/.test(rest)) {
+      spot.wall = "left";
+      spot.walls = ["left", "right"];
+    } else if (/\b(?:walls?)\b/.test(rest) || /\balong the walls?\b/.test(said))
+      spot.anyWall = true;
+    else if (/\b(?:center|middle|central(?:ly)?)\b/.test(rest))
+      spot.center = true;
+    if (spot.wall && spot.center && spot.share === undefined) {
+      spot.share = 0.5;
+    }
+  }
+  return spot;
+}
+var UNITS = 2;
+var BIG = /\b(?:large|big|huge|grand|long|wide|massive|enormous|king(?:'s|-size[d]?)?|giant|great|double|heavy)\b/;
+var LITTLE = /\b(?:small|little|narrow|tiny|low|slim|single|compact|mini)\b/;
+function sizeOf(item, type) {
+  const base = pieceOf(type), name = fold20(item.name);
+  if (item.size) {
+    const [w, d] = item.size.map((value) => r24(Math.max(0.4, value * UNITS)));
+    return ["bed", "fourposter", "bunkbed", "crib", "bedroll", "chaise"].includes(type) && w > d * 1.15 && base.w < base.d ? [d, w] : base.where === "hang" ? [w, Math.min(d, base.d)] : base.where === "wall" && base.w > base.d && d > w * 1.25 ? [d, w] : [w, d];
+  }
+  let [w, d] = [base.w, base.d];
+  if (type === "table")
+    [w, d] = /\b(?:dining|banquet|feast|conference|meeting|council|refectory|long|communal)\b/.test(name) ? [6, 2.4] : /\b(?:side|end|occasional|bedside|small)\b/.test(name) ? [1.2, 1.2] : /\b(?:coffee|low|tea|card)\b/.test(name) ? [2.2, 1.2] : /\b(?:round|circular)\b/.test(name) ? [2.4, 2.4] : [w, d];
+  else if (type === "desk" && (item.count ?? 1) > 7)
+    [w, d] = [2.2, 1.1];
+  else if (type === "bed" && /\b(?:single|narrow|simple|small|cot|camp|servant'?s|child'?s|hospital|plain)\b/.test(name))
+    [w, d] = [2.1, 4.2];
+  else {
+    const scale = BIG.test(name) ? 1.3 : LITTLE.test(name) ? 0.8 : 1;
+    [w, d] = [w * scale, base.where === "wall" && scale > 1 && !/bed|poster/.test(type) ? d : d * scale];
+  }
+  return [r24(w), r24(d)];
+}
+var COUNT2 = { two: 2, pair: 2, both: 2, three: 3, four: 4, five: 5, six: 6 };
+var countIn = (text) => {
+  const found = /\b(two|pair|both|three|four|five|six|[2-8])\b(?! ?(?:m|meters?|panes?|panels?|leaves|shutters?|sashes|glass))/.exec(text);
+  return found ? COUNT2[found[1]] ?? Number(found[1]) : 1;
+};
+var nextId = (prefix, list) => {
+  let n = list.length + 1;
+  while (list.some((item) => item.id === `${prefix}_${n}`))
+    n++;
+  return `${prefix}_${n}`;
+};
+var farWall = (location, room) => room.kind === "hall" ? room.width >= room.height ? "north" : "west" : OPPOSITE[doorWall(openingsAround(location, room), room)];
+var LEADS_OUT = /\b(?:street|outside|outdoors|open air|road|yard|courtyard|square|gardens?|porch|grounds|front door|main (?:door|entrance)|entrance|exit|way out)\b/u;
+var INSIDE2 = /\b(?:[a-z]*room|kitchen|parlou?r|lounge|study|library|pantry|cellar|foyer|lobby|chamber|bath|den|office|scullery|workshop|barn|stable)\b/u;
+var fromStreet = (record) => {
+  const door = record?.doors?.[0], out = door ? LEADS_OUT.exec(fold20(door.note)) : null, room = out && INSIDE2.exec(fold20(door.note));
+  return !!out && !(room && room.index < out.index) && !/\b(?:far|left|right)\b/iu.test(door.place.split(",")[0]) && !/\b(?:hall|hallway|corridor|landing|stairs)\b/u.test(fold20(door.note));
+};
+function openAs(location, room, record, most) {
+  const far = farWall(location, room), mine = () => location.openings.filter((item) => item.roomId === room.id);
+  const main = mine().find((item) => item.type === "door" && item.wall === OPPOSITE[far]);
+  const level = levelOf2(room), beside = location.rooms.filter((other) => other !== room && levelOf2(other) === level), theirs = beside.flatMap((other) => location.openings.filter((item) => item.roomId === other.id && item.type === "door").map((item) => ({ other, wall: OPPOSITE[item.wall], item }))).filter(({ other, wall }) => meeting(room, other, wall).length);
+  const behind = main ? beside.flatMap((other) => meeting(room, other, main.wall)).filter(([from, to]) => main.offset < to && main.offset + main.width > from) : [];
+  const spansOf = (wall, width, only) => ((only?.length) ? only : wallSpans(room, wall)).filter(([from, to]) => to - from >= width + 0.3).map(([from, to]) => [from + 0.15, to - width - 0.15]);
+  const busy = (wall) => openingsAround(location, room).filter((item) => item.wall === wall);
+  const fit = (wall, width, share, skip = null, only = null) => {
+    const spans = spansOf(wall, width, only);
+    if (!spans.length)
+      return null;
+    const taken = busy(wall).filter((item) => !skip || Math.abs(item.offset - skip.offset) > 0.01 || Math.abs(item.width - skip.width) > 0.01), low = spans[0][0], high = spans.at(-1)[1], length = wall === "north" || wall === "south" ? room.width : room.height, want = Math.min(high, Math.max(low, share * length - width / 2));
+    for (let step = 0;step <= (high - low) / 0.25 + 1; step++)
+      for (const sign of step ? [1, -1] : [1]) {
+        const at = r24(want + sign * step * 0.25);
+        if (spans.some(([from, to]) => at >= from - 0.000001 && at <= to + 0.000001) && taken.every((item) => at >= item.offset + item.width + 0.25 || at + width <= item.offset - 0.25))
+          return at;
+      }
+    return null;
+  };
+  const along = (side, share) => {
+    const wall = wallFacing(far, side), first = side === "far" || side === "near" ? "left" : "far", plan = wallFacing(far, first);
+    return { wall, share: plan === "west" || plan === "north" ? share : 1 - share };
+  };
+  const add = (type, wall, width, share, said = "", only = null) => {
+    if (location.openings.length >= most)
+      return false;
+    const offset = fit(wall, width, share, null, only);
+    if (offset === null)
+      return false;
+    location.openings.push({ id: nextId(type, location.openings), roomId: room.id, type, wall, offset, width, ...said ? { note: said } : {} });
+    return true;
+  };
+  const wallOf = (spot, otherwise) => spot.wall ?? (spot.corner ? spot.corner[0] || spot.corner[1] : "") ?? otherwise;
+  let first = true;
+  const doors = record.doors ?? [], way = /^secret_/u.test(room.id) && !doors.some((door) => /\bnear\b/iu.test(door.place)) ? doors.find((door) => SECRET.test(`${door.place} ${door.note ?? ""}`)) : null;
+  for (const door of way ? [way, ...doors.filter((door) => door !== way)] : doors) {
+    const spot = door === way ? {} : readSpot(door.place), side = wallOf(spot, "") || (first ? "near" : ""), note = fold20(`${door.place} ${door.note ?? ""}`);
+    const width = /\b(?:double|wide|grand|great|french|archway|gate|portcullis)\b/.test(note) ? 3.2 : /\b(?:narrow|small|hidden|secret|hatch|trap ?door|low)\b/.test(note) ? 1.4 : 1.8;
+    if (/\b(?:trap ?door|ceiling)\b/.test(note))
+      continue;
+    if (first && (side === "near" || !side)) {
+      first = false;
+      if (main) {
+        const { wall, share } = along("near", Math.min(0.8, Math.max(0.2, spot.share ?? 0.5))), offset = fit(wall, width, share, main, behind);
+        if (offset !== null)
+          Object.assign(main, { offset, width });
+        if (door.note)
+          main.note = SECRET.test(main.note ?? "") && !SECRET.test(door.note) ? `Secret door, ${door.note}`.slice(0, 120) : door.note;
+        continue;
+      }
+    } else
+      first = false;
+    const known = theirs.findIndex(({ other }) => !other.unexplored && note.includes(fold20(other.name))), other = known >= 0 ? known : theirs.findIndex((item) => item.wall === along(side || "left", 0.5).wall);
+    if (other >= 0) {
+      theirs.splice(other, 1);
+      continue;
+    }
+    const { wall, share } = along(side || "left", spot.share !== undefined ? Math.min(0.8, Math.max(0.2, spot.share)) : spot.corner ? spot.corner[1] === "right" || spot.corner[0] === "near" ? 0.85 : 0.15 : 0.5);
+    add("door", wall, width, share, door.note);
+  }
+  if (!record.windows)
+    return false;
+  for (const window2 of record.windows) {
+    const spot = readSpot(window2.place), note = fold20(`${window2.place} ${window2.note ?? ""}`), sides = spot.walls ?? [wallOf(spot, "far") || "far"], n = Math.min(8, countIn(note));
+    if (/\b(?:skylight|ceiling|roof|overhead)\b/.test(note) && !spot.wall)
+      continue;
+    const width = /\b(?:floor[- ]to[- ]ceiling|panoramic|whole wall|glass wall)\b/.test(note) ? 4.6 : /\b(?:tall|wide|large|big|bay|arched|huge|great|picture)\b/.test(note) ? 2.8 : /\b(?:small|narrow|slit|slits|tiny|arrow|porthole|barred|high)\b/.test(note) ? 1.2 : 2;
+    for (const side of sides) {
+      const each = Math.max(1, Math.round(n / sides.length));
+      for (let i = 0;i < each; i++) {
+        const { wall, share } = along(side, each > 1 ? (i + 0.5) / each : spot.share ?? 0.5);
+        const inner = /\b(?:into|interior|inner|hall|hallway|corridor|serving|ticket)\b/.test(note), views = inner ? [[wall, null]] : [wall, ...["north", "south", "west", "east"].filter((one) => one !== wall && !mine().some((item) => item.type === "window" && item.wall === one))].map((one) => [one, outsideStretches(location, room, one)]).filter(([, spans]) => spans.some(([from, to]) => to - from >= 1.5));
+        views.some(([one, spans]) => add("window", one, width, one === wall ? share : 0.5, window2.note, spans) || add("window", one, 1.2, one === wall ? share : 0.5, window2.note, spans));
+      }
+    }
+  }
+  return true;
+}
+var toldStamp = (record) => record && (record.size || record.shape || record.floor || record.doors?.length || record.windows) ? hashOf(JSON.stringify([record.size ?? 0, record.shape ?? 0, record.floor ?? 0, record.doors ?? 0, record.windows ?? 0])).toString(36) : "";
+function boardWalls(location, room, record) {
+  const far = farWall(location, room), boards = (record?.items ?? []).filter((item) => /^(?:black|white)board$/.test(pieceNamed(item.name))).map((item) => readSpot(item.place).wall ?? "far");
+  if (!record?.items?.length && roomType(room.name) === "class")
+    boards.push("far");
+  return new Set(boards.map((side) => side === "far" ? far : side === "near" ? OPPOSITE[far] : wallFacing(far, side)));
+}
+var isDescribed2 = (record) => !!record && (!!record.size || record.items.length > 2 || record.room === "Outside" && !!record.floor && record.items.length > 0);
+var FLOORS = [["marble", /\bmarble\b/], ["tile", /\b(?:tiles?|tiled|mosaic|ceramic|linoleum|porcelain|terracotta)\b/], ["carpet", /\bcarpet(?:ed|s|ing)?\b/], ["wood", /\b(?:wood(?:en)?|oak|pine|boards?|floorboards?|planks?|parquet|timber|bamboo|tatami|mahogany|walnut|cedar|laminate)\b/], ["stone", /\b(?:stones?|flagstones?|slate|granite|concrete|cement|earth(?:en)?|dirt|brick|rock|cobble(?:stones?|d)?|clay|sand|metal|steel)\b/]];
+var floorTold = (text) => {
+  const said = fold20(text);
+  return FLOORS.map(([id, test]) => ({ id, at: said.search(test) })).filter((item) => item.at >= 0).sort((a, b) => a.at - b.at)[0]?.id ?? "";
+};
+var SEATS = new Set(["chair", "armchair", "stool", "cushion", "bench", "throne"]);
+var HOSTS = new Set(["table", "desk", "counter", "nightstand", "cabinet", "dresser", "vanity", "workbench", "bookshelf", "altar", "crate", "chest", "barrel", "displaycase"]);
+var ROWS2 = new Set(["desk", "table", "bookshelf", "cabinet", "displaycase", "workbench", "crate", "bed", "bunkbed", "bedroll", "winerack", "barrel", "pillar"]);
+var CENTRAL = new Set(["table", "sofa", "rug", "pool", "fountain", "anvil", "cauldron", "loom", "bedroll", "hammock", "cushion", "debris", "bars", "pillar", "dummy"]);
+var LINED = new Set(["bookshelf", "cabinet", "counter", "bench", "wallshelf", "winerack", "weaponrack", "displaycase", "workbench", "wardrobe", "dresser"]);
+var words7 = (text) => fold20(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1 && !/^(?:the|of|an?|and|with|his|her)$/.test(word)).map((word) => word.replace(/([^s])s$/, "$1"));
+function pieceSaid(items, said) {
+  const own = words7(said), type = pieceNamed(said), list = [...items].reverse();
+  const score = (item) => {
+    const has = words7(item.name);
+    return own.length && own.every((word) => has.includes(word)) ? 3 : has.length && has.every((word) => own.includes(word)) ? 2 : type !== "prop" && item.type === type ? 1 : 0;
+  };
+  const best = Math.max(0, ...list.map(score));
+  if (best)
+    return list.filter((item) => score(item) === best).at(-1);
+  const LIKE = { table: ["desk", "workbench", "counter", "altar"], desk: ["table", "vanity", "workbench"], bed: ["fourposter", "bunkbed", "bedroll", "crib", "hammock"], sofa: ["chaise", "armchair"], chair: ["armchair", "stool"], armchair: ["chair", "sofa"], cabinet: ["dresser", "wardrobe", "bookshelf"], dresser: ["cabinet", "vanity"], fireplace: ["stove", "brazier", "forge"], stove: ["fireplace", "forge"], bookshelf: ["cabinet"], wardrobe: ["cabinet", "dresser"], counter: ["table"], nightstand: ["table", "cabinet"] };
+  return list.find((item) => (LIKE[type] ?? []).includes(item.type)) ?? null;
+}
+var oneOf = (item) => item.count > 1 ? item.name.replace(/(ch|sh|x|ss)es$/iu, "$1").replace(/([^s])s$/iu, "$1") : item.name;
+function furnishAs(location, room, items, limit = 60, fixed = []) {
+  const far = farWall(location, room), around = [...openingsAround(location, room), ...jointsAround(location, room)], p = placer(room, far, around, limit + fixed.length, fixed), left = [];
+  const sides = { [far]: "far", [OPPOSITE[far]]: "near", [wallFacing(far, "left")]: "left", [wallFacing(far, "right")]: "right" };
+  const openings = around.map((item) => {
+    const side = sides[item.wall], flat = item.wall === "north" || item.wall === "south", length = flat ? room.width : room.height, share = (item.offset + item.width / 2) / length, first = wallFacing(far, side === "far" || side === "near" ? "left" : "far");
+    return { type: item.type, side, share: first === "west" || first === "north" ? share : 1 - share, width: item.width / length };
+  });
+  const spotFor = (item) => {
+    const spot = readSpot(item.place), [first, ...more] = fold20(item.place).split(/\s*,\s*/u);
+    if (!first || Object.keys(spot).some((name) => name !== "wall" && name !== "part" && name !== "share") || /\bwalls?\b/.test(first))
+      return spot;
+    const own = words7(first), alike = items.filter((one) => one !== item && words7(one.name).at(-1) === own.at(-1)), host = own.length && own.length < 5 && (items.find((one) => one !== item && ((has) => own.every((word) => has.includes(word)) || has.length && has.every((word) => own.includes(word)))(words7(one.name))) ?? (alike.length === 1 ? alike[0] : null));
+    return host ? { how: pieceOf(pieceNamed(item.name)).where === "top" || item.size && item.size[0] * item.size[1] < 0.5 ? "on" : "by", of: host.name.toLowerCase(), .../\b(left|right|far|near)\b/.test(more.join()) ? { edge: /\b(left|right|far|near)\b/.exec(more.join())[1] } : {} } : spot;
+  };
+  const spotOf = new Map(items.map((item) => [item, spotFor(item)]));
+  const rank = (item) => {
+    const spot = spotOf.get(item), type = pieceNamed(item.name), small = pieceOf(type).where === "top";
+    return small ? 3 : type === "rug" ? spot.how ? 2 : 1 : spot.how ? 2 : LINED.has(type) && item.size?.[0] >= 4 && spot.anyWall ? 0.5 : 0;
+  };
+  const order = items.map((item, at) => ({ item, at, since: item.since ?? 0, rank: rank(item) })).sort((a, b) => a.since - b.since || a.rank - b.rank || a.at - b.at);
+  const waiting = [];
+  const mid = (item) => ({ u: item.local.u + item.local.a / 2, v: item.local.v + item.local.b / 2 });
+  const DIR = { 0: { front: "near", back: "far", left: "left", right: "right" }, 90: { front: "left", back: "right", left: "far", right: "near" }, 180: { front: "far", back: "near", left: "right", right: "left" }, 270: { front: "right", back: "left", left: "near", right: "far" } };
+  function by(host, side, type, w, d, name, { slot = 0, of = 1, gap = 0.3, face = false, tuck = 0, mate = null } = {}) {
+    const way = DIR[host.turn ?? 0][side], { u, v, a, b } = host.local, flat = way === "left" || way === "right";
+    const turn = face ? { near: 180, far: 0, left: 270, right: 90 }[way] : flat && side !== "front" && side !== "back" ? host.turn ?? 0 : host.turn ?? 0, turned = turn % 180 !== 0, aw = turned ? d : w, ad = turned ? w : d;
+    const along = flat ? v + b * (slot + 0.5) / of - ad / 2 : u + a * (slot + 0.5) / of - aw / 2, reach = gap - tuck;
+    const [x, y] = way === "left" ? [u - aw - reach, along] : way === "right" ? [u + a + reach, along] : way === "far" ? [along, v - ad - reach] : [along, v + b + reach];
+    const lined = !face && (side === "left" || side === "right") ? flat ? [[x, host.turn === 180 ? v + b - ad : v], [x, y]] : [[host.turn === 90 ? u + a - aw : u, y], [x, y]] : [[x, y]];
+    for (const [px, py] of lined)
+      for (const shift of [0, 0.3, -0.3, 0.6, -0.6, 1, -1]) {
+        const item = p.put(type, w, d, px + (flat ? 0 : shift), py + (flat ? shift : 0), turn, name, mate);
+        if (item)
+          return item;
+      }
+    return null;
+  }
+  function onTop(host, type, w, d, name, edge = "") {
+    const { u, v, a, b } = host.local, pad = 0.12;
+    for (const scale of [1, 0.75, 0.55])
+      for (const row of edge === "far" ? [0.2, 0.4, 0.6] : edge === "near" ? [0.8, 0.6, 0.4] : [0.5, 0.3, 0.75])
+        for (const share of edge === "left" ? [0.12, 0.25, 0.4, 0.55] : edge === "right" ? [0.88, 0.75, 0.6, 0.45] : [0.5, 0.2, 0.8, 0.35, 0.65, 0.08, 0.92]) {
+          const sw = Math.min(w * scale, a * 0.8), sd = Math.min(d * scale, b * 0.8), x = Math.min(u + a - sw - pad, Math.max(u + pad, u + a * share - sw / 2)), y = Math.min(v + b - sd - pad, Math.max(v + pad, v + b * row - sd / 2));
+          const item = p.put(type, sw, sd, x, y, 0, name, host);
+          if (item)
+            return item;
+        }
+    return null;
+  }
+  const chairsAt = (host, type, w, d, name, n, told = "") => {
+    const long = Math.max(host.local.a, host.local.b), wide = host.turn % 180 === 0 ? host.local.a >= host.local.b : host.local.b >= host.local.a, main = wide ? ["front", "back"] : ["left", "right"], ends = wide ? ["left", "right"] : ["front", "back"], most = Math.max(1, Math.floor(long / (w + 0.25)));
+    const plan = [];
+    if (host.type === "counter")
+      for (let i = 0;i < n; i++)
+        plan.push(["front", i, Math.min(n, Math.max(1, Math.floor(long / (w + 0.25))))]);
+    else if (n > 2 && host.type === "table" && Math.abs(host.local.a - host.local.b) < long * 0.25) {
+      const four = [...main, ...ends];
+      for (const [at, side] of four.entries()) {
+        const of = Math.min(most, Math.floor((n + 3 - at) / 4));
+        for (let i = 0;i < of; i++)
+          plan.push([side, i, of]);
+      }
+      for (const side of four)
+        plan.push([side, 0, 2], [side, 1, 2]);
+    } else if (n === 1)
+      plan.push(...[...host.type === "desk" || host.type === "vanity" ? ["front", "back"] : main, ...ends].map((side) => [side, 0, 1]));
+    else {
+      const one = Math.min(most, Math.ceil(n / 2)), two = Math.min(most, n - one), rest = Math.max(0, n - one - two);
+      for (let i = 0;i < one; i++)
+        plan.push([main[0], i, one]);
+      for (let i = 0;i < two; i++)
+        plan.push([main[1], i, two]);
+      for (let i = 0;i < rest; i++)
+        plan.push([ends[i % 2], Math.floor(i / 2), Math.ceil(rest / 2)]);
+      plan.push([ends[0], 0, 1], [ends[1], 0, 1]);
+    }
+    const end = told && Object.keys(DIR[0]).find((key) => DIR[host.turn ?? 0][key] === told), tuck = type === "chair" || type === "stool" ? 0.25 : 0;
+    if (end)
+      plan.unshift(...Array.from({ length: Math.min(n, most) }, (_, i) => [end, i, Math.min(n, most)]));
+    const put = [];
+    for (const [side, slot, of] of plan) {
+      if (put.length >= n)
+        break;
+      const item = [tuck, ...side === end ? [0.6] : []].reduce((one, tuck) => one ?? by(host, side, type, w, d, name, { slot, of, face: true, gap: 0.1, tuck, mate: host }), null);
+      if (item)
+        put.push(item);
+    }
+    return put;
+  };
+  const anyWall = (type, w, d, name, share = 0.5) => {
+    const seed = hashOf(`${room.name}/${name}`), list = p.LW >= p.LD ? ["far", "left", "right", "near"] : ["left", "right", "far", "near"], turned = [...list.slice(seed % 3), ...list.slice(0, seed % 3)];
+    const was = p.tidy;
+    for (const tidy of was ? [true] : [true, false]) {
+      p.tidy = tidy;
+      for (const wall of turned) {
+        const item = p.against(type, w, d, wall, share, name);
+        if (item) {
+          p.tidy = was;
+          return item;
+        }
+      }
+    }
+    p.tidy = was;
+    return null;
+  };
+  const freely = (type, w, d, name, i = 0) => {
+    const seed = hashOf(`${room.name}/${name}/${i}`), where = pieceOf(type).where;
+    if (where === "wall" || where === "hang")
+      return anyWall(type, w, d, name, [0.5, 0.2, 0.8, 0.35, 0.65][(seed >>> 4) % 5]) ?? (where === "wall" ? p.center(type, w, d, 0.5, 0.5, 0, name) : null);
+    if (where === "top") {
+      const host = p.items.filter((item) => HOSTS.has(item.type));
+      for (let n = 0;n < host.length; n++) {
+        const item = onTop(host[(seed + n) % host.length], type, w, d, name);
+        if (item)
+          return item;
+      }
+      return p.against(type, w, d, WALLS[seed % 3], ((seed >>> 3) % 7 + 1) / 8, name) ?? p.center(type, w, d, 0.3, 0.7, 0, name);
+    }
+    if (!CENTRAL.has(type)) {
+      const item = anyWall(type, w, d, name, [0.08, 0.92, 0.3, 0.7, 0.5][(seed >>> 4) % 5]);
+      if (item)
+        return item;
+    }
+    return type === "rug" ? p.center(type, w, d, 0.5, 0.55, 0, name) : p.center(type, w, d, 0.25 + seed % 50 / 100, 0.35 + (seed >>> 6) % 40 / 100, SEATS.has(type) ? [0, 90, 180, 270][seed % 4] : 0, name);
+  };
+  const LOOKS = { near: 0, left: 90, far: 180, right: 270 };
+  const looksTo = (item, otherwise, at) => {
+    const said = /\b(?:fac(?:es|ing)|(?:angled|turned) (?:towards?|to|at)) (?:the |a |an |its )?(.+)$/.exec(fold20(`${item.place ?? ""}, ${item.note ?? ""}`))?.[1] ?? "", way = /\b(far|near|left|right)\b/.exec(said)?.[1] ?? openings.find((one) => new RegExp(`\\b${one.type}s?\\b`).test(said))?.side, seen = !way && said && at && pieceSaid(p.items, said.replace(/[,;(].*$/u, "")), to = seen && mid(seen);
+    if (to)
+      return Math.abs(to.u - at.u) > Math.abs(to.v - at.v) ? to.u < at.u ? 90 : 270 : to.v < at.v ? 180 : 0;
+    return LOOKS[way ?? otherwise];
+  };
+  const group = () => {
+    const seats = p.items.filter((one) => one.type === "sofa" || one.type === "armchair"), list = (seats.length ? seats : p.items.filter((one) => SEATS.has(one.type))).map(mid);
+    return list.length ? { u: list.reduce((sum, at) => sum + at.u, 0) / list.length, v: list.reduce((sum, at) => sum + at.v, 0) / list.length } : null;
+  };
+  function besideGroup(item, type, w, d, spot, n, count, at) {
+    const said = `${fold20(item.place)} `, side = /\b(left|right)\b/.exec(said)?.[1], deep = /\b(far|near)\b/.exec(said)?.[1], sofas = p.items.filter((one) => one.type === "sofa"), seats = sofas.length ? sofas : p.items.filter((one) => one.type === "armchair");
+    if (type === "rug" || !side && !deep || !seats.length)
+      return p.center(type, w, d, at.u / p.LW, at.v / p.LD, 0, oneOf(item));
+    const left = Math.min(...seats.map((one) => one.local.u)), right = Math.max(...seats.map((one) => one.local.u + one.local.a)), far = Math.min(...seats.map((one) => one.local.v)), near = Math.max(...seats.map((one) => one.local.v + one.local.b));
+    const u = side === "left" ? left - w / 2 - 0.5 : side === "right" ? right + w / 2 + 0.5 : at.u, spread = count > 1 ? (n + 0.5) / count : 0.5, v = !side ? deep === "far" ? far - d / 2 - 0.5 : near + d / 2 + 0.5 : deep === "far" ? far + d / 2 + 0.3 : deep === "near" ? near - d / 2 - 0.3 : far + (near - far) * spread, spotAt = { u: Math.min(p.LW - w / 2, Math.max(w / 2, u)), v: Math.min(p.LD - d / 2, Math.max(d / 2, v)) };
+    return p.center(type, w, d, spotAt.u / p.LW, spotAt.v / p.LD, SEATS.has(type) || type === "sofa" ? looksTo(item, side === "left" ? "right" : side === "right" ? "left" : deep === "far" ? "near" : "far", spotAt) : 0, oneOf(item));
+  }
+  const drawnUp = (item) => HOSTS.has(pieceNamed(item.name)) && items.some((other) => other !== item && SEATS.has(pieceNamed(other.name)) && /^around/.test(spotOf.get(other)?.how ?? ""));
+  function place(item, type, w, d, spot, n, count) {
+    if (spot.of && /\b(?:seating|sitting|conversation|seats)\b/.test(spot.of)) {
+      const at = group();
+      return at ? besideGroup(item, type, w, d, spot, n, count, at) : undefined;
+    }
+    const name = oneOf(item), where = pieceOf(type).where, spread = count > 1 ? (n + 0.5) / count : null;
+    const host = spot.how && spot.of ? pieceSaid(p.items, spot.of) : null, other = host && (spot.and || spot.how === "between") ? pieceSaid(p.items.filter((one) => one !== host), spot.and ?? spot.of) : null;
+    if (spot.how === "facing" && /^(?:each )?other$/.test(spot.of) && count === 2) {
+      const [u, v] = spot.part ? [spot.part[0] ? spot.part[0] === "left" ? 0.3 : 0.7 : 0.5, spot.part[1] ? spot.part[1] === "far" ? 0.35 : 0.65 : 0.5] : [0.5, 0.5], apart = d + 2.8;
+      return p.center(type, w, d, u, v + (n ? 1 : -1) * apart / 2 / p.LD, n ? 180 : 0, name);
+    }
+    if (spot.how && spot.of && !host)
+      return;
+    if (host) {
+      const how = spot.how, hosted = !!pieceOf(host.type).flat;
+      if (how === "between" && other) {
+        const a = mid(host), b = mid(other), turned = (host.turn ?? 0) % 180 !== 0;
+        for (const scale of [1, 0.85, 0.7]) {
+          const [sw, sd] = [r24(w * scale), r24(d * scale)], [aw, ad] = turned ? [sd, sw] : [sw, sd], got = p.put(type, sw, sd, (a.u + b.u - aw) / 2, (a.v + b.v - ad) / 2, host.turn ?? 0, name);
+          if (got)
+            return got;
+        }
+        return p.center(type, w, d, (a.u + b.u) / 2 / p.LW, (a.v + b.v) / 2 / p.LD, host.turn ?? 0, name);
+      }
+      if (type === "rug") {
+        const at = mid(host), front = /^(?:foot|front|in front|before)/.test(how) ? DIR[host.turn ?? 0].front : "", reach = front === "near" ? host.local.b / 2 + d / 2 : front === "far" ? -host.local.b / 2 - d / 2 : 0;
+        return p.center(type, w, d, at.u / p.LW, (at.v + reach) / p.LD, 0, name);
+      }
+      if (hosted && /^(?:on|upon|atop|on top of|over|at|by|in|around)$/.test(how)) {
+        const at = mid(host);
+        return p.center(type, w, d, at.u / p.LW + (count > 1 ? (n - (count - 1) / 2) * (w + 0.4) / p.LW : 0), at.v / p.LD, 0, name);
+      }
+      if (/^(?:on|upon|atop|on top of)$/.test(how) && where === "hang" && HOSTS.has(host.type))
+        return onTop(host, "prop", 0.8, 0.8, name);
+      const edge = spot.edge ?? (where === "top" && HOSTS.has(host.type) ? /^(left|right|far|near) (?:side|edge|end) of$/.exec(how)?.[1] : "");
+      if ((edge || /^(?:on|upon|atop|on top of|over|inside|in|within|into)$/.test(how)) && where !== "hang" && (where === "top" || w * d <= host.width * host.height * 0.6))
+        return onTop(host, type, w, d, name, edge);
+      const beside = where === "hang" && /(?:both|either|each)|flanking/.test(how) ? (n % 2 ? 1 : -1) * ((host.turn ?? 0) % 180 === 0 ? host.local.a / p.LW : host.local.b / p.LD) * 0.5 : 0;
+      if (beside) {
+        const at = mid(host), wall = { 0: "far", 90: "right", 180: "near", 270: "left" }[host.turn ?? 0], flat = wall === "far" || wall === "near", got = p.against(type, w, d, wall, (flat ? at.u / p.LW : at.v / p.LD) + beside + Math.sign(beside) * (w / 2 + 0.3) / (flat ? p.LW : p.LD), name);
+        if (got)
+          return got;
+      }
+      if (/^(?:above|over)$/.test(how) || where === "hang") {
+        const at = mid(host), wall = host.turn === 90 ? "right" : host.turn === 270 ? "left" : host.turn === 180 ? "near" : "far";
+        return p.against(type, w, d, wall, wall === "far" || wall === "near" ? at.u / p.LW : at.v / p.LD, name);
+      }
+      if (/^(?:under|underneath|beneath|below)$/.test(how))
+        return p.put(type, w, d, host.local.u + host.local.a / 2 - w / 2, host.local.v + host.local.b - d * 0.4, 0, name, host) ?? by(host, "front", type, w, d, name);
+      if (/^(?:opposite|across from)$/.test(how)) {
+        const at = mid(host);
+        return p.center(type, w, d, 1 - at.u / p.LW, 1 - at.v / p.LD, ((host.turn ?? 0) + 180) % 360, name);
+      }
+      if (/(?:both|either|each)|flanking/.test(how))
+        return by(host, n % 2 ? "right" : "left", type, w, d, name) ?? by(host, n % 2 ? "left" : "right", type, w, d, name);
+      if (/^(?:foot|end|edge)|^in front of$|^before$|^facing$/.test(how))
+        return by(host, "front", type, w, d, name, { slot: n, of: count, face: SEATS.has(type) || type === "sofa", gap: /^(?:black|white)board$/.test(host.type) && !SEATS.has(type) ? 1.7 : 0.3 }) ?? by(host, "left", type, w, d, name) ?? by(host, "right", type, w, d, name);
+      if (how === "behind" && where === "wall") {
+        const at = mid(host), wall = DIR[host.turn ?? 0].back, got = p.against(type, w, d, wall, wall === "far" || wall === "near" ? at.u / p.LW : at.v / p.LD, name);
+        if (got)
+          return got;
+      }
+      if (/^(?:head|behind)/.test(how))
+        return by(host, "back", type, w, d, name, { slot: n, of: count, face: SEATS.has(type) }) ?? by(host, "right", type, w, d, name) ?? by(host, "left", type, w, d, name);
+      const side = /^(left|right|far|near)\b/.exec(how)?.[1] ?? "", faces = DIR[host.turn ?? 0], own = side && Object.keys(faces).find((key) => faces[key] === side), first = own ?? ((hashOf(`${name}/${host.name}`) + n) % 2 ? "right" : "left");
+      for (const way of [...new Set([first, first === "left" ? "right" : "left", "front", "back"])]) {
+        const got = by(host, way, type, w, d, name, { face: SEATS.has(type) && ["table", "desk", "counter", "workbench"].includes(host.type) });
+        if (got)
+          return got;
+      }
+      const at = mid(host);
+      return p.center(type, w, d, at.u / p.LW, at.v / p.LD, 0, name);
+    }
+    if ((spot.at === "window" || spot.at === "door") && !spot.corner) {
+      const all = openings.filter((one) => one.type === spot.at), own = !spot.wall && spot.which ? all.filter((one) => one.side === spot.which) : [], list = own.length ? own : all.filter((one) => !spot.wall || one.side === spot.wall);
+      if (spot.which && !own.length) {
+        const last = spot.which === "right" || spot.which === "near";
+        list.sort((a, b) => last ? b.share - a.share : a.share - b.share);
+      }
+      const at = list[spot.which ? 0 : n % Math.max(1, list.length)] ?? all[0];
+      if (at && spot.wall && at.side !== spot.wall)
+        return p.against(type, w, d, spot.wall, ["far", "left"].includes(at.side) ? 0.14 : ["near", "right"].includes(at.side) ? 0.86 : 0.5, name);
+      if (at) {
+        const long = at.side === "far" || at.side === "near" ? p.LW : p.LD, off = spot.at === "door" || spot.beside ? at.width / 2 + (w / 2 + (spot.at === "door" ? 0.5 : 0.1)) / long : 0;
+        for (const share of off ? spot.beside === "left" ? [at.share - off, at.share + off] : [at.share + off, at.share - off] : [at.share]) {
+          const got = share > 0 && share < 1 && p.against(type, w, d, at.side, share, name);
+          if (got)
+            return got;
+        }
+        return null;
+      }
+    }
+    if (spot.at === "alcove") {
+      const shape = room.shape?.kind === "alcove" || room.shape?.kind === "bay" ? sides[room.shape.at] : null;
+      return shape ? p.against(type, w, d, shape, spread ?? 0.5, name) : undefined;
+    }
+    if (spot.corner) {
+      const deep = spot.corner[0] || (spot.corner[1] || n < 2 ? "far" : "near"), side = spot.corner[1] || (n % 2 ? "left" : "right");
+      return p.against(type, w, d, deep, side === "left" ? 0.02 : 0.98, name) ?? p.against(type, w, d, side, deep === "far" ? 0.02 : 0.98, name);
+    }
+    if (spot.wall) {
+      const wall = spot.walls ? spot.walls[n % spot.walls.length] : spot.wall, share = spot.walls && count > 1 ? (Math.floor(n / spot.walls.length) + 0.5) / Math.ceil(count / spot.walls.length) : spread ?? spot.share ?? 0.5;
+      if (count === 1 && !spot.walls && drawnUp(item)) {
+        const flat = wall === "far" || wall === "near", off = d / 2 + 1.9;
+        return p.center(type, w, d, flat ? share : wall === "left" ? (w / 2 + 1.9) / p.LW : 1 - (w / 2 + 1.9) / p.LW, flat ? wall === "far" ? off / p.LD : 1 - off / p.LD : share, 0, name);
+      }
+      const lies = w <= 3 && ["bed", "bunkbed", "crib", "bedroll"].includes(type) && (wall === "left" || wall === "right") && (share < 0.25 ? "far" : share > 0.75 ? "near" : ""), laid = lies && p.against(type, w, d, lies, wall === "left" ? 0.02 : 0.98, name);
+      if (laid)
+        return laid;
+      const served = type === "counter" && count === 1 && /\b(?:bar|counter|reception|till)\b/i.test(name) && !/kitchen|galley|pantry/i.test(room.name) && (wall === "far" || wall === "near" ? p.LD : p.LW) >= 10;
+      return served && p.against(type, w, d, wall, share, name, 2.4) || p.against(type, w, d, wall, share, name);
+    }
+    if (spot.anyWall)
+      return anyWall(type, w, d, name, spread ?? 0.5);
+    if (spot.part) {
+      const [side, deep] = spot.part, u = side ? side === "left" ? 0.3 : 0.7 : count > 1 ? (n + 1) / (count + 1) : 0.5, tall = !spot.toward && pieceOf(type).tall || where === "hang";
+      if (spot.toward && !tall)
+        return p.center(type, w, d, u, deep ? deep === "far" ? 0.3 : 0.7 : 0.5, SEATS.has(type) || type === "sofa" ? looksTo(item, { far: "near", near: "far", left: "right", right: "left" }[side || deep]) : 0, name);
+      if (tall)
+        return p.against(type, w, d, deep || side, deep ? u : 0.5, name);
+      const off = Math.min(0.36, Math.max(0.18, (d / 2 + (deep === "far" && far === "north" && HOSTS.has(type) ? 3.2 : 2)) / p.LD));
+      const free = drawnUp(item) ? 1.9 : 0.6;
+      return p.center(type, w, d, side && !deep ? Math.min(1 - (w / 2 + free) / p.LW, Math.max((w / 2 + free) / p.LW, u)) : u, deep ? deep === "far" ? off : 1 - off : 0.5, SEATS.has(type) || type === "sofa" ? looksTo(item, deep === "near" ? "far" : deep === "far" ? "near" : side === "left" ? "right" : side === "right" ? "left" : "near") : 0, name);
+    }
+    if (spot.center) {
+      if (count > 1 && (type === "bench" || SEATS.has(type))) {
+        const columns = type === "bench" ? w * 2 + 2 < p.LW ? 2 : 1 : Math.max(1, Math.min(Math.floor((p.LW - 2) / (w + 0.4)), Math.ceil(Math.sqrt(count * 1.6)))), rows = Math.ceil(count / columns), column = n % columns, row = Math.floor(n / columns);
+        return p.center(type, w, d, columns === 1 ? 0.5 : 0.5 + (column - (columns - 1) / 2) * (w + (type === "bench" ? 1.4 : 0.5)) / p.LW, 0.5 + (row - (rows - 1) / 2) * Math.max(d + 1, Math.min(2.4, (p.LD - 5) / rows)) / p.LD, 180, name);
+      }
+      return p.center(type, w, d, count > 1 ? (n + 1) / (count + 1) : 0.5, type === "rug" ? 0.55 : 0.5, 0, name);
+    }
+    return null;
+  }
+  function inRows(item, type, w, d, count) {
+    const seat = type === "desk" || type === "table", front = p.items.some((one) => one.local.v < 3.4 && one.local.v + one.local.b > 2.2 && one.local.u < p.LW * 0.7 && one.local.u + one.local.a > p.LW * 0.3) || p.LD > 9 && items.some((one) => one !== item && /\b(?:teacher|professor|instructor|lecturer|lectern|podium|pulpit|altar|stage)\b/iu.test(one.name)) ? 5 : 2.2;
+    for (const scale of [1, 0.85, 0.72, 0.6, 0.5]) {
+      const sw = r24(w * scale), sd = r24(d * scale), across = sw + (seat ? 0.9 : 1), deep = sd + (seat ? 1.9 : 1.3), wide = p.LW - 1.6, long = p.LD - front - 1.2;
+      const most = Math.floor((wide + 0.9) / across), rows = Math.floor((long + 0.6) / deep);
+      if (most < 1 || rows < 1 || most * rows < count)
+        continue;
+      const columns = Math.min(most, Math.max(Math.ceil(count / rows), Math.round(Math.sqrt(count * wide * deep / (long * across))))), lines = Math.ceil(count / columns), stepU = Math.min(across * 1.5, wide / columns), stepV = Math.min(deep * 1.4, long / lines), got = [];
+      for (let n = 0;n < count; n++) {
+        const column = n % columns, row = Math.floor(n / columns), one = p.put(type, sw, sd, p.LW / 2 + (column - (columns - 1) / 2) * stepU - sw / 2, front + (row + 0.5) * stepV - (seat ? 0.5 : 0) - sd / 2, 0, oneOf(item));
+        if (one)
+          got.push(one);
+      }
+      if (got.length >= count * 0.7)
+        return got;
+      for (const one of got)
+        p.take(one);
+    }
+    return null;
+  }
+  const put = ({ item }, last) => {
+    const spot = spotOf.get(item), type = armsOn(pieceNamed(item.name), item, spot), [w0, d0] = sizeOf(item, type), single = pieceOf(type).where === "top" || type === "rug" && !spot.walls, mark = { key: keyOf(item), ...item.place ? { place: item.place } : {}, ...item.by ? { by: item.by } : {}, ...item.left ? { left: true } : {}, ...item.note ? { note: item.note } : {} };
+    const round = room.shape?.kind === "round", long = round ? Math.max(2.6, Math.min(p.LW, p.LD) * 0.34) : Math.max(3, (spot.wall === "left" || spot.wall === "right" ? p.LD : p.LW) * 0.72), parts = LINED.has(type) && (item.count ?? 1) === 1 && (round && spot.wall || spot.anyWall) && w0 > long + 0.4 ? Math.min(6, Math.ceil(w0 / long)) : 0;
+    if (parts && !spot.wall)
+      Object.assign(spot, { wall: "left", walls: ["left", "right", "far"] });
+    p.tidy = !!parts;
+    const count = parts || (single ? 1 : Math.min(24, item.count ?? 1)), w = Math.min(parts ? r24(w0 / parts) : w0, p.LW - 0.8), d = Math.min(d0, p.LD - 1.2), got = [];
+    const host = spot.how && spot.of ? pieceSaid(p.items, spot.of) : null;
+    if (count > 3 && spot.center && ROWS2.has(type)) {
+      const rows = inRows(item, type, w, d, count);
+      if (rows) {
+        for (const one of rows)
+          Object.assign(one, mark);
+        return true;
+      }
+    }
+    const hosts = host?.key && count > 3 && SEATS.has(type) ? p.items.filter((one) => one.key === host.key && one.type === host.type) : [];
+    if (hosts.length > 3 && !/^(?:on|atop|under)/.test(spot.how)) {
+      hosts.forEach((one, n) => got.push(...chairsAt(one, type, w, d, oneOf(item), Math.floor((count + n) / hosts.length))));
+      if (got.length >= count * 0.7) {
+        for (const one of got)
+          Object.assign(one, mark);
+        return true;
+      }
+    }
+    if (host && SEATS.has(type) && ["table", "desk", "counter", "vanity", "workbench", "altar", "piano", "loom"].includes(host.type) && !/^(?:on|atop|upon|on top of|under|behind|opposite|across from)/.test(spot.how))
+      got.push(...chairsAt(host, type, w, d, oneOf(item), count, spot.edge ?? /^(far|near|left|right)\b/.exec(spot.how)?.[1]));
+    for (let n = got.length;n < count; n++) {
+      let one;
+      p.ignore = host;
+      for (const [scale, clear] of [[1, true], [0.82, true], [1, false], [0.82, false]]) {
+        p.clear = clear;
+        one = place(item, type, r24(w * scale), r24(d * scale), spot, n, count);
+        if (one || one === undefined)
+          break;
+      }
+      p.clear = false;
+      p.ignore = null;
+      if (one === undefined && !last)
+        return false;
+      if (!one && host && pieceOf(type).where !== "hang") {
+        const at = mid(host);
+        for (const scale of [1, 0.7])
+          one ||= p.center(type, r24(w * scale), r24(d * scale), at.u / p.LW, at.v / p.LD, 0, oneOf(item));
+      }
+      if (!one && parts) {
+        for (const [tidy, scale] of got.length ? [[true, 1], [true, 0.75]] : [[true, 1], [true, 0.75], [false, 1], [false, 0.75]]) {
+          p.tidy = tidy;
+          one ||= anyWall(type, r24(w * scale), d, oneOf(item));
+        }
+        p.tidy = true;
+      }
+      if (!one && parts && got.length)
+        break;
+      one ||= [1, 0.8, 0.62, 0.45].reduce((found, scale) => found ?? freely(type, r24(w * scale), r24(d * scale), oneOf(item), n), null);
+      if (!one) {
+        p.loose = true;
+        one = [0.8, 0.6].reduce((found, scale) => found ?? freely(type, r24(w * scale), r24(d * scale), oneOf(item), n), null);
+        p.loose = false;
+      }
+      if (!one) {
+        left.push(item);
+        break;
+      }
+      got.push(one);
+    }
+    for (const one of got)
+      Object.assign(one, mark);
+    return true;
+  };
+  for (const entry of order)
+    if (!put(entry, false))
+      waiting.push(entry);
+  for (const entry of waiting)
+    put(entry, true);
+  return { furniture: p.items.filter((item) => !item.fixed).map(({ local, turn, fixed: kept, ...item }) => item), left };
+}
+function armsOn(type, item, spot) {
+  return ARMS.has(type) && (/^(?:above|over)$/.test(spot.how ?? "") || /\b(?:hang(?:s|ing)?|hung|mounted|on the wall)\b/iu.test(`${item.name} ${item.place ?? ""} ${item.note ?? ""}`)) ? "arms" : type;
+}
+var ARMS = new Set(["weapon", "gun", "rifle"]);
+var keyOf = (item) => fold20(item.name).replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 
 // upstream/ui/building-people.js
+var PEOPLE_COLORS = ["#E88187", "#7FC8A9", "#E9B872", "#BB96E8", "#6FC3DF", "#F29E6D", "#D7A1C8", "#A8C97F", "#F2D16B", "#8FD3C1", "#E3A0A0"];
+var clip11 = (text, max = 80) => text.length > max ? text.slice(0, max - 1).trimEnd() + "\u2026" : text;
+var plain6 = (text) => String(text ?? "").normalize("NFKC").replace(/[\u2019\u2018`\u00B4]/gu, "'").replace(/[\u201C\u201D\u201E\u201F\u00AB\u00BB"\u300C\u300D\u300E\u300F*_]/gu, "").replace(/\s+/gu, " ").trim();
+var wordsOf2 = (text) => plain6(text).toLowerCase().replace(/'s\b/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+var nameWords3 = (name) => wordsOf2(placeKey(name));
+var GAZE = /(?<!-)\b(?:facing|looking|gazing|glancing|peering|staring|watching|eyeing|glaring|listening|pointing|gesturing|smiling|waving|turned (?:to|toward|towards|away)|back (?:turned )?to|away from|towards?|views? (?:of|over|across|into|onto|toward)|(?:heading|headed|going|walking|moving|hurrying|on (?:his|her|their|the|your) way|about to go|ready to go) (?:back |over |out |down |up )?(?:for|to|into|toward|towards|upstairs|downstairs|outside)|(?:waiting|searching|looking) for)\b[^,;.]*?(?=\s(?:from|while|as|with)\s|\sand\s\p{L}+ing\b|[,;.]|$)/gu;
 var spoken3 = new Map;
-var SEATS = new Set(["bed", "sofa", "armchair", "chair", "bench", "bath"]);
+var says = (position) => {
+  if (spoken3.size > 200)
+    spoken3.clear();
+  if (!spoken3.has(position))
+    spoken3.set(position, readPosition(position));
+  return spoken3.get(position);
+};
+var lastLeg = (text) => {
+  const legs = text.split(/\s*(?:-+>|=+>|[\u2192\u27F6\u21D2\u279C])\s*/u).filter(Boolean);
+  const places = (leg) => placesIn(leg.toLowerCase(), []);
+  return legs.length > 1 && !places(legs.at(-1)).length && places(legs.at(-2)).some((place) => place.how === "in") ? legs.slice(-2).join(", ") : legs.at(-1) ?? "";
+};
+var readPosition = (position) => lastLeg(plain6(inEnglish2(plain6(position)))).replace(/\s-{1,2}\s/gu, ", ").toLowerCase().replace(/\b(mr|mrs|ms|dr|st|sr|jr)\./gu, "$1").replace(/\b(?:looking|gazing|staring|peering|glancing) out(?: of)?(?: (?:the|a|an|his|her|their))? window\b/gu, "at the window").replace(/\bback (?:pressed |flat |resting )?(?:to|against) (?=(?:the|a) (?:\p{L}+ )?wall)/gu, "against ").replace(/^(.*?)\bback (?:turned )?to (the|a|an) ([^,;.]+)(.*)$/u, (all, start, article, thing, rest) => THINGS.some(([, test]) => test.test(thing)) ? `${start}${rest}, by ${article} ${thing}` : all).replace(GAZE, " ").replace(/\s+/gu, " ").trim();
+var THINGS = [
+  ["window", /\b(windows?|window ?sill|curtains?)\b/],
+  ["door", /\b(doors?|doorways?|door ?frame|threshold|entrance(?! hall)|exit)\b/],
+  ["nightstand", /\b(night ?stand|bedside table)\b/, "bed"],
+  ["bed", /\b(bed|bedside|mattress|cot|bunk|four-?poster|headboard|bedpost|bedroll|futon|hammock|cradle|crib)\b/, "fourposter", "bunkbed", "bedroll", "hammock", "crib"],
+  ["sofa", /\b(sofa|couch|settee|divan|chaise|loveseat)\b/, "chaise", "armchair", "bench"],
+  ["throne", /\bthrone\b/, "armchair", "chair"],
+  ["armchair", /\b(arm ?chairs?|recliner|rocking chair)\b/, "chair", "sofa", "throne"],
+  ["stool", /\b(?:bar ?)?stools?\b/, "chair", "armchair", "bench"],
+  ["chair", /\b(chairs?|seat)\b/, "armchair", "sofa", "stool", "bench", "throne"],
+  ["cushion", /\b(?:floor )?cushions?\b/, "sofa", "armchair"],
+  ["vanity", /\b(vanity|dressing table)\b/, "dresser", "table"],
+  ["workbench", /\bwork ?bench\b/, "table", "desk"],
+  ["altar", /\baltar\b/, "table", "desk"],
+  ["desk", /\b(desk|writing table)\b/, "table"],
+  ["table", /\btables?\b/, "desk", "workbench"],
+  ["bookshelf", /\b(book ?shel(f|ves)|bookcases?|shel(f|ves)|bookstacks?)\b/, "cabinet"],
+  ["wardrobe", /\b(wardrobe|closet|armoire)\b/, "cabinet"],
+  ["dresser", /\b(dresser|chest of drawers|drawers)\b/, "cabinet", "wardrobe", "vanity"],
+  ["weaponrack", /\b(?:weapons?|sword|spear|tool)s? racks?\b/, "cabinet"],
+  ["cabinet", /\b(cabinets?|cupboards?|sideboard|racks?)\b/, "dresser", "wardrobe", "counter", "displaycase"],
+  ["stove", /\b(stove|oven|cooker|hob)\b/, "fireplace"],
+  ["fireplace", /\b(fire ?place|hearth|fire|mantel(piece)?)\b/, "stove", "brazier", "forge"],
+  ["sink", /\b(sink|wash ?basin|basin)\b/, "counter"],
+  ["counter", /\b(counters?|worktop|bar|island)\b/, "table"],
+  ["bath", /\b(bath|bath ?tub|tub)\b/],
+  ["bench", /\b(bench|pews?|settles?|window seats?)\b/, "chair"],
+  ["piano", /\bpiano\b/],
+  ["stairs", /\b(stairs?|staircase|(?:the|top|bottom|foot) (?:of the )?steps)\b/],
+  ["barrel", /\bbarrels?\b/],
+  ["crate", /\bcrates?\b/, "chest"],
+  ["chest", /\b((?<!(?:his|her|their|your|'s) )chest(?! of drawers)|trunk|coffer)\b/, "crate"],
+  ["plant", /\bplants?\b/],
+  ["rug", /\b(rug|carpet|mat)\b/],
+  ["pool", /\b(pool|hot spring)\b/, "bath"],
+  ["mirror", /\bmirror\b/, "vanity"],
+  ["screen", /\b(?:folding|privacy|changing) screen\b/],
+  ["pillar", /\b(pillars?|columns?)\b/],
+  ["statue", /\bstatues?\b/],
+  ["lectern", /\b(lectern|podium|pulpit)\b/],
+  ["ladder", /\bladder\b/]
+];
+var SEATED = /\b(sit(s|ting)?|sat|seated|lying|lies|lay(ing)?|sleep(s|ing)?|asleep|rest(s|ing)?|reclin\w*|lounging|perched|curled|tucked|propped|slumped|sprawled|soaking|bathing|straddling)\b|\bin (the |his |her |their |a |your )?([a-z]+ )?(bed|armchair|chair|bath|bathtub|seat)\b/;
+var UPRIGHT3 = /\b(stand(s|ing)?|stood|leaning|leans|kneel(s|ing)?|crouch\w*|waiting|hovering|pacing|serving|pouring|setting|clearing|walking|circling)\b/;
+var BEDDING = /\b(?:pillows?|blankets?|quilts?|duvet|comforter|bed ?covers|(?<=\bthe )covers|bed ?sheets|sheets(?! of\b)|bedding)\b/u;
+var IN_BEDDING = /\b(?:in|into|under|underneath|beneath|against|among|between|on|onto)\b[^,;.]*$/u;
+var FRAME = { left: "left", west: "left", right: "right", east: "right", far: "far", back: "far", north: "far", rear: "far", near: "near", front: "near", south: "near" };
+var STEP3 = { north: { x: 0, y: -1 }, south: { x: 0, y: 1 }, west: { x: -1, y: 0 }, east: { x: 1, y: 0 } };
+var planWall = (location, room, side) => FRAME[side] ? wallFacing(farWall(location, room), FRAME[side]) : "";
+var stepTo = (location, room, side) => STEP3[planWall(location, room, side)];
+var FROM_IT = /\bfrom (?:(?:the|a|an|his|her|their|your)\s)?(?:[\p{L}-]+\s){0,2}$/u;
+var OFF_IT = /\b(?:get(?:s|ting)?|got|climb\w*|ris(?:es|ing|en)|rose|slip\w*|slid\w*|roll\w*|jump\w*|leap\w*|steps?|stepp\w+|mov\w+|walk\w*|stand\w*|stood|fall\w*|fell|feet|foot|far|paces?|met(?:er|re)s?|yards?|inches|distance|across|opposite)\b[^,;.]*$/u;
+var STANDS = /\b(?:stand(?:s|ing)?|stood|kneel\w*|knelt|crouch\w*|ris(?:es|ing|en)|rose|(?:get(?:s|ting)?|got) up)\b/u;
+var MOVES = /\b(?:walk(?:s|ing|ed)?|step(?:s|ping|ped)|cross(?:es|ing|ed)? (?:the|to|over)|mov(?:es|ing|ed)|pac(?:es|ing|ed)|wander\w*|stroll\w*|rush\w*|hurr(?:y|ies|ied|ying)|running|runs|ran|danc(?:es|ing|ed)|approach\w*|enter(?:s|ing|ed)|arriv\w+|return(?:s|ing|ed)|retreat\w*|circling|patrolling)\b/u;
+var BEDS2 = new Set(["bed", "fourposter", "bunkbed", "bedroll", "hammock", "crib"]);
+var SEATS2 = new Set([...BEDS2, "sofa", "chaise", "armchair", "throne", "chair", "stool", "cushion", "bench", "bath", "pool"]);
+var ON_IT = /\b(on|onto|in|into|inside|within|under|underneath|beneath|atop|across)(?: top of| the (?:edge|side|arm|end|corner|middle) of| one end of)? (?:(?:the|a|an|his|her|their|your|its|one of the)\s)?(?:[\p{L}-]+\s){0,2}$/u;
+var TOUCHED = /\b(?:hands?|elbows?|feet|foot|palms?|fingers?|arms?|heads?|chin|legs?|weight|leaning|leans|leant|knuckles|paws?|tray|book|glass|cup)\s(?:\p{L}+\s){0,2}$/u;
+var CROSS = /\b(?:across from|opposite(?: (?:to|from))?|on the (?:other|opposite|far) side (?:of|from)|across the \p{L}+ from)\b/u;
 var GENERIC3 = new Set(["room", "rooms", "chamber", "chambers", "place", "quarters", "suite", "building", "area"]);
 var NOT_A_PLACE = new Set(["bedside", "dining", "throne", "rooms", "alcove", "nook", "solar"]);
+var ELSE = /^(?:next|adjacent|adjoining|other|another|neighbou?ring|separate|different|nearby|back|side|spare)$/u;
+var DOORS2 = /^(?:doors?|doorways?|doorframe|threshold|entrance|entry|entryway|archway|exit)$/u;
+var FURNISHED = /^(?:tables?|counters?|floor|island|sink|stove|oven|fire|fireplace|hearth|windows?|wall|corner|chairs?|sofa|couch|bench|benches|bed|desk|shelf|shelves|steps|rug|cupboards?|bookshelf|bookshelves|armchair)$/u;
+var BELONGS2 = /^(?:staff|uniform|maids?|servants?|clothes|dress|attire|outfit|gown|robes?|party|knife|apron|boots|hands?|guards?|boy|girl|cook|master|keeper)$/u;
+var DET = /^(?:the|a|an|his|her|their|your|my|our|its|this|that)$/u;
+var OWN = /^(?:his|her|their|your|my|our)$/u;
+var INSIDE3 = /\b(?:in|inside|within|into|around|throughout|cleaning|searching|exploring|guarding|sweeping|tidying|patrolling|pacing|roaming|wandering|entering|entered)$/u;
+var ON_PLACE = /^(?:balcony|terrace|veranda|porch|stairs|staircase|stairwell|landing|street|streets|road|roof|rooftop|grounds|lawn|field|fields|beach|bridge|dock|docks|path|trail|pier|shore|hill|cliff|battlements|highway|square|plaza|gallery|loft)$/u;
+var WENT = /\b(?:gone|went|goes|moved|retreated|retired|withdrew|withdrawn|returned|escaped|fled|slipped|ran|hurried|sent|taken|carried|brought|disappeared|vanished|off)(?: back| over| off| out| away| down| up)? (?:to|into)$/u;
+var WENT_FROM = /\b(?:gone|went|goes|moved|moves|walked|crossed|came|come|returned|retreated|slipped|ran|hurried|followed)\b[^,;:.()]{0,24} from [^,;:.()]{1,40} (?:to|into)$/u;
+var PART3 = /\b(?:middle|cent(?:er|re)|corner|back|front|end|side|floor|edge|heart|depths|rear|half|part|top|bottom|foot)$/u;
+var RIDES = /^(?:carriage|coach|wagon|cart|car|van|truck|boat|ship|train|taxi|cab|bus)$/u;
+var OPEN_AIR = /^(?:outside|outdoors)$/u;
+var TOLD_OF = /\b(?:about|(?:hiding|hidden|sheltering|recovering|recovered) from|for (?:the|a|an|his|her|their)|what|whatever|who|whom|which|that|is|are|was|were|found|used|left|seen|saw|heard|happened|bought|taken|took|stolen|fetched|brought|carried)\b[^,;:]*\s(?:in|inside|from|at)$/u;
+var TOWN_HALL = /^(?:town|city|guild|village) hall$/u;
+var ROOM_FOR = /^(?:trophy|games?|control|engine|interrogation|briefing|map|mirror|boiler|locker|server|staff|teachers?|waiting|changing|dressing|fitting|treatment|examination|operating|tea|spare|private|vip|hotel|class)$/u;
+var HALL_OF = /^(?:great|grand|mess|dining|banquet|feast|throne|audience|dance|lecture|prayer|training|assembly|entrance|front|main|meeting)$/u;
+var HOME = /^(?:house|home|building|compound|headquarters|hq|residence|hall|office)$/u;
 var KIND_WORDS = new Set("room rooms bedroom bed bedchamber chamber chambers sleeping kitchen dining banquet library reading living sitting drawing parlor parlour lounge salon bathroom bath washroom restroom toilet lavatory powder hall hallway corridor passage passageway entrance entry entryway foyer lobby vestibule common taproom tap bar tavern pub saloon throne chapel infirmary sickroom sick nursery stairs staircase stairwell study office".split(" "));
 var LOOSE_KIND = new Set(["hallway", "bath", "kitchen", "dining", "library", "throne", "tavern", "entrance", "stairs", "living", "bedroom", "chapel", "infirmary", "nursery", "study"]);
+var typeOf = (name, kind = "") => /\bhall$/u.test(name) && /^(?:the )?hall$/u.test(name) ? "hallway" : roomType(name, kind);
+function sameRoom(said, room) {
+  const a = said.filter((word) => !DET.test(word)), b = nameWords3(room.name);
+  if (!a.length || !b.length)
+    return false;
+  const covers = (list, other) => list.every((word) => other.includes(word));
+  if (a.length > 1 && isOutdoorWord(a.at(-1)) && !isRoomWord(a.at(-1)) && !b.includes(a.at(-1)))
+    return false;
+  if (covers(a, b) || covers(b, a) && !(b.length === 1 && GENERIC3.has(b[0])))
+    return true;
+  const type = typeOf(a.join(" ")), theirs = typeOf(b.join(" "), room.kind);
+  if (type !== theirs || !LOOSE_KIND.has(type))
+    return false;
+  return a.every((word) => KIND_WORDS.has(word)) || b.every((word) => KIND_WORDS.has(word) || /^\d+$/u.test(word));
+}
+function placesIn(text, rooms) {
+  const list = text.replace(/'s\b/gu, "").match(/[\p{L}\p{N}]+|[,;:.()\u2013\u2014-]/gu) || [], found = [];
+  const isPlace = (word) => (isRoomWord(word) || isOutdoorWord(word) || isBuildingWord(word) || RIDES.test(word)) && !NOT_A_PLACE.has(word) && !OPEN_AIR.test(word);
+  const names = rooms.filter((room) => !room.unexplored).map((room) => nameWords3(room.name)).filter((name) => name.length && !name.every((word) => GENERIC3.has(word) || DOORS2.test(word)));
+  for (let i = 0;i < list.length; i++) {
+    const named = names.filter((name) => name.every((word, n) => list[i + n] === word)).sort((a, b) => b.length - a.length)[0];
+    let end = named ? i + named.length : i;
+    if (!named) {
+      if (!isPlace(list[i]) && !(NOT_A_PLACE.has(list[i]) && isPlace(list[i + 1] ?? "")))
+        continue;
+      end = i + 1;
+    }
+    while (end < list.length && isPlace(list[end]) && !DOORS2.test(list[end]))
+      end++;
+    let start = i;
+    while (start > 0 && i - start < 3 && /^\p{L}+$/u.test(list[start - 1]) && !DET.test(list[start - 1]) && !/^(?:in|inside|within|into|at|on|onto|to|from|of|by|near|beside|behind|outside|under|with|and|or|toward|towards|between|through|past|around|before|against|over|just|is|upstairs|downstairs)$/u.test(list[start - 1]) && !INSIDE3.test(list[start - 1]))
+      start--;
+    const det = start > 0 && DET.test(list[start - 1]) ? list[start - 1] : "", from = det ? start - 1 : start;
+    const clauseLead = list.slice(0, from).join(" ").replace(/^.*[,;:.()\u2013\u2014-]\s*/u, "");
+    let lead = list.slice(Math.max(0, from - 5), from).join(" ").replace(/^.*[,;:.()\u2013\u2014-]\s*/u, ""), words = list.slice(start, end), next = list[end] ?? "";
+    const alone = !lead && (from === 0 || /[,;:.()\u2013\u2014-]/u.test(list[from - 1])) && !list.slice(start, i).some((word) => /(?:ing|ed)$/u.test(word) && !KIND_WORDS.has(word));
+    if (!lead && !alone || /^(?:entrance|entry)$/u.test(words.join(" ")) && !named) {
+      i = end - 1;
+      continue;
+    }
+    const head = list[end - 1], of = / of$/u.test(" " + lead) ? (" " + lead).replace(/ of$/u, "").trim() : null;
+    let how = "none";
+    const late = list.slice(0, i).some((word) => /^[,;]$/u.test(word));
+    if (late && TOLD_OF.test(clauseLead))
+      how = "none";
+    else if (/\b(?:not (?:\p{L}+ )?(?:in|inside)|half (?:in|inside|into|out in))$/u.test(lead))
+      how = "none";
+    else if (!isPlace(next) && !FURNISHED.test(next) && !DOORS2.test(next) && next && text.includes(`${head}'s ${next}`) || next === "of" && /^(?:bath|path|field|sea|ocean|forest|hill|mountain|cave|river|lake|desert)$/u.test(head) || head === "path" && OWN.test(det) || next === "-" && /^\p{L}/u.test(list[end + 1] ?? ""))
+      how = "none";
+    else if (/^(?:end|side|half|edge|corner)$/u.test(next) && (list[end + 1] !== "of" || !list.slice(end + 2, end + 5).some((word) => isOutdoorWord(word) || isBuildingWord(word))) || /^(?:windows?|window ?sills?|sills?)$/u.test(next) && isOutdoorWord(head) && !isRoomWord(head))
+      how = "none";
+    else if (DOORS2.test(next) && /\boutside(?: of)?$/u.test(lead))
+      how = "outside";
+    else if (DOORS2.test(next) || DOORS2.test(head) && words.length > 1 && !named)
+      how = "door";
+    else if (/\b(?:doors?|doorways?|threshold|entrance|archway|opening|way)(?: that)? (?:leading |leads |opening |out |in )*(?:to|of|into|between)$/u.test(lead))
+      how = "door";
+    else if (/\boutside(?: of)?$/u.test(lead))
+      how = "outside";
+    else if (BELONGS2.test(next))
+      how = "none";
+    else if (FURNISHED.test(next) && /\b(?:in|on|at|by|near|beside|against|behind|under|along|before|of|across|around)$/u.test(lead) && !/ from$/u.test(lead))
+      how = "in";
+    else if (of !== null)
+      how = PART3.test(of) || INSIDE3.test(of) || FURNISHED.test(of.split(" ").at(-1)) ? "in" : "none";
+    else if (alone || INSIDE3.test(lead) || WENT.test(lead) || / from .* to$/u.test(` ${lead}`) && WENT_FROM.test(list.slice(0, from).join(" ")))
+      how = /\b(?:door|leading|leads|opening|leaning|calling|shouting)\b/u.test(lead) ? "none" : "in";
+    else if (/\b(?:down|along|up)$/u.test(lead) && /^(?:hall|hallway|corridor|passage|passageway)$/u.test(head))
+      how = "in";
+    else if (/\bon$/u.test(lead))
+      how = ON_PLACE.test(head) ? "in" : "none";
+    else if (/\bat$/u.test(lead))
+      how = isOutdoorWord(head) || TOWN_HALL.test(words.join(" ")) || isBuildingWord(head) && !isRoomWord(head) ? "in" : "none";
+    found.push({ how, words, head, own: OWN.test(det) ? det : "", owner: words.length > 1 && !named && text.includes(`${words.at(-2)}'s ${head}`) ? words.at(-2) : "", next, late });
+    i = end - 1;
+  }
+  return found;
+}
+var isHall = (room) => typeOf(placeKey(room.name), room.kind) === "hallway";
+function doorsOf(location, room) {
+  return openingsAround(location, room).filter((item) => item.type === "door").map((item) => {
+    const along = item.offset + item.width / 2, out = 0.3;
+    const at = item.wall === "north" ? { x: along, y: -out } : item.wall === "south" ? { x: along, y: room.height + out } : item.wall === "west" ? { x: -out, y: along } : { x: room.width + out, y: along };
+    const x = room.x + at.x, y = room.y + at.y;
+    return { ...item, to: location.rooms.find((other) => other !== room && levelOf2(other) === levelOf2(room) && x > other.x && x < other.x + other.width && y > other.y && y < other.y + other.height) || null };
+  });
+}
+function hallBy(location, room, level = levelOf2(room)) {
+  const halls = location.rooms.filter((item) => item !== room && !item.unexplored && isHall(item) && levelOf2(item) === level), beside = level === levelOf2(room) ? doorsOf(location, room).map((door) => door.to) : [];
+  return halls.find((hall) => beside.includes(hall)) || halls[0] || null;
+}
+var outBy = (location, room) => {
+  const beside = doorsOf(location, room).map((door) => door.to).filter((item) => item && !item.unexplored);
+  return beside.find(isHall) || beside[0] || hallBy(location, room);
+};
+var hallAt = (location, hall, room) => {
+  const parts = doorsOf(location, room).map((door) => door.to).filter((item) => item && !item.unexplored && isHall(item));
+  return parts.includes(hall) ? hall : parts[0] || hall;
+};
+var WITH_YOU = /\b(?:beside|next to|alongside|holding|hugging|embracing|close to|against|behind|in front of|in the arms of)\s*(?:the |lady |lord |sir )*$/u;
+var OF_YOURS = /^(?:your|[^\s,.]+(?: [^\s,.]+)?'s) (?:\p{L}+ )?(?:arms?|embrace|lap|side|left|right|shoulders?|feet|back|chest|knees?|hand)\b/u;
+function whereabouts(location, room, position, person = "") {
+  const text = says(position);
+  if (!text)
+    return null;
+  const seen = location.rooms.filter((item) => item !== room && !item.unexplored), here = levelOf2(room);
+  const later = location.rooms.some((item) => item.unexplored) ? "not explored yet" : "not on the plan";
+  const up = /(?<!(?:leading|leads|heading|headed|going|coming|came|back) )\bupstairs\b/u.test(text), down = /(?<!(?:leading|leads|heading|headed|going|coming|came|back) )\bdownstairs\b/u.test(text);
+  const other = up && here <= 1 ? (level) => level > here : down && here > 1 ? (level) => level < here : null;
+  const near = (list) => [...list].sort((a, b) => Math.abs(levelOf2(a) - here) - Math.abs(levelOf2(b) - here));
+  const pieces = new Set(location.furniture.filter((item) => item.roomId === room.id).map((item) => item.type));
+  const gone = /\b(?:left|exited|stepped out of|no longer in|not in|out of) the (?:room|chamber|building|house|scene)\b|\bstepped out(?! of)\b|^(?:currently |now )?(?:gone(?= (?:for|out|home)\b|$|[,;.(])|(?:absent|away|elsewhere|missing|off-? ?(?:screen|scene|stage)|not (?:present|here|there|in scene)|no longer (?:present|here|there))(?=$|[,;.(]| (?:in|at|from|on)\b))/u.test(text);
+  if (/^(?:currently |now |still )?(?:en route|travell?ing|sailing|riding|driving)(?: back| home)? (?:to|for|toward|towards) |^unknown[^\p{L}]+\p{L}|\blast (?:seen|known)\b/u.test(text))
+    return { room: null, note: "" };
+  const clause = text.search(/[,;]/u) < 0 ? text : text.slice(0, text.search(/[,;]/u));
+  for (const place of placesIn(text, location.rooms)) {
+    const { how, words, head, own, owner } = place, said = words.join(" ");
+    if (how === "none")
+      continue;
+    if (place.late && /\b(?:doorway|door|threshold)\b/u.test(clause))
+      return null;
+    if (how === "outside") {
+      if (isBuildingWord(head) && !isRoomWord(head) || isOutdoorWord(head))
+        return { room: null, note: "" };
+      const target = sameRoom(words, room) || GENERIC3.has(said) ? room : seen.find((item) => sameRoom(words, item)) || null, hall = isHall(room) && target && target !== room ? hallAt(location, room, target) : isHall(room) && !target ? room : outBy(location, room);
+      return hall === room ? null : hall ? { room: hall, doorOf: target || room } : { room: null, note: "" };
+    }
+    if (how === "door") {
+      const target = !other && isHall(room) && seen.find((item) => sameRoom(words, item)), hall = target ? hallAt(location, room, target) : room;
+      if (hall !== room)
+        return { room: hall, doorOf: target };
+      if (!other)
+        return null;
+      continue;
+    }
+    const piece = { wardrobe: "wardrobe", closet: "wardrobe", bath: "bath", bar: "counter", stairs: "stairs", staircase: "stairs" }[said];
+    if (piece && pieces.has(piece) && !other || piece === "wardrobe" && !seen.some((item) => sameRoom(words, item)))
+      return null;
+    const generic = GENERIC3.has(head) && words.slice(0, -1).every((word) => GENERIC3.has(word) || ELSE.test(word) || own && word === "own" || !ROOM_FOR.test(word) && !KIND_WORDS.has(word) && roomType(said) === "room" && !seen.some((item) => sameRoom(words, item)));
+    if (generic && !own && !owner) {
+      if (words.some((word) => ELSE.test(word)) && !sameRoom(words, room))
+        return { room: null, note: "" };
+      if (!other)
+        return null;
+      continue;
+    }
+    if (owner && (generic || /^(?:bedroom|study|office)$/u.test(head)) || own && (generic || /^(?:own )?(?:bedroom|study|office)$/u.test(said) || /^own /u.test(said))) {
+      const whose = owner || (own === "your" || own === "my" ? "" : nameWords3(person)[0] || ""), named = whose && [room, ...seen].find((item) => nameWords3(item.name).includes(whose));
+      if (named)
+        return named === room ? null : { room: named };
+      const type = typeOf((owner ? head : said).replace(/^own /u, "").replace(/^(?:room|rooms|chambers?|quarters|suite)$/u, "bedroom"));
+      if (roomType(room.name, room.kind) === type || !/^own/u.test(said) && roomType(room.name, room.kind) === "room")
+        return null;
+      return { room: null, note: later };
+    }
+    const isBuilding = isBuildingWord(head) && !isRoomWord(head) || TOWN_HALL.test(said);
+    const match = near(seen.filter((item) => !isBuilding || nameWords3(item.name).at(-1) === head).filter((item) => sameRoom(words, item) && (!other || other(levelOf2(item)))));
+    const exact = (item) => nameWords3(item.name).join(" ") === words.filter((word) => !DET.test(word)).join(" ");
+    if (!other && !isBuilding && sameRoom(words, room) && !(match[0] && exact(match[0]) && !exact(room)))
+      return null;
+    if (!other && said === "hall" && ["great", "ballroom", "entrance", "throne", "dining", "hallway"].includes(roomType(room.name, room.kind)))
+      return null;
+    if (!isBuilding && /^(?:hall|hallway|corridor|passage|passageway)$/u.test(head) && !(head === "hall" && words.some((word) => HALL_OF.test(word)))) {
+      const door = match.find(exact) || (other ? location.rooms.filter((item) => !item.unexplored && isHall(item) && other(levelOf2(item)))[0] : hallBy(location, room)) || match[0];
+      return door ? { room: door } : { room: null, note: later };
+    }
+    if (match.length)
+      return { room: match.find(exact) || match[0] };
+    if (isBuilding) {
+      const kind = buildingKind(said);
+      if (HOME.test(head) && !TOWN_HALL.test(said) || kind < 0 || buildingKind(location.name) < 0 || kind === buildingKind(location.name) || nameWords3(location.name).includes(head))
+        continue;
+      return { room: null, note: "" };
+    }
+    if (isOutdoorWord(head) && !isRoomWord(head) || RIDES.test(head)) {
+      if (!clause.includes(head) && THINGS.some(([, test]) => test.test(clause)))
+        continue;
+      return { room: null, note: "" };
+    }
+    return { room: null, note: ON_PLACE.test(head) && !/stair|landing|gallery|loft/u.test(head) ? "" : later };
+  }
+  if (other || gone)
+    return { room: null, note: "" };
+  if (/(?:^|[,;] ?|\b(?:just|is|waiting|standing|left|out|gone|stepped|went|sitting|right) )outside(?=$|[,;.]| (?:in|on|at|by|near|with|for|the (?:building|window|gates?|walls?)|smoking|waiting))|\boutdoors\b/u.test(text))
+    return { room: null, note: "" };
+  if (/\boutside (?:(?:the|his|her|their|your|this) )?(?:closed |open )?(?:door|doorway)\b/u.test(text) && !isHall(room)) {
+    const hall = outBy(location, room);
+    return hall ? { room: hall, doorOf: room } : { room: null, note: "" };
+  }
+  return null;
+}
 var TITLES2 = new Set("the a an of lady lord sir king queen prince princess miss mister mr mrs ms dr master captain old young".split(" "));
+var JOINED4 = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u;
+function peopleIn(position, all, self) {
+  const text = plain6(position), words = [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((match) => ({ word: match[0], at: match.index })), found = [];
+  const owners = (word) => all.filter((person) => nameWords3(person.called).includes(word)).length;
+  for (const person of all) {
+    if (person === self || !person.called)
+      continue;
+    const name = nameWords3(person.called);
+    if (!name.length)
+      continue;
+    const fits = (said, own) => {
+      const low = said.toLowerCase();
+      return low === own || /[\u0400-\u04ff]/u.test(own) && own.length > 2 && low.length <= own.length + 3 && low.startsWith(own);
+    };
+    const capital = (word) => !/\p{Ll}/u.test(word.slice(0, 1));
+    let hit = null;
+    if (JOINED4.test(person.called)) {
+      const at = text.indexOf(plain6(person.called));
+      if (at >= 0)
+        hit = { at, length: name.length + 1 };
+    }
+    for (let i = 0;i < words.length && !hit; i++) {
+      const whole = name.every((own, n) => words[i + n] && fits(words[i + n].word, own));
+      if (whole && (name.length > 1 || capital(words[i].word) || /\bthe$/iu.test(text.slice(0, words[i].at).trim())))
+        hit = { at: words[i].at, length: name.length + 1 };
+      else if (capital(words[i].word)) {
+        const own = name.find((item) => item.length > 1 && !TITLES2.has(item) && !/^\d+$/u.test(item) && fits(words[i].word, item) && owners(item) === 1);
+        if (own)
+          hit = { at: words[i].at, length: 1 };
+      }
+    }
+    if (hit)
+      found.push({ person, ...hit });
+  }
+  const user = all.find((person) => person.kind === "user");
+  if (user && user !== self && !found.some((item) => item.person === user)) {
+    const at = text.search(/\b(?:you|your|yours)\b|\{\{user\}\}/iu);
+    if (at >= 0)
+      found.push({ person: user, at, length: 1 });
+  }
+  return found.filter((item) => !found.some((other) => other !== item && other.at === item.at && other.length > item.length)).sort((a, b) => a.at - b.at).map((item) => ({ ...item, before: inEnglish2(text.slice(0, item.at)).toLowerCase(), after: text.slice(item.at).toLowerCase() }));
+}
+var NEAR_ONE = /\b(?:near|beside|next to|close to|alongside|by|with)\s*(?:the |lady |lord |sir )*$/u;
+var TOGETHER2 = /\b(?:beside|besides|next to|with|alongside|by|near|close to|behind|against|holding|hugging|in|on|at)\s*(?:the |lady |lord |sir )*$/u;
+var HOLDS = /\b(?:arms? (?:\p{L}+ ){0,2}(?:around|about)|holding|holds|hugging|hugs|embrac\w+|spooning|(?:cuddl\w+|snuggl\w+|curled|nestled|pressed|tucked|leaning|slumped|asleep|sleeping|resting)(?: up| close)? (?:against|into|on|around|to|with)|cling\w+ to|clutching|on top of|straddling|stroking|cradling)\s*(?:the |lady |lord |sir )*$/u;
+var HELD2 = /^(?:your|[^\s,.]+(?: [^\s,.]+)?'s) (?:\p{L}+ )?(?:arms?|embrace|lap|chest|shoulder|side|neck|hair|sleeve|shirt|back|stomach|hands?)\b/u;
+var SIDE2 = /\b(?:in front of|between|before|to the (?:left|right) of|on the (?:left|right)(?: side)? of|ahead of)\s*(?:the |lady |lord |sir )*$/u;
+var LOOKS2 = /\b(?:smil|look|glanc|laugh|nodd|wav|star|gaz|shout|point|glar|grinn|scowl|talk|speak|chatt|argu|jok|listen|watch|fac|answer|call|bow)(?:s|es|ing|ed|ning|ting)?(?: (?:up|down|back|over|out))?(?: (?:at|to|with|toward|towards))?\s*(?:the |lady |lord |sir )*$/u;
+var middle = (item) => ({ x: item.x + item.width / 2, y: item.y + item.height / 2 });
+var gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+var FRONT = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } };
+var frontOf = (piece) => FRONT[(Math.round((piece.rotation || 0) / 90) * 90 % 360 + 360) % 360];
+var beyond = (piece, way, by) => ({ x: middle(piece).x + way.x * (piece.width / 2 + by), y: middle(piece).y + way.y * (piece.height / 2 + by) });
+var onSeat = (piece) => {
+  const at = middle(piece), way = frontOf(piece), by = ["sofa", "armchair", "throne"].includes(piece.type) ? way.y < 0 ? 0.4 : 0.2 : piece.type === "chair" ? way.y < 0 ? 0.25 : 0.1 : 0;
+  return { x: at.x + way.x * by, y: at.y + way.y * by };
+};
+function seatsOn(piece) {
+  const wide = BEDS2.has(piece.type) ? frontOf(piece).x ? "height" : "width" : piece.width >= piece.height ? "width" : "height", center = onSeat(piece), long = piece[wide];
+  if (long < 2.6 || piece.type === "bath" && long < 5)
+    return [center];
+  const count = BEDS2.has(piece.type) || long < 5.4 ? 2 : Math.min(6, Math.floor(long / 1.8));
+  return Array.from({ length: count }, (_, n) => (n - (count - 1) / 2) * long / count).map((by) => wide === "width" ? { x: center.x + by, y: center.y } : { x: center.x, y: center.y + by });
+}
+var doorSpot = (room, item) => {
+  const along = item.offset + item.width / 2;
+  return item.wall === "north" ? { x: along, y: 2.4 } : item.wall === "south" ? { x: along, y: room.height - 1.2 } : item.wall === "west" ? { x: 1.2, y: along } : { x: room.width - 1.2, y: along };
+};
+function namedSpot(location, room, position, { taken = () => false, partner = null, used = () => false, doorOf = null, hallFrom = null } = {}) {
+  const text = says(position).replace(/\b(the|an?|his|her|their|your|its) near (?=\p{L})/gu, "$1 nearer ");
+  if (doorOf) {
+    const door = doorsOf(location, room).find((item) => item.to === doorOf);
+    if (door)
+      return { spots: [doorSpot(room, door)], on: false };
+  }
+  if (!text)
+    return null;
+  const pieces = location.furniture.filter((item) => item.roomId === room.id), center = { x: room.width / 2, y: room.height / 2 };
+  const bare = text.replace(/\b(?:throne|dining|bed|bath|bar|fire|stair|sitting|living) (?:room|hall|chamber)s?\b/gu, (match) => " ".repeat(match.length));
+  const found = THINGS.map(([type, test, ...others]) => {
+    const match = test.exec(bare);
+    return match && { at: match.index, length: match[0].length, word: match[0], types: [type, ...others] };
+  }).filter(Boolean);
+  for (const piece of pieces) {
+    const word = wordsOf2(piece.name).at(-1), match = word?.length > 2 && !GENERIC3.has(word) && new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, "u").exec(bare);
+    if (match && !found.some((item) => match.index < item.at + item.length && item.at < match.index + word.length))
+      found.push({ at: match.index, length: word.length, word, types: [piece.type], piece });
+  }
+  for (let n = found.length;n--; )
+    if (found[n].word.startsWith("window seat") && !pieces.some((piece) => piece.type === "bench"))
+      found.splice(n, 1);
+  found.sort((a, b) => a.at - b.at || b.length - a.length);
+  if (!found.length && pieces.some((piece) => BEDS2.has(piece.type)) && !STANDS.test(text)) {
+    const match = BEDDING.exec(bare);
+    if (match && (SEATED.test(text) || IN_BEDDING.test(bare.slice(0, match.index)))) {
+      const seats = pieces.filter((piece) => BEDS2.has(piece.type)).flatMap(seatsOn), open = seats.filter((seat) => !taken(seat));
+      return { spots: open.length ? open.sort((a, b) => partner ? gap(a, partner) - gap(b, partner) : 0) : seats, on: open.length > 0 };
+    }
+  }
+  const nextTo = found.filter((item, index) => !index || item.at >= found[0].at + found[0].length);
+  const named = (item, near) => {
+    const said = wordsOf2(bare.slice(0, item.at)).slice(-3).map((word) => word === "nearer" ? "near" : word).filter((word) => word.length > 2 && !DET.test(word)), called = (piece) => {
+      const own = wordsOf2(piece.name);
+      return said.filter((word) => own.includes(word)).length;
+    };
+    const exact = pieces.filter((piece) => wordsOf2(piece.name).at(-1) === item.word), alike = item.piece ? exact : [...pieces.filter((piece) => item.types.includes(piece.type)), ...exact.filter((piece) => !item.types.includes(piece.type))], most = Math.max(0, ...alike.map(called));
+    if (most) {
+      const own = [exact, pieces.filter((piece) => piece.type === item.types[0])].map((list) => list.filter((piece) => called(piece))).find((list) => list.length) ?? alike, top = Math.max(...own.map(called)), list = own.filter((piece) => called(piece) === top), end = list.length > 1 && said.find((word) => word === "near" || word === "far" || word === "left" || word === "right");
+      if ((end === "left" || end === "right") && list.every((piece) => !wordsOf2(piece.name).includes(end))) {
+        const way = stepTo(location, room, end), along = (piece) => {
+          const at = middle(piece);
+          return at.x * way.x + at.y * way.y;
+        };
+        return list.sort((a, b) => along(b) - along(a));
+      }
+      if (end && list.every((piece) => !wordsOf2(piece.name).includes(end))) {
+        const door = doorsOf(location, room).map((one) => doorSpot(room, one))[0];
+        if (door)
+          return list.sort((a, b) => (gap(middle(a), door) - gap(middle(b), door)) * (end === "far" ? -1 : 1));
+      }
+      return list.sort((a, b) => near ? gap(middle(a), near) - gap(middle(b), near) : 0);
+    }
+    if (item.piece)
+      return alike;
+    if (exact.length) {
+      const rank = (piece) => (item.types.indexOf(piece.type) + 99) % 99;
+      return exact.sort((a, b) => rank(a) - rank(b) || (near ? gap(middle(a), near) - gap(middle(b), near) : 0));
+    }
+    for (const type of item.types) {
+      const list = pieces.filter((piece) => piece.type === type);
+      if (list.length)
+        return list.sort((a, b) => Number(plain6(b.name).toLowerCase().includes(item.word)) - Number(plain6(a.name).toLowerCase().includes(item.word)) || (near ? gap(middle(a), near) - gap(middle(b), near) : 0));
+    }
+    return [];
+  };
+  const places = placesIn(text, location.rooms);
+  const openings = (item, near) => {
+    let list = openingsAround(location, room).filter((opening) => opening.type === item.types[0]);
+    if (item.types[0] === "door") {
+      const doors = doorsOf(location, room), said = places.find((place) => place.how === "door" && !sameRoom(place.words, room));
+      const target = said && location.rooms.find((other) => other !== room && !other.unexplored && sameRoom(said.words, other));
+      const inner = doors.filter((door) => door.to), outer = doors.filter((door) => !door.to), front = !said && /\b(?:front|main|outer) doors?\b|\bentrance\b|\bexit\b/u.test(text);
+      const out = front ? doors.filter((door) => door.note && LEADS_OUT.test(placeKey(door.note))) : [], open = out.length ? out : outer.filter((door) => !door.note);
+      const noted = said ? doors.filter((door) => door.note && said.words.every((word) => placeKey(door.note).split(" ").includes(word))) : [];
+      list = noted.length ? noted : target && doors.some((door) => door.to === target) ? doors.filter((door) => door.to === target) : front && open.length ? open : inner.length ? inner : outer;
+    }
+    return list.map((opening) => doorSpot(room, opening)).sort((a, b) => near ? gap(a, near) - gap(b, near) : 0);
+  };
+  const across = CROSS.test(text), mirror = (spot) => ({ x: room.width - spot.x, y: room.height - spot.y });
+  const lead = (item) => bare.slice(0, item.at).replace(/^.*[,;.]/u, "");
+  const sideMark = (word) => /^(?:windows?|garden|street|yard)$/u.test(word) ? openingsAround(location, room).filter((one) => one.type === "window").sort((a, b) => Number((b.note ?? "").includes(word)) - Number((a.note ?? "").includes(word))).map((one) => doorSpot(room, one))[0] ?? null : /^(?:doors?|entrance)$/u.test(word) ? doorsOf(location, room).map((one) => doorSpot(room, one))[0] ?? null : ((piece) => piece ? middle(piece) : null)(pieces.find((one) => wordsOf2(one.name).includes(word) || one.type === word || ["hearth", "fire"].includes(word) && one.type === "fireplace"));
+  for (const [index, item] of nextTo.entries()) {
+    const before = lead(item), type = item.types[0];
+    if (nextTo[index + 1] && /^[ -](?:side|end) of /u.test(bare.slice(item.at + item.length)))
+      continue;
+    if (type === "window" || type === "door") {
+      const spots = openings(item, partner);
+      if (!spots.length)
+        continue;
+      if (CROSS.test(before.slice(-28)))
+        return { spots: [mirror(spots[0])], on: false };
+      const second = /\bbetween\b/u.test(before) && nextTo[index + 1];
+      const other = second && (named(second)[0] && middle(named(second)[0]) || openings(second)[0]);
+      if (other)
+        return { spots: [{ x: (spots[0].x + other.x) / 2, y: (spots[0].y + other.y) / 2 }], on: false };
+      return { spots: [...spots.filter((spot) => !taken(spot)), spots[0]].slice(0, 1), on: false };
+    }
+    const after = nextTo[index + 1], beside = after && (named(after)[0] ? middle(named(after)[0]) : openings(after)[0]);
+    const wallSide = () => {
+      const piece = list[0], way = frontOf(piece), flat = !!way.y, half = (flat ? piece.width : piece.height) / 2 + 0.8, at = middle(piece), depth = flat ? way.y > 0 ? 2.4 : room.height - 1.1 : way.x > 0 ? 1.1 : room.width - 1.1;
+      const spots = [-half, half].map((by) => flat ? { x: at.x + by, y: depth } : { x: depth, y: at.y + by }).filter((spot) => insideShape(room, spot.x, spot.y, 0.6) && !taken(spot) && pieces.every((other) => WALKABLE_FURNITURE.has(other.type) || other.type !== "rug" && ["hang", "top"].includes(pieceOf(other.type).where) || spot.x < other.x - 0.4 || spot.x > other.x + other.width + 0.4 || spot.y < other.y - 0.4 || spot.y > other.y + other.height + 0.4));
+      return spots.length ? { spots: partner ? spots.sort((a, b) => gap(a, partner) - gap(b, partner)) : spots, on: false } : null;
+    };
+    const list = named(item, partner || (/\b(?:by|near|beside|next to|closest to|at)\b/u.test(bare.slice(item.at + item.length)) ? beside : null));
+    if (!list.length)
+      continue;
+    const piece = list[0], way = frontOf(piece), kind = piece.type;
+    if (/\bagainst the (?:\p{L}+ )?wall\b/u.test(before) && pieceOf(kind).where === "wall") {
+      const spot = wallSide();
+      if (spot)
+        return spot;
+    }
+    if (/\bbetween\b/u.test(before) && beside)
+      return { spots: [{ x: (middle(piece).x + beside.x) / 2, y: (middle(piece).y + beside.y) / 2 }], on: false };
+    if (/\bbehind (?:the |a |his |her |their |your )?(?:\p{L}+ ){0,3}$/u.test(before))
+      return { spots: [kind === "desk" && pieces.some((other) => SEATS2.has(other.type)) || kind === "table" ? beyond(piece, { x: -way.x, y: -way.y }, 1) : beyond(piece, { x: -way.x, y: -way.y }, 0.9)], on: false };
+    if (/\b(?:in front of|before|at the (?:foot|end) of) (?:the |a |his |her |their |your )?(?:\p{L}+ )?$/u.test(before) && !(kind === "table" && /\bend of\b/u.test(before)))
+      return { spots: [beyond(piece, way, 1)], on: false };
+    const flank = /\b(left|right)(?:-?hand)?(?: side)? of (?:the |a |his |her |their |your )?(?:\p{L}+ )?$/u.exec(before)?.[1], end = flank ? null : /\b((?:[\p{L}-]+ )?[\p{L}]+)(?:-?hand)?[ -](?:side|end) of (?:the |a |his |her |their |your )?(?:\p{L}+ )?$/u.exec(before)?.[1]?.replace(/-/gu, " ").split(" ").at(-1), step = stepTo(location, room, flank ?? end), sat = SEATED.test(text) && !STANDS.test(text) && ["table", "desk", "counter", "workbench"].includes(kind);
+    const toward = step ? { x: middle(piece).x + step.x * (piece.width / 2 + 0.6), y: middle(piece).y + step.y * (piece.height / 2 + 0.6) } : end && sat ? sideMark(end) : null;
+    if (flank && !sat)
+      return { spots: [{ x: middle(piece).x + step.x * (piece.width / 2 + 1), y: middle(piece).y + step.y * (piece.height / 2 + 1) }], on: false };
+    const table = ["table", "desk", "vanity", "workbench"].includes(kind) || kind === "counter" && SEATED.test(text), facing = across && partner && !toward;
+    if (!table && CROSS.test(before.slice(-28)))
+      return { spots: [mirror(middle(piece))], on: false };
+    const onIt = ON_IT.test(before) && !TOUCHED.test(before.replace(/\b(?:on|onto|in|into|inside|within|under|underneath|beneath|atop|across)(?: top of| the \p{L}+ of| one end of)?(?: (?:the|a|an|his|her|their|your|its|one of the))?(?: [\p{L}-]+){0,2} ?$/u, "")) || SEATS2.has(kind) && FROM_IT.test(before) && !OFF_IT.test(before);
+    if (table && !onIt && (SEATED.test(text) || !UPRIGHT3.test(text) && /\bat (?:the |a |an |his |her |their |your |another )?(?:\p{L}+ ){0,2}$|\bat the (?:head|end|far end|foot|other end) of (?:the |a )?(?:\p{L}+ )?$/u.test(before))) {
+      const seatsAt = (one) => pieces.filter((other) => SEATS2.has(other.type) && !BEDS2.has(other.type) && other.x < one.x + one.width + 0.8 && other.x + other.width > one.x - 0.8 && other.y < one.y + one.height + 0.8 && other.y + other.height > one.y - 0.8);
+      const tables = list.filter((one) => one.type === kind), withSeats = tables.filter((one) => seatsAt(one).length);
+      const busy = (one) => seatsAt(one).filter((seat) => used(onSeat(seat))).length;
+      const own = /\b(?:a|another|own|corner)\b[^,;]*$/u.test(before.slice(-14)), pick = partner ? withSeats[0] : [...withSeats].sort((a, b) => own ? busy(a) - busy(b) : busy(b) - busy(a))[0];
+      if (pick) {
+        const mid = middle(pick), long = pick.width >= pick.height, head = /\b(?:head|end|foot) of\b/u.test(before);
+        const ends = (seat) => long ? seat.x < pick.x || seat.x > pick.x + pick.width : seat.y < pick.y || seat.y > pick.y + pick.height;
+        const target = facing ? partner.x > pick.x && partner.x < pick.x + pick.width ? { x: partner.x, y: 2 * mid.y - partner.y } : { x: 2 * mid.x - partner.x, y: partner.y } : toward || partner;
+        const chairs = seatsAt(pick).map(onSeat).filter((seat) => !taken(seat)).sort((a, b) => toward ? gap(a, toward) - gap(b, toward) : head ? Number(ends(b)) - Number(ends(a)) : target ? gap(a, target) - gap(b, target) : 0);
+        if (chairs.length)
+          return { spots: chairs, on: true };
+        return { spots: [target || mid], on: false };
+      }
+    }
+    const propped = item.word === "headboard" && SEATED.test(text) && !STANDS.test(text), atSide = !propped && (/\bbedside\b/u.test(item.word) || /\b(?:beside|by|near|next to|against|at)(?: the edge of| the side of)? (?:the |a |an |his |her |their |your )?(?:\p{L}+ )?$/u.test(before));
+    if (!atSide && (onIt || SEATS2.has(kind) && SEATED.test(text)) && !["bookshelf", "fireplace", "stove", "plant", "rug", "sink", "forge", "brazier", "mirror", "screen", "pillar", "statue", "ladder", "lectern"].includes(kind) && !["hang", "top"].includes(pieceOf(kind).where)) {
+      const seats = list.filter((one) => one.type === kind && (SEATS2.has(kind) || one === piece && kind === type)).flatMap(seatsOn), open = seats.filter((seat) => !taken(seat));
+      if (open.length)
+        return { spots: partner ? open.sort((a, b) => gap(a, partner) - gap(b, partner)) : open, on: true };
+    }
+    if (kind === "rug") {
+      const points = [];
+      for (let x = piece.x + 0.8;x <= piece.x + piece.width - 0.8 + 0.000001; x += 0.5)
+        for (let y = piece.y + 0.8;y <= piece.y + piece.height - 0.8 + 0.000001; y += 0.5)
+          points.push({ x, y });
+      const to = partner || middle(piece), dry = points.filter((point) => !taken(point) && pieces.every((other) => WALKABLE_FURNITURE.has(other.type) || point.x < other.x - 0.3 || point.x > other.x + other.width + 0.3 || point.y < other.y - 0.3 || point.y > other.y + other.height + 0.3));
+      if (dry.length)
+        return { spots: dry.sort((a, b) => gap(a, to) - gap(b, to)).slice(0, 1), on: true };
+    }
+    return { spots: [kind === "counter" ? beyond(piece, way, 1) : middle(piece)], on: false };
+  }
+  if (/\b(?:end of|down) (?:the |a )?(?:\p{L}+ )?(?:hall|hallway|corridor|passage(?:way)?)\b/u.test(text) && isHall(room) && !/\bhalfway\b/u.test(text)) {
+    const wide = room.width >= room.height, ends = wide ? [{ x: 1.5, y: center.y }, { x: room.width - 1.5, y: center.y }] : [{ x: center.x, y: 1.5 }, { x: center.x, y: room.height - 1.5 }], from = hallFrom || center;
+    return { spots: ends.sort((a, b) => gap(b, from) - gap(a, from)), on: false };
+  }
+  const main = doorsOf(location, room).map((door) => doorSpot(room, door))[0] || { x: center.x, y: room.height }, far = /\b(?:far|opposite|back|other|farthest|furthest)\b/u.test(text);
+  if (/\bcorners?\b/u.test(text)) {
+    const corners = [1.1, room.width - 1.1].flatMap((x) => [2.4, room.height - 1.1].map((y) => ({ x, y })));
+    const ways = [...(/\b((?:(?:far|near|back|front|rear|left|right|north|south)(?:-?(?:hand|east|west))?[ -]){1,2})(?:[\p{L}-]+ )?corners?\b/u.exec(text)?.[1] ?? "").matchAll(/far|near|back|front|rear|left|right|north|south|east|west/gu)].map(([word]) => stepTo(location, room, word)), reach = (at) => ways.reduce((sum, way) => sum + way.x * (at.x - center.x) + way.y * (at.y - center.y), 0);
+    return { spots: (corners.filter((at) => insideShape(room, at.x, at.y, 0.6)).length ? corners.filter((at) => insideShape(room, at.x, at.y, 0.6)) : corners).sort((a, b) => (Math.abs(reach(b) - reach(a)) > 0.01 ? reach(b) - reach(a) : 0) || gap(b, main) - gap(a, main)), on: false, any: !far && !ways.length };
+  }
+  if (/\bwalls?\b/u.test(text) && !/\bwall of\b/u.test(text)) {
+    const said = /\b(north|south|east|west|left|right|far|near|back|front|rear)(?:ern)?(?:-?hand)?(?: \p{L}+)? wall\b/u.exec(text)?.[1], side = said ? planWall(location, room, said) : "";
+    const edges = { north: () => walk("x", room.width, 2.4), south: () => walk("x", room.width, room.height - 1.1), west: () => walk("y", room.height, 1.1), east: () => walk("y", room.height, room.width - 1.1) };
+    const walk = (axis, length, fixed) => Array.from({ length: Math.max(1, Math.floor(length - 2)) }, (_, n) => axis === "x" ? { x: 1.5 + n, y: fixed } : { x: fixed, y: 1.5 + n });
+    const clear = (point) => !taken(point) && insideShape(room, point.x, point.y, 0.7) && pieces.every((other) => WALKABLE_FURNITURE.has(other.type) || point.x < other.x - 0.55 || point.x > other.x + other.width + 0.55 || point.y < other.y - 0.55 || point.y > other.y + other.height + 0.55) && openingsAround(location, room).every((opening) => opening.type !== "door" || gap(doorSpot(room, opening), point) > 1.2);
+    const all = (side ? [side] : Object.keys(edges)).flatMap((key) => edges[key]()).filter(clear), bareWall = all.filter((point) => openingsAround(location, room).every((opening) => gap(doorSpot(room, opening), point) > 1.2)), points = bareWall.length ? bareWall : all, to = far ? mirror(main) : partner || center;
+    if (points.length)
+      return { spots: points.sort((a, b) => gap(a, to) - gap(b, to)).slice(0, 1), on: false };
+  }
+  return /\b(?:cent(?:er|re)|middle)\b/u.test(text) && !/\bmiddle of (?:a|an|his|her|their)\b/u.test(text) ? { spots: [center], on: false } : null;
+}
+function besideSpot(room, names, spotOf, free) {
+  const [first, second] = names, at = spotOf(first.person), before = first.before.replace(/^.*[,;.]/u, ""), after = first.after;
+  if (/\bbetween\b/u.test(before) && second && spotOf(second.person)) {
+    const other = spotOf(second.person);
+    return { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 };
+  }
+  if (/\bacross the (?:room|hall|chamber) from\b/u.test(before))
+    return { x: room.width - at.x, y: room.height - at.y };
+  if (CROSS.test(before)) {
+    const dx = room.width / 2 - at.x, dy = room.height / 2 - at.y, far = Math.hypot(dx, dy);
+    const way = far > 0.5 ? { x: dx / far, y: dy / far } : { x: 0, y: 1 }, spots = [3.6, 5, 6.5].map((by) => free({ x: at.x + way.x * by, y: at.y + way.y * by }));
+    return spots.find((spot) => gap(spot, at) >= 3) || spots[0];
+  }
+  const side = /\b(left|right)(?: of| side of)?(?: the)? *$/u.exec(before)?.[1] || /^[\p{L}\p{N}' {}]{1,40}?\s(left|right)\b/u.exec(after)?.[1];
+  const close = (spot) => gap(free(spot), at) <= 2.2 ? spot : at;
+  if (side)
+    return close({ x: at.x + (side === "left" ? -1.4 : 1.4), y: at.y });
+  if (/\bbehind\b[^,]*$/u.test(before))
+    return close({ x: at.x, y: at.y - 1.4 });
+  if (/\b(?:in front of|before)\b[^,]*$/u.test(before))
+    return close({ x: at.x, y: at.y + 1.4 });
+  return at;
+}
+var BESIDE3 = /\b(?:beside|next to|alongside|side by side with|(?:shoulder to shoulder|arm in arm|hand in hand|cheek to cheek|back to back|face to face|nose to nose) with|against|close to|on top of|under|underneath|beneath|atop|between|huddled (?:with|against)|(?:squeezed|crammed|packed|wedged) (?:in )?(?:with|beside|between|against)|leaning (?:on|into|against)|clinging to|kissing|carrying|supporting|(?:holding|clasping|joining|linking) (?:hands|arms) with|(?:dancing|waltzing) with|wrapped (?:up )?around|(?:carried|held|hugged|embraced) by|sharing (?:a|an|the|one) (?:\p{L}+ )?(?:blanket|cloak|pillow|seat|chair|bed) with|piggyback(?:ing)? on|on the lap of|in the (?:arms|lap|embrace) of|at the side of|glued to|(?:right|directly|just|close|pressed|curled|nestled) (?:by|behind|beside|against|into|to))\s*(?:the |lady |lord |sir |and )*$/u;
+var IN_REACH = /^(?:your|[^\s,.]+(?: [^\s,.]+)?'s) (?:\p{L}+ ){0,2}(?:arms?|embrace|lap|chest|shoulders?|side|neck|hair|ears?|back|knees?|hands?)\b/u;
+var ON_THEM2 = /\b(?:in|on|at|by|into|onto|against|around|holding|under|over)\s*$/u;
+var FARTHER = /\b(?:other|opposite|far|across) (?:end|side)\b/u;
+var CHAIN = MIN_PERSON_SPACING + 0.02;
+function joinClose(location, list, placed, pairAt) {
+  const spotOf = (person) => placed.find((item) => item.id === person.id), links = new Map(list.map((person) => [person, person])), rootOf = (person) => {
+    while (links.get(person) !== person)
+      person = links.get(person);
+    return person;
+  }, join = (a, b) => links.set(rootOf(b), rootOf(a));
+  const holds = (piece, spot) => spot.x > piece.x && spot.x < piece.x + piece.width && spot.y > piece.y && spot.y < piece.y + piece.height;
+  const seats = location.furniture.filter((item) => SEATS2.has(item.type)), onSeat = (spot) => seats.some((piece) => piece.roomId === spot.roomId && holds(piece, spot));
+  for (const person of list)
+    for (const mention of person.names) {
+      const other = mention.person;
+      if (other.room !== person.room || !links.has(other))
+        continue;
+      const before = mention.before.replace(/^.*[,;.]/u, "");
+      if (CROSS.test(before) || FARTHER.test(says(person.position)) || LOOKS2.test(before))
+        continue;
+      if (onSeat(spotOf(person)) !== onSeat(spotOf(other)) && [person, other].some((one) => !onSeat(spotOf(one)) && STANDS.test(says(one.position))))
+        continue;
+      const and = /\b(?:and|&)\s*(?:the |lady |lord |sir )*$/u.test(before) && links.size && rootOf(person) !== person;
+      if (HOLDS.test(before) || HELD2.test(mention.after) && ON_THEM2.test(before) || BESIDE3.test(before) || IN_REACH.test(mention.after) && ON_THEM2.test(before) || and && BESIDE3.test(before.replace(/\S+\s+(?:and|&)\s*(?:the |lady |lord |sir )*$/u, "")))
+        join(other, person);
+    }
+  for (const a of list)
+    for (const b of list) {
+      if (a === b || a.room !== b.room || rootOf(a) === rootOf(b))
+        continue;
+      const one = spotOf(a), two = spotOf(b), places = pairAt(a.room, one);
+      if (!places || FARTHER.test(says(a.position)) || FARTHER.test(says(b.position)))
+        continue;
+      const at = places.findIndex((seat) => gap(seat, one) < 0.01), next = places.findIndex((seat) => gap(seat, two) < 0.01);
+      if (next >= 0 && Math.abs(at - next) === 1 && gap(one, two) < 2.6)
+        join(a, b);
+    }
+  const groups = [];
+  for (const root of list.filter((person) => rootOf(person) === person)) {
+    const members = list.filter((person) => rootOf(person) === root);
+    if (members.length < 2)
+      continue;
+    const room = root.room, spots = members.map(spotOf), pieces = location.furniture.filter((item) => item.roomId === room.id && !WALKABLE_FURNITURE.has(item.type) && pieceOf(item.type).where !== "top");
+    const seat = pieces.find((piece) => SEATS2.has(piece.type) && spots.some((spot) => holds(piece, spot))), chairs = pieces.filter((piece) => SEATS2.has(piece.type) && spots.some((spot) => holds(piece, spot)));
+    const own = chairs.length === spots.length && spots.length > 1, apart = own && spots.every((spot) => spots.some((other) => other !== spot && gap(other, spot) < 2)), seated = apart ? spots : seat ? spots.filter((spot) => holds(seat, spot)) : [spotOf(root)];
+    const span = (axis) => Math.max(...seated.map((spot) => spot[axis])) - Math.min(...seated.map((spot) => spot[axis])), upright = seated.length > 1 && span("y") > span("x") && (apart || seat.width < seated.length * CHAIN + 0.1);
+    const center = { x: seated.reduce((sum, spot) => sum + spot.x, 0) / seated.length, y: seated.reduce((sum, spot) => sum + spot.y, 0) / seated.length };
+    const sided = members.some((person) => /\b(?:left|right)\b/u.test(says(person.position))) || apart, along = upright ? "y" : "x", order = sided ? [...members].sort((a, b) => spotOf(a)[along] - spotOf(b)[along]) : [...members].sort((a, b) => Number(b.kind === "user") - Number(a.kind === "user") || (a.name < b.name ? -1 : 1)), rows = Math.ceil(order.length / 5), others = placed.filter((item) => item.roomId === room.id && !spots.includes(item));
+    const chain = (at) => order.map((_, n) => {
+      const row = Math.floor(n / 5), inRow = Math.min(5, order.length - row * 5);
+      const u = (n % 5 - (inRow - 1) / 2) * CHAIN, v = (row - (rows - 1) / 2) * CHAIN;
+      return upright ? { x: at.x + v, y: at.y + u } : { x: at.x + u, y: at.y + v };
+    });
+    const fits = (at, strict) => chain(at).every((spot) => spot.x >= 0.6 && spot.y >= 0.6 && spot.x <= room.width - 0.6 && spot.y <= room.height - 0.6 && insideShape(room, spot.x, spot.y, 0.55) && others.every((item) => gap(item, spot) >= MIN_PERSON_SPACING + 0.1) && (!strict || spot.y >= 1.8 && pieces.every((piece) => chairs.includes(piece) || spot.x < piece.x - 0.4 || spot.x > piece.x + piece.width + 0.4 || spot.y < piece.y - 0.4 || spot.y > piece.y + piece.height + 0.4)));
+    let found = null;
+    if (!own || apart)
+      for (const strict of [true, false])
+        for (let ring = 0;ring <= (strict ? 14 : 6) && !found; ring++)
+          for (let step = 0;step < Math.max(1, ring * 8) && !found; step++) {
+            const angle = step * 2 * Math.PI / Math.max(1, ring * 8), at = { x: center.x + Math.cos(angle) * ring * 0.25, y: center.y + Math.sin(angle) * ring * 0.25 };
+            if (fits(at, strict))
+              found = at;
+          }
+    if (found)
+      chain(found).forEach((spot, n) => Object.assign(spotOf(order[n]), { x: Math.round(spot.x * 100) / 100, y: Math.round(spot.y * 100) / 100 }));
+    groups.push({ people: order.map((person) => person.id), joined: !!found, on: seat ? seat.name || pieceOf(seat.type).label : "" });
+  }
+  return groups;
+}
+function peopleColors(people, colorOf = () => "") {
+  const colors = new Set;
+  return people.map((person, index) => {
+    let color = (colorOf(person.name) || "").toUpperCase();
+    if (!/^#[0-9A-F]{6}$/u.test(color) || colors.has(color))
+      color = PEOPLE_COLORS.find((item) => !colors.has(item)) || PEOPLE_COLORS[index % PEOPLE_COLORS.length];
+    colors.add(color);
+    return color;
+  });
+}
+function placePeople(location, roomId, people = [], colorOf = () => "", you = {}) {
+  const room = location.rooms.find((item) => item.id === roomId);
+  if (!room)
+    return { scene: null, drawn: [], left: [], away: [] };
+  const colors = peopleColors(people, colorOf), cast = [{ id: "self", name: "{user}", kind: "user", color: "#6EA8F5", called: you.name || "", position: you.position || "", was: you.was ?? [] }, ...people.map((person, index) => {
+    const color = colors[index];
+    return { id: `person_${index + 1}`, name: clip11(person.name), kind: "known", color, called: person.name, position: person.position || "", was: person.was ?? [] };
+  })];
+  for (const person of cast)
+    person.names = person.position ? peopleIn(person.position, cast, person) : [];
+  const withYou = (person) => person.names.some((item) => item.person.kind === "user" && (WITH_YOU.test(item.before) || /\b(?:in|on|at|by|to)\s*$/u.test(item.before) && OF_YOURS.test(item.after)));
+  const where = new Map(cast.map((person) => [person, person.kind === "user" || withYou(person) ? null : whereabouts(location, room, person.position, person.called)]));
+  for (let changed = true;changed; ) {
+    changed = false;
+    for (const person of cast) {
+      const first = person.names[0];
+      if (person.kind === "user" || where.get(person) || !first || !where.get(first.person) || !TOGETHER2.test(first.before) || placesIn(says(person.position), location.rooms).some((place) => place.how === "in"))
+        continue;
+      where.set(person, where.get(first.person));
+      changed = true;
+    }
+  }
+  const record = ({ id, name, kind, color }) => ({ id, name, kind, color });
+  const away = cast.filter((person) => where.get(person) && !where.get(person).room).map((person) => ({ ...record(person), where: person.position, note: where.get(person).note }));
+  const present = cast.filter((person) => !where.get(person) || where.get(person).room), list = present.slice(0, BUILDING_LIMITS.occupants);
+  for (const person of present)
+    person.room = where.get(person)?.room || room;
+  const spaces = new Map, spaceOf = (space) => {
+    if (!spaces.has(space.id)) {
+      const pieces = [...location.furniture.filter((item) => item.roomId === space.id && !WALKABLE_FURNITURE.has(item.type) && !(space.kind === "hall" && item.type === "stairs")), ...space.height >= 5 ? [{ roomId: space.id, type: "wall", x: 0, y: 0, width: space.width, height: 1.4 }] : []];
+      const roomy = { ...location, furniture: pieces.map((item) => ({ ...item, real: item, x: item.x - 0.55, y: item.y - 0.55, width: item.width + 1.1, height: item.height + 1.1 })) };
+      spaces.set(space.id, { plans: [roomy, { ...location, furniture: pieces }], onFloor: (spot) => pieces.every((item) => spot.x < item.x || spot.x > item.x + item.width || spot.y < item.y || spot.y > item.y + item.height) });
+    }
+    return spaces.get(space.id);
+  };
+  const placed = [], spotOf = (person) => placed.find((item) => item.id === person.id);
+  const clear = (spot, id) => placed.every((other) => other.roomId !== id || Math.hypot(other.x - spot.x, other.y - spot.y) >= PERSON_SPACING - 0.01);
+  const freeSpot = (space, near) => {
+    const { plans, onFloor } = spaceOf(space), spots = plans.map((plan) => findFreeSpot(plan, space.id, near, placed)).filter(Boolean);
+    const open = spots.filter((spot) => onFloor(spot) && clear(spot, space.id));
+    return (open[1] && gap(open[1], near) < gap(open[0], near) - 1 ? open[1] : open[0]) || spots.at(-1) || { x: space.width / 2, y: space.height / 2 };
+  };
+  const partnerOf = (person) => person.names.find((item) => item.person.room === person.room);
+  const read = (person, position, near) => namedSpot(location, person.room, position, { taken: (at) => !clear(at, person.room.id), partner: near, used: (at) => !clear(at, person.room.id), doorOf: where.get(person)?.doorOf, hallFrom: doorHere(person.room) });
+  const wide = (space) => location.furniture.filter((item) => item.roomId === space.id && [...BEDS2, "sofa", "chaise", "bench"].includes(item.type)).map(seatsOn).filter((seats) => seats.length > 1);
+  const pairAt = (space, spot) => wide(space).find((seats) => seats.some((seat) => gap(seat, spot) < 0.01));
+  const earlier = (person, near, partner) => {
+    if (person.room !== room || MOVES.test(says(person.position)))
+      return null;
+    for (const position of person.was) {
+      const found = read(person, position, partner && peopleIn(position, cast, person).some((item) => item.person === partner) ? near : null);
+      if (found)
+        return { ...found, stays: true, on: found.on && !STANDS.test(says(person.position)) };
+      if (MOVES.test(says(position)))
+        return null;
+    }
+    return null;
+  };
+  const spotFor = (person) => {
+    const mention = partnerOf(person), partner = mention?.person, near = partner && spotOf(partner) || null;
+    let found = person.position || where.get(person)?.doorOf ? read(person, person.position, near) : null;
+    if (!found) {
+      const now = says(person.position), clings = !!mention && (HOLDS.test(mention.before) || HELD2.test(mention.after)), joins = !!mention && !LOOKS2.test(mention.before) && (TOGETHER2.test(mention.before) || SIDE2.test(mention.before) || CROSS.test(mention.before));
+      const seats = near && !STANDS.test(now) && (clings || joins && SEATED.test(now)) && pairAt(person.room, near)?.filter((seat) => clear(seat, person.room.id));
+      const kept = seats?.length ? { spots: seats, on: true } : earlier(person, near, partner);
+      if (kept && (!near || seats?.length || !(clings || joins) || clings && gap(kept.spots[0], near) <= 4.5))
+        found = kept;
+    }
+    return { found, near, waits: !!partner && !near };
+  };
+  const doorHere = (space) => {
+    const door = space !== room && isHall(space) && doorsOf(location, space).find((item) => item.to === room);
+    return door ? doorSpot(space, door) : null;
+  };
+  const seatFor = (person, spot, near) => {
+    const seats = pairAt(person.room, spot);
+    if (seats?.length !== 2)
+      return spot;
+    const other = placed.find((item) => item.roomId === person.room.id && seats.some((seat) => gap(seat, item) < 0.01));
+    if (!other) {
+      const own = person.kind === "user" ? seats[0] : near && gap(near, spot) < 3 ? spot : seats[1];
+      return clear(own, person.room.id) ? own : spot;
+    }
+    const first = person.kind === "user" || other.kind !== "user" && person.name < other.name, [mine, theirs] = first ? seats : [seats[1], seats[0]];
+    if (gap(other, theirs) >= 0.01 && placed.every((item) => item === other || item.roomId !== other.roomId || gap(item, theirs) >= PERSON_SPACING - 0.01 && gap(item, mine) >= PERSON_SPACING - 0.01))
+      Object.assign(other, { x: theirs.x, y: theirs.y });
+    return gap(other, theirs) < 0.01 ? mine : spot;
+  };
+  const seatOfOwn = (person) => {
+    const now = says(person.position);
+    if (!SEATED.test(now) || STANDS.test(now) || /\b(?:floor|ground|cross-legged|grass|steps?|stairs?|ledge|windowsill|sill|lap|horse|saddle)\b/u.test(now))
+      return null;
+    const mates = placed.filter((item) => item.roomId === person.room.id), to = mates[0] ?? { x: person.room.width / 2, y: person.room.height / 2 };
+    const seats = location.furniture.filter((item) => item.roomId === person.room.id && ["armchair", "chair", "stool", "sofa", "chaise", "bench"].includes(item.type)).filter((item) => mates.every((mate) => mate.x < item.x || mate.x > item.x + item.width || mate.y < item.y || mate.y > item.y + item.height)).flatMap(seatsOn);
+    return seats.filter((seat) => clear(seat, person.room.id)).sort((a, b) => gap(a, to) - gap(b, to))[0] ?? null;
+  };
+  const ROOMY = 3;
+  const apartFrom = (space, center) => {
+    const mates = placed.filter((item) => item.roomId === space.id);
+    if (!mates.length)
+      return center;
+    let best = center, most = -Infinity;
+    for (let ring = 1;ring <= 4; ring++)
+      for (let step = 0;step < 8; step++) {
+        const angle = (step + ring % 2 / 2) * Math.PI / 4, aim = { x: center.x + Math.cos(angle) * space.width * ring * 0.11, y: center.y + Math.sin(angle) * space.height * ring * 0.11 };
+        if (aim.x < 1 || aim.y < 1.9 || aim.x > space.width - 1 || aim.y > space.height - 1)
+          continue;
+        const spot = freeSpot(space, aim), score = Math.min(ROOMY, ...mates.map((mate) => gap(mate, spot))) - gap(spot, center) * 0.08 - gap(spot, aim) * 0.1;
+        if (score > most + 0.01) {
+          most = score;
+          best = spot;
+        }
+      }
+    return best;
+  };
+  const waiting = [...list];
+  while (waiting.length) {
+    let next = null, spot = null;
+    const reads = [];
+    for (const person of waiting) {
+      reads.push({ person, ...spotFor(person) });
+      if (reads.at(-1).found && !reads.at(-1).waits)
+        break;
+    }
+    const pick = reads.find((item) => item.found && !item.waits) || reads.find((item) => item.near) || reads.find((item) => item.found) || reads.find((item) => !item.waits) || reads[0];
+    next = pick.person;
+    const space = next.room, middleOf = { x: space.width / 2, y: space.height / 2 };
+    if (pick.found) {
+      const free = pick.found.spots.find((at) => clear(at, space.id));
+      if (pick.found.on && free)
+        spot = seatFor(next, free, pick.found.stays ? null : pick.near);
+      else if (pick.found.any)
+        spot = pick.found.spots.map((at) => ({ at, free: freeSpot(space, at) })).sort((a, b) => gap(a.at, a.free) - gap(b.at, b.free))[0].free;
+      else {
+        const aim = free || pick.found.spots[0];
+        spot = freeSpot(space, aim);
+        if (pick.near && gap(spot, pick.near) > 2.5 && NEAR_ONE.test(partnerOf(next).before)) {
+          const by = freeSpot(space, besideSpot(space, next.names.filter((item) => item.person.room === space), spotOf, (at) => freeSpot(space, at)));
+          if (gap(by, pick.near) < gap(spot, pick.near) && gap(by, aim) <= gap(spot, aim) + 1.5)
+            spot = by;
+        }
+      }
+    } else if (pick.near)
+      spot = freeSpot(space, besideSpot(space, next.names.filter((item) => item.person.room === space), spotOf, (at) => freeSpot(space, at)));
+    else
+      spot = seatOfOwn(next) || freeSpot(space, doorHere(space) || (next.kind === "user" ? middleOf : apartFrom(space, middleOf)));
+    waiting.splice(waiting.indexOf(next), 1);
+    placed.push({ ...record(next), roomId: space.id, x: spot.x, y: spot.y });
+  }
+  placed.sort((a, b) => cast.findIndex((item) => item.id === a.id) - cast.findIndex((item) => item.id === b.id));
+  const groups = joinClose(location, list, placed, pairAt);
+  const settled = settleOccupants(location, normalizeBuildingScene({ mode: "inside", locationId: location.id, roomId, occupants: placed }, [location]));
+  const stuck = new Set(settled.unplaced.map((person) => person.id)), drawn = settled.scene.occupants.filter((person) => !stuck.has(person.id));
+  const together = groups.map((group) => ({ ...group, people: group.people.filter((id) => !stuck.has(id)) })).filter((group) => group.people.length > 1);
+  const met = (ids) => {
+    const spots = ids.map((id) => drawn.find((person) => person.id === id));
+    return spots.every((spot) => spots.some((other) => other !== spot && gap(other, spot) < CHAIN + 0.05));
+  };
+  return { scene: { ...settled.scene, occupants: drawn, groups: together.filter((group) => group.joined && met(group.people)).map((group) => group.people) }, drawn, together: together.map(({ people: ids, on }) => ({ ids, on })), left: [...settled.unplaced, ...present.slice(BUILDING_LIMITS.occupants).map((person) => ({ ...record(person), roomId: person.room.id, x: 0, y: 0 }))], away };
+}
+
+// upstream/ui/building-grounds.js
+var fold21 = (text) => String(text ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`\u00B4]/g, "'").replace(/\bcentre\b/g, "center").replace(/\s+/g, " ").trim();
+var REACH_OUT = 50;
+var METER2 = 2;
+var OUTSIDE = "Outside";
+var isOutsideName = (name) => /^(?:the )?(?:outside|outdoors|exterior|grounds|surroundings|outdoor (?:area|grounds))$/u.test(fold21(name));
+var hasOutside = (building, record) => !!record?.items?.length || !isFlat(building.name) && !UNDER2.test(fold21(building.name));
+var UNDER2 = /\b(?:(?:space|star|air|steam|flag|war) ?ships?|ships?|galleons?|frigates?|schooners?|yachts?|ferry|ferries|trains?|carriages?|(?:space|orbital) ?stations?|orbital|submarines?|dungeons?|caves?|caverns?|bunkers?|underground|sewers?|catacombs?|mines?|dreams?|void)\b/u;
+var piece2 = (id, kind, w, d, test, more = {}) => ({ id, kind, w, d, test, ...more });
+var TYPES = [
+  piece2("gate", "gate", 8, 2, /\b(?:\w*gates?|torii|gateways?|archways?|gatehouses?|drawbridges?|wickets?|turnstiles?|(?:carriage|cart|wagon|side|rear|yard|garden|vehicle|service|estate|street|road) entrances?|main entrance to the grounds|(?:opening|gap) in the (?:wall|fence|hedge))\b/),
+  piece2("bridge", "thing", 6, 12, /\bbridges?\b/),
+  piece2("pier", "thing", 5, 18, /\b(?:piers?|docks?|jett(?:y|ies)|wharfs?|landing stages?)\b/, { near: "water" }),
+  piece2("lamp", "thing", 2, 2, /\b(?:lamp ?posts?|street ?(?:lamps?|lights?)|lanterns?|lamps?|torch(?:es)?|braziers?)\b/),
+  piece2("sign", "thing", 2.4, 2, /\b(?:signs?|sign ?posts?|sign ?boards?|notice ?boards?|mail ?box(?:es)?|letter ?box(?:es)?)\b/),
+  piece2("rail", "thing", 5, 1.2, /\b(?:hitching (?:rails?|posts?|bars?)|(?:wheel|tether\w*|tying|horse) rails?)\b/),
+  piece2("awning", "thing", 10, 5, /\b(?:awnings?|canop(?:y|ies)|lean ?-?tos?)\b/),
+  piece2("bench", "thing", 4, 1.6, /\b(?:benches|bench|seats?)\b/),
+  piece2("stall", "thing", 6, 5, /\b(?:stalls?|booths?|kiosks?|food carts?)\b/),
+  piece2("cart", "thing", 5, 9, /\b(?:(?:hand|ox|push|dog)?carts?|wheel ?barrows?|barrows?|wagons?|carriages?|coach(?:es)?)\b/),
+  piece2("car", "thing", 4, 9, /\b(?:cars?|vans?|trucks?|vehicles?|taxis?|buses|bus|limousines?|pickups?)\b/),
+  piece2("tent", "thing", 7, 7, /\b(?:tents?|marquees?|pavilion tents?|yurts?)\b/),
+  piece2("fire", "thing", 3, 3, /\b(?:camp ?fires?|fire ?pits?|bonfires?)\b/),
+  piece2("hay", "thing", 3.4, 3, /\b(?:hay ?(?:stacks?|bales?|ricks?)?|straw bales?)\b/),
+  piece2("hives", "thing", 6, 1.8, /\b(?:(?:bee ?)?hives?|skeps?|apiar(?:y|ies))\b/),
+  piece2("logs", "thing", 5, 2.4, /\b(?:wood ?piles?|log ?piles?|firewood|stacked (?:logs|wood)|logs|lumber|timber)\b/),
+  piece2("boat", "thing", 4, 10, /\b(?:boats?|row ?boats?|canoes?|dinghy|gondolas?)\b/, { near: "water" }),
+  piece2("well", "thing", 4, 4, /\b(?:wells?|water pumps?|pumps?)\b/),
+  piece2("fountain", "thing", 8, 8, /\bfountains?\b/),
+  piece2("statue", "thing", 3, 3, /\b(?:statues?|monuments?|obelisks?|sculptures?|busts?|gargoyles?|memorials?)\b/),
+  piece2("flag", "thing", 2, 2, /\b(?:flag ?poles?|flags?|banners?|standards)\b/),
+  piece2("stump", "thing", 3, 3, /\b(?:(?:tree )?stumps?|chopping blocks?)\b/),
+  piece2("hedge", "ring", 0, 2.4, /\b(?:hedges?|hedgerows?|topiary walls?)\b/),
+  piece2("fence", "ring", 0, 1, /\b(?:fences?|fencing|palisades?|railings?|pickets?|barricades?)\b/),
+  piece2("wall", "ring", 0, 2, /\b(?:(?:curtain |outer |perimeter |boundary |garden |estate |castle |stone |brick |low |high |old |city |town |defensive |crumbling |mossy |ruined )*walls?|ramparts?|battlements?)\b/),
+  piece2("moat", "ring", 0, 9, /\bmoats?\b/, { water: true }),
+  piece2("greenhouse", "house", 12, 8, /\b(?:green ?houses?|glass ?houses?|conservator(?:y|ies)|hot ?houses?)\b/),
+  piece2("gazebo", "house", 8, 8, /\b(?:gazebos?|pavilions?|rotundas?|bandstands?|tea ?houses?|summer ?houses?|arbou?rs?|pergolas?)\b/),
+  piece2("stable", "house", 20, 11, /\b(?:stables?|barns?|coach ?houses?|carriage ?houses?|hay ?lofts?|cow ?sheds?|byres?|granar(?:y|ies))\b/),
+  piece2("shed", "house", 7, 6, /\b(?:sheds?|huts?|shacks?|out ?houses?|privy|privies|kennels?|chicken coops?|coops?|well ?houses?|garages?|tool ?houses?|wood ?sheds?|smoke ?houses?|dog ?houses?|shelters?)\b/),
+  piece2("tower", "house", 9, 9, /\b(?:towers?|turrets?|silos?|wind ?mills?|light ?houses?|bell ?towers?|watch ?towers?)\b/),
+  piece2("chapel", "house", 12, 20, /\b(?:chapels?|church(?:es)?|temples?|shrines?|mausoleums?|crypts?|cathedrals?)\b/),
+  piece2("garden", "area", 18, 14, /\b(?:(?:rose|flower|herb|kitchen|vegetable|walled|formal|front|back|side|tea|zen|botanical)? ?gardens?|flower ?beds?|vegetable patch(?:es)?|(?:\w+ )?beds?|rose ?bushes|allotments?|parterres?|flowers|borders|crop rows)\b/),
+  piece2("graves", "area", 18, 16, /\b(?:graves?|grave ?yards?|cemeter(?:y|ies)|tomb ?stones?|head ?stones?|burial ground)\b/),
+  piece2("orchard", "area", 24, 20, /\b(?:orchards?|(?:apple|cherry|fruit|plum|pear|olive|lemon) trees|vineyards?)\b/),
+  piece2("field", "area", 34, 22, /\b(?:(?:wheat|corn|barley|rice|flower|crop)? ?fields?|crops?|farm ?land|paddocks?|pastures?|paddy|paddies|meadows?|plough\w* land|sports? (?:field|ground)|pitch)\b/),
+  piece2("forest", "area", 60, 22, /\b(?:forests?|woods|woodlands?|groves?|copses?|thickets?|jungles?|tree ?lines?|(?:line|wall|edge|belt|stand) of (?:\p{L}+ )?(?:trees|pines|firs|oaks|birches)|wilderness|undergrowth|bamboo)\b/u),
+  piece2("water", "area", 24, 18, /\b(?:ponds?|lakes?|lagoons?|pools?|hot ?springs?|springs?|sea|ocean|coast(?:line)?|beach(?:es)?|shore(?:line)?|harbou?rs?|bay|swamps?|marsh(?:es)?|bog)\b/),
+  piece2("rocks", "area", 24, 16, /\b(?:cliffs?|ravines?|chasms?|gorges?|slopes?|hills?|hillsides?|mountains?(?:ides?)?|ridges?|rock faces?|crags?|outcrops?|boulders?|rocks?|ruins?|rubble|craters?)\b/),
+  piece2("court", "area", 26, 18, /\b(?:(?:front |main |inner |cobbled |paved |stable |training |drill |practice |castle )*(?:court ?yards?|yards?|grounds?)|plazas?|(?:town |market |village |public )?squares?|fore ?courts?|terraces?|patios?|parade grounds?|market ?places?|markets?|car ?parks?|parking(?: lots?| spaces?)?|basketball courts?|tennis courts?|play ?grounds?|circle|arena)\b/),
+  piece2("lawn", "area", 28, 18, /\b(?:lawns?|grass|green|park|clearing)\b/),
+  piece2("river", "way", 0, 12, /\b(?:rivers?|streams?|brooks?|creeks?|canals?|waterways?)\b/, { water: true }),
+  piece2("road", "way", 0, 13, /\b(?:roads?|streets?|highways?|boulevards?|thoroughfares?|lanes?|alley(?:s|ways?)?|crossroads?|pavements?|sidewalks?|tram ?lines?|railways?|rail ?road|tracks)\b/),
+  piece2("drive", "way", 0, 7, /\b(?:drives?|drive ?ways?|carriage ?ways?|avenues?|approach(?:es)?|promenades?|causeways?)\b/),
+  piece2("path", "way", 0, 3.6, /\b(?:paths?|foot ?paths?|path ?ways?|walk ?ways?|walks?|trails?|track|stepping stones?|(?:front |stone |marble |wide |broad |porch )*(?:steps|stairs|stairway)|porch|veranda|door ?steps?|door ?stones?|threshold|flag ?stones?)\b/),
+  piece2("house", "house", 18, 14, /\b(?:houses?|cottages?|shops?|stores?|inns?|taverns?|warehouses?|workshops?|smith(?:y|ies)|forges?|baker(?:y|ies)|schools?|offices?|apartments?|guard ?houses?|mills?|store ?houses?|outbuildings?|buildings?|blocks?|(?:roof|house) ?tops|quarters|dormitor(?:y|ies)|barracks|cabins?|townhouses?|mansions?|villas?|homes?|cafes?|restaurants?|hotels?|banks?|skyscrapers?|factor(?:y|ies)|huts|dwellings?|tenements?|slums?|farm ?houses?|neighbou?rs?|kiosks|library|libraries|halls?|guild ?hall|town hall|castles?|palaces?)\b/),
+  piece2("bush", "thing", 4, 4, /\b(?:bushes|bush|shrubs?|shrubbery|ferns?|brambles?|reeds?|topiar(?:y|ies)|planters?)\b/),
+  piece2("tree", "thing", 11, 11, /\b(?:trees?|oaks?|willows?|pines?|firs?|birch(?:es)?|maples?|elms?|beech(?:es)?|cedars?|cypress(?:es)?|palms?|yews?|poplars?|spruces?|sakuras?|cherry|chestnuts?|ash trees?|saplings?)\b/)
+];
+var PLAIN_KIND = new Map(TYPES.map((item) => [item.id, item]));
+function groundPiece(name) {
+  const whole = fold21(name), head = whole.replace(/\s(?:with|without|from|leading|lined|flanked|that|which|for|to|along|beside|behind|under|by|near|overlooking|surrounded|covered|full|of (?=the|his|her|their))\s.*$/u, ""), counted = /\b(?:line|row|cluster|group|pair|ring|stand|belt|clump|handful|scattering|patch|wall|few|couple|number|stretch|strip|edge|bed|beds)s? of (.+)$/u.exec(head)?.[1];
+  let best = null;
+  const search = (text) => {
+    for (const type of TYPES) {
+      const match = [...text.matchAll(new RegExp(type.test.source, "gu"))].at(-1);
+      if (match) {
+        const end = match.index + match[0].length;
+        if (!best || end > best.end)
+          best = { type, end };
+      }
+    }
+    return best?.type;
+  };
+  if (/\b(?:line|wall|edge|belt|stand) of\b.*\b(?:trees|pines|firs|oaks|birches)\b/u.test(head))
+    return PLAIN_KIND.get("forest");
+  const found = counted && search(counted) || search(head);
+  const last = head.split(" ").at(-1);
+  if (found && ["area", "way", "ring"].includes(found.kind) && best?.end < head.length && !new RegExp(found.test.source, "u").test(last) && pieceNamed(last) !== "prop") {
+    const art = pieceNamed(head), base = pieceOf(art);
+    return { id: "piece", kind: "thing", w: Math.max(1.4, base.w), d: Math.max(1.4, base.d), art };
+  }
+  if (found && !(found.id === "tree" && new RegExp(`(?:${found.test.source}) (?!trees?\\b|blossoms?\\b|saplings?\\b|groves?\\b|branch|trunk|roots?\\b|and\\b)\\p{L}+$`, "u").test(head)))
+    return found;
+  const inside = pieceNamed(head), base = pieceOf(inside);
+  return { id: inside === "prop" ? "prop" : "piece", kind: "thing", w: Math.max(2, base.w), d: Math.max(2, base.d), art: inside };
+}
+var farOff = (place) => /\b(?:hundreds?|thousands?|kilomet\w+|km|miles?|leagues?|(?:[6-9]\d|\d{3,}) ?(?:m|met(?:er|re)s?|yards|paces))\b/u.test(fold21(place));
+var NUMBER3 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, dozen: 12, several: 5, many: 9, few: 4, some: 4, pair: 2, couple: 2 };
+var RELATED = /\b(from|between|along(?:side)?|lining|flanking|(?:on |at )?(?:either|both|each) sides? of|(?:all )?around|surrounding|encircling|beside|next to|near|by|against|close to|inside|within|in the (?:middle|center) of|(?:middle|center) of|in|on|at the (?:end|foot|edge) of|(?:end|edge) of|at|in front of|before|across(?: from)?|beyond|past|on the (?:other|far) side of|opposite|behind|outside|over|above|under|leading to|to|toward|towards)\s+(?:the |a |an |its |their |his |her )?([\p{L}][\p{L}' -]*)/gu;
+var HOUSE = /^(?:(?:main |front |whole |entire |back |rear |side |left |right |far |near |outer )*(?:building|house|mansion|manor|castle|inn|tavern|place|property|grounds|estate|plot|site|wing|wall|walls|facade|residence|cottage|cabin|tower|church|temple|shop|school|academy|palace|outside|area))$/u;
+var DOOR = /\b(?:doors?|entrance|doorway|front steps|steps|porch|threshold|veranda)\b/u;
+function readGround(place) {
+  const said = fold21(place).replace(/\b(left|right|front|back) of (?:the )?(?:center|middle|axis)\b/gu, "$1").replace(/'s (?:[\p{L}-]+ )?(?:sides?|walls?|edges?|corners?|ends?|front|back|eaves|roof|doors?|entrance)\b/gu, "").replace(/\bnorth(?:ern)?[- ]?(?=east|west)/g, "back ").replace(/\bsouth(?:ern)?[- ]?(?=east|west)/g, "front ").replace(/\b(?:north(?:ern)?|rear)\b/g, "back").replace(/\bsouth(?:ern)?\b/g, "front").replace(/\bwest(?:ern)?\b/g, "left").replace(/\beast(?:ern)?\b/g, "right").replace(/\b(?:out )?(?:front of|before) the (?:building|house|mansion|manor|castle|inn|tavern|place)\b/g, "front").replace(/\bbehind the (?:building|house|mansion|manor|castle|inn|tavern|place)\b/g, "back");
+  const spot = { all: /\b(?:all around|surround\w*|encircl\w*|(?:on )?(?:all|every|three) sides?|around the (?:building|house|mansion|manor|castle|grounds|property|estate|whole|entire|plot|yard|edge)|perimeter|everywhere|scattered|throughout|on both sides$)\b/u.test(said) };
+  const meters = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|to|\u2013|and)\s*(\d+(?:[.,]\d+)?))?\s*(?:m\b|met(?:er|re)s?\b|paces\b|steps\b|yards\b)/u.exec(said) ?? /\bfrom (\d+)\b/u.exec(said);
+  if (meters) {
+    spot.from = Number(meters[1].replace(",", ".")) * METER2;
+    if (meters[2])
+      spot.to = Number(meters[2].replace(",", ".")) * METER2;
+  } else if (/\b(?:far|distant|edge|horizon)\b/u.test(said))
+    spot.from = 50;
+  else if (/\b(?:against|right by|adjoining|attached|directly)\b/u.test(said))
+    spot.from = 1;
+  const plain = said.replace(/[(),;]/g, " , ");
+  for (const match of plain.matchAll(RELATED)) {
+    const how = match[1], of = match[2].replace(/\s+(?:and|or|with|where|that|which|on|at|in|from)\b.*$/u, "").trim();
+    if (!of || /^(?:(?:front|back|left|right|center|middle|far|near)(?: (?:sides?|parts?|half|ends?|edges?|corners?|of .*|left|right))?$|(?:sides?|distance|edge|corners?|both|all|night|day|snow)\b)/u.test(of) || HOUSE.test(of) && !/^(?:from|to|leading to)$/.test(how)) {
+      if (/^(?:from)$/.test(how) && DOOR.test(of))
+        spot.fromDoor = true;
+      continue;
+    }
+    const rel = /^from$/.test(how) ? "from" : /^(?:to|toward|towards|leading to)$/.test(how) ? "to" : /^between$/.test(how) ? "between" : /^(?:along|alongside|lining|flanking)$|sides? of$/.test(how) && !/other|far/.test(how) ? "along" : /around|surrounding|encircling/.test(how) ? "around" : /inside|within|middle|center|^in$|^on$|^over$/.test(how) ? "in" : /across|beyond|past|other|far side|opposite|behind|outside/.test(how) ? "beyond" : "beside";
+    if (rel === "between") {
+      const [a, b] = of.split(/\s+and\s+(?:the )?/u);
+      spot.between = [a, (b ?? /\bbetween\b.*?\band\s+(?:the |a )?([\p{L}' -]+)/u.exec(plain)?.[1] ?? "").trim()];
+    } else
+      spot[rel] ??= of;
+  }
+  const words = said.replace(/\b(?:left|right|back|front|far) (?:of|side of) (?:the |a )?(?!building|house)[\p{L}' -]+/gu, " ").replace(/\bin front of (?!the (?:building|house))[\p{L}' -]+/gu, " ");
+  spot.side = /\b(front|back)\b/u.exec(words)?.[1] ?? "";
+  spot.lateral = /\b(left|right)\b/u.exec(words)?.[1] ?? "";
+  spot.corner = /\bcorners?\b/u.test(words);
+  if (!spot.side && spot.lateral) {
+    spot.side = spot.lateral;
+    spot.lateral = "";
+  } else if (spot.side && spot.lateral && /^\W*(?:the |on |at |to |far )*(?:left|right)\b(?! (?:front|back)\b)/u.test(words)) {
+    spot.end = spot.side;
+    spot.side = spot.lateral;
+    spot.lateral = "";
+  }
+  const listed = /\band (?:both |the )?sides\b/u.test(words) ? [spot.side, "left", "right"] : /\b(?:front|back|left|right)\b(?: sides?)?(?:,| and| &)\s*(?:the )?\b(?:front|back|left|right)\b/u.test(words) ? words.match(/\b(?:front|back|left|right)\b/gu) : [];
+  if (new Set(listed.filter(Boolean)).size > 1)
+    spot.sides = [...new Set(listed.filter(Boolean))];
+  return spot;
+}
+function frontOf2(location) {
+  const ground = location.rooms.filter((room) => levelOf2(room) === 1), rooms = ground.length ? ground : location.rooms, right = Math.max(...rooms.map((room) => room.x + room.width)), bottom = Math.max(...rooms.map((room) => room.y + room.height)), left = Math.min(...rooms.map((room) => room.x)), top = Math.min(...rooms.map((room) => room.y));
+  const box = { x: left, y: top, width: right - left, height: bottom - top }, doors = [];
+  for (const opening of location.openings) {
+    const room = opening.type === "door" && rooms.find((item) => item.id === opening.roomId);
+    if (!room)
+      continue;
+    const across = opening.wall === "north" || opening.wall === "south", at = (across ? room.x : room.y) + opening.offset + opening.width / 2, line = opening.wall === "north" ? room.y : opening.wall === "south" ? room.y + room.height : opening.wall === "west" ? room.x : room.x + room.width;
+    const along = opening.offset + opening.width / 2;
+    if (!outsideStretches(location, room, opening.wall).some(([from, to]) => from <= along + 0.01 && to >= along - 0.01))
+      continue;
+    const edge = { north: line - top, south: bottom - line, west: line - left, east: right - line }[opening.wall];
+    const free = rooms.every((other) => other === room || (across ? other.x >= at || other.x + other.width <= at : other.y >= at || other.y + other.height <= at) || { north: other.y >= line, south: other.y + other.height <= line, west: other.x >= line, east: other.x + other.width <= line }[opening.wall]);
+    const type = roomType(room.name), rank = (LEADS_OUT.test(fold21(opening.note)) ? 4 : 0) + (type === "entrance" ? 3 : room.kind === "hall" ? 2 : 1) + (free ? 2 : 0) - edge / 20;
+    doors.push({ wall: opening.wall, x: across ? at : line, y: across ? line : at, rank, free });
+  }
+  const main = doors.sort((a, b) => b.rank - a.rank)[0] ?? { wall: "south", x: left + box.width / 2, y: bottom };
+  return { box, main, others: doors.filter((door) => door !== main && door.free) };
+}
+var CITY = /\b(?:city|capital|downtown|metropolis|urban|district|quarter|ward|street|avenue|boulevard|manhattan|new york|tokyo|london|paris|slums?|town(?! hall)|market)\b/u;
+var VILLAGE = /\b(?:village|hamlet|settlement|farm)\b/u;
+var WILD = /\b(?:forest|woods|jungle|wilderness|swamp|marsh|grove|taiga)\b/u;
+var HIGH = /\b(?:mountains?|peaks?|cliffs?|highlands?|ridge|pass|canyon)\b/u;
+var COAST = /\b(?:sea|ocean|coast|beach|island|isle|harbou?r|port|bay|shore|lake)\b/u;
+var SAND = /\b(?:desert|dunes?|oasis|wasteland)\b/u;
+var MODERN2 = /\b(?:apartments?|office|skyscraper|suburb\w*|highway|modern|high ?school|parking|new york|tokyo|los angeles|police|airport|station|subway|convenience|mall|motel|clinic|hospital|studio)\b/u;
+var KINDS2 = [["castle", /\b(?:castle|palace|fortress|citadel|stronghold|bastion|keep)s?\b/], ["estate", /\b(?:mansion|manor|manse|manorhouse|estate|villa|chateau|embassy)\b/], ["inn", /\b(?:inn|tavern|hotel|motel|hostel|lodge|lodgings|ryokan|pub|saloon|brothel|guesthouse|izakaya)\b/], ["school", /\b(?:academy|school|university|college|dojo)\b/], ["church", /\b(?:cathedral|church|temple|abbey|monastery|priory|shrine|chapel)\b/], ["prison", /\b(?:prison|jail|gaol|dungeon)\b/], ["tower", /\b(?:(?:watch ?|bell ?)?tower|lighthouse|observatory)\b/], ["dock", /\bwarehouse\b/], ["farm", /\b(?:barn|stables?|mill|farmhouse|farm|homestead|ranch)\b/], ["hall", /\b(?:hospital|clinic|infirmary|sanatorium|asylum|guild|guildhall|headquarters|hq|bank|town hall|city hall|office|guard ?house|outpost|museum|gallery|library|theat(?:er|re)|opera|arena|shop|store|boutique|bakery|smithy|forge|cafe|restaurant|teahouse|diner|studio|bar)\b/], ["cabin", /\b(?:cabin|hut|shack|hideout|chalet|shed)\b/]];
+function siteOf(name, around = "") {
+  const own = kindName(name, []), all = `${fold21(name)} ${around}`, city = CITY.test(all) && !/\b(?:suburb\w*|residential)\b/u.test(all) && !(VILLAGE.test(all) && !/\b(?:city|capital|downtown|metropolis|tokyo|london|paris|new york)\b/u.test(all)), wild = !city && WILD.test(all), kind = KINDS2.find(([, test]) => test.test(own))?.[0] ?? (wild && !VILLAGE.test(all) ? "cabin" : "home");
+  return { kind: city && kind === "farm" && /\b(?:barn|stables?|mill)\b/u.test(own) ? "dock" : kind, city, village: !city && VILLAGE.test(all), wild, high: !city && HIGH.test(all), coast: COAST.test(all), sand: SAND.test(all), modern: MODERN2.test(all), water: /\blake\b/u.test(all) ? "Lake" : /\bharbou?r|port\b/u.test(all) ? "Harbor" : "Sea", barn: /\b(?:barn|stables?)\b/u.test(own) };
+}
+function usualGrounds(site, seed) {
+  const { kind, city, village, wild, high, coast, modern } = site, out = [], item = (name, place = "", more = {}) => out.push({ name, place, guess: true, ...more }), some = (n) => seed % n === 0;
+  const street = (back = "Back lane") => {
+    if (village && !city) {
+      item("Village road", "front, 7 m");
+      return;
+    }
+    item(modern ? "Street" : "Main street", "front, 5 m");
+    item(back, back === "Alley" ? "back, 7 m" : "back, 15 m");
+    item(modern ? "Street lights" : "Street lamps", "along the street", { count: 5 });
+  };
+  const woods = () => item(high ? "Pine forest" : "Forest", "back, left and right, 24 m");
+  if (kind === "castle") {
+    item("Curtain wall", "all around, 28 m");
+    item("Gatehouse", "front, 28 m");
+    item("Paved courtyard", "front");
+    item("Towers", "at the corners of the wall", { count: 4 });
+    item("Stables");
+    item("Smithy", "", { size: [7, 5] });
+    item("Barracks", "right", { size: [6, 12] });
+    item("Castle chapel", "", { size: [6, 9] });
+    item("Training yard", "", { size: [11, 9] });
+    item("Well", "front");
+    item("Kitchen garden", "back", { size: [12, 7] });
+    item("Hay bales", "", { count: 2 });
+    item("Cart");
+    item("Flagpole", "front");
+  } else if (kind === "estate") {
+    item(city ? "Estate wall" : "Iron fence", "all around, 28 m");
+    item("Iron gate", "front, 28 m");
+    item(city ? "Street" : "Country road", "front, 33 m");
+    item("Gravel drive", "front, from the gate to the door");
+    item("Fountain", "in the drive");
+    item(some(2) ? "Coach house" : "Stables");
+    item("Carriage");
+    item("Kitchen garden", "", { size: [9, 6] });
+    item("Greenhouse", "", { size: [6, 4] });
+    item("Rose garden", "back", { size: [14, 8] });
+    item("Pond", "", { size: [10, 7] });
+    item("Gazebo");
+    item("Benches", "beside the rose garden", { count: 2 });
+    item("Lanterns", "flanking the front door", { count: 2 });
+    if (!city)
+      woods();
+  } else if (kind === "inn") {
+    if (city) {
+      street();
+      item(modern ? "Parking lot" : "Stable");
+    } else {
+      item("Main road", "front, 9 m");
+      item(modern ? "Parking lot" : "Stable");
+      item("Kitchen garden", "", { size: [7, 5] });
+    }
+    item(modern ? "Neon sign" : "Hanging sign", "front, beside the door");
+    item(modern ? "Bins" : "Barrels", "back, against the wall", { count: 3 });
+    if (modern)
+      item("Cars", "in the parking lot", { count: 3 });
+    else {
+      if (!city) {
+        item("Wagon");
+        item("Hitching post", "front, 3 m");
+        item("Benches", "flanking the front door", { count: 2 });
+      }
+      item("Hay bales", "", { count: 2 });
+      item("Well");
+      item("Woodpile", "back, against the wall");
+    }
+  } else if (kind === "school") {
+    item("School wall", "all around, 28 m");
+    item("School gate", "front, 28 m");
+    item(city || modern ? "Street" : "Road", "front, 33 m");
+    item("Avenue", "front, from the gate to the door");
+    item(modern ? "Sports field" : "Training yard", "back", { size: [24, 13] });
+    item(modern ? "Gymnasium building" : "Dormitory building", "", { size: [8, 14] });
+    item("Storage shed");
+    item("Courtyard garden", "left", { size: [7, 9] });
+    item("Benches", "along the avenue", { count: 4 });
+    item("Flagpole", "front");
+  } else if (kind === "church") {
+    item("Low stone wall", "all around, 24 m");
+    item("Lychgate", "front, 24 m");
+    item(city ? "Street" : village ? "Village road" : "Road", "front, 29 m");
+    item("Stone path", "front, from the gate to the door");
+    item("Graveyard", "", { size: [11, 15] });
+    item("Yew trees", "along the path", { count: 4 });
+    item("Herb garden", "", { size: [8, 7] });
+    item("Tool shed");
+    item("Well");
+    item("Benches", "along the path", { count: 2 });
+  } else if (kind === "prison") {
+    item("High wall", "all around, 25 m");
+    item("Iron gate", "front, 25 m");
+    item("Watchtowers", "at the corners of the wall", { count: 4 });
+    item("Road", "front, 30 m");
+    item("Exercise yard", "", { size: [12, 16] });
+    item("Guard house", "", { size: [7, 9] });
+    item("Storage shed");
+  } else if (kind === "tower") {
+    item("Winding path", "front, from the door");
+    item("Tool shed");
+    item("Vegetable patch", "", { size: [6, 4] });
+    item("Woodpile", "against the wall");
+    item("Well");
+    if (!coast)
+      item("Rocks", "back", { size: [14, 7] });
+    if (!coast && !high && !city)
+      woods();
+  } else if (kind === "dock") {
+    item("Street", "front, 11 m");
+    if (!coast)
+      item("Back lane", "back, 15 m");
+    item("Loading yard", "front", { size: [16, 9] });
+    item("Crates", "in the loading yard", { count: 4 });
+    item("Barrels", "in the loading yard", { count: 3 });
+    item(modern ? "Truck" : "Cart");
+    if (coast)
+      item("Pier", "back, on the shore");
+    item(modern ? "Street lights" : "Street lamps", "along the street", { count: 4 });
+  } else if (kind === "farm") {
+    item("Dirt road", "front, 13 m");
+    item(site.barn ? "Farmhouse" : "Barn");
+    item("Tool shed");
+    item("Hay bales", "", { count: 4 });
+    item("Cart");
+    item("Well");
+    item("Vegetable garden", "", { size: [8, 6] });
+    item("Wheat field", "back", { size: [30, 14] });
+    item("Paddock", "", { size: [11, 14] });
+    item("Apple orchard", "front", { size: [13, 9] });
+    item("Fence", "around the paddock");
+  } else if (kind === "hall") {
+    street(city ? "Alley" : "Back lane");
+    item("Benches", "front, against the wall", { count: 2 });
+    item(modern ? "Bins" : "Crates", "back, against the wall", { count: 3 });
+    if (modern)
+      item("Cars", "along the street", { count: 3 });
+    else {
+      item("Notice board", "front, beside the door");
+      item("Cart", "back");
+    }
+  } else if (kind === "cabin") {
+    item("Forest", "all around, 13 m");
+    item("Trail", "front, from the door");
+    item("Woodpile", "against the wall");
+    item("Chopping block");
+    item("Well");
+    item("Vegetable patch", "", { size: [6, 4] });
+    item("Smokehouse", "", { size: [3.4, 3] });
+  } else {
+    if (city)
+      street();
+    else
+      item(village ? "Village road" : modern ? "Street" : "Country road", "front, 11 m");
+    item(modern ? "Front walk" : "Garden path", "front, from the door to the road");
+    if (!city)
+      item(modern ? "Fence" : "Garden fence", "front, 9 m");
+    if (city) {
+      item(modern ? "Terrace" : "Paved yard", "back", { size: [6, 3.5] });
+      item("Vegetable garden", "back", { size: [6, 4] });
+      item("Shed", "back");
+      item("Tree", "back");
+    } else {
+      item("Vegetable garden", "", { size: [8, 5] });
+      item(modern ? "Garage" : "Shed");
+      item("Apple tree", "back", { count: 2 });
+    }
+    if (modern) {
+      item("Mailbox", "front, beside the gate");
+      if (!city) {
+        item("Car", "beside the garage");
+        item("Terrace", "back", { size: [6, 3.5] });
+      }
+    } else {
+      item("Well");
+      item("Woodpile", "against the wall");
+      item("Bench", "front, against the wall");
+      if (village && !city) {
+        item("Chicken coop", "", { size: [3, 2.6] });
+        item("Houses", "beyond the road", { count: 3 });
+        item("Wheat field", "back", { size: [34, 9] });
+      }
+    }
+  }
+  if (wild && !out.some((one) => one.name === "Forest"))
+    item("Forest", "back, left and right, 24 m");
+  if (high)
+    item("Cliffs", "back, 24 m");
+  if (coast)
+    item(site.water, "back, 22 m");
+  return out;
+}
+var GROUNDS = [["snow", /\b(?:snow\w*|ice|icy|frost\w*|frozen|blizzard)\b/u], ["sand", /\b(?:sand\w*|desert|beach|dunes?)\b/u], ["stone", /\b(?:cobble\w*|paved|paving|pavement|stone|flagstones?|concrete|asphalt|tiles?|brick)\b/u], ["earth", /\b(?:earth\w*|dirt|mud\w*|gravel|ash\w*|soil|dust\w*|barren|scorched|wasteland)\b/u], ["rock", /\b(?:rock\w*|volcan\w*|lava|crag\w*)\b/u], ["grass", /\b(?:grass\w*|lawn|meadow|moss\w*|green|leaves|leaf)\b/u]];
+var groundTold = (text) => {
+  const said = fold21(text);
+  if (/\bsnow(?!drops?)\w*\b/u.test(said) && !/\b(?:no|without|melted|melting|last of the) snow/u.test(said))
+    return "snow";
+  return GROUNDS.map(([id, test]) => ({ id, at: said.search(test) })).filter((item) => item.at >= 0).sort((a, b) => a.at - b.at)[0]?.id ?? "";
+};
+var SIDE_OF = { south: { front: "south", back: "north", left: "west", right: "east" }, north: { front: "north", back: "south", left: "east", right: "west" }, west: { front: "west", back: "east", left: "north", right: "south" }, east: { front: "east", back: "west", left: "south", right: "north" } };
+var treeKind = (name) => /\b(?:pines?|firs?|spruces?|cedars?|conifer\w*|evergreen\w*|taiga|yews?|cypress\w*)\b/u.test(fold21(name)) ? "pine" : /\b(?:cherry|sakura|plum)\b/u.test(fold21(name)) ? "blossom" : /\b(?:dead|bare|leafless|withered|burnt|charred)\b/u.test(fold21(name)) ? "bare" : /\b(?:palms?|jungle)\b/u.test(fold21(name)) ? "palm" : "tree";
+var hit = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+var mid = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+// upstream/ui/building-track.js
+var words8 = (list) => list.trim().split(/\s*\|\s*/u);
+var BUILDINGS = new Set(words8(`house | home | inn | tavern | castle | keep | museum | temple | tower | lodge | palace | manor | mansion
+  | estate | villa | residence | manse | chateau | ch\xE2teau | hotel | motel | hostel | hospital | clinic | school | academy | university
+  | college | shop | store | boutique | bakery | smithy | forge | cottage | hut | shack | warehouse | barn | stable | stables
+  | cathedral | church | shrine | monastery | abbey | convent | priory | guildhall | guild | headquarters | hq | fortress | fort
+  | citadel | stronghold | bastion | prison | jail | gaol | barracks | bathhouse | apartment | apartments | flat | embassy | mill
+  | lighthouse | watchtower | observatory | arena | colosseum | theater | theatre | brothel | pub | saloon | restaurant | cafe | caf\xE9 | teahouse
+  | diner | mall | bank | outpost | hideout | lair | safehouse | orphanage | asylum | sanatorium | parsonage | rectory | vicarage
+  | homestead | farmhouse | lodgings | bunker | compound | skyscraper | building | mausoleum | pagoda | dojo | ryokan | izakaya
+  | longhouse | townhouse | penthouse | dormitory | dorm | manorhouse | chalet | bungalow | hall | library | chapel | gallery
+  | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | shed | woodshed | toolshed | cowshed | hovel | brewery | winery | distillery | tannery | granary
+  | factory | station`));
+var EITHER = new Set(words8("hall | library | chapel | gallery | infirmary | studio | office | cabin | crypt | pavilion | bar | dungeon | dormitory | dorm"));
+var ROOM = new Set(words8(`room | rooms | bedroom | bedchamber | guestroom | kitchen | hallway | corridor | foyer | lobby | entrance
+  | entryway | vestibule | antechamber | study | cellar | attic | workshop | chamber | chambers | quarters | office | bathroom | bath
+  | baths | washroom | restroom | toilet | lavatory | basement | parlor | parlour | pantry | lounge | laboratory | lab | nursery
+  | closet | wardrobe | storeroom | storage | vault | cell | sanctum | suite | den | loft | landing | stairwell | staircase | stairs
+  | balcony | terrace | veranda | porch | conservatory | greenhouse | solar | scullery | larder | buttery | sickroom | classroom
+  | taproom | kitchenette | armory | armoury | ballroom | boudoir | cabin | garret | alcove | nook | hall | library | chapel
+  | gallery | infirmary | studio | bar | crypt | dungeon | dormitory | dorm | bedside | sitting-room | dining-room | washhouse
+  | laundry | kennel | cloister | refectory | dining | throne | cafeteria | canteen | gym | gymnasium | auditorium | garage | battlements
+  | treasury | sunroom | playroom | tearoom | cloakroom | strongroom | showroom | reception | atrium | passage | passageway | patio
+  | dungeons | kitchens | undercroft | catacombs | sauna | solarium | orangery | scriptorium | sacristy | oubliette | hayloft
+  | backroom | backstage | cockpit | cubicle | cubicles | elevator | genkan | engawa`));
+var BUILDING = { has: (word) => BUILDINGS.has(word) || /^\p{L}{3,}(?:house|shop)$/u.test(word) && !/bishop$/u.test(word) && !ROOM.has(word) };
+var DETACHED = new Set(words8("shed | woodshed | toolshed | cowshed | hut | shack | hovel | barn | cottage | outhouse | boathouse"));
+var INDOORS = /^(?:(?:the|a)\s+)?(?:(?!(?:beside|besides|by|near|nearby|at|around|outside|behind|before|past|beyond|over|under|toward|towards|to|from|of|in|on|and)\s)[\p{L}'-]+\s+){0,2}(?:hot springs?|onsen|pool|showers?|galley|(?:cargo|ship's|lower)\s+hold|(?<!\p{L}\s+)hold|brig|nave|stage|archives?|morgue|booth|salon|snug|lift)$/iu;
+var SHIP = /^(?:(?:[Tt]he|[Aa])\s+)?(?:(?:\S+\s+){0,4}(?:(?:[Aa]ir|[Ss]tar|[Ss]pace|[Ss]team|[Ff]lag|[Ww]ar)?[Ss]hip|[Gg]alleon|[Ff]rigate|[Ss]chooner|[Yy]acht|[Ff]erry|[Ss]ubmarine)|(?:HMS|USS|RMS|SS|(?:Air|Star|Space|Steam|Flag|War)?[Ss]hip|Galleon|Frigate|Schooner|Yacht)\s+\p{Lu}.*)$/u;
+var OUTDOOR = new Set(words8(`outside | outdoors | garden | gardens | courtyard | yard | backyard | grounds | lawn | street | streets
+  | road | path | trail | forest | woods | wood | field | fields | meadow | plaza | square | market | marketplace | park | rooftop
+  | roof | gate | gates | lake | river | beach | shore | bridge | alley | alleyway | orchard | cemetery | graveyard | hill | hills
+  | mountain | mountains | cliff | cliffs | cave | caves | wilderness | plains | road | highway | docks | dock | harbor | harbour
+  | pier | drive | driveway | forecourt | steps | village | town | city | capital | camp | campsite | clearing | ruins | sea | ocean | desert | swamp`));
+var TOWN = new Set(words8("village | town | city | capital"));
+var LAND = new Set(words8(`forest | woods | wood | meadow | lake | river | hill | hills | mountain
+  | mountains | cliff | cliffs | wilderness | plains | harbor | harbour | docks | camp | campsite | ruins | sea | ocean | desert | swamp`));
+var ROADS = new Set(words8("street | streets | road | highway | plaza | square | market | marketplace | park | bridge | alley | pier | dock | beach | shore"));
+var isBuildingWord = (word) => BUILDING.has(word);
+var isRoomWord = (word) => ROOM.has(word);
+var isOutdoorWord = (word) => OUTDOOR.has(word);
+var ZONE = /\b(?:wing|deck|floor|storey|story|level|side|section|area|part)$/iu;
+var standsIn = (text, after, building = null) => {
+  if (after && building && (building.within || DETACHED.has(lastWord(building.text))))
+    return true;
+  const last = lastWord(text), proper = text.split(/\s+/u).length > 1 && /^(?:\d{1,5}\p{L}?\s+(?=\p{Lu}))?(?:(?:the|of)\s+|\p{Lu}[\p{L}\p{N}'-]*\s*)+$/u.test(text);
+  return TOWN.has(last) || LAND.has(last) && after || ROADS.has(last) && proper && after;
+};
+var quoteFold = (text) => String(text ?? "").normalize("NFKC").replace(/[\u2019\u2018`\u00B4]/gu, "'").replace(/[\u201C\u201D\u201E\u201F\u00AB\u00BB"\u300C\u300D\u300E\u300F]/gu, "");
+var squash17 = (text) => quoteFold(text).replace(/\s+/gu, " ").trim();
+var article = (text) => text.replace(/^(?:the|a|an|some)\s+/iu, "");
+var placeKey = (text) => article(squash17(text).toLocaleLowerCase("en-US")).replace(/[.!?]+$/u, "").trim();
+var tokens = (text) => placeKey(text).replace(/'s\b/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+var lastWord = (text) => {
+  const list = tokens(text).filter((word) => !/^(?:\d{1,4}[a-z]?|[ivx]{1,4}|[a-z])$/u.test(word));
+  return list.at(-1) || "";
+};
+var roomStart = /^(?:(?:shop|sales|dance|factory|gaming|casino|trading)\s+floor|class\s+\d{1,2}(?:[\s-]?[a-z])?|(?:room|chamber|chambers|hall|cell|suite|ward)\s+(?:\d{1,4}[a-z]?|[a-z]|[ivx]{1,4}|of\b.+))$/iu;
+var clip12 = (text, max = 80) => text.length > max ? text.slice(0, max - 1).trimEnd() + "\u2026" : text;
+var display = (text) => {
+  const kept = clip12(article(squash17(text)).replace(/[.!?]+$/u, "").trim());
+  return kept.charAt(0).toLocaleUpperCase() + kept.slice(1);
+};
+var STATE = /^(?:(?:half|badly|still|now|once|newly|partly|dimly|softly|barely|faintly|brightly|blood|smoke|snow|dust|water|candle|fire|moon|sun|torch|lamp|lantern|star)[\s-]*)?(?:burn(?:t|ed|ing)|scorched|charred|smoldering|smouldering|ruined|destroyed|wrecked|ransacked|trashed|damaged|collapsed|crumbling|flooded|lit|stained|soaked|filled|covered|darkened|dark|dim|gloomy|shadowy|quiet|silent|hushed|empty|deserted|abandoned|bloody|smoky|dusty|messy|tidy|cluttered|crowded|bustling|busy|noisy|locked|barricaded|steamy|freezing|frozen|chilly|overgrown|repaired|rebuilt)(?:-(?:out|up))?[\s,]+(?=\S)/iu;
+var STATE_AFTER = /\s+(?:(?:now\s+)?(?:in (?:ruins|flames|darkness|disarray|shambles)|on fire|ablaze)|at (?:night|dawn|dusk|midnight|noon|sunset|sunrise))(?=$|\s*[,;(|/>\u2013\u2014-])/giu;
+function withoutState(name) {
+  let text = name;
+  for (let n = 0;n < 3 && STATE.test(text); n++) {
+    const rest = text.replace(STATE, "");
+    if (!ROOM.has(lastWord(rest)) && !roomStart.test(rest) || /^(?:rooms?|chambers?|places?)$/iu.test(rest))
+      break;
+    text = rest;
+  }
+  return text;
+}
+var roomKey = (name) => placeKey(withoutState(squash17(name)));
+function byName(list, name, nameOf = (item) => item.name) {
+  const key = placeKey(name), have = new Set(tokens(name));
+  const exact = list.filter((item) => placeKey(nameOf(item)) === key);
+  if (exact.length)
+    return exact.length === 1 ? exact[0] : null;
+  const close = list.filter((item) => {
+    const theirs = tokens(nameOf(item));
+    if (theirs.length < 2 || have.size < 2)
+      return false;
+    return theirs.every((word) => have.has(word)) || [...have].every((word) => theirs.includes(word));
+  });
+  return close.length === 1 ? close[0] : null;
+}
+var KIND_OF = /^(\p{L}+)\s+of\s+\S/u;
+var KIND_FIRST = new Set(words8(`castle | chateau | ch\xE2teau | fort | fortress | citadel | palace | villa | manor | mansion | hotel | motel
+  | inn | tavern | temple | tower | abbey | monastery | church | cathedral | shrine | academy | school | university | college | hospital | museum | cafe | caf\xE9 | restaurant | orphanage | prison`));
+var NO_NAME2 = new Set(words8("wall | walls | rampart | ramparts | step | steps | bus | van | car | lot | campus | post | block | row | top | moat | drawbridge | driveway | pool | pews | altar | guard | guards | staff | ward | festival | fair | council | club | trip | colony"));
+var CITIES = /^(?:fort (?:worth|lauderdale|wayne|collins|myers|smith)|castle rock)$/iu;
+function opensWithKind(name, last) {
+  const plain = article(name), kind = KIND_OF.exec(plain)?.[1].toLowerCase(), first = plain.split(" ")[0].toLowerCase();
+  if (kind ? !BUILDINGS.has(kind) || EITHER.has(kind) : !KIND_FIRST.has(first) || !/^\S+\s+\p{Lu}/u.test(plain) || CITIES.test(plain))
+    return false;
+  return ![EITHER, ROOM, OUTDOOR, NO_NAME2].some((list) => list.has(last)) && !ZONE.test(plain) && !REGION.test(plain);
+}
+var HALL_INSIDE = /^(?:the )?(?:entrance|entry|front|back|upstairs|downstairs|upper|lower|dining|mess) hall$/iu;
+function classify(text, saved) {
+  const name = squash17(text), last = lastWord(name);
+  const savedBuilding = name ? byName(saved, name) : null;
+  const opens = !savedBuilding && !BUILDING.has(last) && opensWithKind(name, last);
+  const building = !!savedBuilding || opens || BUILDING.has(last) && !EITHER.has(last);
+  const either = !savedBuilding && EITHER.has(last) && !HALL_INSIDE.test(name);
+  const room = !building && (ROOM.has(last) || roomStart.test(article(name)));
+  const outdoor = !building && !room && !either && (OUTDOOR.has(last) || /^(?:outside|outdoors|out of doors|open air)$/iu.test(name));
+  const zone = !building && !room && !either && ZONE.test(name);
+  return { text: name, building, either, room: room || either, outdoor, zone, savedBuilding, ...opens ? { opens } : {} };
+}
+var withoutZone = (text) => text.replace(/\s+(?:on|in|at)\s+(?:the\s+)?(?:[\p{L}\p{N}'-]+\s+){0,2}(?:floor|storey|story|level|wing)$/iu, "");
+var SPOT = /^(.+?)\s+(?:by|beside|besides|near|nearby|next to|close to|at|against|along|alongside|under|beneath|above|behind|before|opposite|across from|in front of|outside|just outside|overlooking|facing|toward|towards|leading to|leading into|around|on|beyond|past)\s+(.+)$/iu;
+var WITHIN = /^(.+?)\s+(?:in|inside|within|at|of)\s+(?:the\s+)?(.+)$/iu;
+var FLOOR_WORDS = "(?:\\d{1,2}/?F\\b|(?:\\d{1,2}(?:st|nd|rd|th)|ground|main|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|top|upper|lower)[\\s-]+(?:floor|storey|story|level)|upstairs|downstairs)";
+var NAME_THEN_FLOOR = new RegExp(`^(.+?)\\s+(?:the\\s+)?${FLOOR_WORDS}(?:\\s+(.+))?$`, "iu");
+var REGION = /\b(?:kingdom|empire|nations?|country|countries|county|province|region|realms?|world|district|quarter|quarters|slums?|islands?|isles?|kingdoms|states|coast|continent|rim|strip|north|south|east|west|upper|lower|inner|outer|front|rear|back|left|right|central|main)$/iu;
+var NAMED6 = /^(?:(?:the|a|an|of|and|&)\s+|[\p{Lu}\d][\p{L}\p{N}'-]*\s*)+$/u;
+function isName(text, saved) {
+  const name = article(squash17(text)), read = classify(name, saved);
+  return NAMED6.test(name) && (name.match(/(?:^|\s)\p{Lu}/gu) || []).length > 1 && !/'s$/u.test(name) && !REGION.test(name) && (!read.building || read.opens) && !read.room && !read.outdoor && !read.zone && !/^(?:kingdom|empire|city|town|village|land|isle|island|realm|duchy|republic)\s+of\s/iu.test(name);
+}
+function namedBuilding(text, saved) {
+  const floor = NAME_THEN_FLOOR.exec(text), whole = (value) => {
+    const read = classify(value, saved);
+    return { ...read, building: true, guessed: !read.building || !!read.opens };
+  };
+  if (floor && (isName(floor[1], saved) || classify(floor[1], saved).building)) {
+    if (!floor[2])
+      return [whole(floor[1])];
+    const room = classify(withoutSpot(floor[2], saved), saved);
+    if (room.room)
+      return [room, whole(floor[1])];
+  }
+  const list = text.split(/\s+/u), at = list.findIndex((word, index) => index > 1 && /^\p{Ll}/u.test(word) && !/^(?:of|the|and|a|an)$/u.test(word));
+  if (at < 2)
+    return null;
+  const name = list.slice(0, at).join(" "), rest = withoutSpot(list.slice(at).join(" "), saved), room = classify(rest, saved);
+  return room.room && !EITHER.has(rest.toLowerCase()) && !/^(?:rooms?|class ?rooms?)$/iu.test(rest) && !BUILDING.has(rest.split(" ")[0].toLowerCase()) && isName(name, saved) ? [room, whole(name)] : null;
+}
+var PLAIN_ROOM = /^(?:rooms?|chambers?|cell|spot|place|area)$/iu;
+function withoutSpot(text, saved) {
+  const beside = SPOT.exec(text), known = (value) => {
+    const read = classify(value, saved);
+    return read.building || read.room || read.outdoor;
+  };
+  if (beside && known(beside[1]) && !PLAIN_ROOM.test(placeKey(beside[1])))
+    return beside[1];
+  const within = WITHIN.exec(text);
+  if (within && !beside && !known(within[1]) && !roomStart.test(article(text)) && classify(within[2], saved).room)
+    return within[2];
+  return text;
+}
+var ON_FLOOR = new RegExp(`^(?:the\\s+)?${FLOOR_WORDS}\\s+(.+)$`, "iu");
+function withoutFloor(text, saved) {
+  const rest = ON_FLOOR.exec(text)?.[1];
+  if (!rest)
+    return text;
+  const read = classify(withoutSpot(rest, saved), saved);
+  return read.room || read.building ? rest : text;
+}
+var PART_OF = /^(?:the\s+)?(?:(?:north|south|east|west|old|main|round|bell|clock|watch|royal)(?:ern)?[\s-]+)*(?:tower|stables?|barn|barracks|forge|smithy|keep)$|^(?:the\s+)?(?:(?:upstairs|downstairs|upper|lower|back|small|private|attic|basement|garden|rooftop)\s+)?(?:apartment|flat|penthouse)(?:\s+(?:no\.?\s*|#)?\w{1,4})?$/iu;
+var WAY2 = /^((?:[\p{L}'-]+\s+){0,3}?)(?:(?:on|along|down) (?:the|his|her|their|your|its) (?:road|way|path|trail|route|street|highway|journey)(?: back)?(?: leading)? (?:to|towards?|for|into)|en route(?: back)? (?:to|for)|(?:road|path|trail|way|route|highway|street|lane)(?: leading)? (?:to|towards?)|(?:heading|headed|going|walking|riding|travell?ing|driving|moving|running|hurrying|returning|sailing)(?: back| over| up| down| home)? (?:to|towards?|for|into)|bound for|towards?)\s+(?:the\s+)?(\S.*)$/iu;
+var NEARLY2 = /^(?:just |right |somewhere )?(outside|in front|near|nearby|by|beside|next to|close to|behind|opposite|across from|leaving|exiting|departing|left)\s+(?:of\s+)?(?:the\s+)?(\S.*)$/iu;
+var INTO = /^(entering|stepping into|walking into|approaching|arriving at|reaching|nearing|(?:the )?(?:doors?|doorway|threshold)(?: leading)? (?:to|of|into))\s+(?:the\s+)?(\S.*)$/iu;
+var BETWEEN = /^(?:somewhere )?between\s+(?:the\s+)?(\S.*?)\s+and\s+(?:the\s+)?(\S.*)$/iu;
+var FROM_TO2 = /^(?:from\s+)?(?:the\s+)?(\S.*?)\s+(?:to|into)\s+(?:the\s+)?(\S.*)$/iu;
+var PASSAGE = /(?:stairs?|staircase|stairway|stairwell|steps|ladder|hall|hallway|corridor|passage|passageway|tunnel|doors?|entrance|way)$/iu;
+function inMotion(told, saved, guess) {
+  const text = told.replace(/^(?:(?:you|we|they)(?:'re| are)\s+|(?:currently|now|just|still)\s+)+/iu, "");
+  if (byName(saved, text))
+    return null;
+  const read = (value) => splitWithin(value, saved, guess), inside = (parts) => parts.some((part) => part.room) && !parts.some((part) => part.building && !part.either || part.outdoor);
+  const road = { ...classify("road", []), text: told }, somewhere = { ...classify("", []), text: told, zone: true, beside: true };
+  const between = BETWEEN.exec(text);
+  if (between) {
+    const ends = [read(between[1]), read(between[2])];
+    return ends.every(inside) ? [somewhere] : ends.some((parts) => parts.some((part) => part.building || part.outdoor)) ? [road] : null;
+  }
+  const way = WAY2.exec(text);
+  if (way) {
+    const from = classify(way[1], saved);
+    if (from.room || from.outdoor || from.building)
+      return null;
+    const to = read(way[2]);
+    return inside(to) ? to : [road];
+  }
+  const into = INTO.exec(text);
+  if (into) {
+    const to = read(into[2]);
+    return inside(to) ? to : !to.some((part) => part.building) ? null : /^(?:entering|stepping|walking)/iu.test(into[1]) ? to : to.map((part) => part.building ? { ...part, outsideOf: true } : part);
+  }
+  const near = NEARLY2.exec(text);
+  if (near) {
+    const to = read(near[2]);
+    return inside(to) ? [somewhere] : /^(?:leaving|exiting|departing|left)$/iu.test(near[1]) && to.some((part) => part.building) ? to.map((part) => part.building ? { ...part, outsideOf: true } : part) : null;
+  }
+  const across = FROM_TO2.exec(text);
+  return across && !PASSAGE.test(across[1]) && inside(read(across[1])) && inside(read(across[2])) ? read(across[2]) : null;
+}
+function splitPart(part, saved, guess = true) {
+  const moving = inMotion(squash17(part), saved, guess);
+  if (moving)
+    return moving;
+  const told = squash17(part), text = told.replace(/^(?:(?:you(?:'re| are)|we(?:'re| are)|currently|now)\s+)?(?:(?:just|deep|still)\s+(?=inside))?(?:(?:the\s+)?interior of|inside|in|at|within|into)\s+/iu, "");
+  const parts = splitWithin(text, saved, guess);
+  return /^(?:\S+\s+){0,3}(?:inside|within|interior of)\s/iu.test(told.slice(0, told.length - text.length)) ? parts.map((item) => item.building ? { ...item, within: true } : item) : parts;
+}
+function splitWithin(text, saved, guess) {
+  const bare = withoutFloor(withoutZone(text), saved);
+  const open = SPOT.exec(bare);
+  if (open && classify(open[1], saved).outdoor && classify(open[2], saved).building)
+    return [{ ...classify(open[2], saved), outsideOf: true }];
+  const outsideOf = /^(?:just\s+)?(?:outside|out front of|in front of|behind|near|beside|by)\s+(?:of\s+)?(.+)$/iu.exec(bare);
+  if (outsideOf && classify(outsideOf[1], saved).building)
+    return [{ ...classify(outsideOf[1], saved), outsideOf: true }];
+  const sill = /^(.+?)(?:'s)?\s+(?:doorway|threshold)$/iu.exec(bare);
+  if (sill && classify(sill[1], saved).room)
+    return [classify(sill[1], saved)];
+  const door = /^(.+?)(?:'s)?\s+(?:entrance|door|doors|doorway|threshold)$/iu.exec(bare);
+  if (door && DETACHED.has(lastWord(door[1])))
+    return [{ ...classify(door[1], saved), outsideOf: true }];
+  const isBuilding = (value) => {
+    const read = classify(value, saved);
+    return read.building || read.either && tokens(value).length > 1;
+  };
+  const isRoom = (value) => classify(value, saved).room;
+  const preposition = /\s+(?:of|in|inside|at|within|on)\s+(?:the\s+)?/giu;
+  const cuts = [...bare.matchAll(preposition)].reverse();
+  for (const cut of cuts) {
+    const left = withoutSpot(withoutZone(bare.slice(0, cut.index)), saved), right = bare.slice(cut.index + cut[0].length);
+    if (left && right && isBuilding(right) && isRoom(left))
+      return [classify(left, saved), classify(right, saved)];
+  }
+  const owned = /^(.+?)'s\s+(.+)$/u.exec(quoteFold(bare));
+  const ownedRoom = owned && withoutSpot(owned[2], saved);
+  if (owned && isBuilding(owned[1]) && isRoom(ownedRoom))
+    return [classify(ownedRoom, saved), classify(owned[1], saved)];
+  const named = namedBuilding(bare, saved);
+  if (named && (guess || !named.some((item) => item.guessed)))
+    return named;
+  const list = bare.split(/\s+/u);
+  for (let i = 2;i < list.length; i++) {
+    const left = list.slice(0, i).join(" "), right = list.slice(i).join(" ");
+    if (BUILDING.has(lastWord(left)) && !EITHER.has(lastWord(left)) && isRoom(right) && !/^rooms?$/iu.test(right))
+      return [classify(right, saved), { ...classify(left, saved), plain: !/\s\p{Lu}/u.test(left) }];
+    if (BUILDING.has(lastWord(left)) && !EITHER.has(lastWord(left)) && classify(right, saved).zone)
+      return [classify(left, saved)];
+  }
+  return [{ ...classify(withoutSpot(bare, saved), saved), whole: bare }];
+}
+var ARROW2 = /\s*(?:->|=>|[\u2192\u27F6\u21D2])\s*/u;
+var SEPARATORS = /\s*(?:[,;|>\u00BB\u2192\u27F6\u21D2\u2022\u00B7\\]|->|=>|\/|:{1,2}(?=\s)|\s[-\u2013\u2014]\s|[\u2013\u2014])\s*/u;
+var BELOW = /^(?:the\s+)?(?:basement|cellars?|underground|dungeons?)(?:\s+(?:floor|level))?$/iu;
+function readPlace(value, saved = []) {
+  const line = squash17(value).replace(STATE_AFTER, "").replace(/^(?:current\s+)?(?:location|loc|place)\s*:\s*/iu, "").replace(/[.!?]+$/u, "");
+  if (!line || /^(?:unknown|none|n\/a|-+)$/iu.test(line))
+    return { status: "none", text: line };
+  const flat = line.replace(/(\p{Lu}[\p{L}'-]*)\s*\((?:an?\s+)?(\p{Ll}+)\)/gu, (whole, name, kind) => BUILDINGS.has(kind) && !EITHER.has(kind) && !BUILDING.has(name.toLowerCase()) ? `${name} ${kind}` : whole).replace(/\s*\(([^()]*)\)/gu, ", $1").replace(/\s*\[([^[\]]*)\]/gu, ", $1");
+  const legs = flat.replace(/(^|[,;|]\s*)(?:room|building|floor|area|city|town|region|country|district|place|location)\s*:\s*/giu, "$1").replace(/\b(\d)\/F\b/gu, "$1F").split(ARROW2).map((leg) => leg.split(SEPARATORS));
+  const plainRoom = (part) => {
+    const read = splitPart(part ?? "", saved);
+    return read.length === 1 && read[0].room && !read[0].building;
+  };
+  for (let n = 0;n + 1 < legs.length; n++)
+    if (plainRoom(legs[n].at(-1)) && plainRoom(legs[n + 1][0]))
+      legs[n].pop();
+  const cuts = legs.flat().map((part) => part.trim()).filter(Boolean).slice(0, 12);
+  let parts = cuts.flatMap((part) => splitPart(part, saved));
+  if (parts.some((part) => part.building && !part.guessed))
+    parts = cuts.flatMap((part) => splitPart(part, saved, false));
+  if (parts.some((part) => part.building && !part.opens && !PART_OF.test(part.text)))
+    parts = parts.map((part) => part.opens ? { ...part, building: false } : part);
+  if (parts.some((part) => part.building && !part.plain))
+    parts = parts.filter((part) => !part.plain || part.savedBuilding);
+  if (parts.some((part) => part.building && !PART_OF.test(part.text)))
+    parts = parts.map((part) => part.building && !part.savedBuilding && !part.outsideOf && PART_OF.test(part.text) ? { ...part, building: false, zone: true, room: !parts.some((other) => other.room) } : part);
+  const result = { status: "elsewhere", text: line, building: "", room: "", near: "", single: parts.length === 1, others: [], savedBuilding: null };
+  if (!parts.length)
+    return { ...result, status: "none" };
+  let at = parts.findIndex((part) => part.savedBuilding);
+  const called = () => {
+    const places = parts.filter((part) => !part.zone), beside = places.findIndex(within), named = (part) => part && /^the\s/iu.test(part.text) && isName(part.text, saved);
+    return beside < 0 ? -1 : parts.indexOf([places[beside + 1], places[beside - 1], places.length === 3 && beside === 2 ? places[0] : null].find(named));
+  };
+  if (at < 0)
+    at = parts.findIndex((part) => part.building && !part.outsideOf);
+  const within = (part) => part.room || INDOORS.test(part.text) && !(/^the\s/iu.test(part.text) && isName(part.text, saved));
+  if (at < 0)
+    at = parts.findIndex((part) => SHIP.test(part.text) && !part.room && !part.outdoor && parts.some((other) => other !== part && within(other)));
+  if (at < 0) {
+    const either = parts.map((part, index) => part.either ? index : -1).filter((index) => index >= 0);
+    at = either.find((index) => parts.some((part, other) => other !== index && part.room && !part.either)) ?? -1;
+    if (at < 0 && either.length === 1 && /'s\s|^\P{Lu}*$/u.test(parts[either[0]].text.replace(/^\p{Lu}/u, "")))
+      at = called();
+    if (at < 0 && either.length === 1 && parts.length > 1 && !parts.some((part) => part.room && !part.either))
+      at = either[0];
+  }
+  if (at < 0)
+    at = called();
+  const outsideOf = parts.find((part) => part.outsideOf);
+  if (at > 0 && outsideOf && parts.indexOf(outsideOf) < at && !parts.some((part) => part.room))
+    return { ...result, status: "outside", near: display(outsideOf.text) };
+  if (at < 0) {
+    if (outsideOf)
+      return { ...result, status: "outside", near: display(outsideOf.text) };
+    if (!parts.some((part) => part.outdoor && !standsIn(part.text, true)))
+      result.others = parts.filter((part) => !part.room && !part.outdoor && !part.zone).map((part) => display(part.text));
+    const each = parts.filter((part) => part.room), rooms = each.some((part) => !BELOW.test(part.text)) ? each.filter((part) => !BELOW.test(part.text)) : each;
+    if (rooms.length)
+      return { ...result, status: "room", room: display(withoutState(rooms.at(-1).text)), either: rooms.length === 1 && rooms[0].either };
+    if (parts.some((part) => part.outdoor))
+      return { ...result, status: "outside" };
+    if (parts.some((part) => part.beside))
+      return { ...result, status: "room", others: [] };
+    return result;
+  }
+  const building = parts[at];
+  result.around = parts.filter((part, index) => index !== at && !part.room && !part.zone).map((part) => placeKey(part.text));
+  result.building = display(building.savedBuilding?.name || building.text);
+  result.savedBuilding = building.savedBuilding || null;
+  if (building.outsideOf)
+    return { ...result, status: "outside", near: result.building, building: "" };
+  const inside = parts.filter((part, index) => index !== at && part.room), floors = inside.filter((part) => BELOW.test(part.text)), named = inside.length > floors.length ? new Set(floors) : new Set;
+  const near = parts.map((part, index) => ({ part, index })).filter(({ part, index }) => index !== at && !named.has(part) && (part.room || part.outdoor && !standsIn(part.text, index > at, building) || savedRoom(building.savedBuilding, part.text))).sort((a, b) => Math.abs(a.index - at) - Math.abs(b.index - at) || a.index - b.index);
+  if (named.size)
+    result.below = true;
+  const inner = near.find(({ part }) => !part.outdoor || part.room) ?? (near.length ? undefined : parts.map((part, index) => ({ part, index })).filter(({ part, index }) => index !== at && !part.building && within(part)).sort((a, b) => Math.abs(a.index - at) - Math.abs(b.index - at) || a.index - b.index)[0]);
+  const open = near.find(({ part }) => part.outdoor && !part.room);
+  if (open && (!inner || Math.abs(open.index - at) < Math.abs(inner.index - at)))
+    return { ...result, status: "outside", near: result.building, building: "" };
+  if (inner) {
+    const named = building.savedBuilding?.rooms?.filter((room) => inner.part.whole && placeKey(room.name) === placeKey(inner.part.whole)) ?? [];
+    const match = named.length === 1 ? named[0] : savedRoom(building.savedBuilding, inner.part.text);
+    result.room = display(match?.name || withoutState(inner.part.text));
+  }
+  return { ...result, status: "inside" };
+}
+function savedRoom(location, name) {
+  if (!location)
+    return null;
+  const rooms = location.rooms.filter((room) => !room.unexplored);
+  return rooms.find((room) => placeKey(room.name) === placeKey(name)) ?? rooms.find((room) => roomKey(room.name) === roomKey(name)) ?? byName(rooms, name);
+}
+var REPEATED = new Set(["hallway", "stairs", "bath", "bedroom", "storage", "room"]);
+function toldFloor(room) {
+  const votes = [...room.floors].sort((a, b) => b[1] - a[1] || Number(Number.isInteger(b[0])) - Number(Number.isInteger(a[0])));
+  if (!votes.length)
+    return null;
+  const [first] = votes[0];
+  return Number.isInteger(first) ? first : votes.find(([floor]) => Number.isInteger(floor) && floorsAgree(first, floor))?.[0] ?? first;
+}
+function visitedRoom(building, name, floor) {
+  const key = placeKey(name), same = building.rooms.filter((room) => placeKey(room.name) === key).sort((a, b) => b.last - a.last);
+  const near = same.length ? same : [byName(building.rooms, name)].filter(Boolean);
+  const found = near.find((room) => floorsAgree(toldFloor(room), floor)) ?? (REPEATED.has(roomType(name)) ? null : near[0]);
+  if (found)
+    return found;
+  const room = { key: same.length ? `${key} ${same.length + 1}` : key, name, first: null, last: null, visits: 0, floors: new Map, level: 1 };
+  while (building.rooms.some((item) => item.key === room.key))
+    room.key += "+";
+  building.rooms.push(room);
+  return room;
+}
+function setFloors(building) {
+  const floors = building.rooms.map(toldFloor), told = new Set(floors.filter((floor) => floor !== null)), up = isFlat(building.name) && told.size < 2 && (Number.isInteger([...told][0] ?? 1) || floors.every((floor) => floor !== null));
+  if (up)
+    building.told = [];
+  const levels = assignFloors(building.name, building.rooms.map((room, index) => ({ name: room.name, floor: up ? null : floors[index], record: room.record })), floorsOn(building.name, [], (building.told ?? []).filter((item) => item.storeys)));
+  building.rooms.forEach((room, index) => {
+    room.level = levels[index];
+  });
+}
+var STAYS = /^[\s([]*(?:(?:the )?same(?: (?:place|location|room))?(?: as (?:before|above))?|(?:still )?(?:unchanged|here)|no change)[\s)\].]*$/iu;
+var outsideOf = (building) => building.outside ??= { key: "outside", name: OUTSIDE, level: 1, outside: true, first: null, last: null };
+var ITS_OWN = /\b(?:gardens?|courtyard|yard|backyard|grounds|gates?|front steps|steps|porch|terrace|lawn|veranda|patio|driveway|drive|stables?|outside|outdoors)\b/iu;
+function trackPlaces({ history = [], location = "", latest = null } = {}, saved = []) {
+  const known = Array.isArray(saved) ? saved : [];
+  const lines = (Array.isArray(history) ? history : []).filter((entry) => entry && typeof entry.value === "string" && entry.value.trim() && !STAYS.test(entry.value) && Number.isSafeInteger(entry.index)).slice(-600);
+  const now = typeof location === "string" ? location.trim() : "";
+  if (now && !STAYS.test(now) && (!lines.length || squash17(lines.at(-1).value) !== squash17(now)))
+    lines.push({ index: Number.isSafeInteger(latest) ? latest : null, value: now });
+  const onFloor = (test) => new Set(lines.filter((line) => !line.at && test.test(line.value)).map((line) => line.value)), roomsOn = (values) => new Set([...values].map((value) => placeKey(readPlace(value, known).room)).filter(Boolean));
+  const ground = onFloor(/\bground[\s-]+(?:floor|level)\b/iu), first = ground.size ? onFloor(/\b(?:first|1st)[\s-]+(?:floor|storey)\b/iu) : new Set;
+  const grounds = first.size ? roomsOn(ground) : null, up = !!grounds && ![...roomsOn(first)].some((room) => grounds.has(room));
+  const buildings = [], log = [];
+  let inside = null, beside = null, place = { status: "none", text: "", index: null };
+  const findBuilding = (name, savedBuilding) => {
+    const id = savedBuilding?.id;
+    let found = id ? buildings.find((item) => item.savedId === id) : null;
+    found ??= buildings.find((item) => placeKey(item.name) === placeKey(name));
+    found ??= byName(buildings.filter((item) => !item.savedId || !id), name);
+    if (!found) {
+      found = { key: id ? `saved:${id}` : `story:${placeKey(name)}`, name, savedId: id || "", rooms: [], told: [], first: null, last: null };
+      buildings.push(found);
+    } else if (id && !found.savedId) {
+      found.savedId = id;
+      found.key = `saved:${id}`;
+      found.name = savedBuilding.name;
+    }
+    return found;
+  };
+  for (const line of lines) {
+    const read = line.at ? { status: "inside", text: line.value, building: line.at.building, room: line.at.room, savedBuilding: byName(known, line.at.building), others: [] } : readPlace(line.value, known), floor = line.at ? line.at.level ?? null : readFloor(line.value, up) ?? (read.below ? -1 : null);
+    let building = null, inferred = false;
+    const own = line.at && isOutsideName(line.at.room), near = own ? line.at.building : read.status === "outside" ? read.near || (read.single && ITS_OWN.test(read.text) ? (inside ?? beside)?.name ?? "" : "") : "";
+    if (near) {
+      const known = buildings.length;
+      beside = findBuilding(near, null);
+      if (buildings.length > known)
+        beside.unseen = true;
+      const out = outsideOf(beside);
+      out.first ??= line.index;
+      out.last = line.index;
+      settingOf(beside, line.value);
+      inside = null;
+      place = { ...read, status: "outside", room: "", near: beside.name, beside, index: line.index };
+      log.push({ index: line.index, building: beside, room: out });
+      continue;
+    }
+    if (read.status === "inside")
+      building = findBuilding(read.building, read.savedBuilding);
+    else if (read.others.length)
+      building = read.others.map((name) => buildings.find((item) => !item.around?.has(placeKey(name)) && [placeKey(item.name), placeKey(item.name).replace(/\s+\S+$/u, "")].includes(placeKey(name)))).find(Boolean) ?? null;
+    else if (read.status === "room" && read.single && inside) {
+      building = inside;
+      inferred = true;
+    } else if (read.status === "room" && read.single && read.either) {
+      building = findBuilding(read.room, null);
+      read.room = "";
+    }
+    if (building && read.status === "inside")
+      for (const name of read.around ?? [])
+        (building.around ??= new Set).add(name);
+    beside = building;
+    if (building) {
+      delete building.unseen;
+      settingOf(building, line.value);
+      building.first ??= line.index;
+      building.last = line.index;
+      const storeys = line.at ? null : storeysIn(line.value);
+      for (const said of [floor, storeys && { storeys }])
+        if (said && said !== 1 && !building.told.some((item) => JSON.stringify(item) === JSON.stringify(said)))
+          building.told.push(said);
+      if (!read.room && isOneRoom(building.name)) {
+        const drawn = building.savedId ? known.find((item) => item.id === building.savedId)?.rooms : null;
+        if (!drawn)
+          read.room = building.name;
+        else if (drawn.length === 1)
+          read.room = drawn[0].name;
+      }
+      if (read.room) {
+        const room = visitedRoom(building, read.room, floor);
+        if (!room.visits)
+          room.first = line.index;
+        room.visits++;
+        room.last = line.index;
+        if (floor != null)
+          room.floors.set(floor, (room.floors.get(floor) || 0) + 1);
+        place = { status: "inside", text: read.text, index: line.index, building, room, floor, inferred };
+      } else
+        place = { status: "inside", text: read.text, index: line.index, building, room: null, floor, inferred };
+      inside = building;
+    } else {
+      inside = read.status === "room" && read.single ? inside : null;
+      place = { ...read, index: line.index };
+    }
+    log.push({ index: line.index, building: place.building || null, room: place.status === "inside" ? place.room : null });
+  }
+  for (const building of buildings)
+    setFloors(building);
+  if (place.status === "inside") {
+    const highest = Math.max(2, ...place.building.rooms.map((room) => room.level));
+    place.level = place.room?.level ?? (isFlat(place.building.name) && !place.building.told.length ? 1 : Number.isInteger(place.floor) ? place.floor : { up: 2, top: highest, down: 1 }[place.floor] ?? null);
+  }
+  return { place, buildings: buildings.slice(-BUILDING_LIMITS.locations), firstIsAbove: up, log };
+}
+function settingOf(building, value) {
+  const own = placeKey(building.name);
+  for (const part of String(value).split(/[,;|()/]|\s[-\u2013\u2014]\s/u).map(placeKey))
+    if (part && part !== own && !own.includes(part) && !part.includes(own) && (building.setting?.size ?? 0) < 24 && !building.rooms.some((room) => placeKey(room.name) === part))
+      (building.setting ??= new Set).add(part);
+}
+function savedFor(building, saved = []) {
+  if (!building)
+    return null;
+  const list = Array.isArray(saved) ? saved : [];
+  return building.savedId && list.find((item) => item.id === building.savedId) || byName(list, building.name) || null;
+}
+var isPassage = (name) => /^(?:main\s+)?(?:hallway|corridor|passage(?:way)?)(?:\s+\d+)?$/iu.test(placeKey(name));
+function savedRoomFor(location, room) {
+  if (!location || !room)
+    return null;
+  const rooms = location.rooms.filter((item) => !item.unexplored), key = placeKey(clip12(room.name));
+  const named = rooms.filter((item) => placeKey(item.name) === key), same = named.length ? named : rooms.filter((item) => roomKey(item.name) === roomKey(key)), here = same.find((item) => levelOf2(item) === room.level);
+  if (here)
+    return here;
+  const passage = isPassage(room.name) && rooms.find((item) => levelOf2(item) === room.level && isPassage(item.name));
+  if (passage)
+    return passage;
+  if (Number.isInteger(room.level) && REPEATED.has(roomType(room.name)) && levelsOf(location).length > 1)
+    return null;
+  return same[0] ?? byName(rooms, room.name);
+}
+var DOOR2 = 1.8;
+var round = (value) => Math.round(value * 20) / 20;
+var r25 = (value) => Math.round(value * 100) / 100;
+var SKETCH_ROOM_LIMIT = BUILDING_LIMITS.rooms - 6;
+var UNEXPLORED = "Unexplored room";
+function lookOf(name, building, record, kind = "") {
+  const look = roomLook(nameIn(building, name), building, kind);
+  if (!record)
+    return look;
+  const windows = [...new Set((record.windows ?? []).flatMap((item) => /\b(?:left|west)/i.test(item.place) && !/\b(?:far|near|north|south|back)\b/i.test(item.place) ? ["left"] : /\b(?:right|east)/i.test(item.place) && !/\b(?:far|near|north|south|back)\b/i.test(item.place) ? ["right"] : []))];
+  return { ...look, ...record.size ? { width: record.size[0] * 2, height: record.size[1] * 2, told: true, shape: undefined } : {}, ...record.shape ? { shape: record.shape } : {}, record, ...windows.length ? { windows } : {} };
+}
+var uniqueName = (name, taken) => {
+  let label = name, n = 2;
+  while (taken.has(placeKey(label)))
+    label = `${name} ${n++}`;
+  taken.add(placeKey(label));
+  return label;
+};
+var DRESSING = 18;
+function dressed(location, room, record, pieces, limit) {
+  if (limit <= 0 || room.unexplored || room.kind === "hall" && roomType(room.name, room.kind) === "stairs")
+    return [];
+  return decorate(location, room, pieces, { record, limit });
+}
+function fitOut(location, roomIds, records = new Map) {
+  const rooms = location.rooms.filter((room) => roomIds.has(room.id) && !room.unexplored);
+  const nextId = (prefix, list) => {
+    let n = list.length + 1;
+    while (list.some((item) => item.id === `${prefix}_${n}`))
+      n++;
+    return `${prefix}_${n}`;
+  };
+  for (const room of rooms) {
+    const record = records.get(room.id), told = record && openAs(location, room, record, BUILDING_LIMITS.openings);
+    const hidden = SECRET.test(location.openings.find((item) => item.roomId === room.id && item.type === "door")?.note ?? "");
+    if (told || hidden || levelOf2(room) < 0 || location.openings.some((item) => item.type === "window" && item.roomId === room.id))
+      continue;
+    const boards = boardWalls(location, room, record);
+    for (const window2 of windowsFor(location, room, { hall: room.kind === "hall" })) {
+      if (boards.has(window2.wall))
+        continue;
+      if (location.openings.length >= BUILDING_LIMITS.openings)
+        break;
+      if (isOnWall(room, window2))
+        location.openings.push({ id: nextId("window", location.openings), roomId: room.id, ...window2 });
+    }
+  }
+  for (const room of rooms)
+    if (room.shape && !records.get(room.id)?.shape && openingsAround(location, room).some((item) => item.type === "door" && !isOnWall(room, item, 0.01)))
+      delete room.shape;
+  rooms.forEach((room, index) => {
+    const record = records.get(room.id), spare = BUILDING_LIMITS.furniture - location.furniture.length, share = Math.min(isDescribed2(record) ? 60 : 24, spare, Math.max(2, Math.floor(spare / (rooms.length - index) * 1.4)));
+    let pieces = [];
+    if (!isDescribed2(record) || !record.items.length && !/\b(?:empty|emptied|bare|unfurnished|nothing|stripped|cleared|vacant|abandoned|void)\b/iu.test(`${record.state ?? ""} ${record.story ?? ""}`)) {
+      pieces = furnishRoom(location, room, share);
+      for (const { type } of record?.items.length ? furnishAs(location, room, record.items, share, []).furniture : []) {
+        const guess = pieces.findIndex((item) => item.type === type);
+        if (guess >= 0)
+          pieces.splice(guess, 1);
+      }
+    }
+    if (record?.items.length)
+      pieces.push(...furnishAs(location, room, record.items, Math.max(0, share - pieces.length), pieces).furniture);
+    for (const item of [...pieces.filter((one) => one.type === "rug"), ...pieces.filter((one) => one.type !== "rug")])
+      location.furniture.push({ id: nextId("item", location.furniture), roomId: room.id, ...item });
+  });
+  rooms.forEach((room, index) => {
+    const share = Math.min(DRESSING, Math.floor((BUILDING_LIMITS.furniture - location.furniture.length) / (rooms.length - index))), mine = location.furniture.filter((item) => item.roomId === room.id);
+    const more = dressed(location, room, records.get(room.id), mine, share), first = location.furniture.indexOf(mine[0]);
+    for (const item of more) {
+      const piece = { id: nextId("item", location.furniture), roomId: room.id, ...item };
+      if (item.type === "rug" && first >= 0)
+        location.furniture.splice(first, 0, piece);
+      else
+        location.furniture.push(piece);
+    }
+  });
+}
+var doorTo = (room, wall, spans = wallSpans(room, wall), most = DOOR2) => {
+  const [from, to] = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] + 0.01 ? span : best), long = to - from, width = Math.min(most, long - 0.4), whole = from < 0.01 && long >= 6 && !cutsOf(room).length;
+  return { type: "door", wall, width: round(width), offset: round(whole ? 1.5 : from + Math.max(0.2, (long - width) / 2)) };
+};
+var meetings = (room, others, wall) => {
+  const spans = others.flatMap((other) => meeting(room, other, wall)), wide = spans.filter(([from, to]) => to - from >= DOOR2 + 0.4);
+  return wide.length ? wide : spans.length ? [[Math.min(...spans.map((span) => span[0])), Math.max(...spans.map((span) => span[1]))]] : wallSpans(room, wall);
+};
+function openGround(location, room, wall) {
+  const flat = wall === "north" || wall === "south", base = flat ? room.x : room.y, line = wall === "north" ? room.y : wall === "south" ? room.y + room.height : wall === "west" ? room.x : room.x + room.width;
+  const outside = outsideStretches(location, room, wall), step = wall === "north" || wall === "west" ? -3 : 0;
+  return wallSpans(room, wall).flatMap(([low, high]) => outside.map(([from, to]) => [Math.max(low, from), Math.min(high, to)])).filter(([from, to]) => to - from >= DOOR2 + 0.4 && !location.rooms.some((other) => {
+    if (other.id === room.id || levelOf2(other) !== levelOf2(room))
+      return false;
+    const [a, long, c, deep] = flat ? [other.x, other.width, other.y, other.height] : [other.y, other.height, other.x, other.width];
+    return a < base + to - 0.01 && a + long > base + from + 0.01 && c < line + step + 3 - 0.01 && c + deep > line + step + 0.01;
+  }));
+}
+function frontDoor(location, first, halls) {
+  const ends = halls.flatMap((hall) => (hall.width >= hall.height ? ["west", "east", "south", "north"] : ["south", "north", "west", "east"]).map((wall, at) => ({ room: hall, wall, at: at > 1 ? 1 : 0 }))).sort((a, b) => a.at - b.at);
+  const near = first ? [...first.walls, "south", "west", "east", "north"].map((wall) => ({ room: first.room, wall })) : [], others = location.rooms.filter((room) => levelOf2(room) === 1 && roomType(room.name, room.kind) !== "stairs").flatMap((room) => ["south", "west", "east", "north"].map((wall) => ({ room, wall })));
+  for (const { room, wall } of [...near, ...ends, ...others]) {
+    const [span] = openGround(location, room, wall).sort((a, b) => b[1] - b[0] - a[1] + a[0]);
+    if (span)
+      return { id: "entrance", roomId: room.id, type: "door", wall, width: DOOR2, offset: round((span[0] + span[1] - DOOR2) / 2) };
+  }
+  return null;
+}
+function placeFor(slots, size) {
+  const open = slots.filter((slot) => !slot.name && (slot.type !== "entrance" || size.type === "entrance")), area = (slot) => Math.abs(slot.width * slot.height - size.width * size.height);
+  return open.find((slot) => slot.type === size.type) ?? open.find((slot) => slot.type === "room") ?? open.sort((a, b) => area(a) - area(b))[0] ?? null;
+}
+var isSecret = (door) => SECRET.test(`${door.place} ${door.note ?? ""}`);
+var toldSecret = (room) => (room.record?.doors ?? []).filter(isSecret);
+var speaksOf2 = (door, room) => placeKey(`${door.place} ${door.note ?? ""}`).includes(placeKey(room.name));
+var isNear = (door) => /\bnear\b/iu.test(door.place) || !/\b(?:far|left|right)\b/iu.test(door.place);
+function wayIn(rooms, room) {
+  const doors = room.record?.doors ?? [], secret = toldSecret(room);
+  return secret.find(isNear) ?? (doors.some(isNear) ? undefined : secret.find((door) => rooms.some((other) => other !== room && speaksOf2(door, other) && (SECRET.test(room.name) && !SECRET.test(other.name) || doors.every(isSecret) && rooms.indexOf(other) < rooms.indexOf(room)))));
+}
+function secretBeside(rooms, room) {
+  const near = rooms.filter((other) => other !== room && other.level === room.level && roomType(other.name) !== "stairs"), from = near.find((other) => toldSecret(other).some((door) => door !== wayIn(rooms, other) && speaksOf2(door, room)));
+  if (from || !SECRET.test(room.name) && !wayIn(rooms, room))
+    return from;
+  return near.find((other) => toldSecret(room).some((door) => speaksOf2(door, other))) ?? near.filter((other) => rooms.indexOf(other) < rooms.indexOf(room)).at(-1);
+}
+function floorsOf(name, visited, told = []) {
+  const more = (level, room, type) => isOneRoom(name) ? [type] : moreRooms(level, room);
+  const sort = kindName(name, visited), floors = new Map, floor = (level, types) => {
+    const slot = (type, index) => {
+      const size = typeSize(type), seed = hashOf(`${placeKey(name)}/${level}/${index}`), vary = (bits) => isUniform(sort, level) ? 1 : 0.88 + (seed >>> bits) % 6 * 0.06;
+      return { ...size, width: Math.round(size.width * vary(3)), height: Math.round(size.height * vary(9)) };
+    };
+    if (!floors.has(level)) {
+      const slots = (types ?? moreRooms(level)).map(slot);
+      floors.set(level, { level, slots, usual: slots.length, halls: [], stairs: "", secret: [] });
+    }
+    return floors.get(level);
+  };
+  const planOf = (at, hall = at.halls.length > 0) => planKind(sort, at.level, at.usual, { name, hall, shape: at.way?.shape, count: at.slots.length });
+  const levels = floorsOn(name, visited, told), usual = blueprintFor(name, visited, levels), attics = new Set(visited.filter((room) => room.level > 1 && /\b(?:attic|garret)\b/iu.test(room.name)).map((room) => room.level));
+  for (const [level, types] of usual)
+    if (levels.includes(level) && !attics.has(level))
+      floor(level, types);
+  floor(1);
+  visited.forEach((room, order) => {
+    const size = lookOf(room.name, name, room.record), at = floor(room.level, more(room.level, room.name, size.type)), beside = secretBeside(visited, room);
+    if (beside && !at.secret.some((item) => item.room === beside && item.beside === room)) {
+      at.secret.push({ room, beside, size, order });
+      return;
+    }
+    if (size.type === "hallway" && at.halls.length < hallCount(planOf(at, true), at.slots.length)) {
+      at.halls.push(room.name);
+      if (room.record && !at.way) {
+        const { size: told, shape } = room.record;
+        at.way = { ...told ? { deep: Math.min(16, Math.max(3, Math.min(...told) * 2)), long: Math.min(90, Math.max(...told) * 2) } : {}, ...shape ? { shape: shape.kind } : {} };
+      }
+      return;
+    }
+    if (size.type === "stairs" && !at.stairs) {
+      at.stairs = room.name;
+      return;
+    }
+    let slot = placeFor(at.slots, size);
+    const fits = slot && (slot.type === size.type || size.told || slot.width * slot.height >= size.width * size.height * 0.6 && slot.width * slot.height <= size.width * size.height * 2);
+    if (slot && !fits && at.slots.length < PER_BAND)
+      at.slots.push(slot = { ...typeSize(size.type), extra: true });
+    if (!slot) {
+      at.slots.push(...[size.type, ...more(room.level, room.name, size.type).slice(1)].map(typeSize));
+      slot = placeFor(at.slots, size);
+    }
+    Object.assign(slot, size, { type: slot.type, name: room.name, order });
+  });
+  for (const level of levels)
+    floor(level, isOneRoom(name) ? ["room"] : undefined);
+  for (const at of floors.values())
+    at.kind = planOf(at);
+  const base = floors.get(1)?.kind;
+  for (const at of floors.values())
+    if (at.level > 1 && !["hub", "straight", undefined].includes(base) && !at.way?.shape && !isUniform(sort, at.level) && at.slots.length <= PER_BAND * 2 && at.halls.length <= hallCount(base, at.slots.length))
+      at.kind = base;
+  return [...floors.values()].sort((a, b) => a.level - b.level);
+}
+var looks = ({ shape, record }, far) => {
+  const turned = shapeFacing(shape, far), floor = record?.floor ? floorTold(record.floor) : "";
+  return { ...turned ? { shape: turned } : {}, ...floor ? { floor } : {}, ...floor === "carpet" && colorTold(record.floor) ? { tone: colorTold(record.floor) } : {}, ...toldStamp(record) ? { told: toldStamp(record) } : {} };
+};
+function sketchRoom(building, id) {
+  const name = clip12(building.rooms[0]?.name || building.name), record = building.rooms[0]?.record, { width, height, shape } = lookOf(name === clip12(building.name) ? "room" : name, building.name, record);
+  const room = { id: "room_1_1", name, x: 0, y: 0, width, height, ...looks({ shape, record }, "north") };
+  const location = { id, name: clip12(building.name), description: "Sketched from the story. Save it to change sizes, doors and furniture.", width, height, revision: 1, rooms: [room], openings: [{ id: "entrance", roomId: room.id, ...doorTo(room, "south") }], furniture: [] };
+  fitOut(location, new Set([room.id]), new Map(record ? [[room.id, record]] : []));
+  try {
+    return normalizeBuildingLocations([location], { strict: true })[0];
+  } catch {
+    return normalizeBuildingLocations([{ ...location, furniture: [] }], { strict: false })[0];
+  }
+}
+var SECRET_DOOR = 1.4;
+function hideRooms(location, found, records, doors) {
+  const room = 40, move = (x, y) => {
+    for (const item of location.rooms) {
+      item.x = r25(item.x + x);
+      item.y = r25(item.y + y);
+    }
+  };
+  move(room, room);
+  location.width += room;
+  location.height += room;
+  const placed = new Map, limit = { width: location.width + room, height: location.height + room };
+  for (const { room: own, beside, size, level, order } of [...found].sort((a, b) => Number(found.some((item) => item.room === a.beside)) - Number(found.some((item) => item.room === b.beside)) || a.order - b.order)) {
+    const view = floorOf({ ...location, openings: [...location.openings, ...doors] }, level), host = placed.get(beside) ?? view.rooms.find((item) => !item.unexplored && item.name === beside.name);
+    const told = toldSecret(beside).find((door) => speaksOf2(door, own)) ?? toldSecret(own).find((door) => !isNear(door) && speaksOf2(door, beside)) ?? toldSecret(beside)[0], far = host ? farWall(view, host) : "north", side = /\b(left|right|far|near)\b/iu.exec(told?.place ?? "")?.[1].toLowerCase();
+    const walls = [...new Set([...side ? [side] : [], "far", "left", "right", "near"])].map((one) => wallFacing(far, one));
+    const spot = host && besideRoom(view, size, [host], walls, limit) || besideRoom(view, size, null, undefined, limit);
+    if (!spot)
+      continue;
+    location.width = view.width;
+    location.height = view.height;
+    const wall = ["north", "east", "south", "west"].find((one) => meeting(spot.rect, spot.hall, one).length), base = location.rooms.filter((item) => /^secret_/u.test(item.id)).length + 1;
+    const one = { id: `secret_${base}`, name: own.name, ...spot.rect, ...looks({ shape: size.shape, record: own.record }, OPPOSITE[wall]), ...onLevel(level) };
+    if (own.record)
+      records.set(one.id, own.record);
+    placed.set(own, one);
+    location.rooms.splice(order, 0, one);
+    doors.push({ id: `door_${one.id}`, roomId: one.id, ...doorTo(one, wall, meetings(one, [spot.hall], wall), SECRET_DOOR), note: SECRET.test(told?.note ?? "") ? told.note.slice(0, 120) : "Secret door" });
+  }
+  const left = Math.min(...location.rooms.map((item) => item.x)), top = Math.min(...location.rooms.map((item) => item.y));
+  move(-left, -top);
+  location.width = r25(Math.max(...location.rooms.map((item) => item.x + item.width)));
+  location.height = r25(Math.max(...location.rooms.map((item) => item.y + item.height)));
+}
+function sketchBuilding(building, id = "story_sketch") {
+  if (isOneRoom(building.name) && building.rooms.length < 2 && !building.rooms.some((room) => room.level && room.level !== 1))
+    return sketchRoom(building, id);
+  const given = building.rooms.slice(-SKETCH_ROOM_LIMIT), levels = assignFloors(building.name, given);
+  let visited = given.map((room, index) => ({ name: clip12(room.name), level: levels[index], ...room.record ? { record: room.record } : {} })), floors;
+  for (;; ) {
+    floors = floorsOf(building.name, visited, building.told);
+    const total = () => floors.reduce((sum, floor) => sum + floor.slots.length + floor.secret.length + hallCount(floor.kind === "hub" ? "turn" : floor.kind, floor.slots.length) + (floors.length > 1 ? 1 : 0), 0);
+    while (total() > BUILDING_LIMITS.rooms) {
+      const floor = [...floors].sort((a, b) => Math.abs(b.level) - Math.abs(a.level)).find((item) => item.slots.some((slot) => !slot.name));
+      if (!floor)
+        break;
+      floor.slots.splice(floor.slots.findLastIndex((slot) => !slot.name), 1);
+    }
+    if (total() <= BUILDING_LIMITS.rooms || !visited.length)
+      break;
+    visited = visited.slice(1);
+  }
+  const many = floors.length > 1, flip = !!(hashOf(`${placeKey(building.name)}/flip`) >>> 5 & 1);
+  let plans, width, height, west, north;
+  for (let scale = 1;scale >= 0.4 - 1e-9; scale -= 0.1) {
+    plans = floors.map((floor) => ({ floor, ...planFloor(floor.kind, floor.slots, { scale, way: floor.way, flip }) }));
+    const alike = plans.filter((plan) => plan.floor.level > 0 && plan.frame && plan.kind === plans.find((one) => one.floor.level === 1)?.kind && plan.kind === plan.floor.kind);
+    if (alike.length > 1) {
+      const most = (key) => Math.max(0, ...alike.map((plan) => plan.frame[key] ?? 0)), like = { x: most("x"), y: most("y"), end: most("end"), turned: alike.find((plan) => plan.floor.level === 1).frame.turned };
+      plans = plans.map((plan) => alike.includes(plan) ? { floor: plan.floor, ...planFloor(plan.kind, plan.floor.slots, { scale, way: plan.floor.way, flip, like }) } : plan);
+    }
+    west = Math.max(many ? STAIRS2 : 0, ...plans.map((plan) => -plan.left));
+    north = Math.max(...plans.map((plan) => -plan.top));
+    width = west + Math.max(...plans.map((plan) => plan.right));
+    height = north + Math.max(...plans.map((plan) => plan.bottom));
+    if (width <= BUILDING_LIMITS.dimension && height <= BUILDING_LIMITS.dimension)
+      break;
+  }
+  const location = {
+    id,
+    name: clip12(building.name),
+    description: "Sketched from the rooms the story has visited. Save it to change sizes, doors and furniture.",
+    width: Math.min(BUILDING_LIMITS.dimension, width),
+    height: Math.min(BUILDING_LIMITS.dimension, height),
+    revision: 1,
+    rooms: [],
+    openings: [],
+    furniture: []
+  };
+  const seen = [], unseen = [], ways = [], doors = [], behind = new Map, records = new Map, front = { first: null, halls: [] };
+  for (const plan of plans) {
+    const { floor } = plan, level = floor.level === 1 ? {} : { level: floor.level }, tag = floor.level < 0 ? `b${-floor.level}` : floor.level;
+    const explored = floor.halls.length > 0 || !!floor.stairs || floor.slots.some((slot) => slot.name), taken = new Set([...floor.halls, ...floor.slots.map((slot) => slot.name || "")].map(placeKey));
+    const place = (box) => ({ x: r25(box.x + west), y: r25(box.y + north), width: box.width, height: box.height });
+    const halls = plan.halls.map((hall, index) => ({ id: `hall_${tag}_${index + 1}`, name: floor.halls[index] || uniqueName(hall.name, taken), kind: "hall", ...place(hall), ...level, ...explored ? {} : { unexplored: true } }));
+    const rooms = plan.rooms.map(({ spec, door, hub, ...box }) => {
+      const room = { id: `room_${tag}_${floor.slots.indexOf(spec) + 1}`, name: spec.name || UNEXPLORED, ...place(box), ...spec.name ? looks(spec, OPPOSITE[door]) : {}, ...level, ...spec.name ? {} : { unexplored: true } };
+      if (spec.record)
+        records.set(room.id, spec.record);
+      (spec.name ? seen : unseen).push({ room, order: spec.order });
+      return { room, spec, door, hub };
+    });
+    const hub = rooms.find((item) => item.hub)?.room;
+    for (const { room, spec, door } of rooms) {
+      if (room === hub)
+        continue;
+      doors.push({ id: `door_${room.id.slice(5)}`, roomId: room.id, ...doorTo(room, door, meetings(room, hub ? [hub] : halls, door)) });
+      behind.set(room.id, door);
+      const rank = floor.level !== 1 ? 0 : fromStreet(spec.record) ? 3 : spec.type === "entrance" || roomType(spec.name ?? "") === "entrance" ? 2 : spec.type === "tavern" ? 1 : 0;
+      if (rank > (front.first?.rank ?? 0))
+        front.first = { room, spec, rank, walls: [OPPOSITE[door]] };
+    }
+    if (hub && floor.level === 1 && (front.first?.rank ?? 0) < 2)
+      front.first = { room: hub, rank: 1, walls: ["south"] };
+    if (floor.level === 1)
+      front.halls = halls;
+    floor.halls.forEach((name, index) => {
+      const record = visited.find((room) => room.name === name && room.level === floor.level)?.record;
+      if (record && halls[index]) {
+        records.set(halls[index].id, record);
+        const { floor: ground, tone, told } = looks({ record }, "north");
+        Object.assign(halls[index], ground ? { floor: ground } : {}, tone ? { tone } : {}, told ? { told } : {});
+      }
+    });
+    ways.push(...halls);
+    if (many) {
+      const stairs = { id: `stairs_${tag}`, name: floor.stairs || "Stairs", kind: "hall", x: west - STAIRS2, y: north, width: STAIRS2, height: HALL, ...level };
+      ways.push(stairs);
+      if (hub)
+        doors.push({ id: `door_stairs_${tag}`, roomId: stairs.id, ...doorTo(stairs, "east", meeting(stairs, hub, "east")) });
+    }
+  }
+  location.rooms = [...seen.sort((a, b) => a.order - b.order), ...unseen].map((item) => item.room).concat(ways);
+  const found = floors.flatMap((floor) => floor.secret.map((item) => ({ ...item, level: floor.level })));
+  if (found.length)
+    hideRooms(location, found, records, doors);
+  const entrance = frontDoor(location, front.first, front.halls);
+  const { first } = front, inner = behind.get(first?.room.id);
+  const turned = first?.rank === 3 && entrance?.roomId === first.room.id && entrance.wall === OPPOSITE[inner];
+  if (turned && first.room.shape) {
+    first.room.shape = shapeFacing(first.spec.shape, inner);
+    const door = doors.find((item) => item.roomId === first.room.id), spans = meetings(first.room, front.halls, inner);
+    Object.assign(door, doorTo(first.room, inner, spans));
+  }
+  location.openings = [...entrance && first?.room.id === entrance.roomId && (turned || !inner) ? [entrance] : [], ...doors];
+  if (entrance && !location.openings.includes(entrance))
+    location.openings.push(entrance);
+  fitOut(location, new Set(location.rooms.map((room) => room.id)), records);
+  try {
+    return normalizeBuildingLocations([location], { strict: true })[0];
+  } catch {
+    return normalizeBuildingLocations([{ ...location, furniture: [] }], { strict: false })[0];
+  }
+}
+function sketchRoomId(sketch, room) {
+  if (!room)
+    return "";
+  const same = sketch.rooms.filter((item) => !item.unexplored && placeKey(item.name) === placeKey(clip12(room.name)));
+  return (same.find((item) => levelOf2(item) === room.level) ?? same[0])?.id ?? "";
+}
+var free = (location, rect) => rect.x >= -1e-8 && rect.y >= -1e-8 && rect.x + rect.width <= location.width + 1e-8 && rect.y + rect.height <= location.height + 1e-8 && !location.rooms.some((room) => rect.x < room.x + room.width - 1e-8 && rect.x + rect.width > room.x + 1e-8 && rect.y < room.y + room.height - 1e-8 && rect.y + rect.height > room.y + 1e-8);
+function besideRoom(location, size, rooms = null, walls = ["north", "east", "south", "west"], limit = { width: BUILDING_LIMITS.dimension, height: BUILDING_LIMITS.dimension }) {
+  const front = (room) => location.openings.some((item) => item.id === "entrance" && item.roomId === room.id) ? 0 : 1;
+  const hosts = rooms ?? location.rooms.filter((room) => room.kind !== "hall" && !room.unexplored).sort((a, b) => front(a) - front(b) || b.width * b.height - a.width * a.height);
+  for (const host of hosts)
+    for (const wall of walls) {
+      const flat = wall === "north" || wall === "south", doors = openingsAround(location, host).filter((item) => item.wall === wall && item.type === "door");
+      for (const [from, to] of wallSpans(host, wall))
+        for (const [w, h] of [[size.width, size.height], [Math.min(size.width, 7), Math.min(size.height, 7)], [5, 5]]) {
+          const [long, deep] = flat ? [w, h] : [h, w], room = Math.min(3, to - from);
+          const spots = Array.from({ length: Math.max(1, Math.floor((to - from + long - 2 * room) * 2) + 1) }, (_, n) => from + room - long + n / 2).sort((a, b) => Math.abs(a + long / 2 - (from + to) / 2) - Math.abs(b + long / 2 - (from + to) / 2));
+          for (const at of spots) {
+            const rect = flat ? { x: r25(host.x + at), y: r25(wall === "north" ? host.y - deep : host.y + host.height), width: long, height: deep } : { x: r25(wall === "west" ? host.x - deep : host.x + host.width), y: r25(host.y + at), width: deep, height: long };
+            const big = { ...location, width: Math.max(location.width, rect.x + rect.width), height: Math.max(location.height, rect.y + rect.height) };
+            if (big.width > limit.width || big.height > limit.height || !free(big, rect) || doors.some((item) => item.offset < at + long && item.offset + item.width > at))
+              continue;
+            location.width = big.width;
+            location.height = big.height;
+            return { rect, hall: host };
+          }
+        }
+    }
+  return null;
+}
+var PLAIN_HALL = new RegExp(`^(?:${[...HALL_NAMES, "Main hall", "Stairs"].join("|")})(?: \\d+)?$`, "iu");
+var floorOf = (location, level) => ({ ...location, rooms: location.rooms.filter((room) => levelOf2(room) === level) });
+var onLevel = (level) => level === 1 ? {} : { level };
+function redrawBuilding(location, more = []) {
+  const flat = levelsOf(location).length < 2, extra = more.map((room) => typeof room === "string" ? { name: room } : room);
+  const same = (a, b) => placeKey(clip12(a.name)) === placeKey(clip12(b.name));
+  const used = new Set, floorNow = (room, told) => {
+    const now = told && !used.has(told) ? told.level : null;
+    if (told)
+      used.add(told);
+    return flat ? told?.level : room.own ? levelOf2(room) : now ?? levelOf2(room);
+  };
+  const rooms = location.rooms.filter((room) => !room.unexplored && (room.kind !== "hall" || !PLAIN_HALL.test(room.name))).map((room) => {
+    const told = extra.find((item) => same(item, room) && (flat || item.level == null || item.level === levelOf2(room))) ?? extra.find((item) => same(item, room));
+    return { name: room.name, level: floorNow(room, told), ...told?.record ? { record: told.record } : {} };
+  });
+  for (const room of extra)
+    if (!rooms.some((item) => same(item, room) && (item.level == null || room.level == null || item.level === room.level || !REPEATED.has(roomType(room.name)))))
+      rooms.push({ name: room.name, level: room.level, ...room.record ? { record: room.record } : {} });
+  if (rooms.length > SKETCH_ROOM_LIMIT)
+    throw new TypeError(`Redrawing leaves space for hallways, so it holds up to ${SKETCH_ROOM_LIMIT} rooms. Remove a few rooms first.`);
+  const next = sketchBuilding({ name: location.name, rooms }, location.id);
+  return { ...next, description: location.description, revision: (location.revision || 1) + 1, edited: false };
+}
+
+// upstream/ui/building-keep.js
+var STARTED = "Started from the rooms the story visited.";
+var isUntouched = (location) => location.edited === false || location.edited === undefined && location.revision === 1 && String(location.description ?? "").startsWith(STARTED);
+var isOlder = (location) => location.edited === undefined && !isUntouched(location);
+var EPS4 = 0.000001;
+var r26 = (value) => Math.round(value * 100) / 100;
+function resize(location, room, far, [w, h]) {
+  const width = r26(w * 2), height = r26(h * 2), fixed = { north: "south", south: "north", east: "west", west: "east" }[far], turned = far === "east" || far === "west", [tw, th] = turned ? [height, width] : [width, height];
+  const y = fixed === "south" ? room.y + room.height - th : room.y, x = fixed === "east" ? room.x + room.width - tw : room.x;
+  const box = { x: r26(x), y: r26(y), width: tw, height: th };
+  if (box.x < 0 || box.y < 0 || box.x + box.width > BUILDING_LIMITS.dimension || box.y + box.height > BUILDING_LIMITS.dimension)
+    return false;
+  if (location.rooms.some((other) => other !== room && (other.level ?? 1) === (room.level ?? 1) && box.x < other.x + other.width - EPS4 && other.x < box.x + box.width - EPS4 && box.y < other.y + other.height - EPS4 && other.y < box.y + box.height - EPS4))
+    return false;
+  for (const item of location.openings.filter((one) => one.roomId === room.id)) {
+    const flat = item.wall === "north" || item.wall === "south", long = flat ? tw : th, at = item.offset + (flat ? room.x - box.x : room.y - box.y);
+    if (at < 0 || at + item.width > long)
+      return false;
+    item.offset = r26(at);
+  }
+  Object.assign(room, box);
+  location.width = Math.max(location.width, box.x + box.width);
+  location.height = Math.max(location.height, box.y + box.height);
+  return true;
+}
+var freshId = (prefix, list) => {
+  let n = list.length + 1;
+  while (list.some((item) => item.id === `${prefix}_${n}`))
+    n++;
+  return `${prefix}_${n}`;
+};
+function refreshRoom(location, room, record, older) {
+  const byHand = older || room.own, stamp = toldStamp(record), whole = isDescribed2(record);
+  let moved = false;
+  if (!byHand && stamp && room.told !== stamp) {
+    const far = farWall(location, room), main = location.openings.find((item) => item.roomId === room.id && item.type === "door" && item.wall !== far);
+    const kept = structuredClone(location);
+    location.openings = location.openings.filter((item) => item.roomId !== room.id || item === main);
+    if (record.size)
+      resize(location, room, far, record.size);
+    const shape = shapeFacing(record.shape, far), floor = record.floor ? floorTold(record.floor) : "";
+    if (shape)
+      room.shape = shape;
+    else if (record.shape || record.size)
+      delete room.shape;
+    if (floor) {
+      room.floor = floor;
+      delete room.tone;
+      if (floor === "carpet" && colorTold(record.floor))
+        room.tone = colorTold(record.floor);
+    }
+    if (!openAs(location, room, record, BUILDING_LIMITS.openings))
+      for (const item of kept.openings.filter((one) => one.roomId === room.id && one.type === "window")) {
+        const long = item.wall === "north" || item.wall === "south" ? room.width : room.height;
+        if (item.offset + item.width <= long && !location.openings.some((one) => one.roomId === room.id && one.wall === item.wall && one.offset < item.offset + item.width && item.offset < one.offset + one.width))
+          location.openings.push(item);
+      }
+    room.told = stamp;
+    moved = true;
+  }
+  const gone = new Set(room.gone ?? []), mine = location.furniture.filter((item) => item.roomId === room.id), rest = location.furniture.filter((item) => item.roomId !== room.id), kept = [], several = (item) => !moved && LINED.has(pieceNamed(item.name)) && !(item.count > 1) ? mine.filter((piece) => piece.key === keyOf(item) && (piece.place ?? "") === (item.place ?? "")).length : 0, open = record.items.map((item) => ({ item, key: keyOf(item), need: Math.max(Math.min(16, item.count ?? 1), several(item)) })).filter((entry) => !gone.has(entry.key));
+  for (const piece of mine.filter((item) => older || item.own)) {
+    kept.push(moved ? { ...piece, x: r26(Math.min(piece.x, Math.max(0, room.width - piece.width))), y: r26(Math.min(piece.y, Math.max(0, room.height - piece.height))) } : piece);
+    const entry = open.find((one) => one.need && (piece.key ? one.key === piece.key : one.key === keyOf(piece))) ?? (piece.key ? null : open.find((one) => one.need && pieceNamed(one.item.name) === piece.type && piece.type !== "prop"));
+    if (entry)
+      entry.need--;
+  }
+  for (const piece of mine.filter((item) => !older && !item.own)) {
+    if (!piece.key) {
+      if (!whole || piece.decor && !moved)
+        kept.push(piece);
+      continue;
+    }
+    const entry = open.find((one) => one.need && one.key === piece.key);
+    if (!entry || moved || (piece.place ?? "") !== (entry.item.place ?? ""))
+      continue;
+    entry.need--;
+    const plain = { ...piece }, { item } = entry;
+    for (const name of ["by", "left", "note"])
+      delete plain[name];
+    kept.push({ ...plain, ...item.by ? { by: item.by } : {}, ...item.left ? { left: true } : {}, ...item.note ? { note: item.note } : {} });
+  }
+  const missing = open.filter((entry) => entry.need > 0).map(({ item, need }) => ({ ...item, count: need }));
+  location.furniture = [...rest, ...kept];
+  const add = (list) => {
+    for (const piece of list)
+      location.furniture.push({ id: freshId("item", location.furniture), roomId: room.id, ...piece });
+  }, spare = () => Math.max(0, BUILDING_LIMITS.furniture - location.furniture.length);
+  if (missing.length)
+    add(furnishAs(location, room, missing, Math.min(60, spare()), kept).furniture);
+  if (moved && !byHand)
+    add(dressed(location, room, record, location.furniture.filter((item) => item.roomId === room.id), Math.min(18, spare())));
+}
+function refreshSaved(location, building) {
+  const told = building.rooms.filter((room) => room.record);
+  try {
+    if (isUntouched(location))
+      return { ...redrawBuilding(location, building.rooms), revision: location.revision, edited: false };
+    if (!told.length)
+      return location;
+    const next = structuredClone(location), older = isOlder(location);
+    for (const item of told) {
+      const room = savedRoomFor(next, item);
+      if (room)
+        refreshRoom(next, room, item.record, older);
+    }
+    return normalizeBuildingLocations([next], { strict: true })[0];
+  } catch {
+    return location;
+  }
+}
+
+// upstream/ui/building-mass.js
+var STEP4 = 6;
+var NOOK = 9;
+var REACH2 = 9;
+var YARD = 7;
+var PORCH = 3;
+var r12 = (value) => Math.round(value * 10) / 10;
+function massOf(location, door = null) {
+  const above = location.rooms.filter((room) => levelOf2(room) >= 1), rooms = above.length ? above : location.rooms;
+  const open = (room) => roomType(room.name) === "garden" && !room.unexplored;
+  const X = Math.floor(Math.min(...rooms.map((room) => room.x))) - 1, Y = Math.floor(Math.min(...rooms.map((room) => room.y))) - 1;
+  const W = Math.ceil(Math.max(...rooms.map((room) => room.x + room.width))) + 1 - X, H = Math.ceil(Math.max(...rooms.map((room) => room.y + room.height))) + 1 - Y;
+  const cells = new Uint8Array(W * H), at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : cells[y * W + x];
+  const paint = (room, value) => {
+    for (let y = Math.round(room.y - Y);y < Math.round(room.y + room.height - Y); y++)
+      for (let x = Math.round(room.x - X);x < Math.round(room.x + room.width - X); x++)
+        if (value === 1 || cells[y * W + x] !== 1)
+          cells[y * W + x] = value;
+  };
+  const plain = rooms.filter((room) => !room.shape && !open(room));
+  for (const room of plain)
+    paint(room, 1);
+  const own = rooms.filter((room) => !plain.includes(room)).filter((room) => {
+    const x0 = Math.round(room.x - X), y0 = Math.round(room.y - Y), x1 = Math.round(room.x + room.width - X), y1 = Math.round(room.y + room.height - Y);
+    const sides = [Array.from({ length: x1 - x0 }, (_, i) => at(x0 + i, y0 - 1)), Array.from({ length: x1 - x0 }, (_, i) => at(x0 + i, y1)), Array.from({ length: y1 - y0 }, (_, i) => at(x0 - 1, y0 + i)), Array.from({ length: y1 - y0 }, (_, i) => at(x1, y0 + i))];
+    const edge = open(room) || sides.some((side) => side.filter((value) => !value).length > side.length * 0.6);
+    paint(room, edge ? 2 : 1);
+    return edge;
+  });
+  const side = (along, deep, get, set, keep) => {
+    const reach = Array.from({ length: along }, (_, i) => {
+      for (let j = deep - 1;j >= 0; j--)
+        if (get(i, j))
+          return j;
+      return -1;
+    }), first = [...reach];
+    const free = (i, to) => {
+      if (keep(i))
+        return false;
+      for (let j = reach[i] + 1;j <= to; j++)
+        if (get(i, j) === 2)
+          return false;
+      return get(i, reach[i]) !== 2;
+    };
+    for (let turn = 0;turn < 80; turn++) {
+      const runs = [];
+      reach.forEach((value, i) => {
+        const last = runs.at(-1);
+        if (last && last.value === value)
+          last.to = i;
+        else
+          runs.push({ value, from: i, to: i });
+      });
+      let best = null;
+      runs.forEach((run, n) => {
+        if (run.value < 0)
+          return;
+        const beside = [runs[n - 1], runs[n + 1]].filter((other) => other && other.value > run.value), size = run.to - run.from + 1;
+        const nook = beside.length === 2 && size < NOOK, to = Math.min(...beside.map((other) => other.value));
+        if (!beside.length || !nook && to - run.value >= STEP4)
+          return;
+        const list = Array.from({ length: size }, (_, i) => run.from + i).filter((i) => to - first[i] <= REACH2 * (nook ? 3 : 1) && free(i, to));
+        if (list.length && (!best || to - run.value < best.gain))
+          best = { list, to, gain: to - run.value };
+      });
+      if (!best)
+        break;
+      for (const i of best.list) {
+        for (let j = reach[i] + 1;j <= best.to; j++)
+          set(i, j);
+        reach[i] = best.to;
+      }
+    }
+  };
+  const doorX = door ? Math.floor(door.x - X) : -99, doorY = door ? Math.floor(door.y - Y) : -99;
+  const near = (wall, i) => door?.wall === wall && Math.abs(i - (wall === "north" || wall === "south" ? doorX : doorY)) <= PORCH;
+  for (let round = 0;round < 2; round++) {
+    side(W, H, (i, j) => at(i, j), (i, j) => {
+      cells[j * W + i] = 1;
+    }, (i) => near("south", i));
+    side(W, H, (i, j) => at(i, H - 1 - j), (i, j) => {
+      cells[(H - 1 - j) * W + i] = 1;
+    }, (i) => near("north", i));
+    side(H, W, (i, j) => at(j, i), (i, j) => {
+      cells[i * W + j] = 1;
+    }, (i) => near("east", i));
+    side(H, W, (i, j) => at(W - 1 - j, i), (i, j) => {
+      cells[i * W + W - 1 - j] = 1;
+    }, (i) => near("west", i));
+  }
+  const seen = new Uint8Array(W * H);
+  const flood = (x, y) => {
+    const stack = [[x, y]], found = [];
+    seen[y * W + x] = 1;
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      found.push([a, b]);
+      for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]])
+        if (c >= 0 && d >= 0 && c < W && d < H && !seen[d * W + c] && !cells[d * W + c]) {
+          seen[d * W + c] = 1;
+          stack.push([c, d]);
+        }
+    }
+    return found;
+  };
+  flood(0, 0);
+  const yards = [];
+  for (let y = 0;y < H; y++)
+    for (let x = 0;x < W; x++)
+      if (!cells[y * W + x] && !seen[y * W + x]) {
+        const found = flood(x, y), xs = found.map((cell) => cell[0]), ys = found.map((cell) => cell[1]), box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + 1, height: Math.max(...ys) - Math.min(...ys) + 1 };
+        if (Math.min(box.width, box.height) < YARD)
+          for (const [a, b] of found)
+            cells[b * W + a] = 1;
+        else
+          yards.push({ ...box, x: box.x + X, y: box.y + Y });
+      }
+  const rects = [];
+  let running = new Map;
+  for (let y = 0;y <= H; y++) {
+    const now = new Map;
+    for (let x = 0;x < W && y < H; x++)
+      if (cells[y * W + x] === 1) {
+        const from = x;
+        while (x < W && cells[y * W + x] === 1)
+          x++;
+        const key = `${from}/${x}`;
+        now.set(key, running.get(key) ?? { from, to: x, top: y });
+      }
+    for (const [key, run] of running)
+      if (!now.has(key))
+        rects.push({ x: run.from + X, y: run.top + Y, width: run.to - run.from, height: y - run.top });
+    running = now;
+  }
+  const next = new Map, edge = (a, b, c, d) => {
+    const key = `${a}/${b}`;
+    if (!next.has(key))
+      next.set(key, []);
+    next.get(key).push([c, d]);
+  };
+  for (let y = 0;y < H; y++)
+    for (let x = 0;x < W; x++)
+      if (cells[y * W + x] === 1) {
+        if (at(x, y - 1) !== 1)
+          edge(x, y, x + 1, y);
+        if (at(x + 1, y) !== 1)
+          edge(x + 1, y, x + 1, y + 1);
+        if (at(x, y + 1) !== 1)
+          edge(x + 1, y + 1, x, y + 1);
+        if (at(x - 1, y) !== 1)
+          edge(x, y + 1, x, y);
+      }
+  const rings = [];
+  for (const [start, ends] of next)
+    while (ends.length) {
+      const ring = [start.split("/").map(Number)];
+      let to = ends.pop();
+      while (to.join("/") !== start) {
+        const [a, b] = ring.at(-1), options = next.get(to.join("/"));
+        const pick = options.length > 1 ? options.findIndex(([c, d]) => (to[0] - a) * (d - to[1]) - (to[1] - b) * (c - to[0]) > 0) : 0;
+        ring.push(to);
+        to = options.splice(Math.max(0, pick), 1)[0];
+      }
+      rings.push(ring.filter(([x, y], i) => {
+        const [a, b] = ring[(i || ring.length) - 1], [c, d] = ring[(i + 1) % ring.length];
+        return !(a === x && x === c || b === y && y === d);
+      }).map(([x, y]) => [x + X, y + Y]));
+    }
+  return { rects, solid: [...rects, ...own.map((room) => ({ x: r12(room.x), y: r12(room.y), width: r12(room.width), height: r12(room.height), own: room.id }))], rings, yards };
+}
+
+// upstream/ui/building-site.js
+var r13 = (value) => Math.round(value * 10) / 10;
+var inBoxOf = (rect, box, slack = 0.01) => rect.x >= box.x - slack && rect.y >= box.y - slack && rect.x + rect.width <= box.x + box.width + slack && rect.y + rect.height <= box.y + box.height + slack;
+var grown2 = (rect, by) => ({ x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 });
+var boxAt = (u, v, w, d) => ({ x: u - w / 2, y: v - d / 2, width: w, height: d });
+var WORKING = new Set(["stable", "shed", "cart", "hay", "logs", "car"]);
+var RESTFUL = new Set(["gazebo", "water", "graves", "chapel", "orchard"]);
+var STEPS2 = /\b(?:steps|stairs|stairway|porch|veranda|stoop|door ?steps?|door ?stones?|threshold|flag ?stones?)\b/u;
+var CROPS = /\b(?:wheat|corn|barley|rice|crops?|fields|paddy|paddies|plough\w*|farm ?land|meadows?)\b/u;
+var KITCHEN = /\b(?:kitchen|vegetable|herb|crop|allotments?|beans?|peas?|cabbages?|onions?|carrots?|turnips?|potato(?:es)?|leeks?|pumpkins?|tomato(?:es)?)\b/u;
+var DRILL = /\b(?:training|drill|practice|parade|exercise|stable|farm|loading|service|work|parking|car park|bare)\b/u;
+var NEIGHBOR = /\b(?:neighbou?r\w*|houses|townhouses|shops|buildings|warehouses|cottages|dwellings|tenements?|roof ?tops)\b/u;
+var OWN_HOUSE = /\b(?:guest\w*|servants?|guard\w*|gate ?\w*|staff|keepers?|caretakers?|work ?\w*|smith\w*|forges?|mills?|store ?(?:house|room)s?|outbuildings?|quarters|barracks|dormitor\w*|gym\w*|annex\w*|lodges?|boat ?houses?|bath ?houses?|kitchens?|laundry|brew\w*|smoke\w*|family|private|ruin\w*|shrines?|crypts?|mausoleums?)\b/u;
+var IN_ROWS = /\b(?:rows?|terraces?|terraced|townhouses|town houses|blocks?|lined)\b/u;
+var GREAT = /\b(?:mountain\w*|cliffs?|hills?|hillsides?|ridges?|slopes?|ravines?|chasms?|gorges?|crags?|rock faces?)\b/u;
+var OPEN_WATER = /\b(?:sea|ocean|coast\w*|beach\w*|shore\w*|harbou?rs?|bay|lake|river)\b/u;
+var USUAL2 = { stable: "edge", shed: "edge", house: "edge", orchard: "edge", field: "edge", tower: "edge", greenhouse: "edge", garden: 6, court: 5, water: 20, gazebo: 24, chapel: 14, graves: 7, rocks: "edge", lawn: 2 };
+var TO_ROAD = /\b(?:roads?|streets?|lanes?|gates?|village|town|square)\b/u;
+var BY_SIDE = /^(?:in )?(?:front|back|rear|(?:left|right)\b.*\d ?m\b|all around|around|beyond)/u;
+function yardTold(record) {
+  if (!record?.size || !record.doors?.length || Math.max(...record.size) > 40)
+    return null;
+  if ((record.items ?? []).filter((item) => BY_SIDE.test(fold21(item.place))).length * 2 > (record.items ?? []).length)
+    return null;
+  const near = record.doors.find((door) => /\bnear\b/u.test(fold21(door.place)) || !/\b(?:far|left|right)\b/u.test(fold21(door.place))), front = near ? TO_ROAD.test(fold21(near.note)) : true;
+  return { side: front ? "front" : "back", w: record.size[0] * METER2, d: record.size[1] * METER2 };
+}
+function layGrounds(location, { record = null, around = "", sky = "" } = {}) {
+  const { main, others } = frontOf2(location), mass = massOf(location, main), all = mass.solid, left = Math.min(...all.map((part) => part.x)), top = Math.min(...all.map((part) => part.y)), box = { x: left, y: top, width: Math.max(...all.map((part) => part.x + part.width)) - left, height: Math.max(...all.map((part) => part.y + part.height)) - top };
+  const sideways = main.wall === "east" || main.wall === "west", W = sideways ? box.height : box.width, D = sideways ? box.width : box.height, M = REACH_OUT, LW = W + 2 * M, LD = D + 2 * M;
+  const out = (u, v) => {
+    const a = u - M, b = v - M;
+    return main.wall === "south" ? [box.x + a, box.y + b] : main.wall === "north" ? [box.x + box.width - a, box.y + box.height - b] : main.wall === "west" ? [box.x + box.width - b, box.y + a] : [box.x + b, box.y + box.height - a];
+  };
+  const into = (x, y) => main.wall === "south" ? [x - box.x + M, y - box.y + M] : main.wall === "north" ? [box.x + box.width - x + M, box.y + box.height - y + M] : main.wall === "west" ? [y - box.y + M, box.x + box.width - x + M] : [box.y + box.height - y + M, x - box.x + M];
+  const outBox = (rect) => {
+    const [x1, y1] = out(rect.x, rect.y), [x2, y2] = out(rect.x + rect.width, rect.y + rect.height);
+    return { x: r13(Math.min(x1, x2)), y: r13(Math.min(y1, y2)), width: r13(Math.abs(x2 - x1)), height: r13(Math.abs(y2 - y1)) };
+  };
+  const inBox = (rect) => {
+    const [x1, y1] = into(rect.x, rect.y), [x2, y2] = into(rect.x + rect.width, rect.y + rect.height);
+    return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+  };
+  const house = all.map((part) => inBox({ x: part.x - 0.6, y: part.y - 0.6, width: part.width + 1.2, height: part.height + 2 })), front = M + D, axis = M + W / 2, [du, dv] = into(main.x, main.y);
+  const down = { south: [0, 1], north: [0, -1], west: [1, 0], east: [-1, 0] }[main.wall];
+  const seed = hashOf(`${location.name}/outside`), chance = (n) => hashOf(`${seed}/${n}`) % 1000 / 1000, yard = yardTold(record), told = isDescribed2(record) && !yard, site = siteOf(location.name, fold21(around));
+  const some = record?.items ?? [], lines = told ? some : [...some, ...usualGrounds(site, seed).filter((item) => !some.some((one) => fold21(one.name) === fold21(item.name) || yard && groundPiece(one.name).id === groundPiece(item.name).id && groundPiece(item.name).kind !== "way")).map((item) => yard?.side === "front" && groundPiece(item.name).kind === "way" ? { ...item, place: item.place.replace(/^front, (\d+) m/u, (all, far) => `front, ${Math.max(Number(far), Math.ceil(yard.d / METER2) + 1)} m`) } : item)];
+  const called = new Set(fold21(location.name).split(/[^\p{L}\p{N}']+/u)), itself = ({ type, said, spot, item }) => {
+    if (type.kind !== "house")
+      return false;
+    const rest = said.split(/[^\p{L}\p{N}']+/u).filter((word) => word && !/^(?:the|main|own|house|home|building|family|residence|manor|mansion|cottage|castle|inn|itself)$/u.test(word));
+    return /^\W*(?:center|central|middle|in the (?:center|middle))\b/u.test(fold21(item.place)) || HOUSE.test(said.replace(/^the /u, "")) && !spot.side || rest.length > 0 && rest.length < 3 && rest.every((word) => called.has(word)) && /\b(?:house|home|building|manor|mansion|cottage|castle|inn|residence|keep)$/u.test(said) && spot.from == null;
+  };
+  const roadAt = Math.min(99, ...lines.filter((item) => groundPiece(item.name).id === "road").map((item) => readGround(item.place)).filter((spot) => (spot.side || "front") === "front" && spot.from).map((spot) => spot.from));
+  const specs = lines.flatMap((item, index) => {
+    const type = groundPiece(item.name), said = fold21(item.name);
+    if (farOff(item.place) || /^(?:\p{L}+ )*(?:doors?|doorway|(?:front|main|house) entrance)$/u.test(said) && !/\bgates?\b/u.test(said) && !/\b(?:[4-9]|\d\d+) ?m\b/u.test(fold21(item.place)))
+      return [];
+    const number = NUMBER3[/^(\w+)\b/u.exec(said)?.[1]], plural = /s$/u.test(said.split(" ").at(-1)) && !/(?:ss|stables|barracks|headquarters|gardens|woods|grounds|steps|stairs|grass|flowers|ruins|crops)$/u.test(said);
+    const count = item.count > 1 ? item.count : number > 1 ? number : /^(?:a |the )?(?:rows?|lines?|terrace|block|cluster|group)s? of\b/u.test(said) && type.kind !== "area" ? 5 : plural && ["thing", "house"].includes(type.kind) && !["prop", "piece", "hives"].includes(type.id) ? type.kind === "house" ? 3 : ["tree", "bush", "lamp"].includes(type.id) ? 6 : 3 : 1;
+    const made = { item, index, type, name: item.name, said, spot: readGround(item.place), count, size: item.size ? item.size.map((value) => value * METER2) : null };
+    if (yard && !item.guess && !BY_SIDE.test(fold21(item.place)))
+      Object.assign(made, { yard: readSpot(item.place.replace(/\b(?:boundary|edge|fence)\b/giu, "wall")), spot: {}, ...type.kind === "ring" || type.kind === "way" ? { type: PLAIN_KIND.get("rail") } : {} });
+    if (plural && ["stool", "chair"].includes(type.art) && made.size && Math.max(...made.size) > 2.4) {
+      made.count = Math.min(6, count > 1 ? count : 3);
+      made.size = null;
+      if (made.spot.beside) {
+        made.spot.around = made.spot.beside;
+        delete made.spot.beside;
+      }
+    }
+    if (made.spot.side === "front" && made.spot.from > roadAt + 2 && type.kind !== "way" && type.kind !== "ring" && !made.spot.beyond)
+      made.spot.beyond = "road";
+    const both = type.kind === "gate" && /\b(fence|hedge|wall|palisade|railing)s?\b/u.exec(said)?.[1];
+    return itself(made) ? [] : both ? [{ ...made, type: groundPiece(both), count: 1, size: null, spot: { ...made.spot } }, { ...made, size: null }] : [made];
+  });
+  const flank = (spec) => ["left", "right"].includes(spec.spot.side) ? spec.spot.side : spec.spot.lateral, other = (side) => side === "left" ? "right" : "left", flanks = (test) => specs.filter((spec) => test(spec) && flank(spec)).map(flank)[0];
+  const restful = (spec) => RESTFUL.has(spec.type.id) || spec.type.id === "garden" && !KITCHEN.test(spec.said), working = flanks((spec) => WORKING.has(spec.type.id)) ?? (flanks(restful) ? other(flanks(restful)) : seed % 2 ? "left" : "right"), resting = other(working);
+  const ways = [], rings = [], pieces = [], later = [], taken = [...house];
+  const DOORED = new Set(["house", "stable", "shed", "chapel", "greenhouse"]), aprons = [], apron = (type, rect) => {
+    if (DOORED.has(type)) {
+      const c = mid(rect);
+      aprons.push(boxAt(c.x + down[0] * (rect.width / 2 + 2.4), c.y + down[1] * (rect.height / 2 + 2.4), 4.6, 4.6));
+    }
+  };
+  const openDoor = (type, rect) => {
+    if (!DOORED.has(type))
+      return true;
+    const c = mid(rect), zone = boxAt(c.x + down[0] * (rect.width / 2 + 2.2), c.y + down[1] * (rect.height / 2 + 2.2), 4, 4);
+    return inBoxOf(zone, I) && taken.every((one) => !hit(zone, one, 0.2));
+  };
+  const add = (spec, rect, more = {}) => {
+    const made = { type: spec.type.id, name: spec.name, ...spec.type.art ? { art: spec.type.art } : {}, key: spec.index, ...rect, ...more };
+    pieces.push(made);
+    if (!more.under)
+      taken.push(rect);
+    apron(made.type, rect);
+    return made;
+  };
+  const plant = (type, rect, more = {}) => {
+    const made = { type, name: "", key: -1, fill: true, ...rect, ...more };
+    pieces.push(made);
+    if (!more.under)
+      taken.push(rect);
+    return made;
+  };
+  const frame = { x: 0, y: 0, width: LW, height: LD }, wayHit = (rect, gap) => ways.some((way) => way.legs.some((leg) => hit(rect, leg, gap)));
+  const clear = (rect, gap = 1, { roads = true, fences = true } = {}) => inBoxOf(rect, frame) && taken.every((one) => !hit(rect, one, gap)) && aprons.every((one) => !hit(rect, one)) && (!roads || !wayHit(rect, gap)) && (!fences || rings.every((ring) => ring.sides.every((side) => !hit(rect, side, 0.4))));
+  const isRoad = (spec) => spec.type.id === "road" && !spec.spot.to, passing = specs.filter((spec) => spec.type.kind === "way" && (isRoad(spec) || spec.type.id === "river" && !spec.spot.to || spec.spot.all)), sideOf = (spec) => spec.spot.side || (spec.type.id === "river" ? "back" : "front");
+  const widthOf = (spec) => spec.size ? Math.min(30, Math.max(3, Math.min(...spec.size))) : /\b(?:alley|lane|alleyway|brook|creek|stream|track)\b/u.test(spec.said) ? 6 : spec.type.d;
+  const ringOf = specs.filter((spec) => spec.type.kind === "ring" && !spec.spot.around && !spec.spot.beside && !spec.spot.in), whole = (spec) => spec.spot.all || !spec.spot.side || !!spec.spot.sides;
+  const rimOf = (side) => {
+    const road = passing.filter((spec) => sideOf(spec) === side).map(widthOf);
+    return M - Math.max(6, road.length ? Math.max(...road) + 5 : 0, specs.some((spec) => spec.type.id === "forest" && (spec.spot.all || (spec.spot.sides ?? [spec.spot.side || "back", spec.spot.lateral]).includes(side)) && (spec.spot.from ?? 60) >= 24) ? 13 : 0);
+  };
+  let bounds = null;
+  const SIDES = ["back", "front", "left", "right"];
+  for (const spec of ringOf.filter(whole).sort((a, b) => Number(b.type.water ?? 0) - Number(a.type.water ?? 0) || (b.spot.from ?? 60) - (a.spot.from ?? 60))) {
+    const t = spec.type.d, far = Object.fromEntries(SIDES.map((side) => [side, Math.max(5, Math.min(rimOf(side), spec.spot.from ?? 60, bounds ? bounds.far[side] - bounds.t - 1.2 : 60))]));
+    const r = { x: M - far.left, y: M - far.back, width: W + far.left + far.right, height: D + far.back + far.front };
+    const edges = { back: { x: r.x, y: r.y, width: r.width, height: t }, front: { x: r.x, y: r.y + r.height - t, width: r.width, height: t }, left: { x: r.x, y: r.y, width: t, height: r.height }, right: { x: r.x + r.width - t, y: r.y, width: t, height: r.height } };
+    rings.push({ type: spec.type.id, name: spec.name, key: spec.index, box: r, sides: SIDES.filter((side) => !spec.spot.sides || spec.spot.all || spec.spot.sides.includes(side)).map((side) => ({ ...edges[side], side })), gaps: [] });
+    bounds = { ...r, far, t };
+  }
+  const outer = Math.max(0, ...ringOf.filter(whole).map((spec) => spec.spot.from ?? 0));
+  if (bounds)
+    for (const { spot, type } of specs) {
+      const far = bounds.far[spot.side || "front"];
+      if (outer > far && spot.from <= outer && type.kind !== "ring" && !(type.id === "forest")) {
+        spot.from *= far / outer;
+        if (typeof spot.to === "number")
+          spot.to *= far / outer;
+      }
+    }
+  const I = bounds ? grown2(bounds, -bounds.t - 1) : { x: 2, y: 2, width: LW - 4, height: LD - 4 };
+  if (!bounds) {
+    for (const spec of specs)
+      if (spec.type.id === "forest" && !spec.size && spec.spot.from)
+        for (const side of spec.spot.all ? SIDES : spec.spot.sides ?? [spec.spot.side || "back"]) {
+          const cut = M - Math.max(14, spec.spot.from + 4) - 2;
+          if (cut <= 0)
+            continue;
+          if (side === "back") {
+            I.y += cut;
+            I.height -= cut;
+          } else if (side === "front")
+            I.height -= cut;
+          else if (side === "left") {
+            I.x += cut;
+            I.width -= cut;
+          } else
+            I.width -= cut;
+        }
+  }
+  const ringSide = (side) => rings.filter((ring) => ring.box && ring.type !== "moat" || ring.sides[0].side === side).at(-1)?.sides.find((item) => item.side === side);
+  const legOf = (x1, y1, x2, y2, width) => ({ x: Math.min(x1, x2) - (Math.abs(x1 - x2) < 0.01 ? width / 2 : 0), y: Math.min(y1, y2) - (Math.abs(y1 - y2) < 0.01 ? width / 2 : 0), width: Math.abs(x2 - x1) || width, height: Math.abs(y2 - y1) || width });
+  const lay = (type, name, key, points, width, more = {}) => {
+    const way = { type, name, key, width, points, legs: points.slice(1).map((point, at) => legOf(...points[at], ...point, width)), ...more };
+    ways.push(way);
+    return way;
+  };
+  for (const spec of passing) {
+    const { spot, type } = spec, side = sideOf(spec), width = widthOf(spec);
+    let far = Math.max(spot.from ?? (type.id === "river" ? 34 : /\b(?:back|rear)\b/u.test(side) ? 30 : 14), 2);
+    if (bounds && far < bounds.far[side] + 2 && type.id === "road")
+      far = bounds.far[side] + 2;
+    while (ways.some((way) => way.side === side && Math.abs(way.far - far) < (way.width + width) / 2 + 3) && far < M - 6)
+      far += 6;
+    const past = specs.some((one) => one !== spec && one.spot.beyond && one.type.kind !== "way" && (one.spot.sides ?? [one.spot.side || side]).includes(side));
+    far = Math.min(far, M - width - (past && type.id === "road" ? 12 : 1));
+    const at = far + width / 2, line = side === "front" ? front + at : side === "back" || side === "left" ? M - at : M + W + at, across = side === "front" || side === "back", bend = type.id === "river" ? 4 : 0;
+    ways.push({ type: type.id, name: spec.name, key: spec.index, width, side, far, points: across ? [[0, line + bend], [LW, line - bend]] : [[line + bend, 0], [line - bend, LD]], legs: [across ? { x: 0, y: line - width / 2 - bend, width: LW, height: width + bend * 2 } : { x: line - width / 2 - bend, y: 0, width: width + bend * 2, height: LD }] });
+    if (!bounds) {
+      const near = far - 1.5;
+      if (side === "front")
+        I.height = Math.min(I.height, front + near - I.y);
+      else if (side === "back") {
+        const y = M - near;
+        I.height -= Math.max(0, y - I.y);
+        I.y = Math.max(I.y, y);
+      } else if (side === "left") {
+        const x = M - near;
+        I.width -= Math.max(0, x - I.x);
+        I.x = Math.max(I.x, x);
+      } else
+        I.width = Math.min(I.width, M + W + near - I.x);
+    }
+  }
+  const street = ways.filter((way) => way.side === "front" && way.type === "road").sort((a, b) => a.far - b.far)[0], lane = ways.filter((way) => way.side === "back" && way.type === "road").sort((a, b) => a.far - b.far)[0];
+  for (const spec of ringOf.filter((one) => !whole(one) && one.spot.from >= 8 && one.spot.from < M - 6)) {
+    const { side } = spec.spot, room = side === "front" ? I.y + I.height - front : side === "back" ? M - I.y : side === "left" ? M - I.x : I.x + I.width - M - W, far = Math.min(spec.spot.from, room - spec.type.d - 1);
+    if (bounds || far < 8 || specs.some((one) => one !== spec && one.spot.side === side && one.spot.from > spec.spot.from + 1 && !one.spot.beyond && one.type.kind !== "way"))
+      continue;
+    spec.far = far;
+    const cut = M - far + 1;
+    if (side === "front")
+      I.height = front + far - 1 - I.y;
+    else if (side === "back") {
+      I.height -= cut - I.y;
+      I.y = cut;
+    } else if (side === "left") {
+      I.width -= cut - I.x;
+      I.x = cut;
+    } else
+      I.width = M + W + far - 1 - I.x;
+  }
+  if (street) {
+    for (const way of ways)
+      if (["left", "right"].includes(way.side) && way.type === "road" && /\b(?:alley\w*|lane|passage)\b/u.test(fold21(way.name))) {
+        const to = street.points[0][1];
+        way.points = [way.points[0], [way.points[1][0], to]];
+        way.legs[0].height = to;
+      }
+  }
+  const strange = (spec) => ["house", "chapel"].includes(spec.type.id) && (NEIGHBOR.test(spec.said) && (!bounds || /\bneighb/u.test(spec.said)) || !!spec.spot.beyond || !bounds && !OWN_HOUSE.test(spec.said));
+  const rows = specs.filter(strange), town = !!street && !bounds && (site.city || rows.some((spec) => IN_ROWS.test(spec.said))), hamlet = !!street && !town && !bounds && (!told || rows.length > 0) && (site.village || site.modern && site.kind === "home" || rows.length > 0);
+  const EDGE = town ? 12 : 8, ALLEY = { left: M - EDGE - 2, right: M - EDGE - 2 };
+  for (const side of ["left", "right"]) {
+    const by = ways.find((way) => way.side === side);
+    if (by)
+      ALLEY[side] = by.far + by.width + 1.5;
+  }
+  if (town || hamlet) {
+    const from = Math.max(I.x, M - ALLEY.left + 2), to = Math.min(I.x + I.width, M + W + ALLEY.right - 2);
+    I.x = from;
+    I.width = to - from;
+  }
+  const isAcrossSide = (side) => side === "front" || side === "back";
+  const gates = specs.filter((spec) => spec.type.kind === "gate"), leads = (spec) => spec.spot.to && !DOOR.test(spec.spot.to) && !HOUSE.test(spec.spot.to) && !/\b(?:gates?|road|street|edge|avenue|drive)\b/u.test(spec.spot.to);
+  const approach = specs.find((spec) => spec.type.kind === "way" && !passing.includes(spec) && !STEPS2.test(spec.said) && (!spec.spot.side || spec.spot.side === "front") && !spec.spot.lateral && !spec.spot.beside && !leads(spec));
+  const wayOut = approach ?? { type: PLAIN_KIND.get(site.kind === "estate" || site.kind === "castle" ? "drive" : "path"), name: "", index: -1, spot: {} }, wide = wayOut.size ? Math.min(12, Math.max(2.4, Math.min(...wayOut.size))) : wayOut.type.d;
+  const end = street ? street.points[0][1] - street.width / 2 + 0.4 : LD, doorV = Math.max(dv, ...house.filter((part) => du > part.x && du < part.x + part.width).map((part) => part.y + part.height));
+  const drive = lay(wayOut.type.id, wayOut.name, wayOut.index, [[du, doorV], [du, end]], wide, { main: true });
+  for (const spec of specs)
+    if (spec !== approach && spec.type.id === "path" && !passing.includes(spec) && STEPS2.test(spec.said) && (!spec.spot.side || spec.spot.side === "front") && !spec.spot.lateral) {
+      const broad = Math.min(16, Math.max(wide + 2.4, spec.size?.[0] ?? 0));
+      lay("path", spec.name, spec.index, [[du, doorV - 0.4], [du, doorV + Math.min(5, Math.max(2.2, spec.size?.[1] ?? 2.8))]], broad, { steps: true });
+      spec.done = true;
+    }
+  for (const ring of rings)
+    if (ring.box && ring.sides.some((side) => side.side === "front"))
+      ring.gaps.push({ side: "front", at: du, width: Math.max(wide + 1.6, 6) });
+  const second = (spec) => isAcrossSide(spec.spot.side) && !!spec.spot.lateral && specs.some((one) => one !== spec && one.type.kind === "gate" && !one.spot.lateral && (one.spot.side || "front") === spec.spot.side);
+  for (const spec of gates.filter((one) => !second(one))) {
+    const side = spec.spot.side || "front", line = ringSide(side), across = side === "front" || side === "back", w = Math.max(spec.size ? Math.max(...spec.size) : 0, side === "front" ? wide + 1.6 : 6), at = side === "front" ? du : across ? axis : M + D / 2, keep = /house/u.test(spec.said);
+    const far = Math.min(M - 6, spec.spot.from ?? M - 6), u = side === "left" ? M - far : side === "right" ? M + W + far : at, v = side === "front" ? Math.min(front + far, end - 3) : side === "back" ? M - far : at;
+    const own = line ? across ? { x: at - w / 2 - 1, y: line.y + line.height / 2 - 1.5, width: w + 2, height: 3 } : { x: line.x + line.width / 2 - 1.5, y: at - w / 2 - 1, width: 3, height: w + 2 } : { x: across ? u - w / 2 - 1 : u - 1.5, y: across ? v - 1.5 : v - w / 2 - 1, width: across ? w + 2 : 3, height: across ? 3 : w + 2 };
+    if (line) {
+      for (const ring of rings.filter((ring) => ring.box && ring.sides.some((item) => item.side === side)))
+        if (!ring.gaps.some((gap) => gap.side === side && Math.abs(gap.at - at) < 6))
+          ring.gaps.push({ side, at, width: w });
+    }
+    if (pieces.some((item) => item.type === "gate" && hit(item, own, 4)))
+      continue;
+    pieces.push({ type: "gate", name: spec.name, key: spec.index, side, house: keep, ...own });
+    if (keep)
+      taken.push(grown2(own, 3));
+  }
+  const gateV = pieces.find((item) => item.type === "gate" && item.side === "front")?.y ?? (bounds ? bounds.y + bounds.height : end);
+  const region = (side) => side === "front" ? { x: I.x, y: front, width: I.width, height: I.y + I.height - front } : side === "back" ? { x: I.x, y: I.y, width: I.width, height: M - I.y } : side === "left" ? { x: I.x, y: I.y, width: M - I.x, height: I.height } : { x: M + W, y: I.y, width: I.x + I.width - M - W, height: I.height };
+  const isAcross = (side) => side === "front" || side === "back";
+  const alongOn = (side, { lateral = "", end = "" }) => isAcross(side) ? lateral === "left" ? M : lateral === "right" ? M + W : axis : M + D * (end === "front" ? 0.88 : end === "back" ? 0.12 : 0.5);
+  const rectOn = (side, t, c, w, d) => side === "front" ? { x: c - w / 2, y: front + t, width: w, height: d } : side === "back" ? { x: c - w / 2, y: M - t - d, width: w, height: d } : side === "left" ? { x: M - t - w, y: c - d / 2, width: w, height: d } : { x: M + W + t, y: c - d / 2, width: w, height: d };
+  const inLine = (side, lateral, w, d, { want = "edge", gap = 2.6, type = "", close = false } = {}) => {
+    const r = region(side), across = isAcross(side), long = across ? w : d, deep = across ? d : w, room = across ? r.height : r.width, spine = side === "front" ? du : axis, half = side === "front" ? wide / 2 : 0, from = across ? r.x : r.y, to = from + (across ? r.width : r.height);
+    if (room < deep + 1 || to - from < long)
+      return null;
+    const lines = [], line = (c, cost) => lines.push([c, cost]), here = pieces.filter((item) => !item.fill && !item.under && item.type !== "gate" && inBoxOf(item, r, 1));
+    if (across) {
+      const low = [(from + spine - half) / 2, M + w / 2, (from + M) / 2, from + w / 2 + 1], high = [(spine + half + to) / 2, M + W - w / 2, (M + W + to) / 2, to - w / 2 - 1], mine = lateral === "left" ? [low] : lateral === "right" ? [high] : side === "back" ? [[axis], resting === "left" ? low : high, resting === "left" ? high : low] : [resting === "left" ? low : high, resting === "left" ? high : low];
+      if (close && lateral && side === "front")
+        line(lateral === "left" ? Math.max(M + w / 2, Math.min(du - half - w / 2 - 1, (M + spine - half) / 2)) : Math.min(M + W - w / 2, Math.max(du + half + w / 2 + 1, (M + W + spine + half) / 2)), -1.5), line(lateral === "left" ? M - w / 2 : M + W + w / 2, -0.5);
+      mine.forEach((set, at) => set.forEach((c, n) => line(c, at * 3 + n * 1.4)));
+    } else
+      (lateral === "front" ? [front - d / 2, front + 2, M + D * 0.75, to - d / 2 - 1] : lateral === "back" ? [M + d / 2, M - 2, M + D * 0.25, from + d / 2 + 1] : [M + D / 2, M + d / 2, front - d / 2, from + d / 2 + 1, to - d / 2 - 1]).forEach((c, n) => line(c, n * 1.4));
+    for (const one of here) {
+      const [a, b] = across ? [one.x, one.x + one.width] : [one.y, one.y + one.height];
+      line(a - gap - long / 2, 2.5);
+      line(b + gap + long / 2, 2.5);
+      if (one.type === type && across)
+        line(2 * spine - (a + b) / 2, -4);
+      line((a + b) / 2, 3);
+    }
+    const most = room - deep - 0.4, near = (value) => Math.min(most, Math.max(1, value)), goal = want === "edge" ? most : near(want), steps = new Set([goal, most, near(4), near(8)]);
+    for (const one of here)
+      steps.add(near(side === "front" ? one.y - front : side === "back" ? M - one.y - one.height : side === "left" ? M - one.x - one.width : one.x - M - W));
+    for (let t = 1.5;t < most; t += 2.5)
+      steps.add(t);
+    let best = null;
+    for (const t of steps)
+      for (const [c, cost] of lines) {
+        const price = cost + Math.abs(t - goal) * 0.55;
+        if (best && price >= best.price || lateral && across && (lateral === "left" ? c > axis : c < axis))
+          continue;
+        const rect = rectOn(side, t, c, w, d);
+        if (inBoxOf(rect, r) && clear(rect, gap) && openDoor(type, rect))
+          best = { rect, price };
+      }
+    return best?.rect ?? null;
+  };
+  const beside = (host, w, d, gap = 1.6, limit = I) => {
+    const c = mid(host), spots = [];
+    for (const [k, line] of [[0, c.y], [1, host.y + d / 2], [1, host.y + host.height - d / 2]])
+      spots.push([host.x - gap - w / 2, line, k], [host.x + host.width + gap + w / 2, line, k]);
+    for (const [k, line] of [[0, c.x], [1, host.x + w / 2], [1, host.x + host.width - w / 2]])
+      spots.push([line, host.y + host.height + gap + d / 2, k], [line, host.y - gap - d / 2, k + 0.5]);
+    const far = ([u, v]) => Math.hypot(u - M - W / 2, v - M - D / 2) / 90;
+    return spots.sort((a, b) => a[2] + far(a) - b[2] - far(b)).map(([u, v]) => boxAt(u, v, w, d)).find((rect) => inBoxOf(rect, limit) && clear(rect, Math.min(gap, 0.8))) ?? null;
+  };
+  const settle = (w, d, u, v, { gap = 1, reach = 40, step = 2, roads = true, limit = frame } = {}) => {
+    let best = null;
+    for (let ring = 0;ring <= reach && !(best && best.cost <= ring); ring += step) {
+      const spots = ring ? [] : [[0, 0]];
+      if (ring)
+        for (let k = -ring;k < ring; k += step)
+          spots.push([k, -ring], [ring, k], [-k, ring], [-ring, -k]);
+      for (const [a, b] of spots) {
+        const rect = boxAt(u + a, v + b, w, d), cost = Math.hypot(a, b);
+        if ((!best || cost < best.cost) && inBoxOf(rect, limit) && clear(rect, gap, { roads }))
+          best = { rect, cost };
+      }
+    }
+    return best?.rect ?? null;
+  };
+  const named = (text) => {
+    const said = fold21(text).replace(/^the /, ""), type = groundPiece(said), last = said.split(" ").at(-1).replace(/s$/u, ""), own = pieces.filter((one) => one.name);
+    if (DOOR.test(said) && !/\bgates?\b/u.test(said)) {
+      if (!/\bback\b/u.test(said))
+        return { rect: { x: du - 2, y: doorV, width: 4, height: 2 }, door: true };
+      const rear = doors.find((door) => door.side === "back");
+      return rear ? { rect: boxAt(rear.u, rear.v - 1, 4, 2) } : { rect: boxAt(axis, M - 1, 4, 2) };
+    }
+    const piece = own.find((one) => fold21(one.name) === said) ?? own.find((one) => fold21(one.name).includes(said)) ?? own.find((one) => fold21(one.name).includes(last)) ?? (type.id === "prop" ? null : own.find((one) => one.type === type.id));
+    if (piece)
+      return { rect: piece, piece };
+    const way = ways.find((one) => one.name && fold21(one.name).includes(last)) ?? ways.find((one) => one.type === type.id) ?? (type.kind === "way" ? drive : null);
+    if (way)
+      return { way, rect: way.legs[0] };
+    const ring = rings.find((one) => fold21(one.name).includes(last) || one.type === type.id);
+    return ring ? { ring, rect: ring.box ?? ring.sides[0] } : null;
+  };
+  const doors = others.map((door) => {
+    const [u, v] = into(door.x, door.y), wall = Object.keys(DOWN2).find((side) => {
+      const [a, b] = into(door.x + DOWN_PLAN[door.wall][0], door.y + DOWN_PLAN[door.wall][1]);
+      return Math.sign(Math.round(a - u)) === DOWN2[side][0] && Math.sign(Math.round(b - v)) === DOWN2[side][1];
+    });
+    return { u, v, side: wall };
+  });
+  const isWide = (spec) => !spec.size && (spec.type.id === "forest" || spec.type.id === "rocks" && GREAT.test(spec.said) || spec.type.id === "water" && OPEN_WATER.test(spec.said));
+  for (const spec of specs.filter(isWide)) {
+    const { spot, type } = spec, sides = spot.all || !spot.side ? type.id === "forest" ? ["back", "left", "right", "front"] : ["back"] : spot.sides ?? (spot.lateral ? [spot.side, spot.lateral] : [spot.side]);
+    for (const side of sides) {
+      const edge = bounds ? bounds.far[side] + 2 : 6, road = ways.filter((way) => way.side === side).map((way) => way.far + way.width + 1), far = Math.min(Math.max(spot.from ?? (bounds ? edge : 40), type.id === "forest" && !bounds ? 6 : edge, ...spot.from == null ? road : []), M - (type.id === "forest" ? 10 : 9));
+      const rect = side === "front" ? { x: 0, y: front + far, width: LW, height: M - far } : side === "back" ? { x: 0, y: 0, width: LW, height: M - far } : side === "left" ? { x: 0, y: 0, width: M - far, height: LD } : { x: M + W + far, y: 0, width: M - far, height: LD };
+      later.push({ spec, side, rect });
+      if (type.id !== "forest")
+        taken.push(rect);
+    }
+  }
+  for (const spec of specs)
+    if (spec.type.id === "field" && (spec.spot.beyond || spec.spot.sides))
+      for (const side of spec.spot.sides ?? [spec.spot.side || (street && /\b(?:road|street)\b/u.test(spec.spot.beyond ?? "") ? "front" : "back")]) {
+        const way = ways.filter((one) => one.side === side && one.type !== "river").sort((a, b) => b.far - a.far)[0], from = way ? way.far + way.width + 1.2 : bounds ? bounds.far[side] + 2.4 : Math.max(spec.spot.from ?? 0, 30), deep = M - from - 0.6;
+        if (deep < 5)
+          continue;
+        const across = isAcross(side), rect = across ? { x: 0.6, y: side === "front" ? front + from : 0.6, width: LW - 1.2, height: deep } : { x: side === "left" ? 0.6 : M + W + from, y: 0.6, width: deep, height: LD - 1.2 };
+        if (taken.some((one) => hit(rect, one)))
+          continue;
+        add(spec, rect, pieces.some((item) => item.key === spec.index) ? { again: true } : {});
+        spec.done = true;
+      }
+  if (yard) {
+    const w = Math.min(yard.w, LW - 8), d = Math.min(yard.d, M - 16), rect = { x: Math.min(LW - w - 2, Math.max(2, (yard.side === "front" ? du : axis) - w / 2)), y: yard.side === "front" ? front + 0.4 : M - 0.4 - d, width: w, height: d }, mine = specs.filter((spec) => spec.yard);
+    plant("court", rect, { under: true, name: groundTold(record.floor) === "stone" ? "Paved yard" : "Yard" });
+    const words = (text) => fold21(text).split(/[^\p{L}]+/u).filter((word) => word.length > 2), hostOf = (text) => {
+      const all = words(text), fit = (item) => words(item.name).filter((word) => all.includes(word)).length;
+      return pieces.filter((item) => mine.some((spec) => spec.index === item.key) && words(item.name).includes(all.at(-1))).sort((a, b) => fit(b) - fit(a))[0];
+    };
+    for (const spec of mine.sort((a, b) => Number(!!a.yard.how) - Number(!!b.yard.how) || a.index - b.index)) {
+      const at = spec.yard, size = spec.size ?? [spec.type.w, spec.type.d], roof = spec.type.id === "awning";
+      spec.done = true;
+      if (spec.size && Math.max(...spec.size) < 1.4 && !spec.item.use)
+        continue;
+      const host = at.how ? hostOf(at.of) : null, side = at.wall ?? at.corner?.find(Boolean) ?? "", turn = (side === "left" || side === "right") && size[0] > size[1] * 1.3 && !["shed", "house", "stable"].includes(spec.type.id), a = Math.min(w * 0.7, Math.max(1.6, turn ? size[1] : size[0])), b = Math.min(d * 0.6, Math.max(1.6, turn ? size[0] : size[1]));
+      const share = at.share ?? 0.5, [fu, fv] = at.corner ? [at.corner[1] === "right" ? 1 : 0, at.corner[0] === "near" ? 1 : 0] : at.wall === "far" ? [share, 0] : at.wall === "near" ? [share, 1] : at.wall === "left" ? [0, share] : at.wall === "right" ? [1, share] : at.part ? [at.part[0] ? at.part[0] === "left" ? 0.15 : 0.85 : 0.5, at.part[1] ? at.part[1] === "far" ? 0.15 : 0.85 : 0.5] : [0.5, 0.5];
+      const u = rect.x + a / 2 + 0.6 + fu * (w - a - 1.2), v = rect.y + b / 2 + 0.6 + fv * (d - b - 1.2);
+      const spot = roof ? { x: Math.min(LW - a - 1, Math.max(1, u - a / 2)), y: v - b / 2, width: a, height: b } : host?.type === "awning" ? settle(a, b, mid(host).x + (hashOf(spec.name) % 5 - 2) * host.width / 6, mid(host).y, { gap: 0.3, limit: rect, step: 1 }) : host ? beside(host, a, b, 0.8, rect) : settle(a, b, u, v, { gap: 0.5, limit: rect, step: 1 });
+      if (spot)
+        add(spec, spot, roof ? { under: true } : {});
+    }
+  }
+  const rest = specs.filter((spec) => !spec.done && !ringOf.includes(spec) && !passing.includes(spec) && spec !== approach && spec.type.kind !== "gate" && !isWide(spec));
+  const leaning = (spec) => ["beside", "in", "around", "between", "along", "beyond"].some((key) => spec.spot[key]), onDrive = (spec) => /\b(?:drives?|drive ?ways?|avenue|approach|fore ?court|court ?yard|circle|square|plaza|path)\b/u.test(spec.spot.in ?? "");
+  const central = (spec) => spec.count === 1 && ["fountain", "statue", "well", "flag", "tree"].includes(spec.type.id) && onDrive(spec) || ["fountain", "statue"].includes(spec.type.id) && spec.count === 1 && !leaning(spec) && !spec.spot.lateral && (!spec.spot.side || spec.spot.side === "front");
+  for (const spec of rest.filter(central)) {
+    if (drive.round)
+      continue;
+    const base = spec.size ?? [spec.type.w, spec.type.d], w = Math.min(14, Math.max(2, base[0])), d = Math.min(14, Math.max(2, base[1])), round = Math.max(w, d) / 2 + Math.max(3.4, wide * 0.8), last = gateV - round - 5, middle = Math.min(doorV + Math.max(spec.spot.from ?? 0, round + 6), Math.max(doorV + round + 2, last)), rect = boxAt(du, middle, w, d);
+    if (middle + round > gateV - 1 || !clear(rect, 1, { roads: false }))
+      continue;
+    drive.round = { x: du, y: middle, r: round };
+    drive.legs.push(boxAt(du, middle, round * 2, round * 2));
+    add(spec, rect);
+    spec.done = true;
+  }
+  for (const spec of rest.filter((one) => one.type.id === "lawn" && !leaning(one))) {
+    const side = spec.spot.side || "front", r = region(side);
+    if (!isAcross(side)) {
+      r.y = Math.max(r.y, M - 8);
+      r.height = front - r.y;
+    }
+    const from = spec.spot.from ?? 2, deep = Math.min((isAcross(side) ? r.height : r.width) - from - 1, spec.spot.to > from ? spec.spot.to - from : spec.size ? spec.size[isAcross(side) ? 1 : 0] : 99), wideAs = spec.size && !spec.spot.to ? Math.min(spec.size[isAcross(side) ? 0 : 1], isAcross(side) ? r.width - 2 : r.height - 2) : (isAcross(side) ? r.width : r.height) - 3;
+    if (deep < 4)
+      continue;
+    const c = isAcross(side) ? r.x + r.width / 2 : r.y + r.height / 2, rect = isAcross(side) ? rectOn(side, from, c, wideAs, deep) : rectOn(side, from, c, deep, wideAs);
+    if (inBoxOf(rect, frame)) {
+      add(spec, rect, { under: true });
+      spec.done = true;
+    }
+  }
+  for (const spec of rest.filter((one) => /\b(?:terraces?|patios?|decks?|verandas?)\b/u.test(one.said) && one.type.id === "court" && one.spot.side !== "front" && !one.done)) {
+    const side = spec.spot.side || "back", door = doors.find((one) => one.side === side), w = Math.min(24, spec.size?.[0] ?? 12), d = Math.min(14, spec.size?.[1] ?? 7), c = door ? isAcross(side) ? door.u : door.v : isAcross(side) ? axis : M + D / 2, wall = !door ? 0 : side === "back" ? M - door.v : side === "left" ? M - door.u : side === "right" ? door.u - M - W : 0;
+    for (const [a, b] of isAcross(side) ? [[w, d], [w * 0.7, d]] : [[d, w], [d, w * 0.7]]) {
+      const rect = rectOn(side, 0.8 + wall, c, a, b);
+      if (!spec.done && inBoxOf(rect, frame) && taken.every((one) => !hit(rect, one))) {
+        add(spec, rect, { onWay: true });
+        spec.done = true;
+      }
+    }
+  }
+  for (const spec of rest.filter((one) => one.type.id === "court" && !one.done && (!one.spot.side || one.spot.side === "front") && !one.spot.lateral && !leaning(one) && !DRILL.test(one.said))) {
+    const w = Math.min(spec.size?.[0] ?? Math.min(34, W), I.width - 4), d = Math.min(spec.size?.[1] ?? 16, I.y + I.height - doorV - 4), rect = { x: Math.max(I.x + 1, Math.min(I.x + I.width - w - 1, du - w / 2)), y: Math.max(doorV + 0.8, front + (spec.spot.from ?? 1)), width: w, height: d };
+    if (d > 5 && taken.every((one) => !hit(rect, one, 0.5) || pieces.some((item) => item.x === one.x && item.y === one.y && drive.round))) {
+      add(spec, rect, { under: true, onWay: true });
+      spec.done = true;
+    }
+  }
+  const early = { stable: 0, house: 1, chapel: 1, tower: 1, greenhouse: 3, gazebo: 4, shed: 4, court: 2, field: 5, garden: 2, orchard: 3, graves: 2, water: 3, rocks: 5, lawn: 6 }, large = (spec) => ["house", "area"].includes(spec.type.kind);
+  const zoneOf = (spec) => {
+    const { spot, type } = spec, kitchen = type.id === "garden" && KITCHEN.test(spec.said);
+    if (spot.side)
+      return [spot.side, spot.lateral || spot.end || ""];
+    if (WORKING.has(type.id) || type.id === "house")
+      return [working, ""];
+    if (type.id === "court")
+      return DRILL.test(spec.said) ? [working, ""] : ["front", ""];
+    if (kitchen || type.id === "greenhouse")
+      return ["back", working];
+    if (type.id === "garden")
+      return ["back", ""];
+    if (type.id === "graves" || type.id === "chapel")
+      return [resting, ""];
+    return ["back", resting];
+  };
+  const wallAt = bounds && rings.some((ring) => ring.type === "wall" && ring.box);
+  const cornersOf = (spec) => {
+    const b = rings.find((ring) => ring.type === "wall" && ring.box)?.box ?? bounds, s = spec.size?.[0] ?? 8;
+    [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].slice(0, spec.count > 1 ? spec.count : 4).forEach(([u, v], n) => add(spec, { x: Math.min(LW - s, Math.max(0, u - s / 2 + (u < axis ? 1 : -1))), y: Math.min(LD - s, Math.max(0, v - s / 2 + (v < M ? 1 : -1))), width: s, height: s }, n ? { again: true } : {}));
+  };
+  const atEdge = (spec, side, count) => {
+    const across = isAcross(side), way = ways.filter((one) => one.side === side).sort((a, b) => b.far - a.far)[0], show = Math.min(EDGE, M - (way ? way.far + way.width + 2.4 : 14)), close = town || !!spec && IN_ROWS.test(spec.said);
+    if (show < 4)
+      return 0;
+    const w = across ? Math.min(20, Math.max(12, spec?.size?.[0] ?? 14 + chance(`${side}w`) * 4)) : Math.max(show * 2.4, spec?.size?.[0] ?? 0), d = across ? Math.max(show * 2.2, spec?.size?.[1] ?? 0) : Math.min(22, Math.max(12, spec?.size?.[1] ?? 13 + chance(`${side}d`) * 5)), long = across ? w : d, gap = close ? 1.8 : 9 + chance(`${side}g`) * 5;
+    const spots = across ? [axis, ...[1, 2, 3, 4].flatMap((n) => [axis - n * (long + gap), axis + n * (long + gap)])].map((at) => at + (spec?.spot.lateral === "left" ? -W : spec?.spot.lateral === "right" ? W : close ? 0 : (long + gap) / 2)) : [0, 1, 2, 3].map((n) => front - long / 2 - 1 - n * (long + gap));
+    let made = 0;
+    for (const at of spots) {
+      if (made >= count)
+        break;
+      const whole = across ? { x: at - w / 2, y: side === "front" ? LD - show : show - d, width: w, height: d } : { x: side === "left" ? show - w : LW - show, y: at - d / 2, width: w, height: d }, x = Math.max(0, whole.x), y = Math.max(0, whole.y), rect = { x, y, width: Math.min(LW, whole.x + w) - x, height: Math.min(LD, whole.y + d) - y };
+      if (rect.width < 4 || rect.height < 4 || !clear(rect, 0.6))
+        continue;
+      spec ? add(spec, rect, { whole, ...made ? { again: true } : {} }) : plant("house", rect, { whole });
+      made++;
+    }
+    return made;
+  };
+  for (const spec of rest.filter((one) => large(one) && !one.done).sort((a, b) => Number(strange(a)) - Number(strange(b)) || Number(leaning(a)) - Number(leaning(b)) || (early[a.type.id] ?? 3) - (early[b.type.id] ?? 3) || a.index - b.index)) {
+    const { spot, type } = spec;
+    if (type.id === "tower" && bounds && (spot.corner || /\bcorners?\b/u.test(fold21(spec.item.place)))) {
+      cornersOf(spec);
+      continue;
+    }
+    const host = spot.beyond || spot.along ? named(spot.beyond || spot.along) : null;
+    if (strange(spec)) {
+      const sides = host?.way?.side ? [host.way.side] : spot.side ? [spot.side] : spot.all ? ["left", "right", "front", "back"] : ["left", "right"];
+      for (const side of sides)
+        atEdge(spec, side, Math.max(1, Math.ceil(spec.count / sides.length)));
+      continue;
+    }
+    const [side, lateral] = zoneOf(spec), base = spec.size ?? (type.id === "rocks" ? [13, 8] : [type.w, type.d]), deep = !spec.size && spot.to > (spot.from ?? 0) + 3 && type.kind === "area" ? Math.min(spot.to - (spot.from ?? 0), M - 16) : 0;
+    const near = spot.beside || spot.around || spot.in ? named(spot.beside || spot.around || spot.in) : null;
+    let made = 0;
+    if (near?.way === drive || host?.way === drive) {
+      const both = spec.count > 1 || /s$/u.test(spec.said.split(" ").at(-1)) || !!spec.spot.along, narrow = Math.min(base[0], base[1], 9), least = doorV + (drive.round && !spot.from ? 3 : 4), most = Math.min(gateV - 4, drive.round ? drive.round.y - drive.round.r - 1 : LD), long = Math.min(Math.max(base[0], base[1], 12), 26, most - least);
+      if (long >= 6)
+        for (const part of [1, 0.7]) {
+          if (made)
+            break;
+          for (const dir of both ? [-1, 1] : lateral === "right" ? [1, -1] : lateral === "left" ? [-1, 1] : resting === "left" ? [-1, 1] : [1, -1]) {
+            const w = narrow * part, rect = { x: du + dir * (wide / 2 + 1.4 + w / 2) - w / 2, y: Math.max(least, Math.min(most - long, doorV + (spot.from ?? 4))), width: w, height: long };
+            if ((both || !made) && clear(rect, 0.6))
+              add(spec, rect, made++ ? { again: true } : {});
+          }
+        }
+      if (made)
+        continue;
+    }
+    for (let n = 0;n < Math.min(spec.count, 8); n++) {
+      let rect = null;
+      for (const part of [1, 0.85, 0.7, 0.55]) {
+        const on = spot.side || spec.count < 2 ? side : [working, "back", resting][n % 3], turned = !spec.size && !isAcross(on) && base[0] > base[1], [a, b] = turned ? [base[1], base[0]] : base, w = (deep && !isAcross(on) ? deep : a) * part, d = (deep && isAcross(on) ? deep : b) * part;
+        const want = spot.from ?? (wallAt && type.kind === "house" ? "edge" : USUAL2[type.id] ?? 8);
+        rect = near && !near.way && !near.door ? beside(near.rect, w, d, 3) : null;
+        rect ??= inLine(on, on === side ? lateral : "", w, d, { want, type: type.id, gap: type.kind === "house" ? 3 : 2.4 });
+        rect ??= spot.lateral ? inLine(spot.lateral, "", w, d, { want, type: type.id, gap: 1.4 }) : null;
+        if (rect)
+          break;
+      }
+      if (!rect && !spec.item.guess) {
+        const at = rectOn(side, Math.min(spot.from ?? 10, 30), alongOn(side, { lateral, end: spec.spot.end }), base[0] * 0.6, base[1] * 0.6), c = mid(at);
+        rect = settle(at.width, at.height, c.x, c.y, { gap: 0.8, limit: I }) ?? settle(at.width, at.height, c.x, c.y, { gap: 0.8 });
+      }
+      if (rect)
+        add(spec, rect, made++ ? { again: true } : {});
+    }
+  }
+  if (town || hamlet) {
+    for (const side of ["left", "right", ...town ? ["front", ...lane ? ["back"] : []] : []])
+      if (!pieces.some((item) => item.whole && (isAcross(side) ? side === "front" ? item.y > front : item.y < M / 2 : (side === "left" ? item.x < M / 2 : item.x > M + W) && item.y > M / 2 && item.y < front)))
+        atEdge(null, side, isAcross(side) ? 9 : town ? 3 : 1);
+  }
+  const STEP = 2, nx = Math.ceil(LW / STEP), ny = Math.ceil(LD / STEP), told_ways = rest.filter((spec) => spec.type.kind === "way");
+  const route = (starts, width, { goals = null, fence = 14, roads = true, own = false } = {}) => {
+    const cost = new Float32Array(nx * ny).fill(1), closed = town || hamlet, edgeWay = { left: ways.some((way) => way.side === "left"), right: ways.some((way) => way.side === "right") }, goal = new Uint8Array(nx * ny), walled = !goals && width < 4 && rings.some((ring) => ring.tight);
+    const mark = (rect, apply) => {
+      for (let j = Math.max(0, Math.floor(rect.y / STEP));j < Math.min(ny, Math.ceil((rect.y + rect.height) / STEP)); j++)
+        for (let i = Math.max(0, Math.floor(rect.x / STEP));i < Math.min(nx, Math.ceil((rect.x + rect.width) / STEP)); i++) {
+          const u = (i + 0.5) * STEP, v = (j + 0.5) * STEP;
+          if (u >= rect.x && u <= rect.x + rect.width && v >= rect.y && v <= rect.y + rect.height)
+            apply(j * nx + i);
+        }
+    };
+    for (const ring of rings)
+      for (const side of ring.sides) {
+        const flat = isAcross(side.side);
+        mark(grown2(side, width / 2 + 0.4), (at) => {
+          const along = flat ? (at % nx + 0.5) * STEP : (Math.floor(at / nx) + 0.5) * STEP;
+          cost[at] = ring.gaps.some((gap) => gap.side === side.side && Math.abs(gap.at - along) < gap.width / 2 - width / 2 + 0.8) ? 1 : ring.box && !ring.small || ring.tight && width < 4 ? -1 : fence;
+        });
+      }
+    for (const one of house)
+      mark(grown2(one, width / 2 + 4.6), (at) => {
+        if (cost[at] > 0)
+          cost[at] = Math.max(cost[at], 2.5);
+      });
+    for (const one of taken)
+      mark(grown2(one, width / 2 + (house.includes(one) ? 1 : 0.5)), (at) => {
+        if (cost[at] > 0)
+          cost[at] = 0;
+      });
+    if (closed)
+      for (let j = 0;j < ny; j++)
+        for (let i = 0;i < nx; i++) {
+          const u = (i + 0.5) * STEP;
+          if (u < I.x + (edgeWay.left ? -4 : 1) || u > I.x + I.width + (edgeWay.right ? 4 : -1))
+            cost[j * nx + i] = 0;
+        }
+    for (const way of ways)
+      for (const leg of way.legs)
+        mark(leg, (at) => {
+          if (way.type === "river" || walled && way.type === "road")
+            cost[at] = 0;
+          else if (cost[at] >= 0) {
+            cost[at] = 1;
+            if (!goals && (own ? way.type === "road" : roads || way.type !== "road"))
+              goal[at] = 1;
+          }
+        });
+    for (const [u, v] of goals ?? [])
+      goal[Math.min(ny - 1, Math.max(0, Math.floor(v / STEP))) * nx + Math.min(nx - 1, Math.max(0, Math.floor(u / STEP)))] = 1;
+    const size = nx * ny * 4, best = new Float64Array(size).fill(Infinity), came = new Int32Array(size).fill(-1), heap = [], MOVES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    const push = (state, value) => {
+      heap.push([value, state]);
+      let i = heap.length - 1;
+      while (i) {
+        const up = i - 1 >> 1;
+        if (heap[up][0] <= heap[i][0])
+          break;
+        [heap[up], heap[i]] = [heap[i], heap[up]];
+        i = up;
+      }
+    };
+    const pop = () => {
+      const first = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let i = 0;
+        for (;; ) {
+          let k = i;
+          for (const c of [2 * i + 1, 2 * i + 2])
+            if (c < heap.length && heap[c][0] < heap[k][0])
+              k = c;
+          if (k === i)
+            break;
+          [heap[k], heap[i]] = [heap[i], heap[k]];
+          i = k;
+        }
+      }
+      return first;
+    };
+    const origin = new Map;
+    for (const start of starts) {
+      const [u, v, a, b] = start;
+      let i = Math.floor(u / STEP), j = Math.floor(v / STEP);
+      for (let n = 0;n < 4 && i >= 0 && j >= 0 && i < nx && j < ny && cost[j * nx + i] === 0; n++) {
+        i += a;
+        j += b;
+      }
+      if (i < 0 || j < 0 || i >= nx || j >= ny || cost[j * nx + i] <= 0)
+        continue;
+      const way = MOVES.findIndex(([x, y]) => x === a && y === b), state = (j * nx + i) * 4 + way;
+      if (best[state] > 0) {
+        best[state] = 0;
+        origin.set(state, start);
+        push(state, 0);
+      }
+    }
+    while (heap.length) {
+      const [value, state] = pop();
+      if (value > best[state])
+        continue;
+      const cell = state >> 2, way = state & 3, i = cell % nx, j = Math.floor(cell / nx);
+      if (goal[cell]) {
+        const cells = [];
+        let at = state;
+        while (at >= 0) {
+          cells.push([at >> 2, at & 3]);
+          if (came[at] < 0)
+            break;
+          at = came[at];
+        }
+        cells.reverse();
+        const start = origin.get(at), points = [[start[0], start[1]]];
+        for (let n = 1;n < cells.length; n++)
+          if (cells[n][1] !== cells[n - 1][1]) {
+            const c = cells[n - 1][0];
+            points.push([(c % nx + 0.5) * STEP, (Math.floor(c / nx) + 0.5) * STEP]);
+          }
+        const last = cells.at(-1), into = [(last[0] % nx + 0.5) * STEP, (Math.floor(last[0] / nx) + 0.5) * STEP];
+        points.push(into);
+        const flat = start[2] !== 0;
+        if (points.length > 1)
+          points[1][flat ? 1 : 0] = start[flat ? 1 : 0];
+        return { points, last: last[1], cell: into, sum: value };
+      }
+      MOVES.forEach(([a, b], turn) => {
+        if (turn === (way + 2) % 4)
+          return;
+        const x = i + a, y = j + b;
+        if (x < 0 || y < 0 || x >= nx || y >= ny)
+          return;
+        const next = y * nx + x, price = cost[next];
+        if (price <= 0)
+          return;
+        const sum = value + price + (turn === way ? 0 : 7), to = next * 4 + turn;
+        if (sum < best[to] - 0.0001) {
+          best[to] = sum;
+          came[to] = state;
+          push(to, sum);
+        }
+      });
+    }
+    return null;
+  };
+  const connect = (starts, width, { type = "path", name = "", key = -1, goals = null, most = Infinity } = {}) => {
+    const any = !goals && width >= 4 && gates.some(second) && route(starts, width, { own: true }) || route(starts, width, goals ? { goals } : { roads: width >= 4 || !rings.some((ring) => ring.tight) }), foot = goals || width >= 4 || !any ? null : route(starts, width, { roads: false }), found = foot && foot.sum < any.sum + 14 ? foot : any;
+    if (!found)
+      return null;
+    const { points, cell } = found;
+    if (!goals) {
+      const on = ways.find((way) => way.legs.some((leg) => hit(boxAt(cell[0], cell[1], 0.5, 0.5), leg))), leg = on?.legs.find((one) => hit(boxAt(cell[0], cell[1], 0.5, 0.5), one)), flat = found.last % 2 === 0, tip = points.at(-1);
+      if (leg && !on.round) {
+        const c = mid(leg), long = leg.width > leg.height;
+        if (on.type === "road")
+          tip[flat ? 0 : 1] = flat ? found.last === 0 ? leg.x + 0.3 : leg.x + leg.width - 0.3 : found.last === 1 ? leg.y + 0.3 : leg.y + leg.height - 0.3;
+        else if (flat && !long)
+          tip[0] = c.x;
+        else if (!flat && long)
+          tip[1] = c.y;
+      } else if (on === drive && flat) {
+        const r = drive.round.r, off = Math.abs(tip[1] - drive.round.y);
+        tip[0] = off < r - 0.5 ? du + (tip[0] < du ? -1 : 1) * (Math.sqrt(r * r - off * off) - 0.6) : du;
+      }
+    }
+    const tidy = points.filter((point, at) => !at || Math.hypot(point[0] - points[at - 1][0], point[1] - points[at - 1][1]) > 0.3);
+    if (tidy.length < 2 || tidy.reduce((sum, [u, v], at) => at ? sum + Math.abs(u - tidy[at - 1][0]) + Math.abs(v - tidy[at - 1][1]) : 0, 0) > most)
+      return null;
+    const way = lay(type, name, key, tidy.map((point) => point.map(r13)), width);
+    for (const ring of rings)
+      for (const line of ring.sides)
+        for (const leg of way.legs)
+          if (hit(leg, line)) {
+            const flat = isAcross(line.side);
+            if (flat ? leg.height > leg.width : leg.width > leg.height) {
+              const at = flat ? leg.x + leg.width / 2 : leg.y + leg.height / 2;
+              if (!ring.gaps.some((gap) => gap.side === line.side && Math.abs(gap.at - at) < gap.width / 2))
+                ring.gaps.push({ side: line.side, at, width: width + 1.4 });
+            }
+          }
+    return way;
+  };
+  for (const spec of ringOf.filter((one) => !whole(one))) {
+    const { spot, type } = spec, side = spot.side, across = isAcross(side), r = region(side), t = type.d, far = spec.far ?? Math.min((across ? r.height : r.width) - t - 1, Math.max(4, spot.from ?? 24)), from = (across ? r.x : r.y) + 1, to = (across ? r.x + r.width : r.y + r.height) - 1, line = side === "front" ? front + far : side === "back" ? M - far - t : side === "left" ? M - far - t : M + W + far;
+    const strip = across ? { x: from, y: line, width: to - from, height: t } : { x: line, y: from, width: t, height: to - from }, stops = taken.filter((one) => hit(strip, one, 0.8)).map((one) => across ? [one.x - 1, one.x + one.width + 1] : [one.y - 1, one.y + one.height + 1]);
+    const turned = across && spot.lateral && side === "back" ? (() => {
+      const right = spot.lateral === "right", most = right ? I.x + I.width - t - 1 : I.x + 1;
+      for (let off = 7;off < 46; off += 3) {
+        const u = right ? Math.min(M + W + off, most) : Math.max(M - off - t, most), leg = { x: u, y: line, width: t, height: M + 1 - line };
+        if (leg.height < 8)
+          return null;
+        if (taken.some((one) => hit(leg, one, 0.6))) {
+          if (u === most)
+            return null;
+          continue;
+        }
+        if (right)
+          strip.width = u + t - strip.x;
+        else {
+          strip.width = strip.x + strip.width - u;
+          strip.x = u;
+        }
+        return { side: spot.lateral, ...leg };
+      }
+      return null;
+    })() : null;
+    const ring = { type: type.id, name: spec.name, key: spec.index, box: null, tight: type.id === "wall" && spec.far > 0, sides: [{ side, ...strip }, ...turned ? [turned] : []], gaps: stops.map(([a, b]) => ({ side, at: (a + b) / 2, width: b - a })) };
+    if (side === "front")
+      ring.gaps.push({ side, at: du, width: wide + 2 });
+    else if (side === "back")
+      ring.gaps.push({ side, at: axis, width: 5 });
+    for (const gate of gates.filter(second))
+      if (gate.spot.side === side)
+        ring.gaps.push({ side, at: gate.spot.lateral === "right" ? Math.min(LW - 10, M + W + 5) : Math.max(10, M - 5), width: 9.4 });
+    rings.push(ring);
+  }
+  const atDoor = (spec) => {
+    const w = Math.max(1.6, spec.size?.[0] ?? spec.type.w), d = Math.max(1.6, spec.size?.[1] ?? spec.type.d);
+    for (const [u, v] of [[wide / 2 + w / 2 + 0.6, d / 2 + 0.9], [wide / 2 + w / 2 + 2.6, d / 2 + 0.9], [wide / 2 + w / 2 + 0.6, d / 2 + 3]]) {
+      const pair = [-1, 1].map((side) => boxAt(du + side * u, doorV + v, w, d));
+      if (pair.every((rect) => clear(rect, 0.2, { roads: false }))) {
+        pair.forEach((rect, n) => add(spec, rect, n ? { again: true } : {}));
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const spec of rest)
+    if (spec.count === 2 && !spec.done && !large(spec) && spec.type.kind === "thing" && spec.spot.along && named(spec.spot.along)?.door && atDoor(spec))
+      spec.done = true;
+  const doorOf = (one) => {
+    const c = mid(one), half = down[0] ? one.width / 2 : one.height / 2;
+    return [[c.x + down[0] * (half + 0.6), c.y + down[1] * (half + 0.6), down[0], down[1]]];
+  };
+  const around4 = (one) => {
+    const c = mid(one);
+    return [[c.x, one.y - 0.6, 0, -1], [c.x, one.y + one.height + 0.6, 0, 1], [one.x - 0.6, c.y, -1, 0], [one.x + one.width + 0.6, c.y, 1, 0]];
+  };
+  const inGrounds = (one) => !one.fill && !one.wide && !one.under && !one.again && inBoxOf(one, I, 2), laneFor = (side) => {
+    const at = told_ways.findIndex((spec) => !spec.done && (!spec.spot.side || !side || spec.spot.side === side || spec.spot.lateral === side));
+    if (at < 0)
+      return null;
+    told_ways[at].done = true;
+    return told_ways[at];
+  };
+  const sideAt = (one) => {
+    const c = mid(one);
+    return c.x < M ? "left" : c.x > M + W ? "right" : c.y < M ? "back" : "front";
+  };
+  if (!town || lane)
+    for (const door of doors.filter((one) => one.side === "back").slice(0, 1)) {
+      const step = lane && !bounds ? connect([[door.u, door.v - 1.6, 0, -1]], 2.4) : null;
+      if (!step)
+        lay("path", "", -1, [[door.u, door.v], [door.u, door.v - 5]], 2.4);
+    }
+  const served = [["stable"], ["house", "chapel", "shed", "greenhouse", "gazebo", "tower", "garden", "graves", "court", "orchard"], ["well", "tent", "statue", "fountain"]];
+  const serve = (types) => {
+    const near = (one) => {
+      const c = mid(one);
+      return Math.hypot(c.x - du, c.y - doorV);
+    };
+    for (const one of pieces.filter((item) => (types.includes(item.type) || types.includes("court") && item.type === "field" && !CROPS.test(fold21(item.name))) && inGrounds(item) && !item.onWay).sort((a, b) => near(a) - near(b))) {
+      const [starts, broad] = DOORED.has(one.type) ? [doorOf(one), one.type === "stable" ? 4.6 : 2.8] : [around4(one), one.type === "court" ? 3.4 : 2.4];
+      if (wayHit(grown2(one, 0.8), 0))
+        continue;
+      const told_way = one.type === "well" ? null : laneFor(sideAt(one)), width = told_way?.size ? Math.min(8, Math.max(1.6, Math.min(...told_way.size))) : broad;
+      if (!connect(starts, width, told_way ? { type: told_way.type.id, name: told_way.name, key: told_way.index } : DOORED.has(one.type) ? {} : { most: near(one) * 2.2 + 10 }) && told_way)
+        told_way.done = false;
+    }
+  };
+  for (const spec of rest)
+    if (!spec.done && spec.type.kind === "thing" && spec.count === 1 && spec.type.id !== "tree" && spec.spot.side === "front" && spec.spot.from <= 3 && !leaning(spec)) {
+      const [w, d] = (spec.size ?? [spec.type.w, spec.type.d]).map((value) => Math.min(24, Math.max(1.6, value))), rect = inLine("front", spec.spot.lateral, w, d, { want: 1, gap: 0.6, type: spec.type.id, close: true });
+      if (rect && rect.y < front + 4) {
+        add(spec, rect);
+        spec.done = true;
+      }
+    }
+  serve(served[0]);
+  serve(served[1]);
+  for (const spec of gates.filter(second)) {
+    const { side, lateral } = spec.spot, right = lateral === "right", ring = rings.find((one) => one.sides.some((item) => item.side === side) && !one.small), line = ring?.sides.find((item) => item.side === side), w = Math.min(12, Math.max(4, spec.size ? Math.max(...spec.size) : 6));
+    const ownGap = (gap) => gap.side === side && (right ? gap.at > du + 6 : gap.at < du - 6), v = line ? line.y + line.height / 2 : side === "front" ? front + (spec.spot.from ?? 20) : M - (spec.spot.from ?? 20), cross = ways.filter((way) => !way.side && way !== drive).flatMap((way) => way.legs).find((leg) => leg.height > leg.width && leg.y < v && leg.y + leg.height > v && (right ? mid(leg).x > du + 6 : mid(leg).x < du - 6)), at = cross ? mid(cross).x : ring?.gaps.find((gap) => ownGap(gap) && gap.width < 10)?.at ?? (right ? Math.min(LW - 10, M + W + 5) : Math.max(10, M - 5)), own = { x: at - w / 2 - 1, y: v - 1.5, width: w + 2, height: 3 };
+    if (ring) {
+      ring.gaps = ring.gaps.filter((gap) => !(gap.side === side && (gap.width === 9.4 || Math.abs(gap.at - at) < (gap.width + w) / 2 && gap.width < w + 3)));
+      ring.gaps.push({ side, at, width: w });
+    }
+    if (!pieces.some((item) => item.type === "gate" && hit(item, own, 1)))
+      pieces.push({ type: "gate", name: spec.name, key: spec.index, side, ...own });
+  }
+  const alongWay = (spec, way, count, w, d, part = 1) => {
+    const passes = !!way.side, points = passes ? way.points : way === drive ? [[du, doorV + (drive.round ? 3 : 5)], [du, Math.min(gateV - 3, LD - 4)]] : way.points.slice(0, 2), [[x1, y1], [x2, y2]] = points, length = Math.hypot(x2 - x1, y2 - y1), across = Math.abs(x2 - x1) > Math.abs(y2 - y1), off = (way.width + (across ? d : w)) / 2 + (spec.type.id === "tree" ? 1.4 : 0.8), both = !passes || spec.type.id === "lamp", sides = both ? [-1, 1] : [way.side === "front" || way.side === "right" ? -1 : 1], long = across ? w : d, tries = Math.max(1, Math.floor(length / (long + 1.4))), slots = [];
+    if (length < 8)
+      return 0;
+    for (let n = 0;n < tries; n++) {
+      const t = (n + 0.5) / tries, u = x1 + (x2 - x1) * t, v = y1 + (y2 - y1) * t, rects = sides.map((side) => across ? boxAt(u, v + side * off, w, d) : boxAt(u + side * off, v, w, d)).filter((rect) => clear(rect, 0.3));
+      if (rects.length)
+        slots.push(rects);
+    }
+    const full = slots.filter((slot) => slot.length === sides.length), pool = spec.type.id === "tree" && full.length >= Math.ceil(count / sides.length) ? full : slots, wanted = Math.min(pool.length, Math.ceil(count / sides.length)), left = [...pool], at = (slot) => across ? slot[0].x : slot[0].y;
+    if (spec.type.id === "tree" && part > 0.6 && full.length < Math.ceil(count / sides.length)) {
+      const less = alongWay(spec, way, count, w * 0.8, d * 0.8, part - 0.2);
+      if (less || !full.length)
+        return less;
+    }
+    let made = 0;
+    for (let n = 0;n < wanted; n++) {
+      const [from, to] = across ? [x1, x2] : [y1, y2], aim = from + (to - from) * (n + 0.5) / wanted, best = left.sort((a, b) => Math.abs(at(a) - aim) - (a.length - b.length) * 3 - Math.abs(at(b) - aim)).shift();
+      for (const rect of best)
+        if (made < count)
+          add(spec, rect, made++ ? { again: true } : {});
+    }
+    return made;
+  };
+  for (const spec of rest)
+    if (!spec.done && spec.type.id === "tree" && spec.count > 1 && spec.spot.along) {
+      const way = named(spec.spot.along)?.way;
+      if (way && alongWay(spec, way, Math.min(spec.count, 24), spec.type.w, spec.type.d))
+        spec.done = true;
+    }
+  const onWall = (spec, w, d, side) => {
+    const r = isAcross(side) ? null : side;
+    for (const c of r ? [M + D * 0.7, M + D * 0.3, M + D / 2] : [working === "left" ? M + W * 0.25 : M + W * 0.75, axis, working === "left" ? M + W * 0.75 : M + W * 0.25]) {
+      for (let t = 0.9;t < 12; t += 1) {
+        const rect = rectOn(side, t - 0.6, c, w, d);
+        if (clear(rect, 0.3))
+          return rect;
+      }
+    }
+    return null;
+  };
+  const wells = rest.filter((spec) => !spec.done && ["well", "fire", "tent", "statue", "fountain", "logs", "stump", "cart", "car", "hay"].includes(spec.type.id));
+  const order = { well: 0, statue: 0, fountain: 0, logs: 1, fire: 1, tent: 1, cart: 2, car: 2, hay: 2, stump: 3 };
+  const stable = () => pieces.find((item) => item.type === "stable"), limited = town || hamlet ? I : frame;
+  for (const spec of wells.sort((a, b) => order[a.type.id] - order[b.type.id] || Number(leaning(a)) - Number(leaning(b)) || a.index - b.index)) {
+    const { spot, type } = spec, base = spec.size ?? [type.w, type.d], turn = !spec.size && ["cart", "car"].includes(type.id) && spot.side && isAcross(spot.side) === false, w = Math.min(24, Math.max(1.6, turn ? base[1] : base[0])), d = Math.min(24, Math.max(1.6, turn ? base[0] : base[1])), text = spot.in || spot.beside || spot.around || spot.along, host = text ? named(text) : null, [side, lateral] = spot.side ? [spot.side, spot.lateral || spot.end || ""] : [type.id === "fire" || type.id === "tent" ? "front" : type.id === "logs" ? working : "back", type.id === "fire" ? resting : working];
+    if (host?.piece && spot.in)
+      continue;
+    let made = 0, last = null;
+    for (let n = 0;n < Math.min(spec.count, 12); n++) {
+      const wallSide = /\bwall\b/u.test(fold21(spec.item.place)) || type.id === "logs" && !host && (spot.from ?? 0) < 6;
+      let rect = last && ["hay", "logs"].includes(type.id) ? beside(last, w, d, 0.4, limited) : null;
+      rect ??= host && !host.way && !host.door ? beside(host.rect, w, d, 1.2, limited) ?? settle(w, d, mid(host.rect).x, mid(host.rect).y, { gap: 0.6, reach: 24 }) : null;
+      if (!rect && host?.door)
+        rect = settle(w, d, du + (n % 2 ? 1 : -1) * (wide / 2 + w / 2 + 1.6), doorV + d / 2 + 1, { gap: 0.5, reach: 12 });
+      if (!rect && host?.way)
+        break;
+      if (!rect && wallSide)
+        rect = onWall(spec, w, d, side);
+      if (!rect && ["cart", "hay"].includes(type.id) && !spot.side && stable())
+        rect = beside(stable(), w, d, 1.4, limited);
+      rect ??= inLine(side, lateral, w, d, { want: spot.from ?? (type.id === "statue" || type.id === "fountain" ? 16 : 9), gap: 1.6, type: type.id });
+      if (!rect && !spec.item.guess) {
+        const c = mid(rectOn(side, Math.min(spot.from ?? 8, 34), alongOn(side, { lateral, end: spec.spot.end }), w, d));
+        rect = settle(w, d, c.x, c.y, { gap: 0.5 });
+      }
+      if (rect) {
+        last = rect;
+        add(spec, rect, made++ ? { again: true } : {});
+      }
+    }
+    if (made)
+      spec.done = true;
+  }
+  serve(served[2]);
+  for (const spec of told_ways.filter((one) => !one.done)) {
+    const side = spec.spot.side || "front", lateral = spec.spot.lateral, goal = spec.spot.to && typeof spec.spot.to === "string" ? named(spec.spot.to) : null, width = spec.size ? Math.min(8, Math.max(1.6, Math.min(...spec.size))) : 2.8, r = region(side), most = (isAcross(side) ? r.height : r.width) - 2, base = { type: spec.type.id, name: spec.name, key: spec.index };
+    if (goal && !goal.way && !goal.door && connect(around4(goal.rect), width, base)) {
+      spec.done = true;
+      continue;
+    }
+    for (const part of [1, 0.75, 0.5]) {
+      const t = Math.max(6, Math.min(most, typeof spec.spot.to === "number" ? spec.spot.to : most)) * part, c = mid(rectOn(side, t, alongOn(side, { lateral, end: spec.spot.end }), 1, 1));
+      if (connect([[c.x, c.y, side === "left" ? 1 : side === "right" ? -1 : 0, side === "back" ? 1 : side === "front" ? -1 : 0]], width, base)) {
+        spec.done = true;
+        break;
+      }
+    }
+  }
+  const thingAt = (spec) => {
+    const { spot, type } = spec, base = spec.size ?? [type.w, type.d], count = Math.min(spec.count, 24), w = Math.min(24, Math.max(1.6, base[0])), d = Math.min(24, Math.max(1.6, base[1]));
+    if (type.near === "water") {
+      const water = pieces.find((item) => item.type === "water") ?? later.find((item) => item.spec.type.id === "water"), stream = ways.find((way) => way.type === "river");
+      if (water || stream) {
+        const r = water?.rect ?? water ?? stream.legs[0], c = mid(r), edge = r.y + r.height, at = later.includes(water) ? { x: type.id === "pier" ? axis : axis + 9, y: edge } : c;
+        pieces.push({ type: type.id, name: spec.name, key: spec.index, over: true, x: Math.min(LW - w - 1, Math.max(1, at.x - w / 2)), y: Math.min(LD - d - 1, Math.max(1, type.id === "pier" ? edge - d * 0.7 : c.y - d / 2)), width: w, height: d });
+        return true;
+      }
+    }
+    if (type.id === "bridge") {
+      const stream = ways.find((way) => way.type === "river") ?? rings.find((ring) => ring.type === "moat"), over = stream && ways.find((way) => way !== stream && way.legs.some((leg) => (stream.legs ?? stream.sides).some((one) => hit(leg, one)))), r = over && (stream.legs ?? stream.sides).find((one) => over.legs.some((leg) => hit(leg, one)));
+      if (r) {
+        const up = r.width > r.height;
+        pieces.push({ type: "bridge", name: spec.name, key: spec.index, over: true, turn: up ? 0 : 90, x: up ? du - over.width / 2 - 0.8 : r.x - 1, y: up ? r.y - 1 : over.legs[0].y - 0.8, width: up ? over.width + 1.6 : r.width + 2, height: up ? r.height + 2 : over.width + 1.6 });
+        return true;
+      }
+    }
+    const along = spot.along ? named(spot.along) : null;
+    if (along?.way && count > 1 && alongWay(spec, along.way, count, w, d))
+      return true;
+    const inside = spot.in ? named(spot.in) : null;
+    if (inside?.piece && !["tree", "bush"].includes(inside.piece.type)) {
+      const r = inside.rect, there = pieces.filter((item) => item.on), free = (rect) => inBoxOf(rect, r) && there.every((item) => !hit(rect, item, 0.8)) && (!inside.piece.onWay || !wayHit(rect, 0.5) || r.width < wide + w * 2 + 4) && taken.every((one) => one === r || inside.piece.under !== true || !hit(rect, one, 0.4));
+      if (r.width >= w && r.height >= d) {
+        let made = 0;
+        const cols = Math.max(1, Math.ceil(Math.sqrt(count * r.width / r.height))), lines = Math.ceil(count / cols);
+        for (let n = 0;n < count; n++) {
+          const at = boxAt(r.x + r.width * (n % cols + 0.5) / cols, r.y + r.height * (Math.floor(n / cols) + 0.5) / lines, w, d);
+          let best = null;
+          for (let i = 0;i <= 8; i++)
+            for (let j = 0;j <= 8; j++) {
+              const rect = { x: r.x + (r.width - w) * i / 8, y: r.y + (r.height - d) * j / 8, width: w, height: d }, cost = Math.hypot(rect.x - at.x, rect.y - at.y);
+              if ((!best || cost < best.cost) && free(rect))
+                best = { rect, cost };
+            }
+          const rect = free(at) ? at : best?.rect;
+          if (rect) {
+            there.push(add(spec, rect, { on: true, ...made++ ? { again: true } : {} }));
+          }
+        }
+        if (made)
+          return true;
+      }
+    }
+    const text = spot.beside || spot.beyond || spot.around || spot.between?.[0] || spot.along || spot.in, anchor = text ? named(text) : null, second = spot.between?.[1] ? named(spot.between[1]) : null;
+    let made = 0, last = null;
+    const together = count > 1 && ["piece", "prop", "hay", "logs"].includes(type.id) && !spot.all && !spot.around;
+    for (let n = 0;n < count; n++) {
+      let rect = together && last ? beside(last, w, d, 0.35, frame) : null;
+      const from = Math.min(spot.from ?? 10, 44);
+      if (!rect && !anchor && /\bwall\b/u.test(fold21(spec.item.place)))
+        rect = onWall(spec, w, d, spot.side || "back");
+      if (rect) {
+        last = rect;
+        add(spec, rect, made++ ? { again: true } : {});
+        continue;
+      }
+      if (anchor?.door)
+        rect = settle(w, d, du + (n % 2 ? 1 : -1) * (wide / 2 + w / 2 + 1.2), doorV + d / 2 + 0.8 + Math.floor(n / 2) * (d + 1), { gap: 0.4, reach: 14 });
+      else if (anchor?.way) {
+        const line = anchor.way, [[x1, y1], [x2, y2]] = line.points, flat = Math.abs(x2 - x1) > Math.abs(y2 - y1), t = line === drive ? (Math.min(gateV - 3, Math.max(doorV + 4, doorV + (spot.from ?? 8 + n * 6))) - y1) / (y2 - y1 || 1) : line.side ? line.side === "front" && count === 1 ? (du + (resting === "left" ? -1 : 1) * (wide / 2 + w / 2 + 2)) / LW : (n + 0.5) / count : 0.5, dir = (spot.beyond ? 1 : -1) * (line.side === "front" || line.side === "right" ? 1 : -1) * (line.side ? 1 : n % 2 ? -1 : 1), o = dir * (line.width / 2 + (flat ? d : w) / 2 + 0.7);
+        rect = settle(w, d, x1 + (x2 - x1) * t + (flat ? 0 : o), y1 + (y2 - y1) * t + (flat ? o : 0), { gap: 0.3, reach: 24 });
+      } else if (anchor && spot.around && count > 1) {
+        const c = mid(anchor.rect), angle = Math.PI * 2 * n / count;
+        rect = settle(w, d, c.x + Math.cos(angle) * (anchor.rect.width + w + 2) / 2, c.y + Math.sin(angle) * (anchor.rect.height + d + 2) / 2, { gap: 0.3, reach: 10 });
+      } else if (DOORED.has(anchor?.piece?.type) && !spot.beyond && Math.max(...base) > Math.min(...base) * 4) {
+        const at = anchor.rect, c = mid(at), walls = [[at.x - 0.8, c.y, 0], [at.x + at.width + 0.8, c.y, 0], [c.x, at.y - 0.8, 1], [c.x, at.y + at.height + 0.8, 1]].filter(([u, v]) => (u - c.x) * down[0] + (v - c.y) * down[1] <= 0.1).sort((a, b) => Math.hypot(a[0] - axis, a[1] - M - D / 2) - Math.hypot(b[0] - axis, b[1] - M - D / 2));
+        rect = walls.map(([u, v, flat]) => {
+          const long = Math.min(Math.max(w, d), (flat ? at.width : at.height) - 1);
+          return boxAt(u, v, flat ? long : 1.2, flat ? 1.2 : long);
+        }).find((one) => inBoxOf(one, frame) && !wayHit(one, 0) && taken.every((other) => !hit(one, other))) ?? null;
+      } else if (anchor && second) {
+        const a = mid(anchor.rect), b = mid(second.rect);
+        rect = settle(w, d, (a.x + b.x) / 2, (a.y + b.y) / 2, { gap: 0.6 });
+      } else if (anchor) {
+        rect = beside(anchor.rect, w, d, 0.9, frame) ?? (count > 1 || w * d > 5 ? settle(w, d, mid(anchor.rect).x, mid(anchor.rect).y, { gap: 0.3, reach: 14 }) : null) ?? settle(w, d, mid(anchor.rect).x, mid(anchor.rect).y, { gap: 0.3, reach: 30, roads: w * d > 5 });
+      } else {
+        const side = spot.side || (spot.all || count > 2 ? ["back", resting, working, "front"][n % 4] : "front"), lateral = spot.lateral || spot.end || "", spread = isAcross(side) ? lateral === "left" ? [I.x, axis - 4] : lateral === "right" ? [axis + 4, I.x + I.width] : count > 1 || side === "back" ? [M, M + W] : [du + (n % 2 ? 4 : -9), du + (n % 2 ? 9 : -4)] : spot.end === "front" ? [M + D * 0.6, front] : spot.end === "back" ? [M, M + D * 0.4] : [M, front], c = spread[0] + (spread[1] - spread[0]) * (n + 0.5) / count, at = mid(rectOn(side, from, c, w, d));
+        rect = (count === 1 && w * d > 5 ? inLine(side, lateral, w, d, { want: from, gap: 1.2, type: type.id, close: true }) : null) ?? settle(w, d, at.x, at.y, { gap: type.id === "tree" ? 0.8 : 0.6, reach: 34 });
+      }
+      if (rect) {
+        last = rect;
+        add(spec, rect, made++ ? { again: true } : {});
+      }
+    }
+    return made > 0;
+  };
+  const small = rest.filter((spec) => !spec.done && !large(spec) && spec.type.kind !== "way" && spec.type.kind !== "ring");
+  for (const spec of small.sort((a, b) => Number(leaning(a)) - Number(leaning(b)) || Number(a.type.id === "tree") - Number(b.type.id === "tree") || a.index - b.index))
+    if (!spec.done)
+      thingAt(spec);
+  for (const spec of rest.concat(specs.filter((one) => one.type.kind === "ring" && !ringOf.includes(one))).filter((one, at, list) => one.type.kind === "ring" && list.indexOf(one) === at)) {
+    const host = named(spec.spot.around || spec.spot.beside || spec.spot.in);
+    if (!host || host.way || host.door || host.ring)
+      continue;
+    const r = host.rect, t = Math.min(1.6, spec.type.d), b = grown2(r, t + 0.8), way = ways.flatMap((one) => one.legs).find((leg) => hit(leg, b)), c = way ? mid(way) : null, gap = !way ? { side: "front", at: mid(b).x } : c.x < b.x ? { side: "left", at: c.y } : c.x > b.x + b.width ? { side: "right", at: c.y } : { side: c.y < mid(b).y ? "back" : "front", at: c.x };
+    rings.push({ type: spec.type.id, name: spec.name, key: spec.index, box: b, sides: [{ side: "back", x: b.x, y: b.y, width: b.width, height: t }, { side: "front", x: b.x, y: b.y + b.height - t, width: b.width, height: t }, { side: "left", x: b.x, y: b.y, width: t, height: b.height }, { side: "right", x: b.x + b.width - t, y: b.y, width: t, height: b.height }], gaps: [{ ...gap, width: 5 }], small: true });
+  }
+  const inFrame = (rect) => inBoxOf(rect, frame), trees = [], woods = later.filter((item) => item.spec.type.id === "forest");
+  for (const { spec, rect } of later.filter((item) => item.spec.type.id !== "forest"))
+    if (inFrame(rect))
+      pieces.push({ type: spec.type.id, name: spec.name, key: spec.index, wide: true, ...rect, ...pieces.some((item) => item.key === spec.index) ? { again: true } : {} });
+  const wet = pieces.filter((item) => item.wide), sum = woods.reduce((total, { rect }) => total + rect.width * rect.height, 0), step = Math.min(15, Math.max(8.6, Math.sqrt(sum / 230 / 0.86)));
+  woods.forEach(({ spec, rect }, at) => {
+    const kind = treeKind(spec.name);
+    for (let row = 0;row * step * 0.86 < rect.height; row++)
+      for (let col = 0;col * step < rect.width + step; col++) {
+        const c = `${at}/${row}/${col}`, size = step * (1.08 + chance(`${c}s`) * 0.5), x = rect.x + (col + row % 2 / 2) * step + (chance(`${c}x`) - 0.5) * step * 0.45, y = rect.y + (row + 0.5) * step * 0.86 + (chance(`${c}y`) - 0.5) * step * 0.45;
+        if (x < 1 || y < 1 || x > LW - 1 || y > LD - 1 || trees.length > 260)
+          continue;
+        const core = boxAt(x, y, size * 0.7, size * 0.7);
+        if (taken.some((one) => hit(core, one, 1)) || wayHit(core, 0.6) || rings.some((ring) => ring.sides.some((side) => hit(boxAt(x, y, size * 0.84, size * 0.84), side, 0.2))) || wet.some((one) => hit(core, one)) || trees.some((one) => Math.hypot(one.cx - x, one.cy - y) < step * 0.74))
+          continue;
+        trees.push({ ...boxAt(x, y, size, size), cx: x, cy: y, kind });
+      }
+    if (trees.length && !pieces.some((item) => item.key === spec.index))
+      pieces.push({ type: "woods", name: spec.name, key: spec.index, label: true, ...rect });
+  });
+  const roofed = fold21(`${location.name} ${around} ${record?.story ?? ""} ${record?.state ?? ""}`), surroundings = fold21(`${location.name} ${around}`), base = (groundTold(record?.state) === "snow" ? "snow" : "") || (yard ? "" : groundTold(record?.floor)) || groundTold(record?.state) || (/\bsnow\w*|blizzard\b/u.test(fold21(sky)) ? "snow" : "") || (site.sand ? "sand" : site.high && !told ? "rock" : "") || (town && !(site.modern && site.kind === "home") ? "stone" : "grass"), green = base === "grass" || base === "snow";
+  const dense = woods.length && trees.length > 60, free = (rect, gap) => clear(rect, gap) && !trees.some((one) => hit(rect, one, -1)) && !pieces.some((item) => (item.type === "court" || item.wide) && hit(rect, item, 0.4));
+  const tree = (u, v, size, gap = 0.8) => {
+    const rect = boxAt(u, v, size, size);
+    return free(rect, gap) ? plant("tree", rect) : null;
+  };
+  if (!dense && site.kind !== "castle" && site.kind !== "dock" && (green || base === "earth" || base === "stone")) {
+    const sides = town ? [] : ["front", ...pieces.some((item) => item.type === "garden" && sideAt(item) === "back") ? ["back"] : []];
+    for (const side of sides)
+      for (const part of house) {
+        const v = side === "front" ? part.y + part.height + 0.5 : part.y - 3.1;
+        if (house.some((one) => one !== part && one.x < part.x + part.width - 1 && one.x + one.width > part.x + 1 && (side === "front" ? one.y > part.y : one.y < part.y) && !(side === "front" ? one.y > part.y + part.height + 4 : one.y + one.height < part.y - 4)))
+          continue;
+        let from = null;
+        for (let u = part.x + 1;u <= part.x + part.width; u += 1) {
+          const fits = u < part.x + part.width - 1 && free({ x: u, y: v, width: 1, height: 2.6 }, 0.5) && Math.abs(u - du) > wide / 2 + 1.4 && !doors.some((door) => door.side === side && Math.abs(door.u - u) < 2.6);
+          if (fits && from === null)
+            from = u;
+          if (!fits && from !== null) {
+            if (u - from >= 4)
+              plant("border", { x: from, y: v, width: u - from, height: 2.6 });
+            from = null;
+          }
+        }
+      }
+  }
+  if (town || hamlet)
+    plots();
+  const plot = { ...I };
+  if (town) {
+    plot.y = lane ? lane.points[0][1] + lane.width / 2 + 2 : 2;
+    plot.height = front - 3 - plot.y;
+    if (!green && ["stone", "earth"].includes(base)) {
+      const from = resting === "right" ? M + W + 2 : plot.x, rect = { ...plot, x: from, width: (resting === "right" ? plot.x + plot.width : M - 2) - from };
+      if (rect.width > 8 && rect.height > 8 && !pieces.some((item) => !item.whole && !item.under && ["court", "stable", "hay", "cart"].includes(item.type) && hit(item, rect)) && !ways.some((way) => way.side && way.legs.some((leg) => hit(leg, rect))))
+        Object.assign(plot, plant("lawn", rect, { under: true }));
+    }
+  }
+  const approachLong = gateV - doorV, stately = ["estate", "school", "church", "hall"].includes(site.kind);
+  if (green && !dense && !town) {
+    if (stately && approachLong > 24 && !pieces.some((item) => item.type === "tree" && Math.abs(mid(item).x - du) < wide / 2 + 9)) {
+      const size = 8.4, off = wide / 2 + size / 2 + 1.6, first = drive.round ? drive.round.y : doorV + 9, pairs = [];
+      for (let v = doorV + 9;v < gateV - 5; v += 10.5) {
+        const a = boxAt(du - off, v, size, size), b = boxAt(du + off, v, size, size);
+        if (first && drive.round && Math.abs(v - drive.round.y) < drive.round.r + size / 2 + 1)
+          continue;
+        if (free(a, 0.8) && free(b, 0.8))
+          pairs.push(a, b);
+      }
+      for (const rect of pairs)
+        plant("tree", rect);
+    } else if (!stately && approachLong > 7) {
+      const to = Math.min(gateV - 1.6, doorV + 26), h = to - doorV - 3;
+      if (h > 4)
+        for (const side of [-1, 1]) {
+          const rect = { x: du + side * (wide / 2 + 1.5) - 1.1, y: doorV + 2.4, width: 2.2, height: h };
+          if (site.kind === "home" && free(rect, 0.3))
+            plant("border", rect);
+        }
+    }
+    if (site.kind !== "castle") {
+      const v = front + 9, a = M - 8, b = M + W + 8;
+      if (free(boxAt(a, v, 10, 10), 1) && free(boxAt(b, v, 10, 10), 1))
+        for (const u of [a, b])
+          tree(u, v, 10, 1);
+    }
+  }
+  if ((green || town && ["stone", "earth"].includes(base)) && !dense) {
+    const edge = town ? plot : bounds ? I : { x: 1, y: I.y, width: LW - 2, height: I.height }, wooded = (side) => woods.some((item) => item.side === side) || later.some((item) => item.side === side && item.spec.type.id !== "forest");
+    if (edge && site.kind !== "castle")
+      for (const side of ["back", "left", "right"]) {
+        if (wooded(side) && !bounds || town && side === working)
+          continue;
+        const across = side === "back", length = across ? edge.width : edge.height, count = Math.floor(length / 11.5);
+        for (let n = 0;n < count; n++) {
+          const at = length * (n + 0.5) / count, size = 8 + hashOf(`${seed}/${side}/${n}`) % 3 * 1.4, inset = size / 2 + 0.6;
+          const off = bounds || town ? 0 : (chance(`j${side}${n}`) - 0.5) * 4, deep = bounds || town ? 0 : chance(`k${side}${n}`) * 4;
+          if (bounds || chance(`m${side}${n}`) < (town ? 0.6 : 0.85))
+            tree(across ? edge.x + at + off : side === "left" ? edge.x + inset + deep : edge.x + edge.width - inset - deep, across ? edge.y + inset + deep : edge.y + at + off, size, 0.9);
+        }
+      }
+    const beyond = street && !town ? street.points[0][1] + street.width / 2 : null;
+    if (beyond && LD - beyond > 9 && !wooded("front"))
+      for (let n = 0, count = Math.floor(LW / 13);n < count; n++)
+        tree(LW * (n + 0.5) / count, beyond + 6 + chance(`o${n}`) * Math.max(0, LD - beyond - 12), 8.5 + chance(`q${n}`) * 2.5, 1);
+    const open = () => {
+      let best = null;
+      for (let u = plot.x + 7;u < plot.x + plot.width - 7; u += 3)
+        for (let v = plot.y + 7;v < plot.y + plot.height - 7; v += 3) {
+          if (Math.abs(u - du) < wide / 2 + 8 && v > front)
+            continue;
+          let r = Math.min(u - plot.x, plot.x + plot.width - u, v - plot.y, plot.y + plot.height - v, 16);
+          for (const one of taken) {
+            const dx = Math.max(one.x - u, 0, u - one.x - one.width), dy = Math.max(one.y - v, 0, v - one.y - one.height);
+            r = Math.min(r, Math.hypot(dx, dy));
+            if (best && r <= best.r)
+              break;
+          }
+          if (best && r <= best.r)
+            continue;
+          for (const way of ways)
+            for (const leg of way.legs) {
+              const dx = Math.max(leg.x - u, 0, u - leg.x - leg.width), dy = Math.max(leg.y - v, 0, v - leg.y - leg.height);
+              r = Math.min(r, Math.hypot(dx, dy));
+            }
+          if (!best || r > best.r)
+            best = { u, v, r };
+        }
+      return best;
+    };
+    for (let n = 0;n < 7; n++) {
+      const at = open();
+      if (!at || at.r < 8.5)
+        break;
+      const turn = chance(`g${n}`) * Math.PI * 2, spot = (angle, far) => [at.u + Math.cos(turn + angle) * far, at.v + Math.sin(turn + angle) * far];
+      if (at.r > 11) {
+        for (const [angle, size] of [[0, 9.6], [2.2, 7.6], [4.2, 7]])
+          tree(...spot(angle, 5), size, 0.2);
+        for (const angle of [1.1, 3.2]) {
+          const rect = boxAt(...spot(angle, 6.4), 2.6, 2.6);
+          if (free(rect, 0.1))
+            plant("bush", rect);
+        }
+      } else
+        tree(at.u, at.v, 9.4, 0.4);
+      taken.push(boxAt(at.u, at.v, 12, 12));
+    }
+  }
+  function plots() {
+    const backTo = lane ? lane.points[0][1] + lane.width / 2 + 1.5 : 2;
+    for (const [side, u] of [["left", M - ALLEY.left + 1], ["right", M + W + ALLEY.right - 1]]) {
+      if (!pieces.some((item) => item.whole && (side === "left" ? item.x < M / 2 : item.x > M + W)))
+        continue;
+      const strip = { x: u - 0.5, y: backTo, width: 1, height: front - (town ? 4 : 0) - backTo };
+      for (let n = 0;n < 12 && strip.height > 6 && !clear(strip, 0.2); n++)
+        strip.height -= 3;
+      if (u > 1 && u < LW - 1 && strip.height >= 6 && clear(strip, 0.2))
+        rings.push({ type: "fence", name: "", key: -1, box: null, sides: [{ side: "left", ...strip }], gaps: [], small: true });
+    }
+  }
+  const turnSide = SIDE_OF[main.wall];
+  const point = ([u, v]) => out(u, v).map(r13), edge = outBox(frame);
+  const upright = new Set(["tree", "bush", "lamp", "sign", "statue", "fountain", "well", "flag", "fire", "stump", "tent", "tower", "gazebo"]);
+  const place = (item) => {
+    const rect = outBox(item);
+    if (!sideways || !upright.has(item.type) && item.type !== "piece" && item.type !== "prop")
+      return rect;
+    const c = mid(rect);
+    return { x: r13(c.x - item.width / 2), y: r13(c.y - item.height / 2), width: r13(item.width), height: r13(item.height) };
+  };
+  return {
+    ...edge,
+    built: house.map(outBox),
+    mass: { rings: mass.rings, yards: mass.yards },
+    ground: base,
+    season: base === "snow" || /\bsnow\w*\b/u.test(fold21(sky)) ? "snow" : /\b(?:autumn|fall|october|november|(?:fallen|red|golden|orange|dead|dry) leaves)\b/u.test(fold21(`${sky} ${record?.floor ?? ""} ${record?.state ?? ""}`)) ? "autumn" : "",
+    told,
+    seed,
+    modern: MODERN2.test(surroundings) || specs.some((spec) => /\b(?:cars?|asphalt|highway|parking|street ?lights?)\b/u.test(spec.said)),
+    roof: /\bthatch\w*\b/u.test(roofed) ? "thatch" : /\b(?:(?:red|clay|terracotta|orange)[- ](?:tiles?|tiled|roof\w*)|tiled roof|roof tiles)\b/u.test(roofed) ? "tiles" : /\b(?:shingles?|shingled|wooden roof|plank roof)\b/u.test(roofed) ? "shingles" : "",
+    front: main.wall,
+    door: { x: r13(main.x), y: r13(main.y), wall: main.wall },
+    doors: others.map(({ x, y, wall }) => ({ x: r13(x), y: r13(y), wall })),
+    ways: ways.map(({ type, name, width, points, round, main: own, side }) => ({ type, name, width: r13(width), points: points.map(point), ...round ? { round: { ...Object.fromEntries(["x", "y"].map((key, at) => [key, point([round.x, round.y])[at]])), r: r13(round.r) } } : {}, ...own ? { main: true } : {}, ...side ? { side: turnSide[side] } : {} })),
+    rings: rings.map((ring) => ({ type: ring.type, name: ring.name, sides: ring.sides.map((side) => ({ side: turnSide[side.side], ...outBox(side), gaps: ring.gaps.filter((gap) => gap.side === side.side).map((gap) => {
+      const across = isAcross(side.side), a = across ? out(gap.at, side.y) : out(side.x, gap.at);
+      return { at: r13(turnSide[side.side] === "north" || turnSide[side.side] === "south" ? a[0] : a[1]), width: r13(gap.width) };
+    }) })) })),
+    pieces: pieces.map(({ key, x, y, width, height, side, whole, ...item }) => ({ ...item, ...whole ? { whole: outBox(whole) } : {}, ...side ? { side: turnSide[side] } : {}, ...item.type === "tree" ? { kind: treeKind(item.name) } : {}, ...lines[key]?.note ? { note: lines[key].note } : {}, ...lines[key]?.use ? { use: true } : {}, ...key >= 0 ? { line: key } : {}, ...place({ ...item, x, y, width, height }) })),
+    trees: trees.map(({ kind, cx, cy, ...item }) => ({ kind, ...outBox(item) }))
+  };
+}
+var DOWN2 = { front: [0, 1], back: [0, -1], left: [-1, 0], right: [1, 0] };
+var DOWN_PLAN = { south: [0, 1], north: [0, -1], west: [-1, 0], east: [1, 0] };
+
+// upstream/ui/rooms-model.js
+var ROOMS_TAG = "Room_Update";
+var ROOMS_KEY = /^rm[0-9a-f]{16}$/;
+var ROOM_RECORD_LIMITS = Object.freeze({ rooms: 80, items: 60, openings: 12, name: 60, place: 90, note: 120, text: 260, meters: 80 });
+var L3 = ROOM_RECORD_LIMITS;
+var clip13 = (text, max) => text.length > max ? text.slice(0, max - 1).trimEnd() + "\u2026" : text;
+var tidy2 = (text, max = L3.text) => clip13(String(text ?? "").replace(/[<>]/g, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").replace(/^[\s"\u201C\u201D]+|[\s"\u201C\u201D]+$/g, "").trim(), max);
+var isRecord13 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var NOTHING3 = /^(?:none|no|nothing|n\/a|-+|unknown|unchanged|same(?: as before)?|as before|no changes?|not (?:known|specified|mentioned)|unspecified)?\.?$/i;
+var NO_OPENING = /^(?:none|no (?:windows?|doors?|other|visible)|without|windowless|doorless)\b/i;
+var NUMBERS5 = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, eighteen: 18, twenty: 20, thirty: 24, forty: 24, several: 3, few: 3, couple: 2, pair: 2, other: 1, another: 1 };
+var itemKey2 = (name) => placeKey(String(name ?? "")).replace(/^(?:(?:his|her|their|your|its|this|that)\s+)+/u, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+var single = (word) => word.replace(/(?:sses|shes|ches|xes)$/u, (end) => end.slice(0, -2)).replace(/([^s])s$/u, "$1").replace(/ie$/u, "y");
+var words9 = (name) => itemKey2(name).split(" ").filter((word) => word && !/^(?:of|the|a|an|and|with|in|on|for|old|new|small|large|big|little)$/u.test(word)).map(single);
+var LINE2 = /^[\s*_\u2022\u2013>#-]*(?:\d{1,2}[.)][\s*_]*)?(rooms?|sizes?|dimensions?|shapes?|floor(?:ing)?|doors?|windows?|story|state|condition|items?|things?|furniture|add(?:ed)?|moved?|gone|removed?|taken|useful(?: now| here)?|pins?)(?:\s*#?\d{1,2})?[\s*_]*:\s*(.*)$/iu;
+var ENTRY = /^\s*(?:[*\u2022\u2013>-]+|\d{1,2}[.)])\s*(\S.*)$/u;
+var FIELD3 = { room: "room", size: "size", dimension: "size", shape: "shape", floor: "floor", flooring: "floor", door: "door", window: "window", story: "story", state: "state", condition: "state", item: "item", thing: "item", furniture: "item", add: "item", added: "item", move: "moved", moved: "moved", gone: "gone", remove: "gone", removed: "gone", taken: "gone", useful: "useful", "useful now": "useful", "useful here": "useful", pin: "useful" };
+var NUMBER4 = String.raw`(\d+(?:[.,]\d+)?)`;
+var UNIT3 = String.raw`(meters?|metres?|cm|ft\b|feet|foot|m(?![a-z])|')?(?:\s*\d{1,2}\s*(?:"|''|in(?:ch(?:es)?)?\b))?`;
+var SIDE3 = String.raw`(?:\s*\(?(?:wide|width|w|deep|depth|d|long|length|l)\b\)?)?`;
+var METERS = new RegExp(`${NUMBER4}\\s*${UNIT3}${SIDE3}\\s*(?:x|\xD7|by|\\*)\\s*${NUMBER4}\\s*${UNIT3}${SIDE3}`, "i");
+var WIDE_DEEP = new RegExp(`(?:\\b(?:width|wide)\\D{0,4})?${NUMBER4}\\s*${UNIT3}(?:\\s*(?:wide|across|in width))?[\\s,;]*(?:and\\s+|by\\s+)?(?:about\\s+)?(?:\\b(?:depth|deep|length)\\D{0,4})?${NUMBER4}\\s*${UNIT3}(?:\\s*(?:deep|long|in depth))?`, "i");
+var ACROSS = new RegExp(`${NUMBER4}\\s*${UNIT3}\\s*(?:across|in diameter|wide and (?:deep|long)|square)|\\bdiameter\\D{0,4}${NUMBER4}\\s*${UNIT3}`, "i");
+function readSize(text, { least = 1.2, most = L3.meters } = {}) {
+  const said = String(text ?? ""), sides = /\b(?:width|wide)\b/i.test(said) && /\b(?:depth|deep|length|long)\b/i.test(said), across = ACROSS.exec(said);
+  const found = METERS.exec(said) ?? (sides ? WIDE_DEEP.exec(said) : across && [0, across[1] ?? across[3], across[2] ?? across[4], across[1] ?? across[3], across[2] ?? across[4]]);
+  if (!found)
+    return null;
+  const unit = (found[4] ?? found[2] ?? "m").toLowerCase(), scale = /^(?:ft|feet|foot|')$/.test(unit) ? 0.3048 : unit === "cm" ? 0.01 : 1;
+  const [w, d] = [found[1], found[3]].map((value) => Math.round(Number(value.replace(",", ".")) * scale * 100) / 100);
+  return [w, d].every((value) => Number.isFinite(value) && value > 0) ? [w, d].map((value) => Math.min(most, Math.max(least, value))) : null;
+}
+var FAR = /\b(?:far|north(?:ern)?|back|rear|opposite)\b/;
+var NEAR = /\b(?:near|south(?:ern)?|front|entrance|entry|door)(?=[- ](?:side|wall|left|right|end|corner)\b)|\bsame wall as the (?:main )?door\b/;
+var LEFT2 = /\b(?:left|west(?:ern)?)\b/;
+var RIGHT = /\b(?:right|east(?:ern)?)\b/;
+var fold22 = (text) => String(text ?? "").toLowerCase().replace(/[\u2019`\u00B4]/g, "'").replace(/\b(north|south)[- ]?(east|west)(?:ern)?\b/g, (all, a, b) => `${a === "north" ? "far" : "near"} ${b === "east" ? "right" : "left"}`);
+var SHAPES = Object.freeze(["rectangle", "l", "u", "t", "z", "cross", "triangle", "alcove", "bay", "round", "corners"]);
+var SHAPED = [
+  ["triangle", /\btriang(?:le|ular)\b|\bthree[- ]sided\b|\bwedge(?:[- ]?shaped?)?\b/],
+  ["l", /\b(?:l|gamma|dog-?leg(?:ged)?)[- ]?shaped?\b/],
+  ["u", /\b(?:u[- ]?shaped?|horse-?shoe)\b/],
+  ["t", /\bt[- ]?shaped?\b/],
+  ["z", /\b(?:[zs][- ]?shaped?|zig-?zag(?:ging|s)?|two bends|stepped)\b/],
+  ["cross", /\b(?:cross|plus)[- ]?shaped?\b|\bcruciform\b|\b(?:greek|latin) cross\b|^cross$/],
+  ["l", /\bcorner (?:is )?(?:cut away|missing|taken out)\b/],
+  ["alcove", /\b(?:alcoves?|niches?|recess(?:ed)?|nook|apse)\b/],
+  ["bay", /\b(?:bay|bow)\b|\bsemi-?circular\b|\bhalf[- ](?:round|circle|moon)\b/],
+  ["round", /\b(?:round(?:ed)?|circular|oval|elliptical|rotunda|domed?|turret|curved|circle)\b/],
+  ["corners", /\b(?:octagon(?:al)?|hexagon(?:al)?|polygon(?:al)?|(?:cut|angled|clipped|chamfered|bevell?ed|slanted) corners?|trapezoid(?:al)?|irregular)\b/]
+];
+var PLAIN_SHAPE = /^(?:an? |the )?(?:(?:plain|simple|long|narrow|wide|small|large|near(?:ly)?|roughly|almost|perfect) )*(?:rectang(?:le|ular)|squar(?:e|ish)|oblong|box(?:y|-shaped)?)\b(?!.*\b(?:with|and|plus)\b)/;
+function readShape(text) {
+  const said = fold22(text).trim();
+  if (!said || NOTHING3.test(said))
+    return null;
+  const kind = PLAIN_SHAPE.test(said) ? "rectangle" : SHAPED.find(([, test]) => test.test(said))?.[0] ?? "rectangle";
+  if (["rectangle", "round", "corners", "cross"].includes(kind))
+    return { kind };
+  const side = LEFT2.test(said) ? "left" : RIGHT.test(said) ? "right" : "", deep = NEAR.test(said) || /\bnear\b/.test(said) ? "near" : FAR.test(said) ? "far" : "";
+  if (kind === "l" || kind === "z")
+    return { kind, at: `${deep || "far"} ${side || "right"}` };
+  if (kind === "triangle" && side && deep && /\bcorner\b/.test(said))
+    return { kind, at: `${deep} ${side}` };
+  const at = side && !(deep === "far" && /\bfar\b[^,;]*\bwall\b/.test(said)) ? side : deep || "far";
+  return { kind, at: at === "near" && kind !== "t" ? "far" : at };
+}
+var HOW = "(?:brought|carried|worn|left|put(?: down)?|placed|set(?: down)?|dropped|forgotten|abandoned|added|hung|gifted|given)(?: (?:in|here|there|along|behind|down|over))? by";
+var WHOSE2 = new RegExp(`^(?:(?:just|recently|freshly|newly) )?(${HOW}) (.+)$`, "iu");
+var OWNED = /^(?:belongs to|property of) (.+)$/iu;
+var nameOnly = (text) => tidy2(text.replace(/\s+(?:(?:this|last|for|from|earlier|just|when|while|after|before|to|at|in|on|as|during|and (?:left|put|set|then))\b|\().*$/iu, ""), L3.name).replace(/[.;,]+$/u, "");
+var PLACED2 = /^(?:(?:(?:just|directly|right|hanging|standing|leaning|mounted|lying|sitting|placed|set|tucked|built|pushed|centered)\s+)*(?:on|upon|atop|at|by|near|beside|besides|next to|under|underneath|beneath|below|above|over|against|along|alongside|around|in|inside|into|within|between|behind|before|opposite|across from|in front of|facing|flanking|to the (?:left|right)|left of|right of|close to|throughout)\s+\S|(?:the\s+)?(?:far|near|back|front|left|right|opposite|north|south|east|west|(?:north|south)[- ]?(?:east|west))(?:ern|most)?(?:[- ]hand)?(?:$|,|\s+(?:and\b|end|side|wall|corner|half|part|area|left|right|near|far))|[^,;]+,\s*(?:at |on |by )?(?:the |its )?(?:far|near|left|right|front|back)(?:-hand)? (?:edge|end|side|corner)$|(?:the\s+)?(?:room\s+)?(?:cent(?:er|re)|middle|corner)\b|(?:all\s+)?walls?\b)/iu;
+var IN_NAME = /^(.+?)\s+((?:on|upon|atop|at|by|near|beside|next to|under|underneath|beneath|against|along|above|over|around|between|behind|inside|in|opposite|across from|in front of|close to|to the (?:left|right) of)\s+(?:the|an?|his|her|their|its|each|both|either|every|one|(?:far|near|left|right|back) )\s*\S.*)$/iu;
+var BY_IN_NAME = new RegExp(`^(.+?)[,\\s]+(${HOW}\\s+.+)$`, "iu");
+var isThing = (text) => pieceNamed(text) !== "prop" && text.split(" ").length < 5;
+var isSize = (text) => METERS.test(text) && text.replace(METERS, "").replace(/\b(?:about|roughly|approx(?:imately)?|size|wide|deep|long|high|tall|each)\b/giu, "").replace(/[^\p{L}]/gu, "").length < 3;
+function loosely(text) {
+  const out = [], cut = (part) => part.split(/\s*,\s*(?![^()]*\))/u).filter(Boolean);
+  const add = (list, part) => {
+    if (PLACED2.test(part) && list.length > 1 && PLACED2.test(list.at(-1)) && !/^(?:on|by|beside|near|under|in|at|against|next)\b/iu.test(part))
+      list.push(`${list.pop()}, ${part}`);
+    else
+      list.push(part);
+    return list;
+  };
+  const within = /^([^()]+?)\s*\(([^()]*)\)\s*[.,]?$/u.exec(text), dash = /^(.+?)(?:\s+[\u2013\u2014-]+|\s*\u2014|:)\s+(.+)$/u.exec(text);
+  if (within && cut(within[2]).some((part) => PLACED2.test(part) || isSize(part) || WHOSE2.test(part)))
+    return [cut(within[2]).reduce(add, [within[1]])];
+  if (dash && !/\($/u.test(dash[1]))
+    return [dash[2].split(/\s+[\u2013\u2014-]+\s+/u).flatMap(cut).reduce(add, [dash[1]])];
+  for (const part of cut(text)) {
+    const now = out.at(-1), plain = part.replace(/^and\s+/iu, "");
+    if (now && PLACED2.test(part))
+      add(now, part);
+    else {
+      const both = /^(.+?)\s+and\s+(.+)$/iu.exec(plain), each = both && both.slice(1).every(isThing) && !/\b(?:set|pair) of\b/iu.test(both[1]) ? both.slice(1) : [plain];
+      if (now && (now.length > 1 || !each.every(isThing) || isSize(part) || WHOSE2.test(part)))
+        now.push(part);
+      else
+        out.push(...each.map((one) => [one]));
+    }
+  }
+  return out.map(([name, ...rest]) => {
+    const whose = BY_IN_NAME.exec(name);
+    return whose ? [whose[1], whose[2], ...rest] : [name, ...rest];
+  });
+}
+function entriesOf(value, plural = false) {
+  const each = value.split(/\s*;\s*(?![^()]*\))/u).filter(Boolean), piped = each.filter((part) => part.includes("|")).length;
+  const lines = !piped || piped === each.length || plural && piped > 1 ? each : [value];
+  return lines.flatMap((line) => line.includes("|") ? [parts(line)] : loosely(tidy2(line, 1000)));
+}
+var SEATED2 = /^((?:.*\s)?(?:tables?|desk|counter|bar))\s+(?:with|and)\s+((?:(?:its|the)\s+)?(?:\w+\s+){0,3}?(?:chairs?|stools?|bench(?:es)?|armchairs?))$/iu;
+function itemOf([name, ...rest], exact = false) {
+  const spot = rest.some((text) => PLACED2.test(text.trim())) ? null : IN_NAME.exec(tidy2(name, L3.note)), aside = /^([^()]+?)\s*\(([^()]*[\p{L}][^()]*)\)$/u.exec(tidy2(spot ? spot[1] : name, L3.note));
+  if (spot)
+    [name, rest] = [spot[1], [spot[2], ...rest]];
+  if (aside && !/^(?:[x\u00D7\d\s]+|two|three|four|five|six|seven|eight|nine|ten|twelve|pair|dozen|one)$/iu.test(aside[2]))
+    [name, rest] = [aside[1], [...rest, aside[2]]];
+  let said = tidy2(name, L3.name).replace(/^(?:an? |the )?(?:set|row|group|cluster|circle) of (?=(?:\d|two|three|four|five|six|seven|eight|ten|twelve)\b)/iu, ""), count = 0;
+  const times = /^(.*?)\s*(?:[x\u00D7]\s*(\d{1,2})|\((?:x|\u00D7)?\s*(\d{1,2}|[a-z]+)\s*(?:x|\u00D7)?\))$/iu.exec(said), front = /^(?:all |a |the )*(\d{1,2}|[a-z]+)(?:\s*[x\u00D7])?(?: of)?\s+(.+)$/iu.exec(said), number = (text) => Number(text) || (Object.hasOwn(NUMBERS5, text.toLowerCase()) ? NUMBERS5[text.toLowerCase()] : 0);
+  if (times?.[1] && number(times[2] ?? times[3])) {
+    said = times[1].trim();
+    count = number(times[2] ?? times[3]);
+  } else if (front && number(front[1])) {
+    count = number(front[1]);
+    said = /^(?:pair|couple)$/iu.test(front[1]) && pieceOf(pieceNamed(front[2])).where === "top" ? (count = 1, `pair of ${front[2]}`) : front[2];
+  }
+  said = said.replace(/^(?:an?|the|some|both|all)\s+(?=\S)/iu, "").replace(/[.;,]+$/u, "");
+  if (!itemKey2(said) || NOTHING3.test(said) || /^smaller things$/iu.test(said))
+    return null;
+  const item = { name: said.charAt(0).toLocaleUpperCase() + said.slice(1), place: "" };
+  if (count > 1 || exact && count)
+    item.count = Math.min(24, count);
+  if (/^(?:another|(?:a|the) (?:second|third|fourth)|one more|an? (?:extra|additional|further))\b/iu.test(tidy2(name)))
+    item.more = true;
+  const notes = [];
+  const details = rest.map((text) => tidy2(text, L3.note)).flatMap((text) => {
+    const whose = BY_IN_NAME.exec(text), size = METERS.exec(whose ? whose[1] : text), plain = whose ? whose[1] : text;
+    return size && !isSize(plain) ? [plain.replace(size[0], " ").replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, ""), size[0], ...whose ? [whose[2]] : []] : whose ? [plain, whose[2]] : [text];
+  }).filter((text) => text && !NOTHING3.test(text));
+  const where = details.find((text) => PLACED2.test(text) && !WHOSE2.test(text));
+  for (const part of details) {
+    const whose = WHOSE2.exec(part) ?? OWNED.exec(part), size = !item.size && isSize(part) ? readSize(part, { least: 0.1, most: 30 }) : null;
+    if (size)
+      item.size = size;
+    else if (whose && !item.by && nameOnly(whose.at(-1))) {
+      item.by = nameOnly(whose.at(-1));
+      if (whose.length < 3 || !/^(?:brought|carried|worn)\b/iu.test(whose[1]))
+        item.left = true;
+    } else if (!item.place && (!where || part === where))
+      item.place = clip13(part.replace(/^now\s+/iu, ""), L3.place);
+    else
+      notes.push(part);
+  }
+  if (notes.length)
+    item.note = clip13(notes.join(", "), L3.note);
+  const [many = "", ...what] = !item.count && /s$/iu.test(said) ? itemKey2(item.note ?? "").split(" ") : [], n = what.slice(0, 4).some((word) => single(word) === headOf(said)) ? number(many) : 0;
+  if (!n && !item.count && /[^s]s$/iu.test(said) && /\b(?:flanking|(?:either|each) (?:side|end)|both (?:sides|ends)|(?:far|near|two|opposite) corners|facing each other)\b/iu.test(item.place))
+    item.count = 2;
+  if (n > 1) {
+    item.count = Math.min(24, n);
+    if (item.size && item.size[0] / n >= 0.25 && item.size[0] > item.size[1] * 1.8)
+      item.size = [Math.round(item.size[0] / n * 100) / 100, item.size[1]];
+  }
+  return item;
+}
+var itemsOf = (entry, exact) => {
+  const [, host, seats] = SEATED2.exec(tidy2(entry[0], L3.name)) ?? [], item = host && itemOf([host, ...entry.slice(1)], exact), with_ = item && itemOf([seats.replace(/^(?:its|the) /iu, ""), `at the ${itemKey2(host)}`], exact);
+  return (item && with_ ? [item, with_] : [itemOf(entry, exact)]).filter(Boolean);
+};
+var TO = /^(.+?)(?:\s+from\s+.+?)?\s*(?:\s(?:moved |pushed |dragged |shifted )?(?:to|onto|into|toward)\s|->|\u2192)\s*(.+)$/iu;
+function movesOf(value) {
+  const entries = value.includes("|") ? entriesOf(value, true) : value.split(/\s*;\s*/u).flatMap((line) => {
+    const to = TO.exec(line);
+    return to ? [[to[1], to[2]]] : entriesOf(line);
+  });
+  return entries.flatMap(([name, place = "", ...rest]) => {
+    const to = /^(?:now\s+)?(?:(?:over |back )?(in)?to\s+(.+)|((?:the|his|her|their|\p{Lu}[\p{L}']*'s)\s+.+|window|door))$/iu.exec(place.trim().replace(/^from\s+.+?\s+(?=(?:to|onto|into)\s)/iu, "")), where = to && !/^the (?:left|right) of\b/iu.test(to[2] ?? to[3]) ? to[2] ?? to[3] : "";
+    return itemsOf([name, where ? PLACED2.test(where) ? where : `${to[1] ? "in" : "by"} ${where}` : place, ...rest], true).map((item) => where && !PLACED2.test(where) ? { ...item, to: where } : item);
+  });
+}
+var parts = (text) => text.split(/\s*\|\s*/u);
+function openingOf([place, ...rest]) {
+  place = tidy2(place);
+  const within = rest.length ? null : /^([^()]+?)\s*\(([^()]+)\)\.?$/u.exec(place), more = within ? within[2] : rest.map((text) => tidy2(text, L3.note)).filter((text) => !NOTHING3.test(text)).join(", ");
+  if (within)
+    place = PLACED2.test(more) && !/^(?:in|on)to\b/iu.test(more) ? `${within[1]}, ${more}` : within[1];
+  const to = (within && place !== within[1] ? "" : more) || (/\b(?:to|into|leading to|onto) (?!the (?:left|right|far|near)\b)(.+)$/iu.exec(place)?.[1] ?? "");
+  return NOTHING3.test(place) || NO_OPENING.test(place) ? null : { place: clip13(place, L3.place), ...to ? { note: clip13(to, L3.note) } : {} };
+}
+var openingsOf = (value) => value.split(/\s*;\s*(?![^()]*\))/u).filter(Boolean).map((text) => openingOf(parts(text)));
+var PLAIN4 = new Set(["lamp", "candles", "sconce", "plant", "vase", "flowers", "rug", "curtain", "cushion", "chair", "stool", "armchair", "sofa", "bench", "chaise", "bed", "fourposter", "bunkbed", "table", "nightstand", "dishes", "clothes", "pillar", "globe", "coatrack", "bookshelf", "fireplace", "stairs"]);
+var isUseful = (item) => {
+  const type = pieceNamed(item.name);
+  return !PLAIN4.has(type) && !/^(?:some |many |old |the )*(?:(?:pile|stack|row|shelf|shelves)s? of )?(?:old )?(?:books?|papers?|bottles?|paintings?|pictures?|portraits?|mirrors?)$/iu.test(item.name.trim());
+};
+var USEFUL = 4;
+function parseRoomReply(text) {
+  const found = locateHiddenBlocks(text)?.found.filter((item) => item.name === ROOMS_TAG) ?? [];
+  if (!found.length)
+    return null;
+  const rooms = [];
+  let room = null;
+  const open = (name) => {
+    room = { room: name, items: [], moved: [], gone: [] };
+    rooms.push(room);
+  };
+  for (const block of found) {
+    room = null;
+    let under = "", bare = false;
+    for (const raw of plainWidth(block.body).split(`
+`)) {
+      const line = LINE2.exec(raw), entry = line ? null : ENTRY.exec(raw);
+      if (!line && !(entry ? under : under && bare && /[\p{L}\p{N}]/u.test(raw)))
+        continue;
+      const word = line?.[1].toLowerCase() ?? "", field = line ? FIELD3[word] ?? FIELD3[word.replace(/s$/, "")] : under, value = (line ? line[2] : entry ? entry[1] : raw).replace(/^[*_\s]+|[*_\s]+$/g, "");
+      if (line) {
+        bare = !value;
+        under = ["item", "gone", "moved", "door", "window", "useful"].includes(field) && (bare || word.endsWith("s") || word === "furniture") ? field : "";
+      }
+      if (!value)
+        continue;
+      if (field === "room") {
+        open(tidy2(value.replace(/\s*\|\s*/g, ", "), L3.text));
+        continue;
+      }
+      if (!room)
+        open("");
+      if (field === "size") {
+        const size = readSize(value);
+        if (size)
+          room.size = size;
+        const shape = readShape(value.replace(METERS, ""));
+        if (shape && shape.kind !== "rectangle" && !room.shape)
+          room.shape = shape;
+      } else if (field === "shape") {
+        const shape = readShape(value);
+        if (shape)
+          room.shape = shape;
+      } else if (field === "floor") {
+        if (!NOTHING3.test(tidy2(value)))
+          room.floor = tidy2(value, L3.name);
+      } else if (field === "story" || field === "state") {
+        const said = tidy2(value);
+        if (!NOTHING3.test(said))
+          room[field] = said;
+      } else if (field === "door" || field === "window")
+        for (const opening of openingsOf(value)) {
+          room[`${field}s`] ??= [];
+          if (opening)
+            room[`${field}s`].push(opening);
+        }
+      else if (field === "gone") {
+        for (const each of entriesOf(value, true)) {
+          const all = /^(?:all|both|every)\b/iu.test(tidy2(each[0]));
+          for (const { name, place, count } of itemsOf(each, true))
+            room.gone.push({ name, ...PLACED2.test(place) ? { place } : {}, ...all ? { all } : count ? { count } : {} });
+        }
+      } else if (field === "moved")
+        room.moved.push(...movesOf(value));
+      else if (field === "useful") {
+        room.useful ??= [];
+        if (!NOTHING3.test(tidy2(value)))
+          room.useful.push(...entriesOf(value, true).flatMap((each) => itemsOf(each)).filter(isUseful));
+      } else
+        room.items.push(...entriesOf(value, /s$/i.test(word) || !line).flatMap((each) => itemsOf(each)));
+    }
+  }
+  const told = rooms.filter((item) => item.size || item.shape || item.floor || item.story || item.state || item.doors || item.windows || item.items.length || item.moved.length || item.gone.length || item.useful);
+  for (const item of told) {
+    item.items = item.items.slice(0, L3.items);
+    for (const name of ["doors", "windows"])
+      if (item[name])
+        item[name] = item[name].slice(0, L3.openings);
+  }
+  return told.length ? { rooms: told, raw: found.map((item) => item.body).join(`
+`) } : null;
+}
+var roomReplyEntries = (message, parsed, index) => [{ key: "rm" + replyKey("", message, parsed.raw), index, rooms: parsed.rooms }];
+var headOf = (name) => single(itemKey2(name).replace(/^.*\b(?:pile|stack|heap|set|pair|row|bundle|bunch|collection|number|couple|group|piece)s? of (?=\S)/u, "").replace(/(?<=\S)\s(?:of|with|without|from|for|made|covered|carved|bearing|holding|showing|full|that|which|on|in|at|by|under|beside|near|above|against)\s.*$/u, "").split(" ").at(-1));
+var GREAT2 = /\b(?:large|big|huge|great|grand|long)\b/iu;
+var SMALL8 = /\b(?:small|little|tiny|low|narrow)\b/iu;
+var sizesClash = (a, b) => GREAT2.test(a) && SMALL8.test(b) || SMALL8.test(a) && GREAT2.test(b);
+function findItem2(items, name, { place = "", alike = false } = {}) {
+  const key = itemKey2(name);
+  if (!key)
+    return null;
+  const spot = placeKey(place), one = (list) => list.find((item) => spot && placeKey(item.place) === spot) ?? list[0], said = words9(name), head = headOf(name);
+  const exact = items.filter((item) => itemKey2(item.name) === key);
+  if (exact.length)
+    return one(exact);
+  const same = items.filter((item) => words9(item.name).join(" ") === said.join(" ") && !sizesClash(item.name, name));
+  if (same.length)
+    return one(same);
+  const close = said.length ? items.filter((item) => {
+    const own = words9(item.name);
+    return own.length && headOf(item.name) === head && (own.every((word) => said.includes(word)) || said.every((word) => own.includes(word))) && !sizesClash(item.name, name);
+  }) : [];
+  if (close.length)
+    return close.length === 1 || new Set(close.map((item) => itemKey2(item.name))).size === 1 ? one(close) : close.find((item) => spot && placeKey(item.place) === spot) ?? null;
+  const type = alike ? pieceNamed(name) : "prop", kin = type === "prop" || pieceOf(type).where === "top" ? [] : items.filter((item) => pieceNamed(item.name) === type);
+  return kin.length === 1 ? kin[0] : null;
+}
+var without2 = (list, item) => list.splice(list.indexOf(item), 1);
+var lessOf = (item, count) => {
+  item.count = (item.count ?? 1) - count;
+  if (item.count < 2)
+    delete item.count;
+};
+function applyUpdate(record, update, index) {
+  const next = { ...record, items: record.items.map((item) => ({ ...item })), at: index }, first = !record.at && record.at !== 0;
+  for (const name of ["size", "shape", "floor", "story", "state"])
+    if (update[name])
+      next[name] = update[name];
+  const whole = first || !!update.size && !!update.doors;
+  for (const name of ["doors", "windows"])
+    if (update[name]) {
+      const known = record[name] ?? [], was = (item) => known.find((other) => placeKey(other.place) === placeKey(item.place)), told = update[name].map((item) => ({ ...item, ...!item.note && was(item)?.note ? { note: was(item).note } : {} }));
+      next[name] = whole ? told : [...known.filter((item) => !told.some((other) => placeKey(other.place) === placeKey(item.place))), ...told].slice(-L3.openings);
+    }
+  for (const { name, place, count = 0, all } of update.gone) {
+    let item = findItem2(next.items, name, { place, alike: true }), left = count;
+    const key = item && itemKey2(item.name);
+    while (item) {
+      if (left && item.count > left) {
+        lessOf(item, left);
+        break;
+      }
+      without2(next.items, item);
+      left -= item.count ?? 1;
+      if (!all && left < 1)
+        break;
+      item = next.items.find((other) => itemKey2(other.name) === key);
+    }
+  }
+  const put = ({ to, more, ...item }) => {
+    if (next.items.length < L3.items) {
+      const thing = { ...item, since: index };
+      if (thing.count < 2)
+        delete thing.count;
+      next.items.push(thing);
+      return thing;
+    }
+    return null;
+  };
+  const renew = (known, item) => {
+    if (item.place) {
+      if (known.place !== item.place)
+        known.since = index;
+      known.place = item.place;
+    }
+    for (const name of ["size", "note", "by"])
+      if (item[name])
+        known[name] = item[name];
+    if (item.count > 1)
+      known.count = item.count;
+    if (item.by) {
+      if (item.left)
+        known.left = true;
+      else
+        delete known.left;
+    }
+  };
+  for (const item of update.moved) {
+    const known = findItem2(next.items, item.name, { alike: true });
+    if (!known)
+      put(item);
+    else if (item.count && known.count > item.count) {
+      lessOf(known, item.count);
+      const rest = { ...known };
+      delete rest.count;
+      put({ ...rest, ...item, name: known.name.replace(/([^s])s$/u, item.count > 1 ? "$&" : "$1") });
+    } else
+      renew(known, item);
+  }
+  const lines = [], used = new Set;
+  for (const item of update.items) {
+    const twin = lines.find((other) => itemKey2(other.name) === itemKey2(item.name) && placeKey(other.place) === placeKey(item.place));
+    if (twin)
+      twin.count = Math.min(24, (twin.count ?? 1) + (item.count ?? 1));
+    else
+      lines.push({ ...item });
+  }
+  const again = !first && !!update.size && lines.length > 4, open = () => next.items.filter((item) => !used.has(item)), found = new Map;
+  const claim = (line, known) => {
+    if (known) {
+      used.add(known);
+      found.set(line, known);
+    }
+  };
+  for (const line of lines)
+    if (!line.more)
+      claim(line, open().find((item) => itemKey2(item.name) === itemKey2(line.name) && placeKey(item.place) === placeKey(line.place)));
+  for (const line of lines)
+    if (!line.more && !found.has(line)) {
+      const known = findItem2(open(), line.name, { place: line.place });
+      if (known && !again && !first && line.place && known.place && placeKey(line.place) !== placeKey(known.place) && words9(line.name).length > words9(known.name).length)
+        continue;
+      claim(line, known);
+    }
+  if (again) {
+    for (const line of lines)
+      if (!line.more && !found.has(line)) {
+        const type = pieceNamed(line.name);
+        if (type !== "prop")
+          claim(line, open().find((item) => pieceNamed(item.name) === type && !item.by));
+      }
+  }
+  for (const line of lines)
+    if (found.has(line))
+      renew(found.get(line), line);
+    else {
+      const thing = put(line);
+      if (thing)
+        used.add(thing);
+    }
+  if (update.useful) {
+    for (const item of next.items)
+      delete item.use;
+    for (const line of update.useful.slice(0, USEFUL)) {
+      const known = findItem2(next.items, line.name, { place: line.place });
+      if (known) {
+        renew(known, { place: known.place ? "" : line.place, note: known.note ? "" : line.note });
+        known.use = true;
+      } else {
+        const thing = put(line);
+        if (thing)
+          thing.use = true;
+      }
+    }
+  }
+  return next;
+}
+var matches = (room, name) => {
+  const a = placeKey(name), b = placeKey(room.name);
+  if (a === b)
+    return true;
+  const said = words9(name), own = words9(room.name);
+  return said.length > 0 && own.length > 0 && (said.length > 1 || own.length > 1) && (said.every((word) => own.includes(word)) || own.every((word) => said.includes(word)));
+};
+var roomNamed = (building, name) => {
+  const list = building?.rooms ?? [], exact = list.filter((room) => placeKey(room.name) === placeKey(name));
+  if (exact.length)
+    return exact.sort((a, b) => b.last - a.last)[0];
+  const close = list.filter((room) => matches(room, name));
+  return close.length === 1 ? close[0] : null;
+};
+var couldBe = (a, b) => {
+  const [one, two] = [a, b].map((name) => roomType(name)), number = (text) => /\b\d+\b/.exec(text)?.[0];
+  return (one === two || one === "room" || two === "room") && (!number(a) || !number(b) || number(a) === number(b));
+};
+var recordId3 = (building, room) => `${building.key}|${room.key}`;
+function projectRooms(base, replies, { buildings = [], log = [], firstIsAbove: up = false } = {}, saved = [], absorbed = []) {
+  const records = new Map, blank = (building, room) => ({ id: recordId3(building, room), building: building.name, room: room.name, items: [] });
+  const named = (place, name) => {
+    const read = name ? readPlace(name, saved) : null, said = read?.room || (read?.building ? "" : name), floor = name ? readFloor(name, up) : null;
+    if (read?.status === "outside" || isOutsideName(name.split(",")[0])) {
+      const near = read?.near && placeKey(read.near), at = near ? buildings.find((item) => placeKey(item.name) === near) ?? buildings.find((item) => matches(item, near)) ?? null : place?.building;
+      return at ? { building: at, room: outsideOf(at) } : null;
+    }
+    const other = read?.building ? buildings.find((item) => placeKey(item.name) === placeKey(read.building)) ?? buildings.find((item) => matches(item, read.building)) : null, building = other ?? place?.building;
+    if (!building)
+      return null;
+    const here = place?.room && place.building === building ? place.room : null;
+    if (here?.outside && !said)
+      return { building, room: here };
+    if (here && !here.outside && (!said || floorsAgree(here.level, floor) && placeKey(here.name) === placeKey(said)))
+      return { building, room: here };
+    const exact = said ? building.rooms.filter((room) => placeKey(room.name) === placeKey(said)).sort((a, b) => Number(floorsAgree(b.level, floor)) - Number(floorsAgree(a.level, floor)) || b.last - a.last)[0] : null, room = exact ?? (here && !here.outside && matches(here, said) ? here : roomNamed(building, said));
+    if (room)
+      return { building, room };
+    return here && !here.outside && !records.has(recordId3(building, here)) && couldBe(here.name, said) ? { building, room: here, loose: true } : null;
+  };
+  for (const item of normalizeRooms(base)) {
+    const building = buildings.find((one) => placeKey(one.name) === placeKey(item.building)) ?? null, room = building && isOutsideName(item.room) ? outsideOf(building) : building && (building.rooms.find((one) => placeKey(one.name) === placeKey(item.room) && (item.level == null || one.level === item.level)) ?? roomNamed(building, item.room));
+    if (room && !records.has(recordId3(building, room)))
+      records.set(recordId3(building, room), { ...item, ...blank(building, room), items: item.items, at: -1 });
+  }
+  const steps = [...log.map((entry) => ({ index: entry.index ?? Infinity, entry })), ...replies.map((reply) => ({ index: reply.index, reply }))].sort((a, b) => a.index - b.index || Number(!!a.reply) - Number(!!b.reply));
+  const held = new Set(Array.isArray(absorbed) ? absorbed : []), settled = replies.reduce((last, reply) => held.has(reply.key) ? Math.max(last, reply.index) : last, -1);
+  let place = null;
+  for (const { index, entry, reply } of steps) {
+    if (entry) {
+      if (index > settled && place?.room && place.room !== entry.room) {
+        const id = recordId3(place.building, place.room), record = records.get(id);
+        if (record?.items.some((item) => item.by && !item.left))
+          records.set(id, { ...record, items: record.items.filter((item) => !item.by || item.left) });
+      }
+      place = entry.building ? entry : null;
+      continue;
+    }
+    if (held.has(reply.key))
+      continue;
+    const told = reply.rooms.map((update) => ({ update, at: named(place, update.room) }));
+    for (const { update, at } of told) {
+      if (!at || at.loose && (!(update.size || update.items.length > 2) || told.some((other) => other.at?.room === at.room && !other.at.loose)))
+        continue;
+      const id = recordId3(at.building, at.room);
+      records.set(id, applyUpdate(records.get(id) ?? blank(at.building, at.room), update, index));
+    }
+  }
+  return records;
+}
+function itemsNow(record, away = [], here = []) {
+  const called = (names, by) => {
+    const said = placeKey(by).split(" "), own = names.map((name) => placeKey(name).split(" "));
+    return own.some((name) => name.join(" ") === said.join(" ")) ? 2 : own.some((name) => said.every((word) => name.includes(word)) || name.every((word) => said.includes(word))) ? 1 : 0;
+  };
+  return (record?.items ?? []).filter((item) => !item.by || item.left || called(away, item.by) <= called(here, item.by));
+}
+function normalizeRooms(value) {
+  if (!Array.isArray(value))
+    return [];
+  const out = [], text = (item, name, max) => {
+    const said = typeof item[name] === "string" ? tidy2(item[name], max) : "";
+    return said ? { [name]: said } : {};
+  };
+  const pair = (value) => Array.isArray(value) && value.length === 2 && value.every((number) => Number.isFinite(number) && number > 0 && number <= L3.meters) ? value : null;
+  for (const item of value.slice(0, L3.rooms)) {
+    if (!isRecord13(item) || !tidy2(item.building, L3.text) || !tidy2(item.room, L3.text))
+      continue;
+    const size = pair(item.size), openings = (list) => (Array.isArray(list) ? list : []).filter(isRecord13).slice(0, L3.openings).map((one) => ({ ...text(one, "place", L3.place), ...text(one, "note", L3.note) })).filter((one) => one.place);
+    const kind = isRecord13(item.shape) && SHAPES.includes(item.shape.kind) ? { kind: item.shape.kind, .../^(?:(?:far|near) (?:left|right)|far|near|left|right)$/.test(item.shape.at) ? { at: item.shape.at } : {} } : null;
+    out.push({
+      building: tidy2(item.building, L3.text),
+      room: tidy2(item.room, L3.text),
+      ...Number.isInteger(item.level) ? { level: item.level } : {},
+      ...size ? { size } : {},
+      ...kind ? { shape: kind } : {},
+      ...text(item, "floor", L3.name),
+      ...text(item, "story", L3.text),
+      ...text(item, "state", L3.text),
+      ...Array.isArray(item.doors) ? { doors: openings(item.doors) } : {},
+      ...Array.isArray(item.windows) ? { windows: openings(item.windows) } : {},
+      items: (Array.isArray(item.items) ? item.items : []).filter((one) => isRecord13(one) && itemKey2(one.name)).slice(0, L3.items).map((one) => ({ ...text(one, "name", L3.name), place: tidy2(one.place ?? "", L3.place), ...Number.isInteger(one.count) && one.count > 1 && one.count < 25 ? { count: one.count } : {}, ...pair(one.size) ? { size: pair(one.size) } : {}, ...text(one, "by", L3.name), ...one.left === true ? { left: true } : {}, ...one.use === true ? { use: true } : {}, ...text(one, "note", L3.note) }))
+    });
+  }
+  return out;
+}
+var SHAPE_WORDS = { l: "L-shaped", u: "U-shaped", t: "T-shaped", z: "zigzag", cross: "cross-shaped", triangle: "triangle", alcove: "with an alcove", bay: "with a bay", round: "round", corners: "with cut corners" };
+var SHAPE_AT = { l: (at) => `${at} corner cut away`, z: (at) => `${at} corner cut away`, u: (at) => `open to the ${at}`, t: (at) => `stem to the ${at}`, triangle: (at) => at.includes(" ") ? `${at} corner cut away` : `point at the ${at} wall` };
+var shapeWords = (shape) => !shape || shape.kind === "rectangle" ? "" : `${SHAPE_WORDS[shape.kind]}${shape.at ? ` (${SHAPE_AT[shape.kind]?.(shape.at) ?? `${shape.at} wall`})` : ""}`;
+var UNFOUND = /\b(?:undiscovered|unfound|unnoticed|undetected|unknown to|(?:not|never|nobody has|no one has)(?: \w+){0,2} (?:found|discovered|noticed|seen)|(?:still|remains?|as yet) (?:secret|hidden|unknown|unseen|concealed))\b/iu;
+function asFound(record) {
+  if (!record || !UNFOUND.test(JSON.stringify(record)))
+    return record;
+  const kept = (list) => list.filter((item) => !UNFOUND.test(`${item.name ?? ""} ${item.place ?? ""} ${item.note ?? ""}`)), said = (text) => text.split(/(?<=[.;!?])\s+/u).filter((part) => !UNFOUND.test(part)).join(" ");
+  const { story, state, doors, ...rest } = record, left = { story: story ? said(story) : "", state: state ? said(state) : "" };
+  return { ...rest, ...left.story ? { story: left.story } : {}, ...left.state ? { state: left.state } : {}, ...doors ? { doors: kept(doors) } : {}, items: kept(record.items) };
+}
+var sizeWords = (size) => size ? `${size.map((value) => String(Math.round(value * 10) / 10)).join(" x ")} m` : "";
+var itemWords = (item) => `${item.count > 1 ? `${item.count} x ` : ""}${item.name}${[item.place, item.by ? `${item.left ? "left" : "brought"} by ${item.by}` : "", item.note].filter(Boolean).length ? ` (${[item.place, item.by ? `${item.left ? "left" : "brought"} by ${item.by}` : "", item.note].filter(Boolean).join(", ")})` : ""}`;
+function recordLines(record, here = false) {
+  const openings = (list) => list.map((item) => item.note ? `${item.place} (${item.note})` : item.place).join("; ");
+  const look = [sizeWords(record.size), shapeWords(record.shape), record.floor ? `floor: ${record.floor}` : ""].filter(Boolean).join(", "), { items } = record;
+  const shown = items.length > 26 ? [...items.slice(0, 14), ...items.slice(-12)] : items;
+  const first = Math.min(...items.map((item) => item.since ?? 0)), brief = (item) => shown.indexOf(item) >= 12 && !item.by && (item.since ?? 0) === first && ["hang", "top"].includes(pieceOf(pieceNamed(item.name)).where) ? itemWords({ name: item.name, count: item.count }) : itemWords(item);
+  return [
+    `Room: ${record.room}, ${record.building}`,
+    look ? `Size: ${look}` : "",
+    record.doors?.length ? `Doors: ${openings(record.doors)}` : "",
+    record.windows?.length ? `Windows: ${openings(record.windows)}` : "",
+    record.story ? `Story: ${record.story}` : "",
+    record.state ? `State: ${record.state}` : "",
+    items.length ? `Items: ${shown.map(brief).join("; ")}${items.length > shown.length ? `; ${items.length - shown.length} smaller things` : ""}` : "",
+    here && items.some((item) => item.use) ? `Useful now: ${items.filter((item) => item.use).map((item) => item.name).join("; ")}` : ""
+  ].filter(Boolean);
+}
+function roomsPrompt({ here = null, where = "", known = [], named = [], together = [], outside = "" } = {}) {
+  const lines = [], told = isDescribed2(here), others = known.filter((record) => record !== here && !named.includes(record)).slice(-10).map((record) => `${record.room} (${[sizeWords(record.size), shapeWords(record.shape)].filter(Boolean).join(", ") || "known"})`);
+  if (here)
+    lines.push("<Current_Room>", ...recordLines(here, true), "</Current_Room>");
+  for (const record of named)
+    lines.push("<Known_Room>", ...recordLines(record), "</Known_Room>");
+  if (together.length)
+    lines.push(`Close together now, drawn as (oo): ${together.map((group) => group.names.join(" + ") + (group.on ? ` (${group.on})` : "")).join("; ")}.`);
+  const changed = "a thing brought in, moved, broken, taken away or left behind, a new detail, a new state. Nothing changed: no Room_Update.";
+  const walls = '- Walls as seen from the main door: it is in the near wall, the far wall is opposite, then left and right. Meters, width x depth. "brought by NAME" leaves with them, "left by NAME" stays.';
+  const secret = "- A secret room, door or passage stays out of these lines until the player finds it. Then: Door: left wall, far end | secret, behind the bookcase, leads to ROOM.";
+  const reason = "- Reason before you write. A room without a record: what it is for and who uses it, then wall by wall what stands and hangs there in sizes that fit, a clear way of 1 m from the door to everything, nothing overlapping or adrift in the middle.";
+  const people = "- Everyone, each reply: reason where they are and let their Position say it: a real spot of the room they could walk to, a seat of their own while one is free, space around them, and whom or what they face; never in furniture or walls, never crowded unless the story has them close, and out only by a door.";
+  const useful = '- Useful: at most 4 things the player can see here and could use in this very scene (a key, a weapon, a letter, a clue), never furniture or decoration; the plan pins them. List them all again when that changes, or "Useful: nothing".';
+  const things = "12 to 20 items: furniture first, then what hangs on walls, stands in corners and lies about (paintings, plants, lamps, rugs, small things) as suits the place, bare only where the story has it so. No people.";
+  const head = `[ROOMS: the player sees a floor plan drawn from your <Room_Update>.${here ? " Keep the story true to the room above." : ""}${others.length ? ` On record already: ${others.join(", ")}.` : ""}`, frame = "In the hidden comment all updates share, after the story, in English, with only the lines that apply:";
+  const size = ["Size: 6 x 4.5 m", "Shape: as the story has it, else rectangle; only where room and building call for it L-shaped (far right corner cut away), U, T, Z, cross, triangle, alcove or bay (left wall), round, cut corners", "Floor: material", "Door: near wall, left | leads to", "Window: far wall, middle | look", "Story: one line on what makes this room itself"];
+  const item = "Item: thing | left wall, far end (or: beside the bed, on the desk) | 2 x 1 m | note, or brought by NAME", rest = ["Moved: thing | new place", "Gone: thing | why"], pinned = "Useful: thing | where it lies";
+  const around = outside ? [`- ${outside} has no outside on record: add it once, now, as "Room: ${OUTSIDE}, ${outside}", the 25 m of ground around it. Take what the story, the character card and the lore say of it, then reason the rest out like a site plan for its place, time and people, a purpose for every thing and nothing on top of another: the road it lies on and the way from there to the main door; what bounds it; the working side (stable, sheds, well, woodpile) and the garden side; no house but this one, of a neighbor's at most the part at the edge; trees as a row, grove, orchard or woods, flowers in beds. Floor: the ground. 8 to 16 Item lines by side and distance, front (where the main door is), back, left, right as you face that door, all around, or beside or along another thing: "Iron gate | front, 22 m", "Gravel drive | front, gate to door", "Stables | left, 10 m | 10 x 6 m", "Oaks | along the drive", "Pine forest | back, from 18 m".`] : [];
+  if (told || !where)
+    lines.push(head, ...told ? [`- Report only what changed, things by their name above: ${changed}`] : [], `- ${told ? "If" : "When"} the scene ${told ? "moves to" : "enters"} a room without a record, describe that one whole, once: first gather all the story, the character card and the lore say of it, then invent with care only what they leave open. A size and arrangement of its own, ${things}${told ? "" : ` After that only what changed: ${changed}`}`, ...outside ? [] : [`- Outdoors is no room: a yard, garden or street at a building goes in as "Room: ${OUTSIDE}, BUILDING", the ground all around by side and distance ("Road | front, 12 m", "Stable | left, 10 m | 10 x 6 m"), no size or doors.`], ...around, reason, people, useful, walls, secret, frame, "<Room_Update>", "Room: room, building", "State: how it is now", item, ...rest, pinned, "For a room without a record also:", ...size, "</Room_Update>]");
+  else
+    lines.push(head, `- ${where} has no record yet: describe it in this reply, or the room the scene ends in. A room without a record is described whole, once, when the scene is in it. First go through all the story, the character card and the lore say of it; invent with care only what they leave open, to fit that kind of room, its building and whoever uses it. Give each room a size, arrangement and things of its own; alike only where that world would have it so (hotel rooms, barracks), and not always then. ${things}`, ...around, reason, people, useful, walls, secret, frame, "<Room_Update>", "Room: room, building", ...size, "State: how it is now", item, pinned, "</Room_Update>]");
+  return lines.join(`
+`);
+}
+
+// upstream/ui/rooms-track.js
+var NOWHERE = Object.freeze({ tracking: false, requested: false, locationOff: false, location: "", latest: null, history: [], cast: [], away: [], user: "" });
+var idFor = (key) => "sketch_" + [...key].reduce((hash, char) => Math.imul(hash, 31) + char.codePointAt(0) >>> 0, 7).toString(36);
+var drawn = new Map;
+function keep(key, make) {
+  if (drawn.has(key)) {
+    const found = drawn.get(key);
+    drawn.delete(key);
+    drawn.set(key, found);
+    return found;
+  }
+  const made = make();
+  drawn.set(key, made);
+  if (drawn.size > 24)
+    drawn.delete(drawn.keys().next().value);
+  return made;
+}
+var looks2 = (building) => JSON.stringify([building.key, building.name, building.told ?? [], building.rooms.map((room) => [room.name, room.level, room.record ? { ...room.record, at: 0 } : 0])]);
+function trackRooms(values, world, updates = []) {
+  if (!world?.tracking)
+    world = { ...NOWHERE, ...world, location: "", latest: null, history: [], cast: [] };
+  const saved = normalizeBuildingLocations(values?.["buildingLayout.locations"] ?? []), base = normalizeRooms(values?.["buildingLayout.rooms"]);
+  const earlier = world.history.length || world.location ? base.map((item) => ({ index: -1, value: `${item.room}, ${item.building}`, at: { building: item.building, room: item.room, level: item.level } })) : [];
+  const tracked = trackPlaces({ ...world, history: [...earlier, ...world.history] }, saved), list = Array.isArray(updates) ? updates : [], records = projectRooms(base, list, tracked, saved, values?.["buildingLayout.absorbed"]);
+  for (const building of tracked.buildings)
+    if (building.outside) {
+      const id = recordId3(building, building.outside), record = records.get(id);
+      if (record) {
+        records.set(id, { ...record, last: building.outside.last });
+        building.outside.record = building === tracked.place.beside ? { ...record, items: itemsNow(record, world.away, world.cast.map((person) => person.name)) } : record;
+      }
+    }
+  for (const building of tracked.buildings)
+    for (const room of building.rooms) {
+      const id = recordId3(building, room), record = records.get(id);
+      if (!record)
+        continue;
+      records.set(id, { ...record, level: room.level, last: room.last });
+      room.record = { ...record, level: room.level, items: room === tracked.place.room ? itemsNow(record, world.away, world.cast.map((person) => person.name)) : record.items };
+    }
+  for (const building of tracked.buildings) {
+    if (!building.rooms.some((room) => room.record))
+      continue;
+    const before = building.rooms.map((room) => room.level);
+    setFloors(building);
+    for (const [at, room] of building.rooms.entries())
+      if (room.level !== before[at] && room.record) {
+        room.record.level = room.level;
+        const id = recordId3(building, room), record = records.get(id);
+        if (record)
+          records.set(id, { ...record, level: room.level });
+      }
+  }
+  if (tracked.place.room)
+    tracked.place.level = tracked.place.room.level;
+  const plan = (building) => {
+    if (!building)
+      return null;
+    const shown = { ...building, rooms: building.rooms.map((room) => room.record ? { ...room, record: asFound(room.record) } : room) };
+    const existing = savedFor(building, saved);
+    if (existing) {
+      const location = keep(looks2(building) + JSON.stringify([existing.id, existing.revision, existing.edited, existing.name]) + existing.furniture.length + JSON.stringify(existing.rooms), () => refreshSaved(existing, shown));
+      return { location, saved: true, roomOf: (room) => savedRoomFor(location, room)?.id || "" };
+    }
+    const sketch = keep(looks2(building), () => sketchBuilding(shown, idFor(building.key)));
+    return { location: sketch, saved: false, roomOf: (room) => sketchRoomId(sketch, room) };
+  };
+  const grounds = (building) => {
+    const record = asFound(building?.outside?.record) ?? null;
+    if (!building || !hasOutside(building, record))
+      return null;
+    const { location } = plan(building), around = [...building.setting ?? []].sort().join(", "), sky = /\b(?:snow\w*|blizzard)\b/iu.test(world.sky ?? "") ? "snow" : /\b(?:autumn|fall)\b/iu.test(world.sky ?? "") ? "autumn" : "";
+    return keep(`outside/${JSON.stringify([building.key, location.name, location.rooms.map((room) => [room.name, room.kind, room.level, room.x, room.y, room.width, room.height]), location.openings.map((item) => [item.type, item.roomId, item.wall, item.offset, item.note]), around, sky, record && { ...record, at: 0, last: 0 }])}`, () => layGrounds(location, { record, around, sky }));
+  };
+  return { ...tracked, world, saved, records, plan, grounds };
+}
+
+// upstream/ui/building-facing.js
+var WORKED = new Set(["stove", "sink", "counter", "desk", "workbench", "bookshelf", "cabinet", "wardrobe", "dresser", "fireplace", "forge", "anvil", "altar", "piano", "easel", "mirror", "vanity", "blackboard", "whiteboard", "noticeboard", "displaycase", "weaponrack", "cauldron", "table", "chest", "fridge", "computer", "globe", "winerack", "statue", "painting", "loom", "lectern", "washer", "bath", "bed", "fourposter", "crib", "brazier"]);
 
 // upstream/ui/building-layout.js
 var selectedRooms = new Map;
@@ -18996,6 +25862,12 @@ var floors = new Map;
 var editing = new Set;
 var previewNote = `<p class="bl-preview-note">${icon("info")}<span>Local example. In SillyTavern this page follows the rooms your World State names.</span></p>`;
 var picks = new Map;
+var SIDE_WORDS = { nw: "top left corner", ne: "top right corner", sw: "bottom left corner", se: "bottom right corner", north: "top wall", east: "right wall", south: "bottom wall", west: "left wall" };
+var CORNERS = ["ne", "nw", "se", "sw"];
+var SIDES2 = ["north", "east", "south", "west"];
+var SHAPE_AT2 = { l: (at) => `${at} cut away`, u: (at) => `open to the ${at}`, t: (at) => `stem to the ${at}`, z: (at) => `${at} and the one across cut away`, triangle: (at, corner) => corner ? `${at} cut away` : `point at the ${at}` };
+var SHAPE_CHOICES = SHAPE_LABELS.flatMap(({ id, label }) => ({ l: CORNERS, z: ["ne", "nw"], u: SIDES2, t: SIDES2, alcove: SIDES2, bay: SIDES2, triangle: [...SIDES2, ...CORNERS] }[id] ?? [""]).map((at) => ({ id: at ? `${id}/${at}` : id, label: at ? `${label}, ${SHAPE_AT2[id]?.(SIDE_WORDS[at], CORNERS.includes(at)) ?? SIDE_WORDS[at]}` : label })));
+var TYPE_CHOICES = [...FURNITURE_TYPES].sort((a, b) => a.label.localeCompare(b.label, "en"));
 
 // upstream/ui/abilities-live.js
 var ABILITY_PARTS = Object.freeze([["pros", "Pros", "is-pro"], ["drawbacks", "Drawbacks", "is-drawback"], ["cost", "Cost", "is-cost"], ["limits", "Limitations", "is-limit"]]);
@@ -19011,7 +25883,7 @@ var footer = (label, action, extra = "") => btn2("Cancel", "close-modal", "", "b
 var dialogOf = (el) => el.closest("dialog") || document.querySelector("dialog[open]") || el.closest('[role="dialog"]') || document;
 var read = (root, name) => (root.querySelector(`[name="${esc(name)}"]`)?.value?.trim() || "").slice(0, 65536);
 var oneLine2 = (root, name) => read(root, name).replace(/\s+/g, " ");
-var fold15 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+var fold23 = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 function modalField(name, label, value = "", type = "text", hint = "", extra = "", max = type === "textarea" ? 4000 : 400) {
   return `<label class="s-modal-field"><span>${esc(label)}</span>${type === "textarea" ? `<textarea name="${esc(name)}" rows="${max < 400 ? 2 : 3}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>${esc(value)}</textarea>` : `<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(hint)}" ${extra}>`}</label>`;
 }
@@ -19027,7 +25899,7 @@ function settleFocus(keys) {
     return;
   const quote = (value) => globalThis.CSS?.escape ? CSS.escape(value) : value.replace(/["\\]/g, "\\$&");
   for (const key of keys) {
-    const node = doc.querySelector(`#app [data-focus-key="${quote(["world", ...key].map((part) => fold15(part)).join(":"))}"]`);
+    const node = doc.querySelector(`#app [data-focus-key="${quote(["world", ...key].map((part) => fold23(part)).join(":"))}"]`);
     if (node && !node.disabled && node.getClientRects?.().length) {
       node.focus();
       return;
@@ -19098,6 +25970,57 @@ function worldView(state, replies = worldReplies(state), now = Date.now(), all =
   view.clock = clock;
   return view;
 }
+function earlierPositions(replies, location) {
+  const said = [];
+  let here = true;
+  for (let i = replies.length - 1;i >= 0 && here && said.length < 120; i--) {
+    const ops = Array.isArray(replies[i]?.ops) && replies[i].part !== "inventory" ? replies[i].ops : [];
+    here = !ops.some((op) => op?.op === "scene" && op.field === "location" && op.value && !samePlace(op.value, location));
+    if (here)
+      said.push(...ops.filter((op) => op?.op === "set" && op.field === "position" && typeof op.value === "string" && op.value.trim()).reverse());
+  }
+  return (isWho, now) => {
+    const was = [...new Set(said.filter((op) => isWho(op.who)).map((op) => op.value))].filter((value) => value !== now).slice(0, 4);
+    return was.length ? { was } : {};
+  };
+}
+function worldPlaces(state) {
+  const replies = worldReplies(state), view = worldView(state, replies), off = new Set(normalizeOff(get(state, "world.off", [])));
+  const history = [];
+  if (!off.has("location")) {
+    for (const reply of replies) {
+      if (!reply || reply.part === "inventory" || !Number.isSafeInteger(reply.index) || !Array.isArray(reply.ops))
+        continue;
+      for (const op of reply.ops)
+        if (op?.op === "scene" && op.field === "location" && typeof op.value === "string" && op.value.trim())
+          history.push({ index: reply.index, value: op.value });
+    }
+    if (tracking3(state)) {
+      const listed = normalizeCard(get(state, "world.card", []));
+      for (const entry of cardReadings(state)) {
+        const item = listed.find((line) => sameLabel(line.label, entry.label) && line.path === true === (entry.path === true));
+        if (item?.show && item.feeds === "location")
+          history.push({ index: entry.index, value: cardValue(item, entry.value) });
+      }
+    }
+    history.sort((a, b) => a.index - b.index);
+  }
+  const latest = history.at(-1)?.value === view.scene.location ? history.at(-1).index : null, was = off.has("position") || off.has("location") ? () => ({}) : earlierPositions(replies, view.scene.location);
+  return {
+    tracking: state.nativeMode === true && tracking3(state),
+    requested: order(state).includes("world"),
+    locationOff: off.has("location"),
+    location: off.has("location") ? "" : view.scene.location || "",
+    latest,
+    history,
+    sky: ["weather", "season"].filter((part) => !off.has(part)).map((part) => view.scene[part] || "").join(" ").trim(),
+    cast: off.has("cast") ? [] : presentOf(view).map((person) => ({ name: person.name, position: off.has("position") ? "" : person.position || "", ...was((who) => sameName(who, person.name), person.position) })),
+    away: off.has("cast") ? [] : view.cast.filter((person) => !person.present).map((person) => person.name),
+    user: userName2(state),
+    userPosition: off.has("player") || off.has("position") ? "" : view.player?.position || "",
+    userWas: off.has("player") ? [] : was((who) => isPlayerName(who, [userName2(state), ...Array.isArray(state.host?.worldState?.aliases) ? state.host.worldState.aliases : []].filter(Boolean)), view.player?.position).was ?? []
+  };
+}
 function markSaved(api) {
   api.state.values["world.savedAt"] = latestOf2(api.state);
   api.state.values["world.savedStamp"] = Date.now();
@@ -19143,9 +26066,10 @@ function save(api, view, message, focus, change) {
   changed(api, message, focus);
 }
 var nameAttr = (name) => `data-name="${esc(name)}"`;
+var presentOf = (view) => view.cast.filter((person) => person.present);
 var FEED_LABEL = Object.fromEntries(CARD_FEEDS.map((feed) => [feed.id, feed.label]));
 var lineName = (item) => item.path ? `${item.label} (the \u2192 line)` : item.label;
-var findByName = (list, name) => list.find((entry) => fold15(entry.name) === fold15(name)) || list.find((entry) => ("qty" in entry ? sameItem : sameName)(entry.name, name));
+var findByName = (list, name) => list.find((entry) => fold23(entry.name) === fold23(name)) || list.find((entry) => ("qty" in entry ? sameItem : sameName)(entry.name, name));
 var DETAIL_HINTS = {
   outfit: "Everything worn, from head to foot, with colors and materials",
   position: "Where exactly, and doing what",
@@ -19155,7 +26079,7 @@ var DETAIL_HINTS = {
   hands: "At most one thing per hand, or Empty",
   opinion: "A few words, such as \u201Cwary, but curious\u201D"
 };
-var sizeOf = (id) => NPC_FIELDS.find((field) => field.id === id).size;
+var sizeOf2 = (id) => NPC_FIELDS.find((field) => field.id === id).size;
 var detailField = (who, field, value) => modalField(`${who}-${field.id}`, field.label, value || "", ["outfit", "condition", "position", "agenda", "opinion"].includes(field.id) ? "textarea" : "text", DETAIL_HINTS[field.id], "", field.size);
 function personEditor(api, person) {
   const away = person && !person.present;
@@ -19434,7 +26358,7 @@ function handleWorldAction(action, el, api) {
     api.modal({ title: "You", body: `<div class="s-modal-form" data-guard-changes>${PLAYER_FIELDS.map((field) => detailField("player", field, player[field.id])).join("")}<p class="w-hint">In hands keeps only what is held. Pockets, bags and worn storage belong in the Inventory.</p></div>`, footer: footer("Save", "world:player-save") });
   } else if (a === "player-save") {
     const d = dialogOf(el), view = absorbWorld(api);
-    const hands = handsParts(read(d, "player-hands")), outfit = belongingsParts(oneLine2(d, "player-outfit").slice(0, sizeOf("outfit")));
+    const hands = handsParts(read(d, "player-hands")), outfit = belongingsParts(oneLine2(d, "player-outfit").slice(0, sizeOf2("outfit")));
     for (const field of PLAYER_FIELDS)
       if (touched(d, `player-${field.id}`))
         view.player[field.id] = field.id === "hands" ? hands.value : field.id === "outfit" ? outfit.value : oneLine2(d, `player-${field.id}`).slice(0, field.size);
@@ -19473,7 +26397,7 @@ function handleWorldAction(action, el, api) {
       person = emptyPerson(newName);
       view.cast.push(person);
     }
-    const hands = handsParts(read(d, "person-hands")), outfit = belongingsParts(oneLine2(d, "person-outfit").slice(0, sizeOf("outfit"))), note = belongingsParts(read(d, "person-note").slice(0, 160));
+    const hands = handsParts(read(d, "person-hands")), outfit = belongingsParts(oneLine2(d, "person-outfit").slice(0, sizeOf2("outfit"))), note = belongingsParts(read(d, "person-note").slice(0, 160));
     const wasAway = !person.present;
     if (edited("name"))
       person.name = newName;
@@ -19698,57 +26622,57 @@ var FAME_TITLES = Object.freeze(["No acclaim recorded", "Appreciated", "Respecte
 var INFAMY_TITLES = Object.freeze(["No notoriety recorded", "Questioned", "Distrusted", "Notorious", "Widely condemned"]);
 var LIKED = ["Nothing between you yet", "Useful", "Trusted", "Valued", "Honored"];
 var DISLIKED = [LIKED[0], "Doubted", "Unwelcome", "Despised", "Hated"];
-var STEPS2 = [0, 1, 15, 40, 70];
-var titleRank = (score) => STEPS2.findLastIndex((step) => score >= step);
+var STEPS3 = [0, 1, 15, 40, 70];
+var titleRank = (score) => STEPS3.findLastIndex((step) => score >= step);
 var FORGOTTEN = "Hardly remembered";
 var standingLabel = (score, divided = false, past = false) => !score && divided ? "Neither for nor against you" : !score && past ? FORGOTTEN : (score < 0 ? DISLIKED : LIKED)[titleRank(Math.abs(score))];
-var SIDES = Object.freeze(["lawful", "criminal", "neither"]);
+var SIDES3 = Object.freeze(["lawful", "criminal", "neither"]);
 var CRIME = /\b(?:crim(?:e|es|inals?)|outlaws?|bandits?|brigands?|robbers?|gang(?:s|sters?)?|cult(?:s|ists?)?|syndicate|thie(?:f|ves)|smugglers?|assassins?|slavers?|traffickers?|pirates?|underworld|black ?market|cartel|mafia|mafiosi|yakuza|mob|triads?|cosa nostra|camorra|ndrangheta|bratva|gumi|mobsters?|hitmen|terrorists?)\b/i;
 var CRIME_ABROAD = /(?<!\p{L})(?:dieb(?!esf)|r\u00E4uber|banditen|verbrecher|schmuggler|piraten|z\u0142odzie|bandyc|bandyt|przest\u0119pc|przemytni|ladr(?:on|\u00F5es|i(?!\p{L}))|bandidos|bandit[ios](?!\p{L})|criminales|contraband|piratas|voleurs|criminels|contrebandiers|\u0432\u043E\u0440\u043E\u0432|\u0431\u0430\u043D\u0434\u0438\u0442|\u043F\u0440\u0435\u0441\u0442\u0443\u043F|\u0440\u0430\u0437\u0431\u043E\u0439\u043D\u0438|\u043C\u0430\u0444\u0438|\u043F\u0438\u0440\u0430\u0442)|\u76D7\u8CCA|\u30E4\u30AF\u30B6|\u66B4\u529B\u56E3|\u30DE\u30D5\u30A3\u30A2|\u5C71\u8CCA|\u6D77\u8CCA|\u72AF\u7F6A|\u95C7\u30AE\u30EB\u30C9|\u88CF\u793E\u4F1A|\u76D7\u8D3C|\u5F37\u76D7|\u5F3A\u76D7|\u9ED1\u5E2E|\u571F\u532A|\u5C71\u8D3C/iu;
 var LAW = /\b(?:law(?:ful\w*|men)?|police|[a-z]{1,3}pd|fbi|cia|dea|interpol|europol|carabinieri|detectives?|watch|guards?|knights?|magistrates?|(?:supreme|high|royal|imperial|king['\u2019]s|queen['\u2019]s|crown|district|county|city|state|federal|local) courts?|courts?(?= of (?:law|justice|appeals?)\b)|(?<=^(?:the )?)court(?=$)|sheriff\w*|marshals?|constab\w+|army|military|garrison|navy|government|council|senate|parliament|ministry|fire (?:brigade|department))\b/i;
 var HUNTERS = /\b(?:bane|slayers?|hunters?|takers?|catchers?|against|anti|stop|victims?|investigat\w*|prevention|units?|division|office|ministry)\b/i;
-var headOf = (name) => name.split(/\s+(?:of|at|in|on|from|near|around)\s/i)[0];
+var headOf2 = (name) => name.split(/\s+(?:of|at|in|on|from|near|around)\s/i)[0];
 var FOLK = /\b(?:residents|villagers|townsfolk|townspeople|townsmen|citizens|inhabitants|locals|commoners|populace|population|islanders|settlers|colonists)$/i;
 var HIDDEN2 = /\b(?:underworld|black ?market|camp|hideout|den|lair)\b/i;
 var FOLK_ABROAD = /(?<!\p{L})(?:(?:dorf|stadt|an)?bewohner|einwohner|b\u00FCrger|dorfleute|mieszka(?:\u0144cy|\u0144c\u00F3w)|wie\u015Bniacy|obywatele|aldeanos|habitantes|residentes|vecinos|ciudadanos|moradores|alde\u00F5es|cidad\u00E3os|villageois|habitants|citoyens|abitanti|cittadini|\u0436\u0438\u0442\u0435\u043B\u0438|\u0433\u043E\u0440\u043E\u0436\u0430\u043D\u0435|\u0441\u0435\u043B\u044F\u043D\u0435)(?!\p{L})|\u6751\u4EBA|\u6751\u6C11|\u4F4F\u6C11|\u4F4F\u4EBA|\u5E02\u6C11|\u753A\u6C11|\u5C45\u6C11|\u9547\u6C11|\uC8FC\uBBFC/iu;
 var isFolkAbroad = (name) => FOLK_ABROAD.test(name);
-var isFolk = (name) => FOLK.test(headOf(name)) || isFolkAbroad(name);
+var isFolk = (name) => FOLK.test(headOf2(name)) || isFolkAbroad(name);
 var sideByName = remembered((name) => isFolk(name) && !HIDDEN2.test(name) ? "" : (CRIME.test(name) || CRIME_ABROAD.test(name)) && !LAW.test(name) && !HUNTERS.test(name) ? "criminal" : LAW.test(name) && !CRIME.test(name) ? "lawful" : "");
 var sideOf = (group) => group.side || sideByName(group.name);
 var isCriminal = (group) => sideOf(group) === "criminal";
 var isWorld = (group) => /^the public$/i.test(group.name);
 var isCrowd = (name) => /^people (?:at|in|on|aboard|who)\b/i.test(name);
-var HOUSE = /\b(?:households?|mansion|manor|castle|palace|estate|inn|tavern|camp|ship|dungeon|tower|temple|church|school|academy|hospital|prison|guild ?hall|shop|store|warehouse|loot house|house)\b(?! (?:town|city|village)\b)|(?<!\p{L})(?:anwesen|herrenhaus|schloss|burg|dw\u00F3r|dworu|zamek|zamku|mansi\u00F3n|castillo|palacio|manoir|ch\u00E2teau)(?!\p{L})|\u5C4B\u6577|\u90B8|\u9928|\u738B\u5BAE/iu;
+var HOUSE2 = /\b(?:households?|mansion|manor|castle|palace|estate|inn|tavern|camp|ship|dungeon|tower|temple|church|school|academy|hospital|prison|guild ?hall|shop|store|warehouse|loot house|house)\b(?! (?:town|city|village)\b)|(?<!\p{L})(?:anwesen|herrenhaus|schloss|burg|dw\u00F3r|dworu|zamek|zamku|mansi\u00F3n|castillo|palacio|manoir|ch\u00E2teau)(?!\p{L})|\u5C4B\u6577|\u90B8|\u9928|\u738B\u5BAE/iu;
 var QUARTER = /\b(?:markets?|districts?|streets?|slums?|quarters?|docks?|harbou?r|square|alleys?|neighbou?rhood|ward|block|road)\b(?! (?:town|city|village)\b)/i;
 var SOME = /\b(?:elders?|leaders?|officials|children|kids|women|girls|boys|men|youths?|beggars|orphans|refugees|workers|farmers|fishermen|vendors|shopkeepers|traders|merchants|students|guests|patrons|soldiers|hunters|priests)$/i;
 var FEW2 = /\b(?:households?|mansion|manor|camp|crew|party|family|squad|team)\b/i;
-var isHouse = remembered((name) => HOUSE.test(name));
-var isSome = remembered((name) => QUARTER.test(name) || SOME.test(headOf(name)));
+var isHouse = remembered((name) => HOUSE2.test(name));
+var isSome = remembered((name) => QUARTER.test(name) || SOME.test(headOf2(name)));
 var isOrganization = (group) => group.kind !== "place" ? !isCrowd(group.name) : isHouse(group.name);
 var isSettlement = (group) => group.kind === "place" && !isOrganization(group) && !isWorld(group) && !isCriminal(group) && !isSome(group.name);
 var isKnown = (record) => record.kind === "deed";
-function speaksOf2(record, group) {
+function speaksOf3(record, group) {
   if (isCriminal(group) || record.impact === "mixed")
     return "";
   if (record.public && isOrganization(group))
     return record.public === "bad" ? "infamy" : record.impact === "negative" ? "" : "fame";
   return record.impact === "positive" ? "fame" : record.impact === "negative" ? "infamy" : "";
 }
-var deedSide = (record, group) => isKnown(record) ? speaksOf2(record, group) : "";
+var deedSide = (record, group) => isKnown(record) ? speaksOf3(record, group) : "";
 var worldSide = (record) => record.public ? { good: "fame", bad: "infamy" }[record.public] : { positive: "fame", negative: "infamy" }[record.impact] ?? "";
 var pointAt = remembered((text) => pointOf(text));
-var apart3 = (from, to) => from && to ? daysBetween(pointAt(from), pointAt(to)) : null;
+var apart4 = (from, to) => from && to ? daysBetween(pointAt(from), pointAt(to)) : null;
 function fading(records, now = "") {
   let last = "", gone = 0, quiet = 0;
   const steps = (date) => {
-    quiet = Math.max(0, apart3(last, date) ?? 0);
+    quiet = Math.max(0, apart4(last, date) ?? 0);
     const due = Math.floor(quiet / FADE_DAYS), more = Math.max(0, due - gone);
     gone += more;
     return more;
   };
   const before = records.map((record) => {
     const lost = steps(record.storyDate);
-    if (isKnown(record) && WEIGHTS[record.significance] >= WEIGHTS.notable && record.storyDate && (apart3(last, record.storyDate) ?? 0) >= 0) {
+    if (isKnown(record) && WEIGHTS[record.significance] >= WEIGHTS.notable && record.storyDate && (apart4(last, record.storyDate) ?? 0) >= 0) {
       last = record.storyDate;
       gone = 0;
     }
@@ -19775,7 +26699,7 @@ function counted2(records, fade, adds, least = 0, among = records.keys()) {
       for (const name of Object.keys(scores)) {
         const rank = titleRank(scores[name]);
         if (rank > (legends.has(name) ? 2 : least))
-          scores[name] = STEPS2[rank - 1];
+          scores[name] = STEPS3[rank - 1];
       }
   };
   const sums = sumsOf(fade.before);
@@ -19900,7 +26824,7 @@ var KEPT_AS = '"significance":"major","extraordinary":true';
 var textToKeep = (text) => typeof text === "string" ? text.replaceAll(EXTRAORDINARY, KEPT_AS) : text;
 var textAsKept = (text) => typeof text === "string" ? text.replaceAll(KEPT_AS, EXTRAORDINARY) : text;
 var own6 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var isRecord13 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord14 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var reserved4 = new Set(["__proto__", "prototype", "constructor"]);
 var validId2 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value) && !reserved4.has(value);
 var recordKinds = new Set(RECORD_KINDS.map((item) => item.id));
@@ -19944,7 +26868,7 @@ function normalizeReputationAudiences(value, { strict = false } = {}) {
   const result = [], ids = new Set;
   for (const [index, item] of list9(value, REPUTATION_LIMITS.audiences, "Reputation audiences", strict).entries()) {
     const path = `Audience ${index + 1}`;
-    if (!isRecord13(item)) {
+    if (!isRecord14(item)) {
       reject3(`${path} must be a record.`, strict);
       continue;
     }
@@ -19959,13 +26883,13 @@ function normalizeReputationAudiences(value, { strict = false } = {}) {
     if (!recordId || name === null || !kind || description === null)
       continue;
     const nickname = normalizeNickname(item.nickname);
-    result.push(withAlso({ id: recordId, name, kind, description, ...SIDES.includes(item.side) ? { side: item.side, ...item.sideBy === "you" ? { sideBy: "you" } : {} } : {}, ...nickname ? { nickname } : {} }, item.also, REPUTATION_LIMITS.name));
+    result.push(withAlso({ id: recordId, name, kind, description, ...SIDES3.includes(item.side) ? { side: item.side, ...item.sideBy === "you" ? { sideBy: "you" } : {} } : {}, ...nickname ? { nickname } : {} }, item.also, REPUTATION_LIMITS.name));
     ids.add(recordId);
   }
   return result;
 }
 function normalizeSource(source, strict) {
-  if (!isRecord13(source))
+  if (!isRecord14(source))
     return reject3("Add a public source before saving this update.", strict);
   const kind = enumValue(source.kind, sourceKinds, "Source type", strict);
   const name = text9(source.name, REPUTATION_LIMITS.name, "Source name", strict, true);
@@ -19976,7 +26900,7 @@ function normalizeSource(source, strict) {
   return { kind, name, detail, channel };
 }
 function normalizeBounty(value, strict) {
-  if (!isRecord13(value))
+  if (!isRecord14(value))
     return reject3("Add the bounty notice details.", strict);
   const amount = value.amount;
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > REPUTATION_LIMITS.bountyAmount)
@@ -19991,7 +26915,7 @@ function normalizeBounty(value, strict) {
   return { amount, currency, issuer, jurisdiction, terms, status, ...["lawful", "enemies"].includes(value.side) ? { side: value.side } : {} };
 }
 function normalizeProfile2(value, strict) {
-  if (!isRecord13(value))
+  if (!isRecord14(value))
     return reject3("Add the public occupation, family or connection details.", strict);
   const type = enumValue(value.type, new Set(["occupation", "family", "connection"]), "Public connection type", strict);
   const name = text9(value.name, REPUTATION_LIMITS.name, "Public connection name", strict, true);
@@ -19999,10 +26923,10 @@ function normalizeProfile2(value, strict) {
   const organization = text9(own6(value, "organization") ? value.organization : "", REPUTATION_LIMITS.name, "Organization", strict);
   if (!type || name === null || relation === null || organization === null)
     return null;
-  return { type, name, relation, ...organization ? { organization, ...SIDES.includes(value.side) ? { side: value.side } : {} } : {} };
+  return { type, name, relation, ...organization ? { organization, ...SIDES3.includes(value.side) ? { side: value.side } : {} } : {} };
 }
 function normalizeRecord(item, audiences, strict) {
-  if (!isRecord13(item))
+  if (!isRecord14(item))
     return reject3("Each reputation update must be a record.", strict);
   const recordId = id2(item.id, "Reputation update ID", strict);
   const eventId = id2(own6(item, "eventId") ? item.eventId : item.id, "Underlying event ID", strict);
@@ -20066,14 +26990,14 @@ function normalizeRecord(item, audiences, strict) {
     result.by = "story";
   if (isPlace(item.at) && item.at !== 0)
     result.at = item.at;
-  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord13(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...isPlace(entry.at) && entry.at !== 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
+  const log = Array.isArray(item.log) ? item.log.filter((entry) => isRecord14(entry) && typeof entry.text === "string" && entry.text.trim()).slice(-REPUTATION_LIMITS.log).map((entry) => ({ ...isPlace(entry.at) && entry.at !== 0 ? { at: entry.at } : {}, text: entry.text.trim().slice(0, 200), ...typeof entry.reason === "string" && entry.reason.trim() ? { reason: entry.reason.trim().slice(0, 200) } : {} })) : [];
   if (log.length)
     result.log = log;
   return result;
 }
 var identityText = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
 function recordLabel(item, index) {
-  const title = isRecord13(item) && typeof item.title === "string" ? item.title.trim().slice(0, 60) : "";
+  const title = isRecord14(item) && typeof item.title === "string" ? item.title.trim().slice(0, 60) : "";
   return `Fame & Infamy update ${index + 1}${title ? ` (${title})` : ""}`;
 }
 function normalizeReputationRecords(value, audiences, { strict = false, labelErrors = false } = {}) {
@@ -20247,21 +27171,21 @@ function nextSaying(line, has, last) {
 var FOLK2 = /^(?:people|folks?|residents?|citizens?|villagers?|townsfolk|townspeople|townsmen|inhabitants|locals|commoners|peasants|farmers|merchants|traders|vendors|shopkeepers|guests|patrons|knights|guards|guardsmen|watchmen|soldiers|sailors|mercenaries|adventurers|hunters|bandits|thieves|nobles|nobility|clergy|priests|monks|mages|students|teachers|servants|maids|workers|refugees|travell?ers|onlookers|bystanders|witnesses|elders|children|members|worshippers|cultists|dwellers|beggars|orphans|regulars|customers|passengers|candidates|followers|fans|supporters|classmates|schoolmates|colleagues|co-?workers|neighbou?rs|friends|allies|enemies|pirates|smugglers|thugs|gangsters|criminals|prisoners|slaves|pilgrims|nuns|sisters|brothers|healers|doctors|nurses|scholars|smiths|craftsmen|fishermen|men|women|noble(?:men|women)|officers|officials|troops|rebels|crowds|elves|dwarves|goblins|demi-?humans|beastfolk|shinobi|ninjas?|samurai|brokers|associates|henchmen|enforcers|lieutenants|accomplices|dealers|informants|agents|clerks|receptionists|players|viewers|watchers|spectators|users|streamers|reporters|journalists|detectives|policemen|cops|marines|rangers|raiders|colonists|settlers|islanders|disciples|inmates|crewmates|survivors|scavengers|nomads|miners)$/i;
 var NEEDS_THE = /\b(?:guild|order|watch|guard|church|cult|clan|faction|army|company|court|council|crew|gang|syndicate|academy|school|police|agency|association|alliance|union|party|camp|corps|patrol|garrison|division|fleet|caravan|pack|temple|tribe|militia|household|staff|family|slums?|market|district|quarter|quarters|docks|domain|region|province|empire|kingdom|capital|neighbou?rhood|underworld|public|press|group|familia|leadership|playerbase|fanbase|community|network|organi[sz]ation|black market|mafia|cartel|yakuza|mob|triad|brotherhood|sisterhood|government|ministry|legion|senate|league|department|bureau|office|service|force|navy|battalion|regiment|brigade|squad|unit|team|club|society|sect|resistance|federation|republic|corporation|institute|inquisition|[a-z]{1,3}pd|fbi|cia|dea)$/i;
 var PLAIN_PLACE = /^(?:village|town|city|mansion|manor|castle|palace|estate|inn|tavern|harbou?r|port|island|sanctuary)$|^(?:village|town|city|house|isle|island|port|land)\s+of\s/i;
-var OWNED = /^(?:(?:(?!of\s)\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hunter|lord|emperor|dragon|adventurer|sinner|god|devil|demon|captain|elder|mansion|manor|castle|village|town|city|capital|kingdom|guild|church|academy|school|sheriff|attorney|mayor|governor|president|prosecutor)['\u2019]s\b)\S+['\u2019]s|my|his|her|their|our)\s/i;
-var headOf2 = (name) => name.split(/\s+(?:of|at|in|on|from|near|around|who|that)\s/i)[0];
+var OWNED2 = /^(?:(?:(?!of\s)\S+\s){0,2}?(?!(?:witch|king|queen|knight|merchant|thief|hunter|lord|emperor|dragon|adventurer|sinner|god|devil|demon|captain|elder|mansion|manor|castle|village|town|city|capital|kingdom|guild|church|academy|school|sheriff|attorney|mayor|governor|president|prosecutor)['\u2019]s\b)\S+['\u2019]s|my|his|her|their|our)\s/i;
+var headOf3 = (name) => name.split(/\s+(?:of|at|in|on|from|near|around|who|that)\s/i)[0];
 var isPlain = (name) => /^(?:whole|entire|local|nearby|neighbou?ring|surrounding|rest)\s/i.test(name);
-var withThe = (name) => /^the\s/i.test(name) ? `the ${name.slice(4)}` : (NEEDS_THE.test(headOf2(name)) || PLAIN_PLACE.test(name) || isPlain(name)) && !OWNED.test(name) && !/^house\s(?!of\s)/i.test(name) ? `the ${isPlain(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name}` : name;
-var nameOf4 = (name) => [name, headOf2(name)].some((part) => FOLK2.test(part.split(/\s+/).at(-1))) && !/^the\s/i.test(name) && !OWNED.test(name) ? `the ${name}` : withThe(name);
+var withThe = (name) => /^the\s/i.test(name) ? `the ${name.slice(4)}` : (NEEDS_THE.test(headOf3(name)) || PLAIN_PLACE.test(name) || isPlain(name)) && !OWNED2.test(name) && !/^house\s(?!of\s)/i.test(name) ? `the ${isPlain(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name}` : name;
+var nameOf4 = (name) => [name, headOf3(name)].some((part) => FOLK2.test(part.split(/\s+/).at(-1))) && !/^the\s/i.test(name) && !OWNED2.test(name) ? `the ${name}` : withThe(name);
 var listed = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 function peopleOf(name) {
   if (/^the public$/i.test(name))
     return "people everywhere";
   if (isFolkAbroad(name))
     return name;
-  const plain = name.replace(/^the\s+/i, ""), head = headOf2(plain), last = head.split(/\s+/).at(-1);
+  const plain = name.replace(/^the\s+/i, ""), head = headOf3(plain), last = head.split(/\s+/).at(-1);
   if (!FOLK2.test(last))
     return `the people of ${withThe(name)}`;
-  return OWNED.test(plain) ? plain : `the ${head === last || isPlain(plain) ? plain.charAt(0).toLowerCase() + plain.slice(1) : plain}`;
+  return OWNED2.test(plain) ? plain : `the ${head === last || isPlain(plain) ? plain.charAt(0).toLowerCase() + plain.slice(1) : plain}`;
 }
 function newsOf(record, groups) {
   if (record.attribution !== "identified" || record.certainty === "debunked")
@@ -20275,7 +27199,7 @@ function newsOf(record, groups) {
   }
   if (record.kind === "deed" && record.public === "bad" && record.impact === "positive" && reached.length && reached.every((id) => isOrganization(groups.get(id)) || !ordinary.includes(id)))
     return { kind: "secret", good: false, reached };
-  const at = (side) => ordinary.filter((id) => speaksOf2(record, groups.get(id)) === side), bad = at("infamy"), told = bad.length ? bad : at("fame");
+  const at = (side) => ordinary.filter((id) => speaksOf3(record, groups.get(id)) === side), bad = at("infamy"), told = bad.length ? bad : at("fame");
   return told.length ? { kind: record.certainty === "confirmed" ? "deeds" : "rumors", good: !bad.length, reached: told } : null;
 }
 var markOf = ({ kind, impact, public: said, significance, certainty, attribution, bounty, profile, audienceIds }) => [kind, impact, said, significance, certainty, attribution, bounty?.status, bounty?.side, profile?.organization, profile?.side, audienceIds].join("|");
@@ -20368,14 +27292,14 @@ function admirersOf(pronouns, persona = "") {
   const text = String(persona ?? "").slice(0, 20000).normalize("NFKC"), sex = pronouns || sexIn2(text);
   return sex === "he" ? "girls" : sex === "she" && !mayBeMinor(text) ? "men" : "";
 }
-var isRecord14 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isRecord15 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var short = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, NAME_MAX) : "";
 function normalizeTurns(value, isKey = () => true) {
   const turns = [];
   for (const turn of Array.isArray(value) ? value : []) {
-    if (!isRecord14(turn) || typeof turn.key !== "string" || !isKey(turn.key) || !Array.isArray(turn.lines))
+    if (!isRecord15(turn) || typeof turn.key !== "string" || !isKey(turn.key) || !Array.isArray(turn.lines))
       continue;
-    const lines = turn.lines.filter((line) => isRecord14(line) && TURN_KINDS.includes(line.kind) && short(line.group)).slice(0, LINES_MAX).map(({ kind, good, group, title, organization, name, say }) => ({
+    const lines = turn.lines.filter((line) => isRecord15(line) && TURN_KINDS.includes(line.kind) && short(line.group)).slice(0, LINES_MAX).map(({ kind, good, group, title, organization, name, say }) => ({
       kind,
       ...good === true ? { good } : {},
       group: short(group),
@@ -20405,13 +27329,13 @@ var fameDefaults = Object.freeze({
   "reputation.tailIndex": -1,
   "reputation.tailKeys": Object.freeze([])
 });
-var squash17 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
-var clip11 = (text, max) => {
-  const clean = squash17(text);
+var squash18 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/\s+/g, " ").trim();
+var clip14 = (text, max) => {
+  const clean = squash18(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
-var fold16 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-var words8 = (text) => fold16(text).split(" ").filter(Boolean);
+var fold24 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var words10 = (text) => fold24(text).split(" ").filter(Boolean);
 var stem3 = (word) => word.length > 3 ? word.replace(/(?:ies)$/, "y").replace(/(?<!s)s$/, "") : word;
 var GENERIC4 = new Set([
   "the",
@@ -20493,7 +27417,7 @@ var SAME_WORD = new Map(Object.entries({
   regular: "patron",
   customer: "patron"
 }));
-var PART3 = new Set([
+var PART4 = new Set([
   "acolyte",
   "advisor",
   "agent",
@@ -20568,9 +27492,9 @@ var PART3 = new Set([
   "worker",
   "worshipper"
 ]);
-var BODY = /^(?:guild|sect|order|knight|church|cult|clan|faction|army|company|house|family|court|council|guard|bandit|gang|crew|syndicate|police|agency|union|party|camp|corp|class|merchant|noble|temple|tribe|militia|adventurer|underworld|blackmarket|cartel|mafia|yakuza|mob|triad|familia|group|government|marine|forum|organi[sz]ation|association|alliance|brotherhood|sisterhood|legion|garrison|navy|fleet)$/;
+var BODY2 = /^(?:guild|sect|order|knight|church|cult|clan|faction|army|company|house|family|court|council|guard|bandit|gang|crew|syndicate|police|agency|union|party|camp|corp|class|merchant|noble|temple|tribe|militia|adventurer|underworld|blackmarket|cartel|mafia|yakuza|mob|triad|familia|group|government|marine|forum|organi[sz]ation|association|alliance|brotherhood|sisterhood|legion|garrison|navy|fleet)$/;
 var NOT_ITS = /^(?!(?:underworld|blackmarket|cartel|mafia|yakuza|mob|triad|syndicate|gang) )\S+ inform\w+$|^(?:underworld|blackmarket) (?:investigator|detective|officer|official|patrol|department|force)$/;
-var ITS_OWN = /^(?:class student|familia adventurer|forum user|order knight)$/;
+var ITS_OWN2 = /^(?:class student|familia adventurer|forum user|order knight)$/;
 var HEADS = /^(?:head|leader|master|chief|boss)$/;
 var LINK = /^(?:of|in|from|within|at)$/;
 var LINK_ABROAD = /^(?:de|du|des|del|d|der|von|vom|di|da|do|della|van|z|ze)$/;
@@ -20601,7 +27525,7 @@ function partsOf2(name) {
       link: LINK.test(low),
       generic: base === "civilian" ? many : GENERIC4.has(base) && !(low === "a" && index === said.length - 1),
       proper: /^[\p{Lu}\d]/u.test(raw),
-      body: BODY.test(word) || !shouted && /^\p{Lu}{3,}$/u.test(raw) && !/^(?:USA|UAE|NYC)$/.test(raw)
+      body: BODY2.test(word) || !shouted && /^\p{Lu}{3,}$/u.test(raw) && !/^(?:USA|UAE|NYC)$/.test(raw)
     };
   });
   if (list.some((item) => /^(?:clan|family)$/.test(item.word))) {
@@ -20609,9 +27533,9 @@ function partsOf2(name) {
       if (item.base === "servant")
         item.generic = false;
   }
-  const isOwn = (word, owner) => ITS_OWN.test(`${owner?.word} ${word}`), parts = new Set;
+  const isOwn = (word, owner) => ITS_OWN2.test(`${owner?.word} ${word}`), parts = new Set;
   for (let from = 0, to;from < list.length; from = to + 1) {
-    for (to = from;to < list.length && !list[to].link && (list[to].generic || PART3.has(list[to].base) || isOwn(list[to].base, headWord(list.slice(0, to))) || list[to + 1]?.link && isOwn(list[to].base, headWord(list.slice(to + 2)))); to++)
+    for (to = from;to < list.length && !list[to].link && (list[to].generic || PART4.has(list[to].base) || isOwn(list[to].base, headWord(list.slice(0, to))) || list[to + 1]?.link && isOwn(list[to].base, headWord(list.slice(to + 2)))); to++)
       ;
     const run = list.slice(from, to).filter((item) => !item.generic), before = list.slice(0, from), after = list.slice(to + 1);
     if (!run.length || to < list.length && !list[to].link)
@@ -20645,7 +27569,7 @@ function partsOf2(name) {
     tail: link >= 0 ? wordsOf(list.slice(link)) : [],
     alone: ["member", "household"].find((word) => list.some((item) => item.base === word)) ?? (/^[Tt]he \p{Lu}/u.test(plain) ? "the" : ""),
     lone: said.length === 1 && !list[0]?.many && !list[0]?.body && plain === said[0],
-    bare: !list.some((item, index) => item.body || item.link && !list.slice(0, index).every((before) => before.generic) || PART3.has(item.base) || item.generic && !item.link && !/^(?:the|member|household)$/.test(item.base))
+    bare: !list.some((item, index) => item.body || item.link && !list.slice(0, index).every((before) => before.generic) || PART4.has(item.base) || item.generic && !item.link && !/^(?:the|member|household)$/.test(item.base))
   };
   if (namesApart.size > 2000)
     namesApart.clear();
@@ -20657,7 +27581,7 @@ var PUBLIC = /^(?:everyone|everybody|(?:the )?(?:general )?public|(?:the )?(?:wh
 var FACTION = /\b(?:guild|order|knights?|watch|church|cult|clan|faction|army|company|house|family|families|court|council|guards?|bandits?|gang|crew|syndicate|academy|school|police|agency|union|party|camp|corps|merchants?|nobles?|nobility|temple|tribe|militia|adventurers?|sect|department|bureau|navy|battalion|regiment|brigade|legion|alliance|association|league|society|federation|corporation|organi[sz]ation|ministry|government|resistance|brotherhood|sisterhood|familia)\b|(?<!\p{L})(?:gilde|gildia|gremio|guilde|gilda|\u0433\u0438\u043B\u044C\u0434\u0438\u044F)(?!\p{L})|gilde\b|\u30AE\u30EB\u30C9|\u516C\u4F1A/iu;
 var PLACE = /\b(?:village|villagers|town|townsfolk|townspeople|city|capital|residents|citizens|mansion|manor|castle|kingdom|empire|district|market|street|slums?|port|harbou?r|island|province|region|country|inn|tavern|public)\b|^(?:the )?(?:people|folk) (?:of|from) /i;
 var groupKind = (name) => isFolk(name) ? "place" : FACTION.test(name) || sideByName(name) === "criminal" ? "faction" : PLACE.test(name) ? "place" : "circle";
-var NAMED_AFTER2 = { "": /^(?:agent|operative|enforcer|executive|employee|organi[sz]ation)$/, the: /^(?:family|order|familia|syndicate|cartel|alliance|brotherhood|sisterhood|agent|operative|enforcer|executive|employee|organi[sz]ation)$/, member: BODY, household: /^family$/ };
+var NAMED_AFTER2 = { "": /^(?:agent|operative|enforcer|executive|employee|organi[sz]ation)$/, the: /^(?:family|order|familia|syndicate|cartel|alliance|brotherhood|sisterhood|agent|operative|enforcer|executive|employee|organi[sz]ation)$/, member: BODY2, household: /^family$/ };
 var isNamedAfter = (short, long, name) => short.bare && short.keys.length > 0 && long.keys.length === short.keys.length + 1 && !PLACE.test(name) && short.keys.every((word) => long.keys.includes(word)) && NAMED_AFTER2[short.alone].test(long.keys.find((word) => !short.keys.includes(word)));
 var isCalled2 = (a, b) => {
   const one = partsOf2(a), two = partsOf2(b);
@@ -20667,18 +27591,18 @@ var isSameName = (a, b) => {
   const one = partsOf2(a), two = partsOf2(b);
   return one.key !== "" && one.key === two.key && (one.whole.length > 1 || !one.town || !two.town || one.town === two.town);
 };
-var sameGroup = (a, b) => fold16(a) === fold16(b) || isSameName(a, b) || isCalled2(a, b);
+var sameGroup = (a, b) => fold24(a) === fold24(b) || isSameName(a, b) || isCalled2(a, b);
 function isOneOf(name, people) {
-  const said = words8(name);
+  const said = words10(name);
   if (!said.length)
     return false;
-  if (people.some((other) => fold16(other) === said.join(" ")))
+  if (people.some((other) => fold24(other) === said.join(" ")))
     return true;
   if (FACTION.test(name) || PLACE.test(name))
     return false;
-  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash17(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
+  const proper = said.length > 1 && !/[\u2019']s\b/.test(name) && squash18(name).split(" ").every((word) => /^\p{Lu}/u.test(word));
   return people.some((other) => {
-    const theirs = words8(other);
+    const theirs = words10(other);
     return said.every((word) => word.length > 2 && theirs.includes(word)) || proper && theirs.length === 1 && said.includes(theirs[0]);
   });
 }
@@ -20695,7 +27619,7 @@ function isShorter(said, own) {
 }
 function findGroup(audiences, name) {
   const by = (test) => audiences.find((item) => test(item.name)) ?? audiences.find((item) => namesOf(item).some(test));
-  const exact = by((own) => fold16(own) === fold16(name)) ?? by((own) => isSameName(own, name));
+  const exact = by((own) => fold24(own) === fold24(name)) ?? by((own) => isSameName(own, name));
   if (exact)
     return exact;
   const called = audiences.filter((item) => namesOf(item).some((own) => isCalled2(own, name)));
@@ -20706,15 +27630,15 @@ function findGroup(audiences, name) {
     const fuller = audiences.filter((item) => namesOf(item).some((own) => groupKind(own) === groupKind(name) && isShorter(said, partsOf2(own))));
     return fuller.length === 1 ? fuller[0] : null;
   }
-  const roots = words8(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
+  const roots = words10(name).map((word) => word.slice(0, 6)).filter((root) => root.length === 6);
   const isFolk = (own) => {
-    const list = words8(own), at = list.findIndex((word) => roots.includes(word.slice(0, 6))), end = list.findIndex((word, index) => index > at && LINK.test(word));
+    const list = words10(own), at = list.findIndex((word) => roots.includes(word.slice(0, 6))), end = list.findIndex((word, index) => index > at && LINK.test(word));
     return at >= 0 && list.slice(at, end < 0 ? list.length : end).every((word) => GENERIC4.has(stem3(word)));
   };
   const near = audiences.filter((item) => namesOf(item).some(isFolk));
   return near.length === 1 ? near[0] : null;
 }
-var renamed = (record, names, name) => record.bounty?.jurisdiction && names.some((own) => fold16(own) === fold16(record.bounty.jurisdiction)) ? { ...record, bounty: { ...record.bounty, jurisdiction: name } } : record;
+var renamed = (record, names, name) => record.bounty?.jurisdiction && names.some((own) => fold24(own) === fold24(record.bounty.jurisdiction)) ? { ...record, bounty: { ...record.bounty, jurisdiction: name } } : record;
 var REACHED = "Reached ";
 function joinGroups({ audiences, records }, one, two, name, names = []) {
   const found = audiences.filter((item) => [one, two].includes(item.id)), [kept, other] = found;
@@ -20723,12 +27647,12 @@ function joinGroups({ audiences, records }, one, two, name, names = []) {
   const { side, sideBy } = found.find((item) => item.sideBy === "you") ?? found.find((item) => item.side) ?? {}, rest = { ...kept };
   delete rest.side;
   delete rest.sideBy;
-  const joined = withAlso({ ...other?.nickname ? { nickname: other.nickname } : {}, ...rest, ...side ? { side, ...sideBy ? { sideBy } : {} } : {}, name: clip11(name, REPUTATION_LIMITS.name), description: kept.description || other?.description || "" }, [...found.flatMap(namesOf), ...names], REPUTATION_LIMITS.name);
+  const joined = withAlso({ ...other?.nickname ? { nickname: other.nickname } : {}, ...rest, ...side ? { side, ...sideBy ? { sideBy } : {} } : {}, name: clip14(name, REPUTATION_LIMITS.name), description: kept.description || other?.description || "" }, [...found.flatMap(namesOf), ...names], REPUTATION_LIMITS.name);
   const next = audiences.flatMap((item) => item === kept ? [joined] : item === other ? [] : [item]);
   if (!other)
     return { audiences: next, records };
-  const latest = (record) => Math.max(record.at ?? 0, ...(record.log ?? []).map((entry) => entry.at ?? 0)), notice = (record) => fold16([record.bounty.issuer, record.bounty.jurisdiction, record.bounty.currency].join("|"));
-  const again = (a, b) => a.kind === b.kind && (fold16(a.title) === fold16(b.title) || a.eventId === b.eventId && (a.kind === "deed" || a.kind === "bounty" && notice(a) === notice(b)));
+  const latest = (record) => Math.max(record.at ?? 0, ...(record.log ?? []).map((entry) => entry.at ?? 0)), notice = (record) => fold24([record.bounty.issuer, record.bounty.jurisdiction, record.bounty.currency].join("|"));
+  const again = (a, b) => a.kind === b.kind && (fold24(a.title) === fold24(b.title) || a.eventId === b.eventId && (a.kind === "deed" || a.kind === "bounty" && notice(a) === notice(b)));
   const moved = records.map((record) => ({ ...renamed(record, [...names, ...namesOf(joined)], joined.name), audienceIds: [...new Set(record.audienceIds.map((id) => id === other.id ? kept.id : id))] }));
   for (const [index, record] of moved.entries()) {
     const twin = moved.slice(0, index).find((item) => item.audienceIds.includes(kept.id) && again(item, record));
@@ -20740,7 +27664,7 @@ function joinGroups({ audiences, records }, one, two, name, names = []) {
   return { audiences: next, records: moved.filter((record) => record.audienceIds.length) };
 }
 function isStoryNamed({ id, name, also = [] }) {
-  const [from, seed] = id.split("_"), gave = (own) => hash3(fold16(own)) === seed;
+  const [from, seed] = id.split("_"), gave = (own) => hash3(fold24(own)) === seed;
   return from === "group" && (gave(name) || !partsOf2(name).part && also.some((own) => gave(own) && sameGroup(own, name)));
 }
 function tidyGroups(kept) {
@@ -20766,7 +27690,7 @@ function tidyValues(values) {
   const audiences = normalizeReputationAudiences(values["reputation.audiences"] ?? []), next = tidyGroups({ audiences, records: normalizeReputationRecords(values["reputation.records"] ?? [], audiences) });
   return { "reputation.audiences": next.audiences, "reputation.records": normalizeReputationRecords(next.records, next.audiences) };
 }
-var SMALL5 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
+var SMALL9 = new Set(["the", "a", "an", "of", "in", "on", "at", "to", "from", "and", "or", "by", "with", "for", "is", "was", "as", "his", "her", "their", "your", "he", "she", "they", "you", "who", "that"]);
 var headlines = new Map;
 function headline(title) {
   const text = String(title ?? "");
@@ -20774,7 +27698,7 @@ function headline(title) {
   if (!known) {
     if (headlines.size > 4000)
       headlines.clear();
-    headlines.set(text, known = { fold: fold16(text), marks: new Set(words8(text).filter((word) => !SMALL5.has(word)).map(stem3)) });
+    headlines.set(text, known = { fold: fold24(text), marks: new Set(words10(text).filter((word) => !SMALL9.has(word)).map(stem3)) });
   }
   return known;
 }
@@ -20797,7 +27721,7 @@ function findRecord(records, title, { least = 0.34, kinds = null } = {}) {
   const ranked = pool.map((record) => ({ record, score: likeness(record.title, title) })).filter((item) => item.score >= least).sort((a, b) => b.score - a.score);
   return ranked.length && (ranked.length === 1 || ranked[0].score > ranked[1].score || ranked[0].record.eventId === ranked[1].record.eventId) ? ranked[0].record : null;
 }
-var LABELS7 = [
+var LABELS8 = [
   ["audience", /^(?:(?:known |heard |now )?among|audiences?|groups?|(?:the )?groups? that heard|known (?:to|by)|heard by|who knows|who heard|reached|reaches|spread to)$/],
   ["public", /^(?:(?:to|for) (?:the )?(?:public|world|society|people|ordinary people)|public(?: view| opinion)?|morally|the deed itself)$/],
   ["impact", /^(?:(?:now )?seen as|seen|(?:viewed|regarded|perceived) as|impact|reactions?|reception|reputation|opinion|tone|view)$/],
@@ -20821,8 +27745,8 @@ var LABELS7 = [
   ["side", /^sides?$/]
 ];
 var labelOf6 = (raw) => {
-  const key = squash17(raw).toLowerCase();
-  return LABELS7.find(([, pattern]) => pattern.test(key))?.[0] || "";
+  const key = squash18(raw).toLowerCase();
+  return LABELS8.find(([, pattern]) => pattern.test(key))?.[0] || "";
 };
 var VERBS6 = {
   deed: "deed",
@@ -20882,7 +27806,7 @@ function canon2(row) {
     return text;
   return `${lead[1]}: ${lead[3]}${lead[2] ? lead[2].split(",").map((part) => impactOf(part) ? ` | Seen as: ${part.trim()}` : weightOf(part) ? ` | Weight: ${part.trim()}` : "").join("") : ""}${first ? ` | ${first[1].trim()}` : ""}`;
 }
-var NONE2 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
+var NONE3 = /^(?:none|nothing|no|no one|nobody|not applicable|n\/a|unknown|-+|\u2014|\.+)\.?$/i;
 var HAS_NONE2 = /^[^\p{L}]*(?:unknown|none|nothing(?! changed)|nobody|no (?:reputation|fame|one|group))/iu;
 var EMPTY_LINE5 = /^["'\u201C\u201D\u2018\u2019]*(?:unknown|none|nothing(?: (?:yet|changed|new))?|no changes?|unchanged|no (?:reputation|fame|infamy)(?: yet)?|no (?:one|group) (?:knows|has heard)\b.{0,60}|nobody (?:knows|has heard)\b.{0,60}|n\/a|-+|\.+)\.?["'\u201C\u201D\u2018\u2019]*\.?$/i;
 var PLACEHOLDER6 = /^(?:\[[^\]]*\]|(?:a )?short headline|headline|title|the headline(?: as listed)?|what (?:is said|people say)|(?:the|every) group that heard|another group|role or tie|what (?:they|people) call .{1,80}|an? (?:new )?organi[sz]ation(?:'s name)?|who|name)$/i;
@@ -20895,7 +27819,7 @@ var IMPACT = [
 ];
 var sidesIn = (text) => IMPACT.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
 var later = (value, read) => {
-  const text = squash17(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(?!(?:threat|danger|hostil|cruel|shock|brutal|ruthless)\w*\s)(\S+)\s+to\s+(.+)$/i.exec(text) : null);
+  const text = squash18(value).replace(/\((?:was|were|from|before|previously|formerly|up|down)\b[^()]*\)/gi, " "), change = /^from\s+(.+?)\s+to\s+(.+)$/i.exec(text) ?? (read(text.split(/\sto\s/i)[0]) ? /^(?!(?:threat|danger|hostil|cruel|shock|brutal|ruthless)\w*\s)(\S+)\s+to\s+(.+)$/i.exec(text) : null);
   return change && read(change[2]) || text.split(/\u2192|\u21D2|-+>|=+>|\b(?:now|became|turned)\b/i).map(read).filter(Boolean).at(-1) || "";
 };
 var REASON2 = /^(\W*(?:\p{L}+ly )?(?:admired|condemned|praised|respected|feared|hated))\s*(?:[([\u2014\u2013:;]|-\s|(?:for|because|after|despite)\b)(.*)$/iu;
@@ -20932,14 +27856,14 @@ var certaintyOf = (value) => /\b(?:debunk\w*|disprov\w*|false|untrue)\b/i.test(v
 var sourceKind = (value) => /\b(?:rumou?r\w*|gossip\w*|hearsay|whisper\w*|unknown|unnamed|anonymous|second[- ]hand)\b/i.test(value) ? "hearsay" : /\b(?:evidence|proof|documents?|photo\w*|footage|recording)\b/i.test(value) ? "evidence" : /\b(?:official\w*|notice|decree|proclamation|regist\w+|records?|magistrate|announce\w*|herald|court|bulletin)\b/i.test(value) ? "official" : "witness";
 var channelOf = (value) => /\b(?:notice|poster|board|sign|decree|posted)\b/i.test(value) ? "notice" : /\b(?:news\w*|paper|press|bulletin|gazette)\b/i.test(value) ? "press" : /\b(?:broadcast|radio|tv|television|stream\w*|online|internet|social media|video)\b/i.test(value) ? "broadcast" : /\b(?:guild|report\w*|records?|orders?|briefing|official\w*|register)\b/i.test(value) ? "organization" : "word_of_mouth";
 var statusOf = (value) => /\b(?:paid|claimed|collected|fulfilled)\b/i.test(value) ? "paid" : /\b(?:expired?|lapsed)\b/i.test(value) ? "expired" : /\b(?:withdrawn|lifted|cleared|cancell?ed|dropped|closed|over)\b/i.test(value) ? "withdrawn" : /\bactive\b/i.test(value) ? "active" : "";
-var typeOf = (value) => /\b(?:family|partner|wife|husband|child|son|daughter|sibling|brother|sister|parent|spouse|engaged|married)\b/i.test(value) ? "family" : /\b(?:connection|friend|ally|contact|associate|patron|guest|companion)\b/i.test(value) ? "connection" : "occupation";
+var typeOf2 = (value) => /\b(?:family|partner|wife|husband|child|son|daughter|sibling|brother|sister|parent|spouse|engaged|married)\b/i.test(value) ? "family" : /\b(?:connection|friend|ally|contact|associate|patron|guest|companion)\b/i.test(value) ? "connection" : "occupation";
 var trailingReason3 = (value) => {
   const match = /^(.*?)\s*\(([^()]*)\)\s*\.?$/.exec(value);
-  return match && match[1] ? [squash17(match[1]), squash17(match[2])] : [squash17(value), ""];
+  return match && match[1] ? [squash18(match[1]), squash18(match[2])] : [squash18(value), ""];
 };
 var quotes2 = (value) => value.replace(/^["\u201C\u201D'\u2018\u2019]+(.*?)["\u201C\u201D'\u2018\u2019]+$/, "$1").replace(/\.$/, "");
 var NO_GROUP = /^(?:who|whom|that|which|as|they|he|she|it|his|her|because|since|after|when|while|but|not|soon|maybe|perhaps|possibly|probably|later|via|through|by|via|same|unchanged|(?:the )?group (?:that|who) heard|(?:the )?others?|etc)\b/i;
-var groupsOf = (value) => joinedNames(squash17(value).replace(/^(?:only|just)\s+/i, "").replace(/\s+(?:but not|except|though not|not yet)\b.*$/i, "")).map((part) => squash17(part.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s+[-\u2013\u2014]\s+(?!\p{Lu}).*$/u, "")).replace(/^(?:including|especially|mostly|mainly|now)\s+/i, "").replace(/^(?:some|most|many|several|half|a few|all)\s+of\s+(?:the\s+)?|^(?:some|most|many|several|a few)\s+/i, "").replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE2.test(part) && !isNobody(part) && !NO_GROUP.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
+var groupsOf = (value) => joinedNames(squash18(value).replace(/^(?:only|just)\s+/i, "").replace(/\s+(?:but not|except|though not|not yet)\b.*$/i, "")).map((part) => squash18(part.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s+[-\u2013\u2014]\s+(?!\p{Lu}).*$/u, "")).replace(/^(?:including|especially|mostly|mainly|now)\s+/i, "").replace(/^(?:some|most|many|several|half|a few|all)\s+of\s+(?:the\s+)?|^(?:some|most|many|several|a few)\s+/i, "").replace(/^(?:the|also)\s+(?=\S+\s)/i, "").replace(/\.$/, "")).filter((part) => part && !NONE3.test(part) && !isNobody(part) && !NO_GROUP.test(part) && !PLACEHOLDER6.test(part)).slice(0, FAME_LIMITS.perLine);
 function joinedNames(value) {
   const parts = value.split(/(\s*(?:[,;\uFF0C\u3001]|->|\u2192|\s\/\s|\band\b|&|\+)\s*)/i), names = [parts[0]];
   for (let i = 1;i < parts.length; i += 2) {
@@ -20954,15 +27878,15 @@ function joinedNames(value) {
 var THEIRS2 = /(?:^|\s)(?:associates?|leadership|lieutenants|enforcers|henchm[ae]n|goons|thugs|accomplices|underlings|subordinates|insiders|operatives|confederates|cronies|brokers|fixers|capos|inner circle|crew|(?:his|her|their|trusted|loyal) men)$/i;
 var CROWD = /^(?:(?:every(?:one|body)|all|those|people|onlookers?|bystanders?|witness(?:es)?|passers-?by|(?:the )?(?:crowd|audience|spectators|onlookers|bystanders|witnesses))(?:\s+(?:(?:who|that)\s+)?(?:(?:was|were|is|are|had been)\s+)?(?:present|there|here|nearby|around|watching|in the (?:scene|room)|at the scene|who (?:saw|heard) it|(?:saw|heard) it)))$/i;
 function amountOf2(value, currencies = []) {
-  const said = spelledSum(squash17(value).replace(/^(?:[+\-\u2212\u2013]\s*|(?:now |raised |increased |up |lowered |reduced |cut |down )?(?:by|to) |now )/i, "").replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15))).replace(/(\d)\s*(?:-|\u2013|\u2014|\bto\b|\bor\b)\s*\d[\d,.]*/g, "$1"), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
+  const said = spelledSum(squash18(value).replace(/^(?:[+\-\u2212\u2013]\s*|(?:now |raised |increased |up |lowered |reduced |cut |down )?(?:by|to) |now )/i, "").replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15))).replace(/(\d)\s*(?:-|\u2013|\u2014|\bto\b|\bor\b)\s*\d[\d,.]*/g, "$1"), match = /(\d[\d,.'\u2019 ]*\d|\d)\s*(.*)$/.exec(said);
   if (!match)
     return null;
   const sum = wealthEntries(said)[0] ?? { amount: wealthEntries(`${match[1]} coins`)[0]?.amount, currency: match[2].replace(/\s*\([^()]*\)\s*$/, "").replace(/[.,;].*$/, "") };
   const amount = Math.abs(sum.amount);
-  return amount <= REPUTATION_LIMITS.bountyAmount ? { amount, currency: clip11(chatCurrency(sum.currency, currencies), REPUTATION_LIMITS.currency) } : null;
+  return amount <= REPUTATION_LIMITS.bountyAmount ? { amount, currency: clip14(chatCurrency(sum.currency, currencies), REPUTATION_LIMITS.currency) } : null;
 }
 function chatCurrency(name, currencies) {
-  const said = words8(name).map(stem3), own = currencies.map((item) => ({ item, parts: words8(item).map(stem3) })).filter((entry) => entry.parts.length);
+  const said = words10(name).map(stem3), own = currencies.map((item) => ({ item, parts: words10(item).map(stem3) })).filter((entry) => entry.parts.length);
   if (!said.length)
     return name;
   const longer = own.filter((entry) => said.every((word) => entry.parts.includes(word)));
@@ -21017,10 +27941,10 @@ function fameOps(body, dropped) {
       continue;
     }
     const verb = match[2].toLowerCase(), op = VERBS6[verb], fields = {}, groups = [];
-    const parts = match[3].split("|").map(squash17);
+    const parts = match[3].split("|").map(squash18);
     let head = parts.shift() || "", viewed = false;
     for (const part of parts) {
-      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash17(pair[2]) : "";
+      const pair = /^([^:]{1,30}):\s*(.*)$/.exec(part), key = pair ? labelOf6(pair[1]) : "", value = pair ? squash18(pair[2]) : "";
       if (!pair && part) {
         const short = part.split(" ").length <= 3;
         if (op === "bounty" && !fields.amount && /^\D{0,3}\d/.test(part)) {
@@ -21068,7 +27992,7 @@ function fameOps(body, dropped) {
         fields[key] = Object.entries(ABROAD[key]).find(([, pattern]) => pattern.test(fields[key]))?.[0] ?? fields[key];
     if (match[1])
       groups.push(...groupsOf(match[1]));
-    if (NONE2.test(head) || EMPTY_LINE5.test(head)) {
+    if (NONE3.test(head) || EMPTY_LINE5.test(head)) {
       if (["deed", "rumor", "news", "profile"].includes(op))
         ops.push({ op: "checked", title: "" });
       continue;
@@ -21090,7 +28014,7 @@ function fameOps(body, dropped) {
     if (op === "spread") {
       const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title), to = arrow ?? /^(.+)\s+to\s+(.+?)$/i.exec(title);
       if (to) {
-        title = squash17(to[1]);
+        title = squash18(to[1]);
         groups.push(...groupsOf(to[2]));
       } else if (/->|\u2192/.test(why)) {
         groups.push(...groupsOf(why.split(/->|\u2192/).at(-1)));
@@ -21099,7 +28023,7 @@ function fameOps(body, dropped) {
     } else if (["deed", "rumor", "news", "bounty", "profile"].includes(op)) {
       const arrow = /^(.+?)\s*(?:->|\u2192|=>|\u21D2)\s*(.+)$/.exec(title);
       if (arrow) {
-        title = squash17(arrow[1]);
+        title = squash18(arrow[1]);
         groups.push(...groupsOf(arrow[2]));
       }
       if (why && !fields.about) {
@@ -21114,7 +28038,7 @@ function fameOps(body, dropped) {
         [, title, fields.side] = cut;
       fields.side ??= why || fields.impact || fields.about || "";
     }
-    title = clip11(quotes2(title), REPUTATION_LIMITS.title);
+    title = clip14(quotes2(title), REPUTATION_LIMITS.title);
     if (!title || PLACEHOLDER6.test(title) || !/\p{L}/u.test(title)) {
       dropped.count++;
       continue;
@@ -21125,7 +28049,7 @@ function fameOps(body, dropped) {
     }
     if (op === "closed" && !fields.status)
       fields.status = /^(?:closed|cleared)$/.test(verb) ? why || "withdrawn" : verb;
-    ops.push({ op, title, groups: [...new Set(groups)].slice(0, FAME_LIMITS.perLine), fields, reason: clip11(fields.why || why, FAME_LIMITS.reason) });
+    ops.push({ op, title, groups: [...new Set(groups)].slice(0, FAME_LIMITS.perLine), fields, reason: clip14(fields.why || why, FAME_LIMITS.reason) });
   }
   return ops;
 }
@@ -21152,7 +28076,7 @@ function fameReplyEntries(message, parsed, index) {
   });
 }
 var PERSON_LINE2 = /^\s*(\p{Lu}[\p{L}\p{M}'\u2019 -]{1,40}?)\.(?:Position|Mood|Agenda|Hands|Opinion|Outfit|Condition|Known|Standing|Trust|Affection|Tension|Respect|Loyalty)\s*:/gmu;
-var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE2)].map((match) => squash17(match[1])))];
+var namesIn = (text) => [...new Set([...String(text ?? "").matchAll(PERSON_LINE2)].map((match) => squash18(match[1])))];
 var hash3 = (text) => {
   let h = 2166136261;
   for (let i = 0;i < text.length; i++)
@@ -21173,7 +28097,7 @@ var APART3 = /(?<!\b(?:for|of|against|to|with) (?:(?:the|an?) )?)\b(?:rival|enem
 function organizationOf({ title, fields }) {
   if (APART3.test(title) || APART3.test(fields.relation || ""))
     return "";
-  const bare = (text) => clip11(quotes2(squash17(text).replace(/(?<=\S)\s*(?:[,;(]|\s\/\s).*$/, "")), REPUTATION_LIMITS.name), said = bare(fields.organization);
+  const bare = (text) => clip14(quotes2(squash18(text).replace(/(?<=\S)\s*(?:[,;(]|\s\/\s).*$/, "")), REPUTATION_LIMITS.name), said = bare(fields.organization);
   if (said)
     return isNobody(said) || /^(?:none|no|n\/?a|unknown|not (?:known|applicable|specified|stated|named)|independent|self-employed|freelance|unaffiliated|[-\u2013\u2014]+)(?:$|\s)/i.test(said) ? "" : said;
   const named = /\b(?:members?|associates?|agents?|servants?|followers?|acolytes?|allies|ally|soldiers?|knights?) (?:of|with|in) (.+)$/i.exec(title)?.[1] ?? "";
@@ -21204,7 +28128,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   const taken = new Set([...audiences.map((item) => item.id), ...records.flatMap((record) => [record.id, record.eventId])]);
   const dates = new Map, dateAt = (index) => {
     if (!dates.has(index))
-      dates.set(index, typeof timeAt === "function" ? clip11(timeAt(index) || "", REPUTATION_LIMITS.storyDate) : "");
+      dates.set(index, typeof timeAt === "function" ? clip14(timeAt(index) || "", REPUTATION_LIMITS.storyDate) : "");
     return dates.get(index);
   };
   view.started = filled === true || filled === null && (records.length > 0 || audiences.length > 0) || list.some((reply) => reply && !skip.has(reply.key) && Array.isArray(reply.ops) && reply.ops.length > 0);
@@ -21243,7 +28167,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     return changed;
   }
   function reach(groups, at, wide = () => worldAt(at).open, owner = "") {
-    const ids = [], own = (name) => core2(name).filter((word) => !BODY.test(word)), there = core2(typeof placeAt === "function" && placeAt(at - 1) || ""), isHome = (name) => CROWD.test(name) && groups.some((other) => sideAt(other) === "criminal" && own(other).some((word) => there.includes(word))), named = (name) => !isHome(name) && (!THEIRS2.test(name) || /\s\p{Lu}/u.test(name) || !!findGroup(audiences, name)), bodies = groups.concat(owner || []).filter((name) => named(name) && (sideAt(name) === "criminal" || groupKind(name) === "faction"));
+    const ids = [], own = (name) => core2(name).filter((word) => !BODY2.test(word)), there = core2(typeof placeAt === "function" && placeAt(at - 1) || ""), isHome = (name) => CROWD.test(name) && groups.some((other) => sideAt(other) === "criminal" && own(other).some((word) => there.includes(word))), named = (name) => !isHome(name) && (!THEIRS2.test(name) || /\s\p{Lu}/u.test(name) || !!findGroup(audiences, name)), bodies = groups.concat(owner || []).filter((name) => named(name) && (sideAt(name) === "criminal" || groupKind(name) === "faction"));
     const gang = bodies.find((name) => sideAt(name) === "criminal") ?? (bodies.length === 1 ? bodies[0] : "");
     if (gang && groups.some((name) => !named(name)))
       groups = [...groups.filter(named), ...groups.some((name) => named(name) && sameGroup(name, gang)) ? [] : [gang]];
@@ -21259,15 +28183,15 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       if (isLocal && groups.some((other) => !PUBLIC.test(other) && !CROWD.test(other)))
         continue;
       if (isLocal || CROWD.test(raw)) {
-        const place = typeof placeAt === "function" ? clip11(placeAt(at - 1) || "", 60) : "", here = place && audiences.find((item) => {
+        const place = typeof placeAt === "function" ? clip14(placeAt(at - 1) || "", 60) : "", here = place && audiences.find((item) => {
           const own = core2(item.name), there = core2(place);
           return own.length && own.every((word) => there.includes(word));
         });
-        const town = isLocal && place.split(",").map(squash17).find((part) => /\b(?:village|town|city|capital)\b/i.test(part) && isSettlement({ name: part, kind: "place" }));
+        const town = isLocal && place.split(",").map(squash18).find((part) => /\b(?:village|town|city|capital)\b/i.test(part) && isSettlement({ name: part, kind: "place" }));
         raw = here ? here.name : town ? town : place ? `People at ${place}` : "People who were there";
       } else
         raw = raw.replace(/^(?:every(?:one|body)|all|those)(?: (?:who|that) (?:was|were|is|are))? (?=(?:in|at|on|aboard) )/i, "People ");
-      const name = isAll && !isLocal ? "The public" : clip11(raw.charAt(0).toUpperCase() + raw.slice(1), REPUTATION_LIMITS.name);
+      const name = isAll && !isLocal ? "The public" : clip14(raw.charAt(0).toUpperCase() + raw.slice(1), REPUTATION_LIMITS.name);
       let audience = findGroup(audiences, name);
       if (!audience) {
         if (audiences.length >= REPUTATION_LIMITS.audiences) {
@@ -21276,17 +28200,17 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         }
         const kind = groupKind(name), side = [...sides].find(([own]) => sameGroup(own, name))?.[1];
         const isThere = kind === "circle" && (partsOf2(name).bare && partsOf2(name).alone === "" || /\s(?:people|folk)$/i.test(name)) && core2(name).every((word) => core2(typeof placeAt === "function" && placeAt(at - 1) || "").includes(word));
-        audience = { id: freeId3("group", fold16(name), taken), name, kind: isThere ? "place" : kind, description: "", ...side ? { side } : {} };
+        audience = { id: freeId3("group", fold24(name), taken), name, kind: isThere ? "place" : kind, description: "", ...side ? { side } : {} };
         if (side && kind === "circle")
           audience.kind = "faction";
         taken.add(audience.id);
         audiences.push(audience);
-      } else if (partsOf2(audience.name).part && !partsOf2(name).part && sameGroup(audience.name, name) && audience.id.split("_")[1] === hash3(fold16(audience.name))) {
+      } else if (partsOf2(audience.name).part && !partsOf2(name).part && sameGroup(audience.name, name) && audience.id.split("_")[1] === hash3(fold24(audience.name))) {
         for (const record of records)
           Object.assign(record, renamed(record, [audience.name], name));
         Object.assign(audience, withAlso({ ...audience, name, kind: groupKind(name) }, namesOf(audience), REPUTATION_LIMITS.name));
       }
-      if (audience.kind === "circle" && partsOf2(audience.name).bare && String(typeof placeAt === "function" && placeAt(at - 1) || "").split(",").some((part) => fold16(part) === fold16(audience.name)))
+      if (audience.kind === "circle" && partsOf2(audience.name).bare && String(typeof placeAt === "function" && placeAt(at - 1) || "").split(",").some((part) => fold24(part) === fold24(audience.name)))
         audience.kind = "place";
       if (!ids.includes(audience.id))
         ids.push(audience.id);
@@ -21294,7 +28218,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     return ids;
   }
   const note = (record, at, text, reason = "") => {
-    record.log = [...record.log ?? [], { at, text: clip11(text, 160), ...reason ? { reason } : {} }].slice(-FAME_LIMITS.log);
+    record.log = [...record.log ?? [], { at, text: clip14(text, 160), ...reason ? { reason } : {} }].slice(-FAME_LIMITS.log);
   };
   const valid = (record) => normalizeReputationRecords([record], audiences)[0] ?? null;
   const replace = (record, next) => {
@@ -21308,15 +28232,15 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   function sourceFor(op, kind, playerSaid) {
     const said = op.fields.source || (kind === "bounty" ? op.fields.issuer : "") || "";
     const told = said && playerSaid(said) ? "self" : said ? sourceKind(`${said} ${op.fields.channel || ""}`) : kind === "rumor" ? "hearsay" : "witness";
-    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip11(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : kind === "bounty" ? "Someone unnamed" : "People who were there", REPUTATION_LIMITS.name);
-    return { kind: told, name, detail: clip11([said && fold16(said) !== fold16(name) ? said : "", op.fields.channel, op.reason].filter(Boolean).join(". ") || op.fields.about || op.title, REPUTATION_LIMITS.sourceDetail), channel: channelOf(op.fields.channel || said) };
+    const first = said.replace(/\s*[,(;].*$/, "").replace(/(\S)\s+(?:who|that|(?:over)?heard|saw|seeing|(?:over)?hearing|watched|watching|witness(?:ed|ing)|gossip(?:ed|ing)|whisper(?:ed|ing)|telling|told|were|was|are|is|posted|posting|reads?|reading|sa(?:id|ys)|saying|spread(?:ing)?|announc(?:ed|ing)|shar(?:ed|ing)|repeat(?:ed|ing)|claim(?:s|ed|ing)|call(?:ed|ing)|report(?:s|ed|ing)|confirm(?:s|ed|ing)|recogni[sz](?:ed|ing))\b.*$/i, "$1").replace(/[.\s]+$/, ""), name = clip14(first ? first.charAt(0).toUpperCase() + first.slice(1) : kind === "rumor" ? "Talk going around" : kind === "profile" ? "Common knowledge" : kind === "bounty" ? "Someone unnamed" : "People who were there", REPUTATION_LIMITS.name);
+    return { kind: told, name, detail: clip14([said && fold24(said) !== fold24(name) ? said : "", op.fields.channel, op.reason].filter(Boolean).join(". ") || op.fields.about || op.title, REPUTATION_LIMITS.sourceDetail), channel: channelOf(op.fields.channel || said) };
   }
   const saidByPlayer = (said) => {
-    const first = squash17(said).replace(/[,(;].*$/, "").replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, "$1");
+    const first = squash18(said).replace(/[,(;].*$/, "").replace(/(\S)\s+(?:himself|herself|themsel(?:f|ves)|itself)$/i, "$1");
     return isPlayerName(first, names) || isOneOf(first, names) || /^(?:himself|herself|themsel(?:f|ves)|\{\{user\}\}|own (?:words|claim))$/i.test(first);
   };
   const onSomebodyElse = (title) => {
-    const who = /^(?:wanted(?:,? dead or alive)?\s*[:\u2013\u2014-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1] ?? persons.find((name) => fold16(name) === fold16(title));
+    const who = /^(?:wanted(?:,? dead or alive)?\s*[:\u2013\u2014-]|(?:a |the )?(?:bounty|price) on(?: the head of)?\s)\s*(.+)$/i.exec(title)?.[1] ?? persons.find((name) => fold24(name) === fold24(title));
     return !!who && isOneOf(who, persons) && !isOneOf(who, names) && !isPlayerName(who, names);
   };
   function add(op, reply, at) {
@@ -21330,7 +28254,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       return false;
     if (!op.groups.length) {
       const listed = findRecord(records, op.title, { least: 0.67, kinds: [kind] }) ?? (certaintyOf(op.fields.about || "") ? findRecord(records, op.title, { least: 0.67 }) : null), cells = [op.fields.about, ...op.fields.cells ?? []].filter(Boolean);
-      const group = cells.find((cell) => audiences.some((item) => isGroup2(item, cell))) ?? (op.fields.placed ? cells.find((cell) => words8(cell).length <= 6 && !/[.!?]$/.test(cell) && !/^(?:by|with|in|at|on|after|before|he|she|they|it|his|her|their|for|from|when|while|to|because|without)\b/i.test(cell)) : null);
+      const group = cells.find((cell) => audiences.some((item) => isGroup2(item, cell))) ?? (op.fields.placed ? cells.find((cell) => words10(cell).length <= 6 && !/[.!?]$/.test(cell) && !/^(?:by|with|in|at|on|after|before|he|she|they|it|his|her|their|for|from|when|while|to|because|without)\b/i.test(cell)) : null);
       const said = certaintyOf(op.fields.certainty || op.fields.about || "");
       if (group) {
         const rest = [...new Set(cells)].filter((cell) => cell !== group);
@@ -21366,7 +28290,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       return [split(ids.filter((id) => !isGang(id)), theirs ? "" : op.fields.impact), split(gangs, theirs ? op.fields.impact : "neutral")].includes(true);
     }
     const impact = said || (gangs.length ? "" : ofPublic(verdict)) || "neutral";
-    const side = kind === "bounty" ? sideOf2(op.fields) : "", isOther = ({ bounty }) => !!side && !!bounty?.side && bounty.side !== side && fold16(bounty.issuer) !== fold16(op.fields.issuer);
+    const side = kind === "bounty" ? sideOf2(op.fields) : "", isOther = ({ bounty }) => !!side && !!bounty?.side && bounty.side !== side && fold24(bounty.issuer) !== fold24(op.fields.issuer);
     let same = findRecord(records.filter((item) => !isOther(item)), op.title, { least: 0.67, kinds: [kind] }), heard = same && isTalk(same) ? accountsOf(same).filter((item) => item.kind === kind) : [same];
     if (same) {
       if (verdict) {
@@ -21399,7 +28323,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       return false;
     }
     const linked = same ?? (op.fields.event ? findRecord(records, op.fields.event) : null) ?? findRecord(records, op.title, { least: 0.6 });
-    const id = freeId3("story", `${reply.key}|${kind}|${fold16(op.title)}`, taken);
+    const id = freeId3("story", `${reply.key}|${kind}|${fold24(op.title)}`, taken);
     const audienceIds = kind === "deed" && linked ? ids.filter((item) => !deedIn(linked.eventId, item)) : ids;
     if (!audienceIds.length)
       return false;
@@ -21408,7 +28332,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       eventId: linked?.eventId ?? id,
       kind,
       title: op.title,
-      summary: clip11(op.fields.about || "", REPUTATION_LIMITS.summary),
+      summary: clip14(op.fields.about || "", REPUTATION_LIMITS.summary),
       storyDate: dateAt(reply.index),
       audienceIds,
       reported: true,
@@ -21428,15 +28352,15 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       record.bounty = {
         amount: sum.amount,
         currency: sum.currency || currencies[0] || "coins",
-        issuer: clip11(op.fields.issuer || source.name, REPUTATION_LIMITS.issuer),
-        jurisdiction: clip11(op.fields.jurisdiction || nameOf(audienceIds[0]), REPUTATION_LIMITS.jurisdiction),
-        terms: clip11(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms),
+        issuer: clip14(op.fields.issuer || source.name, REPUTATION_LIMITS.issuer),
+        jurisdiction: clip14(op.fields.jurisdiction || nameOf(audienceIds[0]), REPUTATION_LIMITS.jurisdiction),
+        terms: clip14(op.fields.terms || op.fields.about || op.title, REPUTATION_LIMITS.terms),
         status: statusOf(op.fields.status || "") || "active",
         ...side ? { side } : {}
       };
     }
     if (kind === "profile")
-      record.profile = { type: typeOf(`${op.fields.type || ""} ${op.fields.type ? "" : `${op.fields.relation || ""} ${op.title}`}`), name: clip11(op.title, REPUTATION_LIMITS.name), relation: clip11(op.fields.relation || op.fields.about || op.title, 240), ...organizationOf(op) ? { organization: organizationOf(op), ...orgSide(organizationOf(op)) } : {} };
+      record.profile = { type: typeOf2(`${op.fields.type || ""} ${op.fields.type ? "" : `${op.fields.relation || ""} ${op.title}`}`), name: clip14(op.title, REPUTATION_LIMITS.name), relation: clip14(op.fields.relation || op.fields.about || op.title, 240), ...organizationOf(op) ? { organization: organizationOf(op), ...orgSide(organizationOf(op)) } : {} };
     const checked = valid(record);
     if (!checked) {
       view.dropped++;
@@ -21484,9 +28408,9 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
     const accounts = accountsOf(record), left = ids.filter((id) => !accounts.some((item) => item.audienceIds.includes(id)));
     if (!left.length)
       return false;
-    const by = words8(op.reason).map(stem3);
+    const by = words10(op.reason).map(stem3);
     const pass = (list, gang) => {
-      const alike = accounts.filter((item) => item.audienceIds.some((id) => isGang(id) === gang)), from = alike.find((item) => item.audienceIds.some((id) => isGang(id) === gang && words8(nameOf(id)).some((word) => word.length > 3 && by.includes(stem3(word)))));
+      const alike = accounts.filter((item) => item.audienceIds.some((id) => isGang(id) === gang)), from = alike.find((item) => item.audienceIds.some((id) => isGang(id) === gang && words10(nameOf(id)).some((word) => word.length > 3 && by.includes(stem3(word)))));
       const impact = impactSaid(record, op) || from?.impact || !gang && ofPublic(record.public) || (alike.length && alike.every((item) => item.impact === alike[0].impact) ? alike[0].impact : "neutral");
       const own = [from, record, ...accounts].find((item) => item?.impact === impact);
       return own ? spread(own, list, at, op.reason) : apart(record, list, impact, at, op.reason);
@@ -21495,7 +28419,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   }
   function callYou(op, at, leaned) {
     const calls = (raw) => {
-      const group = findGroup(audiences, clip11(raw, REPUTATION_LIMITS.name));
+      const group = findGroup(audiences, clip14(raw, REPUTATION_LIMITS.name));
       return group && namesOf(group).some((name) => sameGroup(name, raw)) ? raw : "";
     };
     if (!op.groups.length || calls(op.title)) {
@@ -21508,19 +28432,19 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
           break;
         }
     }
-    const text = quotes2(squash17(op.title).replace(/^(?:(?:they|people|everyone)\s+)?(?:now\s+)?(?:called|known as|calls? \S+)\s+(?=\S)/i, "")), fade = fading(records, dateAt(at - 1));
+    const text = quotes2(squash18(op.title).replace(/^(?:(?:they|people|everyone)\s+)?(?:now\s+)?(?:called|known as|calls? \S+)\s+(?=\S)/i, "")), fade = fading(records, dateAt(at - 1));
     let all = null;
     const world = () => all ??= worldAt(at);
-    if (text.length > NICKNAME_MAX || isPlayerName(text, names) || names.some((name) => fold16(name) === fold16(text)))
+    if (text.length > NICKNAME_MAX || isPlayerName(text, names) || names.some((name) => fold24(name) === fold24(text)))
       return false;
     const due = (group) => nicknameDue(group, records, scoresOf(records, group, fade), isWorld(group) ? world() : null), open = op.groups.length ? [] : audiences.filter(due);
     const everyone = op.groups.some((raw) => PUBLIC.test(raw)) && world().open ? reach(["The public"], at, () => true) : [];
-    const named = op.groups.length ? [...everyone.map((id) => audiences.find((item) => item.id === id)), ...op.groups.filter((raw) => !PUBLIC.test(raw)).map((raw) => findGroup(audiences, clip11(raw, REPUTATION_LIMITS.name)))] : open.length === 1 ? open : [];
+    const named = op.groups.length ? [...everyone.map((id) => audiences.find((item) => item.id === id)), ...op.groups.filter((raw) => !PUBLIC.test(raw)).map((raw) => findGroup(audiences, clip14(raw, REPUTATION_LIMITS.name)))] : open.length === 1 ? open : [];
     let given = false;
     for (const group of new Set(named)) {
       const now = group && due(group), side = now?.good ? "good" : "bad";
       if (now && leaned.get(group.id) && leaned.get(group.id) !== side) {
-        const why = new Set(words8(op.reason).filter((word) => word.length > 3).map(stem3)), about = (kind) => Math.max(0, ...records.filter((record) => record.kind === "deed" && (isWorld(group) ? worldSide(record) : record.audienceIds.includes(group.id) && deedSide(record, group)) === kind).map((record) => new Set(words8(`${record.title} ${record.summary}`).map(stem3).filter((word) => why.has(word))).size));
+        const why = new Set(words10(op.reason).filter((word) => word.length > 3).map(stem3)), about = (kind) => Math.max(0, ...records.filter((record) => record.kind === "deed" && (isWorld(group) ? worldSide(record) : record.audienceIds.includes(group.id) && deedSide(record, group)) === kind).map((record) => new Set(words10(`${record.title} ${record.summary}`).map(stem3).filter((word) => why.has(word))).size));
         if (about(now.good ? "infamy" : "fame") > about(now.good ? "fame" : "infamy")) {
           if (group.nickname && group.nickname.good !== now.good)
             continue;
@@ -21528,7 +28452,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         }
       }
       if (now) {
-        group.nickname = { text, ...now, at, ...op.reason ? { why: clip11(op.reason, 160) } : {} };
+        group.nickname = { text, ...now, at, ...op.reason ? { why: clip14(op.reason, 160) } : {} };
         given = true;
       }
     }
@@ -21563,17 +28487,17 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
       next.public = verdict;
       said.push(`To the public now a ${verdict} deed`);
     }
-    if (op.op === "changed" && op.fields.about && squash17(op.fields.about) !== squash17(record.summary)) {
-      next.summary = clip11(op.fields.about, REPUTATION_LIMITS.summary);
+    if (op.op === "changed" && op.fields.about && squash18(op.fields.about) !== squash18(record.summary)) {
+      next.summary = clip14(op.fields.about, REPUTATION_LIMITS.summary);
       said.push("The account changed");
     }
     if (record.kind === "bounty") {
       let sum = op.fields.amount ? amountOf2(op.fields.amount, currencies) : null;
       const step = sum && /^(?:([+\-\u2212\u2013])|(?:raised|increased|up|lowered|reduced|cut|down)\s+by\b)/i.exec(op.fields.amount);
-      if (step && (!sum.currency || fold16(sum.currency) === fold16(record.bounty.currency)))
+      if (step && (!sum.currency || fold24(sum.currency) === fold24(record.bounty.currency)))
         sum = { ...sum, amount: Math.max(0, record.bounty.amount + (/^(?:[-\u2212\u2013]|lowered|reduced|cut|down)/i.test(step[0]) ? -sum.amount : sum.amount)) };
       const status = op.fields.status ? statusOf(op.fields.status) : "";
-      if (sum && (sum.amount !== record.bounty.amount || sum.currency && fold16(sum.currency) !== fold16(record.bounty.currency))) {
+      if (sum && (sum.amount !== record.bounty.amount || sum.currency && fold24(sum.currency) !== fold24(record.bounty.currency))) {
         next.bounty.amount = sum.amount;
         if (sum.currency)
           next.bounty.currency = sum.currency;
@@ -21583,8 +28507,8 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         next.bounty.status = status;
         said.push(status === "active" ? "Active again" : status === "paid" ? "Paid out" : status === "expired" ? "Expired" : "Withdrawn");
       }
-      if (op.op === "changed" && op.fields.terms && squash17(op.fields.terms) !== squash17(record.bounty.terms)) {
-        next.bounty.terms = clip11(op.fields.terms, REPUTATION_LIMITS.terms);
+      if (op.op === "changed" && op.fields.terms && squash18(op.fields.terms) !== squash18(record.bounty.terms)) {
+        next.bounty.terms = clip14(op.fields.terms, REPUTATION_LIMITS.terms);
         said.push("New terms");
       }
     }
@@ -21672,7 +28596,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
         const known = told ? 0 : records.length;
         if (add(input, reply, at))
           changed = true;
-        if (!told && /^(?:yes|true|now|new|just now|this reply)\b/i.test(squash17(input.fields.fresh)))
+        if (!told && /^(?:yes|true|now|new|just now|this reply)\b/i.test(squash18(input.fields.fresh)))
           for (const record of records.slice(known))
             fresh.add(record.id);
         continue;
@@ -21711,7 +28635,7 @@ function projectFame(stored, replies, { absorbed = [], tail = null, playerNames 
   noteTurn();
   view.turns = renamedTurns(view.turns, audiences);
   view.records = normalizeReputationRecords(records, audiences);
-  view.now = clip11(today, REPUTATION_LIMITS.storyDate);
+  view.now = clip14(today, REPUTATION_LIMITS.storyDate);
   if (view.lastUpdate === null) {
     for (const record of view.records)
       for (const at of [record.at, ...(record.log ?? []).map((entry) => entry.at)])
@@ -21737,11 +28661,11 @@ var RANK3 = { legendary: -0.5, major: 0, notable: 1, minor: 2 };
 function recordLine(record, view, told) {
   const own = `${record.kind}|${record.title}|${record.summary}`, isTold = told.has(own);
   told.add(own);
-  const about = clip11(record.summary, FAME_LIMITS.about), date = record.storyDate ? `, ${record.storyDate}` : "";
+  const about = clip14(record.summary, FAME_LIMITS.about), date = record.storyDate ? `, ${record.storyDate}` : "";
   if (record.kind === "bounty")
-    return `- Bounty, ${record.bounty.status}${record.certainty === "confirmed" ? "" : `, ${record.certainty}`}: ${record.title}${isTold ? " (as above)" : ""}. ${money2(record.bounty)} from ${record.bounty.issuer}${view.audiences.some((item) => item.name === record.bounty.jurisdiction) ? "" : `, valid in ${record.bounty.jurisdiction}`}. ${clip11(record.bounty.terms, FAME_LIMITS.about)}`;
+    return `- Bounty, ${record.bounty.status}${record.certainty === "confirmed" ? "" : `, ${record.certainty}`}: ${record.title}${isTold ? " (as above)" : ""}. ${money2(record.bounty)} from ${record.bounty.issuer}${view.audiences.some((item) => item.name === record.bounty.jurisdiction) ? "" : `, valid in ${record.bounty.jurisdiction}`}. ${clip14(record.bounty.terms, FAME_LIMITS.about)}`;
   if (record.kind === "profile")
-    return `- Known as: ${record.profile.name}${isTold ? " (as above)" : fold16(record.profile.relation) === fold16(record.profile.name) ? "" : `. ${record.profile.relation}`}`;
+    return `- Known as: ${record.profile.name}${isTold ? " (as above)" : fold24(record.profile.relation) === fold24(record.profile.name) ? "" : `. ${record.profile.relation}`}`;
   const verdict = record.public && !isTold ? `, a ${record.public} deed to the public` : "", end = isTold ? " (as above)" : `${about ? `. ${about}` : ""} (from ${record.source.name}${date})`;
   if (record.kind === "deed")
     return `- Deed, ${seenAs(record.impact)}${verdict}, ${record.significance}: ${record.title}${end}`;
@@ -21762,12 +28686,12 @@ function groupBlock(view, audience, full, who, told) {
 `);
 }
 function famePrompt(view, { user = "", tracking = true, bonds = false, quests = false, abilities = false, alias = "", currencies = [], notices = false, lore = {} } = {}) {
-  const who = squash17(user) || "{{user}}", groups = view?.audiences ?? [];
+  const who = squash18(user) || "{{user}}", groups = view?.audiences ?? [];
   const known = groups.filter((audience) => view.records.some((record) => record.audienceIds.includes(audience.id))), all = view?.records ? standingsOf(view) : null, world = all?.world.open ? all.world : null;
   const callers = all && tracking ? groups.filter((audience) => nicknameDue(audience, view.records, all.of(audience), all.world)).map((audience) => isWorld(audience) ? "the whole world" : audience.name) : [];
   if (world && tracking && !groups.some(isWorld) && groups.length < REPUTATION_LIMITS.audiences && nicknameDue({ name: "The public" }, view.records, null, world))
     callers.push("the whole world");
-  const loreOf = (name) => clip11(lore?.[name] ?? "", FAME_LIMITS.lore), unsaid = view?.records && tracking ? sidesOpen(view, { guessed: true }).filter((name) => loreOf(name) || !sideByName(name)).slice(0, FAME_LIMITS.sides) : [];
+  const loreOf = (name) => clip14(lore?.[name] ?? "", FAME_LIMITS.lore), unsaid = view?.records && tracking ? sidesOpen(view, { guessed: true }).filter((name) => loreOf(name) || !sideByName(name)).slice(0, FAME_LIMITS.sides) : [];
   const template = [
     `Deed: Short headline | Among: every group that heard | Seen as: admired, condemned or neutral | To the public: good, bad or neither | Weight: minor, notable, major or legendary | Source: who saw or told it | About: one sentence`,
     `Rumor: What is said | Among: every group that heard | Seen as: admired, condemned or neutral | To the public: good, bad or neither | Source: who told it | About: one sentence`,
@@ -21951,7 +28875,7 @@ var RELATIONSHIP_KNOWLEDGE = metadata6([
   { id: "unknown", label: "Unknown to your character" }
 ]);
 var own7 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-var isRecord15 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord16 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var reserved5 = new Set(["__proto__", "prototype", "constructor"]);
 var choices3 = (entries) => new Set(entries.map((entry) => entry.id));
 var bonds = choices3(RELATIONSHIP_BONDS);
@@ -22004,7 +28928,7 @@ var OLD_NOTES = {
 function noteOf(item, key, max, label, strict, old, fields) {
   if (own7(item, key))
     return field4(item, key, max, label, strict);
-  const said = isRecord15(old) ? fields.map(([name, title]) => typeof old[name] === "string" && old[name].trim() ? `${title ? `${title}: ` : ""}${old[name].trim()}` : "").filter(Boolean).join(" ") : "";
+  const said = isRecord16(old) ? fields.map(([name, title]) => typeof old[name] === "string" && old[name].trim() ? `${title ? `${title}: ` : ""}${old[name].trim()}` : "").filter(Boolean).join(" ") : "";
   return said.replace(HIDDEN_ALL2, "").slice(0, max).trim();
 }
 function list11(input, key, maximum, label, noun, strict) {
@@ -22018,7 +28942,7 @@ function list11(input, key, maximum, label, noun, strict) {
   return value;
 }
 function normalizeActor(item, strict) {
-  if (!isRecord15(item))
+  if (!isRecord16(item))
     return reject4("Each person must be a record.", strict);
   const id = identifier5(item.id, "Person ID", strict);
   const name = field4(item, "name", RELATIONSHIP_LIMITS.name, "Name", strict, true);
@@ -22027,11 +28951,11 @@ function normalizeActor(item, strict) {
   const origin = own7(item, "origin") ? option3(item.origin, origins2, "Person origin", strict) : item.sourceKind === "example" ? "example" : "manual";
   if ([id, name, origin].includes(null))
     return null;
-  const seen = isRecord15(item.seen) ? { name: optionalField(item.seen, "name", RELATIONSHIP_LIMITS.name, "Known name", strict) || name, role: optionalField(item.seen, "role", RELATIONSHIP_LIMITS.role, "Known role", strict) } : null;
+  const seen = isRecord16(item.seen) ? { name: optionalField(item.seen, "name", RELATIONSHIP_LIMITS.name, "Known name", strict) || name, role: optionalField(item.seen, "role", RELATIONSHIP_LIMITS.role, "Known role", strict) } : null;
   return { id, name, role, note, origin, ...seen && (seen.name !== name || seen.role !== role) ? { seen } : {} };
 }
 function normalizeStateSnapshot(item, strict) {
-  if (!isRecord15(item))
+  if (!isRecord16(item))
     return reject4("A relationship snapshot must be a record.", strict);
   const bond = option3(item.bond, bonds, "Relationship bond", strict);
   const tone = option3(item.tone, tones, "Relationship tone", strict);
@@ -22044,7 +28968,7 @@ function sourceOf(item, label, strict) {
   return place && !source.includes(place) ? (source ? `${source} \xB7 ${place}` : place).slice(0, RELATIONSHIP_LIMITS.source).trim() : source;
 }
 function normalizeBaseline(item, strict) {
-  if (!isRecord15(item))
+  if (!isRecord16(item))
     return reject4("Each connection needs a starting relationship.", strict);
   const visibility = option3(item.visibility, visibilities2, "Who knows about it", strict);
   const storyTime = optionalField(item, "storyTime", RELATIONSHIP_LIMITS.storyTime, "Story time", strict);
@@ -22052,7 +28976,7 @@ function normalizeBaseline(item, strict) {
   return [visibility, state].includes(null) ? null : { visibility, storyTime, source, state };
 }
 function normalizeEvent2(item, strict, { knownOnly = false } = {}) {
-  if (!isRecord15(item))
+  if (!isRecord16(item))
     return reject4("Each change must be a record.", strict);
   const id = identifier5(item.id, "Change ID", strict);
   const sequence = integer(item.sequence, 1, RELATIONSHIP_LIMITS.sequence, "Change sequence", strict);
@@ -22084,14 +29008,14 @@ function normalizeEvents2(input, strict, { knownOnly = false, labelErrors = fals
     return reject4(`Keep at most ${RELATIONSHIP_LIMITS.events} changes for a tie.`, strict);
   let candidates = input;
   if (!strict) {
-    const records = input.filter(isRecord15), known = records.filter((item) => item.visibility === "known");
+    const records = input.filter(isRecord16), known = records.filter((item) => item.visibility === "known");
     const referenced = new Set(known.filter((item) => item.kind === "discovery").map((item) => Number(item.asOf)));
     const newestFirst = records.filter((item) => item.visibility === "offscreen").sort((p, q) => (Number(q.sequence) || 0) - (Number(p.sequence) || 0));
     candidates = [...known, ...newestFirst.filter((item) => referenced.has(Number(item.sequence))), ...newestFirst.filter((item) => !referenced.has(Number(item.sequence)))];
   }
   const result = [], ids = new Set, sequences = new Set;
   for (const raw of candidates) {
-    if (knownOnly && (!isRecord15(raw) || raw.visibility !== "known"))
+    if (knownOnly && (!isRecord16(raw) || raw.visibility !== "known"))
       continue;
     if (result.length >= RELATIONSHIP_LIMITS.events)
       break;
@@ -22125,7 +29049,7 @@ function normalizeEvents2(input, strict, { knownOnly = false, labelErrors = fals
   });
 }
 function normalizeConnection(item, strict, labelErrors = false) {
-  if (!isRecord15(item))
+  if (!isRecord16(item))
     return reject4("Each connection must be a record.", strict);
   const id = identifier5(item.id, "Connection ID", strict);
   if (item.aId === "")
@@ -22161,7 +29085,7 @@ function labelled3(where, run) {
   }
 }
 function normalizeData(data, strict, labelErrors) {
-  if (!isRecord15(data)) {
+  if (!isRecord16(data)) {
     reject4("NPC relationship data must be a record.", strict);
     return empty();
   }
@@ -22246,7 +29170,7 @@ function trimOversized(result) {
     result.connections.pop();
 }
 function rawData2(state) {
-  return isRecord15(state) && isRecord15(state.values) && own7(state.values, "npcRelations.data") ? state.values["npcRelations.data"] : empty();
+  return isRecord16(state) && isRecord16(state.values) && own7(state.values, "npcRelations.data") ? state.values["npcRelations.data"] : empty();
 }
 var relationshipLabel = (state) => state?.tie || RELATIONSHIP_BONDS.find((item) => item.id === state?.bond)?.label || "Connected";
 var COMMITTED = new Set(["interest", "courting", "partners", "engaged", "married"]);
@@ -22315,8 +29239,8 @@ function projectedConnection(connection, knownOnly = false) {
   };
 }
 function knownView(raw) {
-  const actors = [], ids = new Set, shown = new Set((Array.isArray(raw.connections) ? raw.connections : []).filter((item) => isRecord15(item) && (item.baseline?.visibility === "known" || Array.isArray(item.events) && item.events.some((event) => event?.visibility === "known"))).flatMap((item) => [item.aId, item.bId]));
-  const candidates = Array.isArray(raw.actors) ? raw.actors.filter((item) => isRecord15(item) && shown.has(item.id)) : [];
+  const actors = [], ids = new Set, shown = new Set((Array.isArray(raw.connections) ? raw.connections : []).filter((item) => isRecord16(item) && (item.baseline?.visibility === "known" || Array.isArray(item.events) && item.events.some((event) => event?.visibility === "known"))).flatMap((item) => [item.aId, item.bId]));
+  const candidates = Array.isArray(raw.actors) ? raw.actors.filter((item) => isRecord16(item) && shown.has(item.id)) : [];
   for (const candidate of candidates) {
     if (actors.length >= RELATIONSHIP_LIMITS.actors)
       break;
@@ -22329,10 +29253,10 @@ function knownView(raw) {
   }
   const connections = [], connectionIds = new Set, pairs = new Set;
   for (const item of Array.isArray(raw.connections) ? raw.connections : []) {
-    if (!isRecord15(item) || !ids.has(item.aId) || !ids.has(item.bId) || item.aId === item.bId)
+    if (!isRecord16(item) || !ids.has(item.aId) || !ids.has(item.bId) || item.aId === item.bId)
       continue;
-    const baseline = isRecord15(item.baseline) && item.baseline.visibility === "known" ? normalizeBaseline(item.baseline, false) : null;
-    const visibleEvents = Array.isArray(item.events) ? item.events.filter((event) => isRecord15(event) && event.visibility === "known") : [];
+    const baseline = isRecord16(item.baseline) && item.baseline.visibility === "known" ? normalizeBaseline(item.baseline, false) : null;
+    const visibleEvents = Array.isArray(item.events) ? item.events.filter((event) => isRecord16(event) && event.visibility === "known") : [];
     const events = normalizeEvents2(visibleEvents, false, { knownOnly: true });
     if (!baseline && !events.length)
       continue;
@@ -22365,7 +29289,7 @@ function knownView(raw) {
 }
 function relationshipView(state, mode = "overview") {
   const raw = rawData2(state);
-  if (!isRecord15(raw))
+  if (!isRecord16(raw))
     return { mode: mode === "overview" ? "overview" : "known", actors: [], connections: [] };
   if (mode !== "overview")
     return knownView(raw);
@@ -22379,7 +29303,7 @@ var plainText = (text) => String(text ?? "").normalize("NFKC").replace(/[\u0660-
 var START3 = "(?<![\\p{L}\\p{M}\\p{N}])";
 var END2 = "(?![\\p{L}\\p{M}\\p{N}])";
 var some = (lists) => lists.join("|").normalize("NFKC").replace(/\s*\n\s*/g, "");
-var words9 = (...lists) => new RegExp(`${START3}(?:${some(lists)})${END2}`, "iu");
+var words11 = (...lists) => new RegExp(`${START3}(?:${some(lists)})${END2}`, "iu");
 var inside = (...lists) => new RegExp(some(lists), "iu");
 var TEENS = String.raw(__rawTemplate([
   `deset|(?:jede|dva|t[\u0159r]i|[\u010Dc]tr|pat|[\u0161s]est|sedm)n[\xE1a]cti?|ti|elleve|elva|tolv|tret?ten|tretton|fjorten|fjorton|femten|femton|seksten|sexton|sytten|sjutton|
@@ -22399,7 +29323,7 @@ dziesi\u0119\u0107|dziesi\u0119cio|(?:jede|dwa|dwu|trzy|czter|pi\u0119t|szes|sie
 (?:(?:\u0625\u062D\u062F\u0649|\u0627\u062D\u062F\u0649|\u0623\u062D\u062F|\u0627\u062B\u0646\u062A?[\u0627\u064A]|\u0627\u062B\u0646\u0627|\u062B\u0644\u0627\u062B\u0629?|\u0623\u0631\u0628\u0639\u0629?|\u062E\u0645\u0633\u0629?|\u0633\u062A\u0629?|\u0633\u0628\u0639\u0629?|\u062B\u0644\u0627\u062B|\u0623\u0631\u0628\u0639|\u062E\u0645\u0633|\u0633\u062A|\u0633\u0628\u0639) )?(?:\u0639\u0634\u0631\u0629?|\u0639\u0634\u0631)|(?:(?:\u05D0\u05D7\u05EA|\u05E9\u05EA\u05D9\u05DD|\u05E9\u05EA\u05D9\u05D9\u05DD|\u05E9\u05DC\u05D5\u05E9|\u05D0\u05E8\u05D1\u05E2|\u05D7\u05DE\u05E9|\u05E9\u05E9|\u05E9\u05D1\u05E2)[ \u05BE-])?(?:\u05E2\u05E9\u05E8\u05D4?|\u05E2\u05E9\u05E8)|
 \u0926\u0938|\u0917\u094D\u092F\u093E\u0930\u0939|\u092C\u093E\u0930\u0939|\u0924\u0947\u0930\u0939|\u091A\u094C\u0926\u0939|\u092A\u0902\u0926\u094D\u0930\u0939|\u092A\u0928\u094D\u0926\u094D\u0930\u0939|\u0938\u094B\u0932\u0939|\u0938\u0924\u094D\u0930\u0939|\uC5F4(?:\uD55C|\uB450|\uC138|\uB124|\uB2E4\uC12F|\uC5EC\uC12F|\uC77C\uACF1)?`);
 var TURKISH = "|on(?: ?(?:bir|iki|\xFC\xE7|d\xF6rt|be\u015F|alt\u0131|yedi))?";
-var BIGGER = words9("soixante|vingts?|cent|mil(?:le|la)?|ciento?|cento|hundert|tausend|honderd|duizend|hundra|tusen|hundrede?|tusind|sata|tuhat|sto|tysi\u0105c|tis\xEDc|sut\u0103c?|mie|\u0441\u0442\u043E|\u0442\u0438\u0441\u044F\u0447\u0430|\u0442\u044B\u0441\u044F\u0447\u0430|sz\xE1z|ezer|y\xFCz|bin|\u03B5\u03BA\u03B1\u03C4[\u03CC\u03BF]\u03BD?|\u03C7\u03AF\u03BB\u03B9\u03B1|\u0645\u0626\u0629|\u0645\u0627\u0626\u0629|\u0623\u0644\u0641|\u05DE\u05D0\u05D4|\u05D0\u05DC\u05E3|\u0938\u094C|\u0939\u091C\u093C\u093E\u0930|ratus|seratus|ribu|seribu|tr\u0103m|ngh\xECn|\uBC31|\uCC9C");
+var BIGGER = words11("soixante|vingts?|cent|mil(?:le|la)?|ciento?|cento|hundert|tausend|honderd|duizend|hundra|tusen|hundrede?|tusind|sata|tuhat|sto|tysi\u0105c|tis\xEDc|sut\u0103c?|mie|\u0441\u0442\u043E|\u0442\u0438\u0441\u044F\u0447\u0430|\u0442\u044B\u0441\u044F\u0447\u0430|sz\xE1z|ezer|y\xFCz|bin|\u03B5\u03BA\u03B1\u03C4[\u03CC\u03BF]\u03BD?|\u03C7\u03AF\u03BB\u03B9\u03B1|\u0645\u0626\u0629|\u0645\u0627\u0626\u0629|\u0623\u0644\u0641|\u05DE\u05D0\u05D4|\u05D0\u05DC\u05E3|\u0938\u094C|\u0939\u091C\u093C\u093E\u0930|ratus|seratus|ribu|seribu|tr\u0103m|ngh\xECn|\uBC31|\uCC9C");
 var AGED = String.raw(__rawTemplate([
   `Jahre? alt|j\xE4hrige?[rsnm]?|let(?:\xFD|\xE1|\xE9|\xE9ho|ou|\xE9m|\xFDm)|\xE5r gammel|\xE5r gammal|\xE5r gamal|\xE5rig[aet]?|\xE5ring(?:en)?|\u03C7\u03C1\u03BF\u03BD(?:[\u03CE\u03C9]\u03BD|\u03B7|\u03BF\u03C2|\u03BF|\u03B7\u03C2|\u03BF\u03C5)|\u03C7\u03C1|\u03B5\u03C4[\u03CE\u03C9]\u03BD|a[\xF1n]er[oa]|vuotia(?:s|an|sta)|v(?=\\.?$)|
 \xE9vese?|esztend\u0151s|enni?e|jarige?|jaar oud|letni(?:a|e|ej|ego|emu|\u0105|m)?|lat(?:ek|ka|ki|kiem|k\u0105)|roku \u017Cycia|\u043B\u0435\u0442\u043D(?:\u0438\u0439|\u044F\u044F|\u0435\u0435|\u0435\u0433\u043E|\u0435\u0439|\u044E\u044E|\u0438\u043C|\u0435\u043C\u0443)|\u043B\u0435\u0442\u043A?\u0430|\u0440\u0456\u0447\u043D(?:\u0438\u0439|\u0430|\u0435|\u043E\u0433\u043E|\u043E\u0457|\u0443|\u0438\u043C|\u0456\u0439|\u043E\u044E)|\u0440\u043E\u0447\u043A\u0456\u0432|\u0433\u043E\u0434\u0438\u043A\u0456\u0432|
@@ -22410,26 +29334,26 @@ ya\u015F(?:\u0131nda|lar\u0131nda|\u0131ndaki|l\u0131|)|tu\u1ED5i|\u0935\u0930\u
 var YEARS2 = String.raw(__rawTemplate([
   "J(?=\\.?$)|let|roky|rok\u016F|\xE5r|Jahren?|a[\xF1n](?:os|itos)|vuotta|ans?|\xE9vi?|tahun|thn|anni|jaar|lat|lata|latach|anos|aninhos|ani|ani\u0219ori|\u043B\u0435\u0442|\u0433\u043E\u0434(?:\u0430|\u043E\u0432)?|\u0440\u043E\u043A\u0456\u0432|\u0440\u043E\u043A\u0438|\u0440|\u03C7\u03C1[\u03CC\u03BF]\u03BD\u03B9\u03B1|\u0633\u0646(?:\u0629|\u0648\u0627\u062A|\u064A\u0646)|\u0639\u0627\u0645(?:\u0627|\u0627\u064B|\u064B\u0627)?|\u0623\u0639\u0648\u0627\u0645|\u05E9\u05E0\u05D9\u05DD|\u05E9\u05E0\u05D4|\u05E9\u05E0\u05D5\u05EA|\u0938\u093E\u0932|\u0935\u0930\u094D\u0937|\u092C\u0930\u0938"
 ])`J(?=\.?$)|let|roky|rok\u016F|\u00E5r|Jahren?|a[\u00F1n](?:os|itos)|vuotta|ans?|\u00E9vi?|tahun|thn|anni|jaar|lat|lata|latach|anos|aninhos|ani|ani\u0219ori|\u043B\u0435\u0442|\u0433\u043E\u0434(?:\u0430|\u043E\u0432)?|\u0440\u043E\u043A\u0456\u0432|\u0440\u043E\u043A\u0438|\u0440|\u03C7\u03C1[\u03CC\u03BF]\u03BD\u03B9\u03B1|\u0633\u0646(?:\u0629|\u0648\u0627\u062A|\u064A\u0646)|\u0639\u0627\u0645(?:\u0627|\u0627\u064B|\u064B\u0627)?|\u0623\u0639\u0648\u0627\u0645|\u05E9\u05E0\u05D9\u05DD|\u05E9\u05E0\u05D4|\u05E9\u05E0\u05D5\u05EA|\u0938\u093E\u0932|\u0935\u0930\u094D\u0937|\u092C\u0930\u0938`);
-var NUMBER3 = String.raw(__rawTemplate([
+var NUMBER5 = String.raw(__rawTemplate([
   "(?:(?<low>\\d{1,2}) ?[-\u2013\u2014~] ?)?(?<number>\\d{1,3}(?:[ .,]\\d{3})+(?!\\d)|\\d{1,5})"
 ])`(?:(?<low>\d{1,2}) ?[-\u2013\u2014~] ?)?(?<number>\d{1,3}(?:[ .,]\d{3})+(?!\d)|\d{1,5})`);
 var NOT_IN = String.raw`(?<!\d)(?<!\d[.,:])`;
 var PARTICLE = "(?:\uC758|\uC778|\uC9DC\uB9AC|\uC774\uBA70|\uC774\uACE0|\uC774\uB2E4|\uC774|\uB41C|\uC785\uB2C8\uB2E4)?";
 var FIXED = [
-  new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
-  new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u5468?[\u6B73\u5C81\u6B72]|\u624D|\u0E02\u0E27\u0E1A)`, "gu"),
-  new RegExp(`${START3}(?:${some(["alter[s]?|wiek[u]?|edad|\xE2ge|age|et\xE0|idade|leeftijd|\xE5lder|alder|ik\xE4|v\u011Bk|\u0432\u043E\u0437\u0440\u0430\u0441\u0442[\u0435]?|\u0432\u0456\u043A|\u0432\u0456\u0446\u0456|ya\u015F\u0131?|v\xE2rst[a\u0103]|(?:\xE9let)?kora?|\u03B7\u03BB\u03B9\u03BA[\u03AF\u03B9]\u03B1\u03C2?|je (?:j\xED|mu)|\u0435\u0439|\u0435\u043C\u0443|\u0457\u0439|\u0439\u043E\u043C\u0443|lat|\u043B\u0435\u0442|\u0627\u0644(?:\u0639\u0645\u0631|\u0633\u0646)|\u0628?\u0639\u0645\u0631(?:\u0647\u0627|\u0647)?|\u05D2\u05D9\u05DC\u05D4?|\u05DB?\u05D1[\u05DF\u05EA]|\u0909\u092E\u094D\u0930|\u0906\u092F\u0941|usia|umur|berusia|berumur|tu\u1ED5i|l\xEAn|\uB098\uC774|\uB9CC"])}) ?:? ?(?:(?:of|is|just|only|ist|erst|jest|to|oko\u0142o|okolo|ok|etwa|ca|circa|cirka|environ|de|di|unos|ongeveer|noin|asi|\u043E\u043A\u043E\u043B\u043E|\u043F\u0440\u0438\u043C\u0435\u0440\u043D\u043E|\u043F\u0440\u0438\u0431\u043B\u0438\u0437\u043D\u043E|yakla\u015F\u0131k|aproximativ|cam|k\xF6r\xFClbel\xFCl|\u03C0\u03B5\u03C1\u03AF\u03C0\u03BF\u03C5|\u062D\u0648\u0627\u0644\u064A|\u0932\u0917\u092D\u0917|sekitar|kho\u1EA3ng|\uC57D)\\.? )?${NUMBER3}(?!\\d|[.,]\\d| ?%)`, "giu"),
+  new RegExp(`${NOT_IN}${NUMBER5}[ -]*(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
+  new RegExp(`${NOT_IN}${NUMBER5} ?(?<unit>\u5468?[\u6B73\u5C81\u6B72]|\u624D|\u0E02\u0E27\u0E1A)`, "gu"),
+  new RegExp(`${START3}(?:${some(["alter[s]?|wiek[u]?|edad|\xE2ge|age|et\xE0|idade|leeftijd|\xE5lder|alder|ik\xE4|v\u011Bk|\u0432\u043E\u0437\u0440\u0430\u0441\u0442[\u0435]?|\u0432\u0456\u043A|\u0432\u0456\u0446\u0456|ya\u015F\u0131?|v\xE2rst[a\u0103]|(?:\xE9let)?kora?|\u03B7\u03BB\u03B9\u03BA[\u03AF\u03B9]\u03B1\u03C2?|je (?:j\xED|mu)|\u0435\u0439|\u0435\u043C\u0443|\u0457\u0439|\u0439\u043E\u043C\u0443|lat|\u043B\u0435\u0442|\u0627\u0644(?:\u0639\u0645\u0631|\u0633\u0646)|\u0628?\u0639\u0645\u0631(?:\u0647\u0627|\u0647)?|\u05D2\u05D9\u05DC\u05D4?|\u05DB?\u05D1[\u05DF\u05EA]|\u0909\u092E\u094D\u0930|\u0906\u092F\u0941|usia|umur|berusia|berumur|tu\u1ED5i|l\xEAn|\uB098\uC774|\uB9CC"])}) ?:? ?(?:(?:of|is|just|only|ist|erst|jest|to|oko\u0142o|okolo|ok|etwa|ca|circa|cirka|environ|de|di|unos|ongeveer|noin|asi|\u043E\u043A\u043E\u043B\u043E|\u043F\u0440\u0438\u043C\u0435\u0440\u043D\u043E|\u043F\u0440\u0438\u0431\u043B\u0438\u0437\u043D\u043E|yakla\u015F\u0131k|aproximativ|cam|k\xF6r\xFClbel\xFCl|\u03C0\u03B5\u03C1\u03AF\u03C0\u03BF\u03C5|\u062D\u0648\u0627\u0644\u064A|\u0932\u0917\u092D\u0917|sekitar|kho\u1EA3ng|\uC57D)\\.? )?${NUMBER5}(?!\\d|[.,]\\d| ?%)`, "giu"),
   new RegExp(`${START3}(?:wiek[u]?|edad|\xE2ge|et\xE0|idade|alter|leeftijd|\xE5lder|alder|\u0432\u043E\u0437\u0440\u0430\u0441\u0442|\u0432\u0456\u043A|\u05D1[\u05DF\u05EA]) ?:? ?(?<number>${some([TEENS])})${END2}`, "giu"),
-  new RegExp(`(?:\u5E74[\u9F62\u9F84\u9F61]|\u0E2D\u0E32\u0E22\u0E38|\u4ECA\u5E74) ?:? ?\\D?${NUMBER3}(?!\\d)`, "gu")
+  new RegExp(`(?:\u5E74[\u9F62\u9F84\u9F61]|\u0E2D\u0E32\u0E22\u0E38|\u4ECA\u5E74) ?:? ?\\D?${NUMBER5}(?!\\d)`, "gu")
 ];
-var PLAIN4 = [new RegExp(`${NOT_IN}${NUMBER3}[ -]*(?<unit>${some([YEARS2])})${END2}`, "giu"), new RegExp(`${NOT_IN}${NUMBER3} ?(?<unit>\u0E1B\u0E35)`, "gu")];
+var PLAIN5 = [new RegExp(`${NOT_IN}${NUMBER5}[ -]*(?<unit>${some([YEARS2])})${END2}`, "giu"), new RegExp(`${NOT_IN}${NUMBER5} ?(?<unit>\u0E1B\u0E35)`, "gu")];
 var TEEN = [
   new RegExp(`${START3}(?<number>${some([TEENS + TURKISH])})[ -]?(?<unit>${some([AGED])})${PARTICLE}${END2}`, "giu"),
   new RegExp(`${START3}(?<number>${some([TEENS])})[ -]?(?!an${END2})(?<unit>${some([YEARS2])})${END2}`, "giu"),
   /(?<![\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341\u767E\u5343\u4E07])(?<number>\u5341[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03]?|[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D]) ?(?<unit>[\u6B73\u5C81\u6B72])/gu,
   new RegExp("(?<!\u0E22\u0E35\u0E48|\u0E2A\u0E32\u0E21|\u0E2A\u0E35\u0E48|\u0E2B\u0E49\u0E32|\u0E2B\u0E01|\u0E40\u0E08\u0E47\u0E14|\u0E41\u0E1B\u0E14|\u0E40\u0E01\u0E49\u0E32)(?<number>\u0E2A\u0E34\u0E1A(?:\u0E40\u0E2D\u0E47\u0E14|\u0E2A\u0E2D\u0E07|\u0E2A\u0E32\u0E21|\u0E2A\u0E35\u0E48|\u0E2B\u0E49\u0E32|\u0E2B\u0E01|\u0E40\u0E08\u0E47\u0E14)?) ?(?<unit>\u0E1B\u0E35|\u0E02\u0E27\u0E1A)".normalize("NFKC"), "gu")
 ];
-var TEEN_WORD = words9("(?:undic|dodic|tredic|quattordic|quindic|sedic|diciassett)enn[ei]|(?:\u03B5\u03BD\u03C4\u03B5\u03BA|\u03B4\u03C9\u03B4\u03B5\u03BA|\u03B4\u03B5\u03BA\u03B1\u03C4\u03C1\u03B9|\u03B4\u03B5\u03BA\u03B1\u03C4\u03B5\u03C4\u03C1|\u03B4\u03B5\u03BA\u03B1\u03C0\u03B5\u03BD\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03BE|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C0\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C6\u03C4)\u03AC\u03C7\u03C1\u03BF\u03BD(?:\u03B7|\u03BF\u03C2|\u03BF)|quincea[\xF1n]er[oa]");
+var TEEN_WORD = words11("(?:undic|dodic|tredic|quattordic|quindic|sedic|diciassett)enn[ei]|(?:\u03B5\u03BD\u03C4\u03B5\u03BA|\u03B4\u03C9\u03B4\u03B5\u03BA|\u03B4\u03B5\u03BA\u03B1\u03C4\u03C1\u03B9|\u03B4\u03B5\u03BA\u03B1\u03C4\u03B5\u03C4\u03C1|\u03B4\u03B5\u03BA\u03B1\u03C0\u03B5\u03BD\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03BE|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C0\u03C4|\u03B4\u03B5\u03BA\u03B1\u03B5\u03C6\u03C4)\u03AC\u03C7\u03C1\u03BF\u03BD(?:\u03B7|\u03BF\u03C2|\u03BF)|quincea[\xF1n]er[oa]");
 var SINCE = new RegExp(`${START3}(?:${some([`seit|\xFCber|vor|nach|f\xFCr|w\xE4hrend|depuis|pendant|durant|apr\xE8s|il y a|desde(?: hace)?|hace|durante|tras|da|per|dopo|fa|h\xE1|faz|por|ap\xF3s|a los|aos|od(?: ponad)?|przez|przed|po|ju\u017C(?: od)?|ponad|ji\u017E|u\u017E|p\u0159es|p\u0159ed|na|
 sinds|al|gedurende|voor|i(?: \xF6ver| over)?|sedan|under|efter|siden|gennem|gjennom|etter|jo|de peste|timp de|acum|peste|\u0443\u0436\u0435|\u0431\u043E\u043B\u0435\u0435|\u0447\u0435\u0440\u0435\u0437|\u043F\u043E\u0441\u043B\u0435|\u0441\u043F\u0443\u0441\u0442\u044F|\u0437\u0430|\u043D\u0430|\u0432\u0436\u0435|\u043F\u043E\u043D\u0430\u0434|\u043F\u0456\u0441\u043B\u044F|\u043F\u0440\u043E\u0442\u044F\u0433\u043E\u043C|\u043F\u043E|\u0432|\u0443|\u0432\u0456\u0434|\u043E\u0442|\u0441|\u03AD\u03B4\u03CE \u03BA\u03B1\u03B9|\u03B5\u03B4\u03CE \u03BA\u03B1\u03B9|\u03B3\u03B9\u03B1|\u03C0\u03C1\u03B9\u03BD(?: \u03B1\u03C0\u03CC)?|\u03B5\u03C0\u03AF|
 \u0645\u0646\u0630|\u0642\u0628\u0644|\u0628\u0639\u062F|\u0644\u0645\u062F\u0629|\u062E\u0644\u0627\u0644|\u05DB\u05D1\u05E8|\u05DC\u05E4\u05E0\u05D9|\u05D0\u05D7\u05E8\u05D9|\u05D1\u05DE\u05E9\u05DA|\u05DE\u05D6\u05D4|\u092A\u093F\u091B\u0932\u0947|selama|sejak|sudah|setelah|su\u1ED1t|trong|h\u01A1n|k\xE9m|\u03B1\u03C0\u03CC|m\xE1s de|mais de|pi\xF9 di|plus de|meer dan|mer \xE4n|mer end|mer enn|mehr als|yli|t\xF6bb mint|ve\u010D ne\u017E|v\xEDce ne\u017E|\u0431\u043E\u043B\u044C\u0448\u0435|\u0431\u0456\u043B\u044C\u0448\u0435`])})(?: \\p{L}+[.])? ?$|(?:\u0E21\u0E32|\u0E19\u0E32\u0E19|\u0E40\u0E27\u0E25\u0E32|\u0E01\u0E27\u0E48\u0E32|\u0E2B\u0E25\u0E31\u0E07|\u7EA6?\u5927|\u5C0F|\u6BD4.*)\\s?$`.normalize("NFKC"), "iu");
@@ -22438,7 +29362,7 @@ di (?:pi\xF9|esperienza|servizio|mestiere|matrimonio)|pi\xF9|fa|de (?:experi\xEA
 geleden|lang|ouder|jonger|ervaring|dienst|getrouwd|sedan|\xE4ldre|yngre|erfarenhet|tj\xE4nst|siden|\xE6ldre|eldre|erfaring|tjeneste|sitten|vanhempi|nuorempi|kokemus(?:ta)?|\u043D\u0430\u0437\u0430\u0434|\u0442\u043E\u043C\u0443|\u0441\u043F\u0443\u0441\u0442\u044F|\u0441\u0442\u0430\u0440\u0448(?:\u0435|\u0438\u0439|\u0430\u044F|\u0430)|\u043C\u043B\u0430\u0434\u0448(?:\u0435|\u0438\u0439|\u0430\u044F)|\u043C\u043E\u043B\u043E\u0434\u0448(?:\u0438\u0439|\u0430)|\u043E\u043F\u044B\u0442\u0430|\u0441\u0442\u0430\u0436\u0430|\u0441\u043B\u0443\u0436\u0431\u044B|\u0431\u0440\u0430\u043A\u0430|\u0434\u043E\u0441\u0432\u0456\u0434\u0443|\u0441\u043B\u0443\u0436\u0431\u0438|
 b\xFCy\xFCk|k\xFC\xE7\xFCk|\xF6nce|sonra|tecr\xFCbe(?:li)?|deneyim(?:li)?|mai (?:mare|mic|mic\u0103|t\xE2n\u0103r|t\xE2n\u0103r\u0103)|\xEEn urm\u0103|de (?:experien\u021B\u0103|serviciu|c\u0103snicie)|\xF3ta|\xE9vvel|id\u0151sebb|fiatalabb|tapasztalat(?:tal)?|\u03BC\u03B5\u03B3\u03B1\u03BB\u03CD\u03C4\u03B5\u03C1(?:\u03BF\u03C2|\u03B7)|\u03BC\u03B9\u03BA\u03C1\u03CC\u03C4\u03B5\u03C1(?:\u03BF\u03C2|\u03B7)|\u03B5\u03BC\u03C0\u03B5\u03B9\u03C1\u03AF\u03B1\u03C2?|\u03C5\u03C0\u03B7\u03C1\u03B5\u03C3\u03AF\u03B1\u03C2?|\u03C0\u03C1\u03B9\u03BD|\u03BC\u03B5\u03C4\u03AC|
 \u0645\u0646 (?:\u0627\u0644\u062E\u0628\u0631\u0629|\u0627\u0644\u062E\u062F\u0645\u0629)|\u062E\u0628\u0631\u0629|\u062E\u062F\u0645\u0629|\u0645\u0636\u062A|\u0646\u0627\u0633\u064A\u0648\u0646|(?:\u05E9\u05DC )?\u05E0\u05D9\u05E1\u05D9\u05D5\u05DF|(?:\u05E9\u05DC )?\u05E9\u05D9\u05E8\u05D5\u05EA|\u05E0\u05D9\u05E9\u05D5\u05D0\u05D9\u05DD|\u0938\u0947|\u092A\u0939\u0932\u0947|\u092C\u093E\u0926|\u092C\u0921\u093C[\u0940\u093E]|\u091B\u094B\u091F[\u0940\u093E]|\u0915\u093E \u0905\u0928\u0941\u092D\u0935|lalu|yang lalu|terakhir|lebih|lamanya|pengalaman|tr\u01B0\u1EDBc|sau|kinh nghi\u1EC7m|\uB9CE\uC740|\uC704|\uC544\uB798|\uC5B4\uB9B0|\uC5F0\uC0C1|\uC5F0\uD558|\uB54C|\uBD80\uD130|\uC804`])})${END2}|\u0E01\u0E48\u0E2D\u0E19|\u0E17\u0E35\u0E48\u0E41\u0E25\u0E49\u0E27|\u0E41\u0E25\u0E49\u0E27|\u0E1B\u0E23\u0E30\u0E2A\u0E1A\u0E01\u0E32\u0E23\u0E13\u0E4C|\u5E74?[\u4E0A\u4E0B]|\u6642|\u65F6|\u306E\u6642|\u306E\u3068\u304D|\u306E\u9803|\u7684?\u65F6\u5019|\u7684\u6642\u5019|\u90A3\u5E74|\u304B\u3089|\u8D77|\u4EE5\u524D|\u4EE5[\u4E0A\u540E\u5F8C])`.normalize("NFKC"), "iu");
-var OF_A = words9(`(?:einer|eines|einem|einen|ihre[rmsn]|seine[rmsn])|d['\u2019]une?|(?:de|\xE0|avec|pour|a) (?:une?|son|sa|ses|leur|la|sus?|uma?)|(?:de|con|a|para|por) (?:una?|su|sus|la|el)|(?:di|con|per|ad?) (?:una?|un['\u2019]|su[oa]|il|la)|d['\u2019]un['\u2019]?a?|(?:de|com|para) (?:uma?|seu|sua)|dum|duma|(?:cu|pentru|al|a) (?:unei|unui|una?|o|fiul|fiica)|unei|unui|
+var OF_A = words11(`(?:einer|eines|einem|einen|ihre[rmsn]|seine[rmsn])|d['\u2019]une?|(?:de|\xE0|avec|pour|a) (?:une?|son|sa|ses|leur|la|sus?|uma?)|(?:de|con|a|para|por) (?:una?|su|sus|la|el)|(?:di|con|per|ad?) (?:una?|un['\u2019]|su[oa]|il|la)|d['\u2019]un['\u2019]?a?|(?:de|com|para) (?:uma?|seu|sua)|dum|duma|(?:cu|pentru|al|a) (?:unei|unui|una?|o|fiul|fiica)|unei|unui|
 (?:van|voor|met) (?:een|haar|zijn)|(?:till|\xE5t|med|av|til|for|af|for) (?:en|ett|et|ei|sin|sitt|sit|hennes|hans|s\xF8nnen|datteren)|(?:\u03BC\u03B5|\u03B3\u03B9\u03B1) (?:\u03AD\u03BD\u03B1\u03BD?|\u03BC\u03B9\u03B1|\u03C4\u03BF\u03BD|\u03C4\u03B7\u03BD|\u03C4\u03BF)|\u03B5\u03BD\u03CC\u03C2|\u03BC\u03B9\u03B1\u03C2|c\u1EE7a|untuk|dengan|dari|milik|\u05E9\u05DC|\u05E2\u05DD|\u0645\u0639|\u0644\u0640`);
 var OBLIQUE = /^(?:j\u00E4hrige[nm]|let\u00E9(?:ho)?|let(?:ou|\u00E9m|\u00FDm)|\u03C7\u03C1\u03BF\u03BD(?:\u03B7\u03C2|\u03BF\u03C5)|vuotia(?:an|sta)|letni(?:ej|ego|emu|\u0105|m)|lat(?:ki|kiem|k\u0105)|\u043B\u0435\u0442\u043D(?:\u0435\u0433\u043E|\u0435\u0439|\u044E\u044E|\u0438\u043C|\u0435\u043C\u0443)|\u0440\u0456\u0447\u043D(?:\u043E\u0433\u043E|\u043E\u0457|\u0443|\u0438\u043C|\u0456\u0439|\u043E\u044E))$/iu;
 var PARENT = String.raw(__rawTemplate([
@@ -22446,16 +29370,16 @@ var PARENT = String.raw(__rawTemplate([
 annesi|babas\u0131|anne|baba|m\u1EB9|m\xE1|cha|b\u1ED1|c\xF4 gi\xE1o|th\u1EA7y|gi\xE1o vi\xEAn|b\u1EA3o m\u1EABu|\u0648\u0627\u0644\u062F|\u0648\u0627\u0644\u062F\u0629|\u0623\u0645|\u0623\u0628|\u0645\u0639\u0644\u0645\u0629?|\u0645\u0631\u0628\u064A\u0629|\u05D0\u05DE\u05D0|\u05D0\u05DD|\u05D0\u05D1\u05D0|\u05D0\u05D1|\u05DE\u05D5\u05E8\u05D4|\u05DE\u05D8\u05E4\u05DC\u05EA|\u092E\u093E\u0901|\u092E\u093E\u0902|\u092A\u093F\u0924\u093E|\u0936\u093F\u0915\u094D\u0937\u0915|\u0936\u093F\u0915\u094D\u0937\u093F\u0915\u093E|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC5C4\uB9C8|\uC544\uBE60|\uC120\uC0DD(?:\uB2D8)?|\uAD50\uC0AC|\uBCF4\uBAA8|\xF6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|tan\xE1ra|orvosa|dad\xE1ja`
 ])`matka|matkou|otec|mor|mora|moren|moder|far|faren|fader|Mutter|Vater|\u03BC\u03B7\u03C4\u03AD\u03C1\u03B1|\u03C0\u03B1\u03C4\u03AD\u03C1\u03B1\u03C2|\u03BC\u03AC\u03BD\u03B1|madre|padre|\u00E4iti|is\u00E4|m\u00E8re|p\u00E8re|anyja|apja|anya|apa|ibu|ayah|bapak|guru|pengasuh|wali|mamma|pap\u00E0|moeder|vader|ojciec|mama|tata|m\u00E3e|pai|mam[\u0103a]|mamei|tat[\u0103a]|tat\u0103l|\u043C\u0430\u0442\u044C|\u043C\u0430\u043C\u0430|\u043E\u0442\u0435\u0446|\u043F\u0430\u043F\u0430|\u043C\u0430\u0442\u0438|\u0431\u0430\u0442\u044C\u043A\u043E|\u0442\u0430\u0442\u043E|
 annesi|babas\u0131|anne|baba|m\u1EB9|m\u00E1|cha|b\u1ED1|c\u00F4 gi\u00E1o|th\u1EA7y|gi\u00E1o vi\u00EAn|b\u1EA3o m\u1EABu|\u0648\u0627\u0644\u062F|\u0648\u0627\u0644\u062F\u0629|\u0623\u0645|\u0623\u0628|\u0645\u0639\u0644\u0645\u0629?|\u0645\u0631\u0628\u064A\u0629|\u05D0\u05DE\u05D0|\u05D0\u05DD|\u05D0\u05D1\u05D0|\u05D0\u05D1|\u05DE\u05D5\u05E8\u05D4|\u05DE\u05D8\u05E4\u05DC\u05EA|\u092E\u093E\u0901|\u092E\u093E\u0902|\u092A\u093F\u0924\u093E|\u0936\u093F\u0915\u094D\u0937\u0915|\u0936\u093F\u0915\u094D\u0937\u093F\u0915\u093E|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC5C4\uB9C8|\uC544\uBE60|\uC120\uC0DD(?:\uB2D8)?|\uAD50\uC0AC|\uBCF4\uBAA8|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|tan\u00E1ra|orvosa|dad\u00E1ja`);
-var PARENTS = words9(PARENT);
+var PARENTS = words11(PARENT);
 var PARENT_NEAR = inside("\u6BCD|\u7236|\u89AA|\u4EB2|\u5988|\u5ABD|\u7238|\u5148\u751F|\u8001\u5E08|\u8001\u5E2B|\u6559\u5E2B|\u6559\u5E08|\u5BB6\u957F|\u5BB6\u9577|\u4FDD\u8B77\u8005|\u533B|\u91AB|\u4FDD\u59C6|\u5976|\u0E41\u0E21\u0E48|\u0E1E\u0E48\u0E2D|\u0E04\u0E23\u0E39|\u0E2B\u0E21\u0E2D|\u0E41\u0E1E\u0E17\u0E22\u0E4C|\u0E1E\u0E35\u0E48\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E1C\u0E39\u0E49\u0E1B\u0E01\u0E04\u0E23\u0E2D\u0E07");
-var SMALL6 = words9("ist|hat|a|est|es|tiene|ha|tem|\xE9|is|heeft|\xE4r|har|er|on|ma|jest|m\xE1|je|\u0438\u043C\u0435\u0435\u0442|\u043C\u0430\u0454|are|este|\u03B5\u03AF\u03BD\u03B1\u03B9|den|die|der|i|og|och|und|et|y|e|\u0438|\u0456|ju\u017C|tylko|dopiero|\u0442\u043E\u043B\u044C\u043A\u043E|\u0432\u0441\u0435\u0433\u043E|\u043B\u0438\u0448\u0435|erst|nur|seulement|solo|ma dopiero|w wieku|\u0432 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u0435|\u0443 \u0432\u0456\u0446\u0456");
+var SMALL10 = words11("ist|hat|a|est|es|tiene|ha|tem|\xE9|is|heeft|\xE4r|har|er|on|ma|jest|m\xE1|je|\u0438\u043C\u0435\u0435\u0442|\u043C\u0430\u0454|are|este|\u03B5\u03AF\u03BD\u03B1\u03B9|den|die|der|i|og|och|und|et|y|e|\u0438|\u0456|ju\u017C|tylko|dopiero|\u0442\u043E\u043B\u044C\u043A\u043E|\u0432\u0441\u0435\u0433\u043E|\u043B\u0438\u0448\u0435|erst|nur|seulement|solo|ma dopiero|w wieku|\u0432 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u0435|\u0443 \u0432\u0456\u0446\u0456");
 var parentOf = (before, after) => {
-  const far = before.match(PARENTS), between = far ? before.slice(far.index + far[0].length).replace(new RegExp(SMALL6.source, "giu"), " ").trim() : "";
+  const far = before.match(PARENTS), between = far ? before.slice(far.index + far[0].length).replace(new RegExp(SMALL10.source, "giu"), " ").trim() : "";
   return !!between || PARENTS.test(after) || PARENT_NEAR.test(before) || PARENT_NEAR.test(after) || /\u6709\u4E2A|\u6709\u500B|\u6709\u4E00|\u304C\u3044\u308B|\u304C\u3042\u308B|\u3092\u6301\u3064|\uC788\uB294|\uC788\uC74C|\u092E\u093E\u0902|o\u011Flu var|k\u0131z\u0131 var/.test(before + after);
 };
-var LOOKS2 = inside("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
+var LOOKS3 = inside("sieht|aussieht|aussehen|wirkt wie|wygl\u0105d|ressembl|semble|l[\u2019']air|apparence|parece|aparent|apar\xEAnc|aparien|sembra|aspetto|\u0432\u044B\u0433\u043B\u044F\u0434|\u043F\u043E\u0445\u043E\u0436|\u0432\u043D\u0435\u0448\u043D\u043E\u0441\u0442|\u0432\u0438\u0433\u043B\u044F\u0434\u0430|\u0441\u0445\u043E\u0436|vypad|lijkt|ziet eruit|uiterlijk|ser ut|ligner|liknar|n\xE4ytt\xE4|g\xF6r\xFCn|arat\u0103|\xEEnf\u0103\u021Bi\u0219are|kin\xE9z|t\u0171nik|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u03B5\u03BC\u03C6\u03AC\u03BD\u03B9\u03C3\u03B7|\u064A\u0628\u062F\u0648|\u062A\u0628\u062F\u0648|\u0645\u0638\u0647\u0631|\u05E0\u05E8\u05D0\u05D9\u05EA?|\u0926\u093F\u0916\u0924|\u0926\u093F\u0916\u0928\u0947|terlihat|tampak|berwujud|tr\xF4ng|gi\u1ED1ng|\u0E14\u0E39\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19|\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32|\u898B\u305F\u76EE|\u5916\u898B|\u59FF|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\u5916\u8868|\uC678\uBAA8|\uAC89\uBAA8\uC2B5|\uBCF4\uC774|\uBCF4\uC784|\\blook|\\bappear");
 var LOOKS_AGE_ENGLISH = /\b(?:looks?|looking|appears?)(?: (?!than|as|at|for|after)[a-z]+){0,3} (?:(\d{1,5})(?![\d%]|[.,]\d)|ten|eleven|twelve|(?:thir|four|fif|six|seven)teen)\b(?! (?:times|feet|foot|inches|percent|people|men|days|years (?:older|younger)))/i;
-var LOOKS_AGE = new RegExp(`(?:sieht|wirkt|aussehen|wygl\u0105d\\p{L}*|\\p{L}*parai\\p{L}*|air|aparent\\p{L}*|parece\\p{L}*|sembra|dimostra|\u0432\u044B\u0433\u043B\u044F\u0434\\p{L}*|\u0432\u0438\u0433\u043B\u044F\u0434\u0430\\p{L}*|vypad\\p{L}*|lijkt|ziet eruit|ser ut|ligner|n\xE4ytt\xE4\xE4|arat\u0103|kin\xE9z\\p{L}*|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u05E0\u05E8\u05D0\u05D9\u05EA?|terlihat|tampak|tr\xF4ng|\u898B\u305F\u76EE|\u5916\u898B|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\uC678\uBAA8)(?: (?!than|als|que|als)\\p{L}+){0,3}\\D? ?(?:${NUMBER3}(?!\\d|[.,]\\d)(?! ?%)|(?<teen>(?!(?:once|elf|ti)${END2})(?:${some([TEENS])}))${END2})`.normalize("NFKC"), "giu");
+var LOOKS_AGE = new RegExp(`(?:sieht|wirkt|aussehen|wygl\u0105d\\p{L}*|\\p{L}*parai\\p{L}*|air|aparent\\p{L}*|parece\\p{L}*|sembra|dimostra|\u0432\u044B\u0433\u043B\u044F\u0434\\p{L}*|\u0432\u0438\u0433\u043B\u044F\u0434\u0430\\p{L}*|vypad\\p{L}*|lijkt|ziet eruit|ser ut|ligner|n\xE4ytt\xE4\xE4|arat\u0103|kin\xE9z\\p{L}*|\u03BC\u03BF\u03B9\u03AC\u03B6\u03B5\u03B9|\u03C6\u03B1\u03AF\u03BD\u03B5\u03C4\u03B1\u03B9|\u05E0\u05E8\u05D0\u05D9\u05EA?|terlihat|tampak|tr\xF4ng|\u898B\u305F\u76EE|\u5916\u898B|\u770B\u8D77\u6765|\u770B\u8D77\u4F86|\u770B\u4E0A\u53BB|\uC678\uBAA8)(?: (?!than|als|que|als)\\p{L}+){0,3}\\D? ?(?:${NUMBER5}(?!\\d|[.,]\\d)(?! ?%)|(?<teen>(?!(?:once|elf|ti)${END2})(?:${some([TEENS])}))${END2})`.normalize("NFKC"), "giu");
 var CHILD = String.raw(__rawTemplate([
   `d\xEDt\u011B|d\u011Bv\u010De|d\u011Bv\u010D\xE1tko|hol\u010Di\u010Dka|holka|kluk|chlapec|chlape\u010Dek|\u017E\xE1k|\u017E\xE1kyn\u011B|\u0161kol\xE1k|\u0161kola\u010Dka|puber\u0165\xE1k|puber\u0165a\u010Dka|nezletil[\xFD\xE1]|mladistv[\xFD\xE1]|dosp\xEDvaj\xEDc\xED|st\u0159edo\u0161kol(?:\xE1k|a\u010Dka)|
 ton\xE5ring|ton\xE5rig|elev|flicka|sm\xE5flicka|pojke|skol(?:flicka|pojke|elev|barn|tjej|kille)|gymnasist|gymnasieelev|minder\xE5rig|omyndig|sm\xE5barn|bebis|pige|dreng|skole(?:pige|dreng|elev|barn|jente|gutt)|mindre\xE5rig|umyndig|ten\xE5ring|jente|gutt|spedbarn|skoleelev|
@@ -22502,15 +29426,15 @@ tr\u1EBB (?:em|con|nh\u1ECF)|\u0111\u1EE9a (?:tr\u1EBB|b\u00E9)|c\u1EADu b\u00E9
 var CHILD_INSIDE = inside("\u5C0F\u5B66\u751F|\u5C0F\u5B78\u751F|\u4E2D\u5B66\u751F|\u4E2D\u5B78\u751F|\u521D\u4E2D\u751F|\u9AD8\u4E2D\u751F|\u9AD8\u6821\u751F|\u56FD\u4E2D\u751F|\u570B\u4E2D\u751F|\u5973\u5B66\u751F|\u5973\u5B78\u751F|\u5973\u751F\u5F92|\u5973\u5B50\u751F\u5F92|\u7537\u5B50\u751F\u5F92|\u751F\u5F92(?!\u4F1A|\u6703)|\u5B66\u7AE5|\u5C0F\u5B69|\u5B69\u5B50|\u5B69\u7AE5|\u5152\u7AE5|\u513F\u7AE5|\u5E7C\u513F|\u5E7C\u5150|\u5A74\u513F|\u5B30\u5152|\u8D64\u3061\u3083\u3093|\u8D64\u3093\u574A|\u5973\u5B69|\u7537\u5B69|\u5C11\u5973|\u5C11\u5E74|\u9752\u5C11\u5E74|\u672A\u6210\u5E74|\u5C0F\u59D1\u5A18|\u5C0F\u4E2B\u5934|\u5973\u306E\u5B50|\u7537\u306E\u5B50|\u5B50\u4F9B|\u5B50\u3069\u3082|\u3053\u3069\u3082|\u5E7C\u5973|\u30C6\u30A3\u30FC\u30F3\u30A8\u30A4\u30B8\u30E3\u30FC|(?<!\u0E2A\u0E21\u0E31\u0E22|\u0E27\u0E31\u0E22|\u0E15\u0E2D\u0E19)\u0E40\u0E14\u0E47\u0E01(?!\u0E40\u0E2A\u0E34\u0E23\u0E4C\u0E1F|\u0E1D\u0E36\u0E01|\u0E1B\u0E31\u0E4A\u0E21|\u0E2A\u0E48\u0E07|\u0E25\u0E49\u0E32\u0E07|\u0E40\u0E01\u0E47\u0E1A|\u0E23\u0E31\u0E1A|\u0E40\u0E25\u0E35\u0E49\u0E22\u0E07|\u0E17\u0E49\u0E32\u0E22)|\u0E19\u0E31\u0E01\u0E40\u0E23\u0E35\u0E22\u0E19|\u0E27\u0E31\u0E22\u0E23\u0E38\u0E48\u0E19|\u0E40\u0E22\u0E32\u0E27\u0E0A\u0E19|\u0E1C\u0E39\u0E49\u0E40\u0E22\u0E32\u0E27\u0E4C|\u0E17\u0E32\u0E23\u0E01");
 var CHILD_ALONE = [/^(?:(?:ein|das|dieses|een|het|dit|noch ein|nog een) |(?:(?:ein|das|een|het) )?(?:kleines?|junges?|jonge?) )(?:\p{L}+es? )?kind(?: von \d+)?$/iu, /^(?:(?:ett?|det|litet|lite|lille|ungt|et lite|ett litet) )+barn$/iu, /^(?:(?:ein|der|dieser|kleiner|junger|halbw\u00FCchsiger|frecher) )*junge$/iu, /^(?:un[ea]? |le |la |joven |jeune |nueva? |nouvelle )*(?:alumn[oa]|ado|gamine)$/iu, /^(?:un[oa]? |la |el |joven )*alumn[oa] (?:de|del) /iu];
 var NOT_THEM = new RegExp(`(?:${START3}(?:wie|als|comme|como|come|jak|jako|\u043A\u0430\u043A|\u044F\u043A|som|kuin|gibi|mint|ca|\u03C3\u03B1\u03BD|\u03C9\u03C2|\u092E\u093E\u0928\u094B|seperti|nh\u01B0|\u0643\u0645\u0627|\u0645\u062B\u0644|\u05DB\u05DE\u05D5)|(?<=\\p{L}[^\\p{L}]+)(?:von|vom|der|des|dem|den|mit|f\xFCr|zu|zum|zur|bei|de|du|del|della|dello|di|do|da|dos|das|para|por|pour|par|con|com|avec|au|aux|dla|od|z|ze|\u0434\u043B\u044F|\u043E\u0442|\u0441|\u0441\u043E|\u0438\u0437|\u0443|\u0432\u0456\u0434|\u0434\u043E|\u0437|\u0456\u0437|pro|s|se|van|voor|met|bij|f\xF6r|till|med|av|fr\xE5n|hos|til|for|af|fra|cu|pentru|cel|\u03B3\u03B9\u03B1|\u03BC\u03B5|\u03C4\u03BF\u03C5|\u03C4\u03B7\u03C2|\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC|untuk|dengan|dari|c\u1EE7a|cho|v\u1EDBi|\u05E9\u05DC|\u05E2\u05DD|\u05D0\u05EA|\u0645\u0639|\u0645\u0646|\u0639\u0646|\u0639\u0646\u062F)|d['\u2019](?:une? ?)?)(?: (?!(?:und|en|et|y|e|i|\u0438|\u0456|\u0442\u0430|och|og|ja|ve|\u0219i|\xE9s|\u03BA\u03B1\u03B9|dan|v\xE0|\u05D0\u05D5|\u0914\u0930|sowie|oder|lub)${END2})\\p{L}+){0,2} ?$`.normalize("NFKC"), "iu");
-var NONE3 = new RegExp(`${START3}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
+var NONE4 = new RegExp(`${START3}(?:sans|ohne|keine?|bez|\u0431\u0435\u0437|sin|senza|sem|zonder|utan|uden|uten|nie|\u043D\u0435|nicht|non|n\xE3o|geen|inte|ikke|f\u0103r\u0103|nem|\u03C7\u03C9\u03C1\u03AF\u03C2)(?: (?:une?|eine?|een|e[tn]))? ?$`, "iu");
 var HERE = /^ ?(?:\u0915\u093E|\u0915\u0940|\u0915\u0947|\u0915\u094B|\u0938\u0947|anyja|apja|tan\u00E1ra|orvosa|dad\u00E1ja|nevel\u0151je|annesi|babas\u0131|\u00F6\u011Fretmeni|bak\u0131c\u0131s\u0131|doktoru|hekimi|kitaplar\u0131|\uC5C4\uB9C8|\uC544\uBE60|\uC5B4\uBA38\uB2C8|\uC544\uBC84\uC9C0|\uC120\uC0DD|\uAD50\uC0AC|\uBCF4\uBAA8|\uC758\uC0AC|of )/iu;
-var FORMER2 = words9("ehemalig\\p{L}*|fr\xFCher\\p{L}*|ex|ancien(?:ne)?|antigu[oa]|anti[gc][oa]|by\u0142[ya]|dawn[ya]|\u0431\u044B\u0432\u0448\\p{L}*|\u043A\u043E\u043B\u0438\u0448\u043D\\p{L}*|b\xFDval\xE1?|b\xFDval\xFD|voormalige?|oud|tidigare|tidligere|entinen|eski|fost[\u0103a]?|egykori|volt|\u03C0\u03C1\u03CE\u03B7\u03BD|\u0633\u0627\u0628\u0642|\u0633\u0627\u0628\u0642\u0629|\u05DC\u05E9\u05E2\u05D1\u05E8|\u092A\u0942\u0930\u094D\u0935|mantan|c\u1EF1u|\uC804|\u043E\u0434\u0438\u043D\u043E\u0447\\p{L}*");
-var ONLY = words9("einzig\\p{L}*|\xE4lteste\\p{L}*|j\xFCngste\\p{L}*|jedyn[ey]|najstarsz\\p{L}*|najm\u0142odsz\\p{L}*|\u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\\p{L}*|\u0441\u0442\u0430\u0440\u0448\\p{L}*|\u043C\u043B\u0430\u0434\u0448\\p{L}*|\u0454\u0434\u0438\u043D\\p{L}*|unique|a\xEEn\xE9e?|cadette?|jedin\xE9|nejstar\u0161\xED|enige|oudste|jongste|enda|eneste|ainoa|singur\\p{L}*|egyetlen|legid\u0151sebb|\u03BC\u03BF\u03BD\u03B1\u03B4\u03B9\u03BA\\p{L}*|tunggal|sulung|bungsu|adoptiv\\p{L}*|uneheliche?s?|nie\u015Blubne|adoptowane|\u043D\u0435\u0437\u0430\u043A\u043E\u043D\u043D\\p{L}*|\u043F\u0440\u0438\u0435\u043C\u043D\\p{L}*|\u5916\uB3D9");
+var FORMER2 = words11("ehemalig\\p{L}*|fr\xFCher\\p{L}*|ex|ancien(?:ne)?|antigu[oa]|anti[gc][oa]|by\u0142[ya]|dawn[ya]|\u0431\u044B\u0432\u0448\\p{L}*|\u043A\u043E\u043B\u0438\u0448\u043D\\p{L}*|b\xFDval\xE1?|b\xFDval\xFD|voormalige?|oud|tidigare|tidligere|entinen|eski|fost[\u0103a]?|egykori|volt|\u03C0\u03C1\u03CE\u03B7\u03BD|\u0633\u0627\u0628\u0642|\u0633\u0627\u0628\u0642\u0629|\u05DC\u05E9\u05E2\u05D1\u05E8|\u092A\u0942\u0930\u094D\u0935|mantan|c\u1EF1u|\uC804|\u043E\u0434\u0438\u043D\u043E\u0447\\p{L}*");
+var ONLY = words11("einzig\\p{L}*|\xE4lteste\\p{L}*|j\xFCngste\\p{L}*|jedyn[ey]|najstarsz\\p{L}*|najm\u0142odsz\\p{L}*|\u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\\p{L}*|\u0441\u0442\u0430\u0440\u0448\\p{L}*|\u043C\u043B\u0430\u0434\u0448\\p{L}*|\u0454\u0434\u0438\u043D\\p{L}*|unique|a\xEEn\xE9e?|cadette?|jedin\xE9|nejstar\u0161\xED|enige|oudste|jongste|enda|eneste|ainoa|singur\\p{L}*|egyetlen|legid\u0151sebb|\u03BC\u03BF\u03BD\u03B1\u03B4\u03B9\u03BA\\p{L}*|tunggal|sulung|bungsu|adoptiv\\p{L}*|uneheliche?s?|nie\u015Blubne|adoptowane|\u043D\u0435\u0437\u0430\u043A\u043E\u043D\u043D\\p{L}*|\u043F\u0440\u0438\u0435\u043C\u043D\\p{L}*|\u5916\uB3D9");
 var UNIVERSITY = inside("universi|uniwersy|yliopisto|egyetem|egyetemi|universit\xE9|\u0443\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u0443\u043D\u0456\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442|\u03C0\u03B1\u03BD\u03B5\u03C0\u03B9\u03C3\u03C4|\u062C\u0627\u0645\u0639|\u05D0\u05D5\u05E0\u05D9\u05D1\u05E8\u05E1\u05D9\u05D8|\u0935\u093F\u0936\u094D\u0935\u0935\u093F\u0926\u094D\u092F\u093E\u0932\u092F|\xFCniversite|\u0111\u1EA1i h\u1ECDc|\u0E21\u0E2B\u0E32\u0E27\u0E34\u0E17\u0E22\u0E32\u0E25\u0E31\u0E22|\u5927\u5B66|\u5927\u5B78|\uB300\uD559");
-var ADULT = words9("erwachsene?[rsn]?|vollj\xE4hrig\\p{L}*|adult[aoe\u0103]?|major de edad|mayor de edad|maior de idade|majeure?|maggiorenne|doros(?:\u0142[ya]|\u0142a)|pe\u0142noletni[a]?|\u0432\u0437\u0440\u043E\u0441\u043B(?:\u044B\u0439|\u0430\u044F)|\u0441\u043E\u0432\u0435\u0440\u0448\u0435\u043D\u043D\u043E\u043B\u0435\u0442\u043D(?:\u0438\u0439|\u044F\u044F)|\u0434\u043E\u0440\u043E\u0441\u043B(?:\u0438\u0439|\u0430)|\u043F\u043E\u0432\u043D\u043E\u043B\u0456\u0442\u043D(?:\u0456\u0439|\u044F)|dosp\u011Bl[\xFD\xE1]|zletil[\xFD\xE1]|volwassene?|meerderjarige?|vuxen|myndig|voksen|voksne|aikuinen|t\xE4ysi-ik\xE4inen|yeti\u015Fkin|re\u015Fit(?! olmayan| de\u011Fil)|feln\u0151tt|nagykor\xFA|major\u0103|\u03B5\u03BD\u03AE\u03BB\u03B9\u03BA(?:\u03BF\u03C2|\u03B7|\u03B1\u03C2)|\u0628\u0627\u0644\u063A\u0629?|\u0631\u0627\u0634\u062F\u0629?|\u05DE\u05D1\u05D5\u05D2\u05E8\u05EA?|\u05D1\u05D5\u05D2\u05E8\u05EA?|\u0935\u092F\u0938\u094D\u0915|\u092C\u093E\u0932\u093F\u0917|dewasa|(?:\u0111\xE3 )?tr\u01B0\u1EDFng th\xE0nh|ng\u01B0\u1EDDi l\u1EDBn|\uC131\uC778|\uC5B4\uB978");
+var ADULT = words11("erwachsene?[rsn]?|vollj\xE4hrig\\p{L}*|adult[aoe\u0103]?|major de edad|mayor de edad|maior de idade|majeure?|maggiorenne|doros(?:\u0142[ya]|\u0142a)|pe\u0142noletni[a]?|\u0432\u0437\u0440\u043E\u0441\u043B(?:\u044B\u0439|\u0430\u044F)|\u0441\u043E\u0432\u0435\u0440\u0448\u0435\u043D\u043D\u043E\u043B\u0435\u0442\u043D(?:\u0438\u0439|\u044F\u044F)|\u0434\u043E\u0440\u043E\u0441\u043B(?:\u0438\u0439|\u0430)|\u043F\u043E\u0432\u043D\u043E\u043B\u0456\u0442\u043D(?:\u0456\u0439|\u044F)|dosp\u011Bl[\xFD\xE1]|zletil[\xFD\xE1]|volwassene?|meerderjarige?|vuxen|myndig|voksen|voksne|aikuinen|t\xE4ysi-ik\xE4inen|yeti\u015Fkin|re\u015Fit(?! olmayan| de\u011Fil)|feln\u0151tt|nagykor\xFA|major\u0103|\u03B5\u03BD\u03AE\u03BB\u03B9\u03BA(?:\u03BF\u03C2|\u03B7|\u03B1\u03C2)|\u0628\u0627\u0644\u063A\u0629?|\u0631\u0627\u0634\u062F\u0629?|\u05DE\u05D1\u05D5\u05D2\u05E8\u05EA?|\u05D1\u05D5\u05D2\u05E8\u05EA?|\u0935\u092F\u0938\u094D\u0915|\u092C\u093E\u0932\u093F\u0917|dewasa|(?:\u0111\xE3 )?tr\u01B0\u1EDFng th\xE0nh|ng\u01B0\u1EDDi l\u1EDBn|\uC131\uC778|\uC5B4\uB978");
 var ADULT_INSIDE = /(?<!\u672A|\u4E0D)(?:\u6210\u4EBA|\u6210\u5E74(?!\u793C|\u79AE)|\u5927\u4EBA)|\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E0D\u0E48/u;
 var NOT_YET = /(?:^|\s)(?:nicht|noch|nie|jeszcze|\u043D\u0435|\u0435\u0449\u0451|\u0435\u0449\u0435|\u0449\u0435|pas|no|non|n\u00E3o|niet|nog|inte|ikke|\u00E4nnu|ei|nu|nem|m\u00E9g|de\u011Fil|belum|bukan|ch\u01B0a|\u03B4\u03B5\u03BD|\u03CC\u03C7\u03B9|\u0644\u064A\u0633|\u0644\u064A\u0633\u062A|\u063A\u064A\u0631|\u05DC\u05D0|\u0928\u0939\u0940\u0902|not|yet|ne|je\u0161t\u011B|fast|beinahe|prawie|almost|nearly|presque|casi|quasi|quase|bijna|n\u00E4stan|n\u00E6sten|nesten|melkein|aproape|majdnem|\u043F\u043E\u0447\u0442\u0438|\u043C\u0430\u0439\u0436\u0435|skoro|t\u00E9m\u011B\u0159|\u03C3\u03C7\u03B5\u03B4\u03CC\u03BD|\u062A\u0642\u0631\u064A\u0628\u0627|\u05DB\u05DE\u05E2\u05D8|\u0932\u0917\u092D\u0917|hampir|g\u1EA7n|\uAC70\uC758|\uC544\uC9C1)(?=\s)/iu;
-var BELOW = new RegExp(`(?:${START3}(?:${some([`under|below|younger than|less than|almost|nearly|not yet|unter|(?:noch )?keine|fast|beinahe|moins de|presque|bient\xF4t|menor(?:es)? de|menos de|casi|meno di|quasi|quase|jonger dan|onder de|nog geen|bijna|n\xE4stan|n\xE6sten|nesten|yngre \xE4n|yngre enn|yngre end|alle|melkein|
+var BELOW2 = new RegExp(`(?:${START3}(?:${some([`under|below|younger than|less than|almost|nearly|not yet|unter|(?:noch )?keine|fast|beinahe|moins de|presque|bient\xF4t|menor(?:es)? de|menos de|casi|meno di|quasi|quase|jonger dan|onder de|nog geen|bijna|n\xE4stan|n\xE6sten|nesten|yngre \xE4n|yngre enn|yngre end|alle|melkein|
 poni\u017Cej|niespe\u0142na|prawie|nie ma(?: jeszcze)?|pod|m\xE9n\u011B ne\u017E|t\xE9m\u011B\u0159|skoro|\u043F\u043E\u0434|\u043C\u043B\u0430\u0434\u0448\u0435|\u043C\u0435\u043D\u044C\u0448\u0435|\u043F\u043E\u0447\u0442\u0438|\u0435\u0449\u0451 \u043D\u0435\u0442|\u043D\u0435\u0442(?: \u0435\u0449\u0451)?|\u043C\u043E\u043B\u043E\u0434\u0448\u0430? \u0437\u0430|\u043C\u0430\u0439\u0436\u0435|\u043C\u0435\u043D\u0448\u0435|sub|aproape|\u03BA\u03AC\u03C4\u03C9 (?:\u03C4\u03C9\u03BD|\u03B1\u03C0\u03CC)|\u03C3\u03C7\u03B5\u03B4\u03CC\u03BD|\u0623\u0642\u0644 \u0645\u0646|\u062A\u062D\u062A|\u062F\u0648\u0646|\u05DE\u05EA\u05D7\u05EA \u05DC\u05D2\u05D9\u05DC|di bawah|hampir|d\u01B0\u1EDBi|ch\u01B0a(?: \u0111\u1EBFn| \u0111\u1EE7)?|g\u1EA7n`])}) |< ?|\u672A[\u6EE1\u6EFF] ?|\u4E0D\u5230 ?|\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32 ?)(\\d{1,2})(?!\\d|[.,]\\d)|(?<!\\d)(\\d{1,2})(?: ?[\u6B73\uC138\uC0B4] ?(?:\u672A\u6E80|\uBBF8\uB9CC)| ya\u015F\u0131ndan k\xFC\xE7\xFCk| ya\u015F alt\u0131| \xE9v alatti| \u0938\u093E\u0932 \u0938\u0947 \u0915\u092E)`.normalize("NFKC"), "iu");
 var TEEN_ALONE = new RegExp(`^(?!(?:elf|once|ti|tien|on|seize|quince)$)(?:${some([TEENS])})$`, "iu");
 var MONTHS2 = new RegExp(`^\\D{0,12}\\d{1,2}(?:[ -]?${some([`(?:months?|weeks?|days?|hours?|Monate?|Wochen?|Tage?|mois|semaines?|jours?|mes(?:es)?|semanas?|d\xEDas?|dias?|mesi|mese|settiman[ae]|giorn[io]|maand(?:en)?|we[ek]+en|dagen|m\xE5nad(?:er)?|m\xE5ned(?:er)?|uger?|uker?|veckor|dagar?|kuukautta|viikkoa|p\xE4iv\xE4\xE4|miesi[\u0105\u0119]c\\p{L}*|tygodni\\p{L}*|dni|m\u011Bs\xEDc\\p{L}*|t\xFDdn\\p{L}*|dn[\xEDy]|\u043C\u0435\u0441\u044F\u0446\\p{L}*|\u043D\u0435\u0434\u0435\u043B\\p{L}*|\u0434\u043D(?:\u0435\u0439|\u044F|\u0456|\u0456\u0432)|\u043C\u0456\u0441\u044F\u0446\\p{L}*|\u0442\u0438\u0436\\p{L}*|lun[i\u0103]|s\u0103pt\u0103m\xE2ni|zile|h\xF3napos|hetes|napos|\u03BC\u03B7\u03BD\\p{L}*|\u03B5\u03B2\u03B4\u03BF\u03BC\u03AC\u03B4\\p{L}*|\u03B7\u03BC\u03B5\u03C1\\p{L}*|ayl\u0131k|haftal\u0131k|g\xFCnl\xFCk|bulan|minggu|hari|th\xE1ng|tu\u1EA7n|ng\xE0y|\u0623\u0634\u0647\u0631|\u0634\u0647\u0631|\u0634\u0647\u0648\u0631|\u0623\u0633\u0627\u0628\u064A\u0639|\u0623\u064A\u0627\u0645|\u05D7\u05D5\u05D3\u05E9\u05D9\u05DD|\u05E9\u05D1\u05D5\u05E2\u05D5\u05EA|\u05D9\u05DE\u05D9\u05DD|\u092E\u0939\u0940\u0928\u0947|\u0939\u092B\u093C\u094D\u0924\u0947|\u0926\u093F\u0928|\uAC1C\uC6D4|\uC8FC|\uC77C)`])}${END2}| ?(?:\u304B\u6708|\u30F6\u6708|\u30F5\u6708|\u4E2A\u6708|\u500B\u6708|\u6708|\u9031\u9593|\u5468|\u5929|\u65E5|\u0E40\u0E14\u0E37\u0E2D\u0E19|\u0E2A\u0E31\u0E1B\u0E14\u0E32\u0E2B\u0E4C|\u0E27\u0E31\u0E19))`.normalize("NFKC"), "iu");
@@ -22534,13 +29458,13 @@ function agesIn(text) {
   for (const part of segments(thousand(text))) {
     for (const pattern of FIXED)
       read(part, pattern, false);
-    for (const pattern of PLAIN4)
+    for (const pattern of PLAIN5)
       read(part, pattern, true);
     read(part, TEEN[0], false);
     for (const pattern of TEEN.slice(1))
       read(part, pattern, true);
     const word = part.match(TEEN_WORD);
-    const under = part.match(BELOW);
+    const under = part.match(BELOW2);
     if (under && Number(under[1] ?? under[2]) <= 18 && !OF_A.test(part.slice(0, under.index)) && !parentOf(part.slice(0, under.index), ""))
       ages.push(10);
     if (TEEN_ALONE.test(part))
@@ -22559,7 +29483,7 @@ function childIn(part) {
     const before = part.slice(0, match.index), after = part.slice(match.index + match[0].length), far = before.match(PARENTS);
     if (ONLY.test(before) && /^(?:dziecko|kind|enfant|\u0440\u0435\u0431[\u0435\u0451]\u043D\u043E\u043A|\u0434\u0438\u0442\u0438\u043D\u0430|d\u00EDt\u011B|lapsi|gyerek|gyermek|\u03C0\u03B1\u03B9\u03B4\u03AF|copil|anak)/iu.test(match[0]))
       continue;
-    if (HERE.test(after) || NOT_THEM.test(before) || NONE3.test(before) || far && !SMALL6.test(before.slice(far.index + far[0].length)))
+    if (HERE.test(after) || NOT_THEM.test(before) || NONE4.test(before) || far && !SMALL10.test(before.slice(far.index + far[0].length)))
       continue;
     if (/^\u00E7ocuk$/iu.test(match[0]) && after.trim())
       continue;
@@ -22571,7 +29495,7 @@ function childIn(part) {
 var CHILDREN = new RegExp(`${START3}(?:${some([CHILD])})(?:\uC774|\uC778|\uC785\uB2C8\uB2E4|\uC774\uB2E4)?${END2}`, "giu");
 var saysChild = (text, { whole = false } = {}) => segments(text).some((part) => childIn(part) && (!whole || part.split(" ").length < 4));
 var looksChild = (text) => segments(thousand(text)).some((part) => {
-  if (!LOOKS2.test(part))
+  if (!LOOKS3.test(part))
     return false;
   const [match] = part.matchAll(LOOKS_AGE), age = match?.groups.teen ? 10 : Number(match?.groups.number);
   if (age > 0 && age < 18)
@@ -22579,7 +29503,7 @@ var looksChild = (text) => segments(thousand(text)).some((part) => {
   const said = LOOKS_AGE_ENGLISH.exec(part);
   if (said && (!said[1] || Number(said[1]) > 0 && Number(said[1]) < 18))
     return true;
-  const after = part.slice(part.search(LOOKS2));
+  const after = part.slice(part.search(LOOKS3));
   return CHILD_INSIDE.test(part) || new RegExp(CHILDREN.source, "iu").test(after) || /\bkind(?:es|lich)?\b.*|\bbarn\b/iu.test(after) && !/\blook|\bappear/i.test(part);
 });
 var saysAdult = (text) => segments(text).some((part) => {
@@ -22592,12 +29516,12 @@ var RELATIONS_KEY = /^n[0-9a-f]{16}$/;
 var RELATIONS_ABSORBED_MAX = 20000;
 var RELATIONS_LIMITS = Object.freeze({ ops: 16, name: 80, role: 100, tie: 60, summary: 400, why: 300, when: 100, row: 3000, prompt: 3600, full: 12, quietDays: 3, quietReplies: 12, pairs: 3, enough: 6, note: 400 });
 var relationsTrackingDefaults = Object.freeze({ "npcRelations.enabled": true, "npcRelations.tracking": true, "npcRelations.absorbed": Object.freeze([]) });
-var squash18 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
-var clip12 = (text, max) => {
-  const clean = squash18(text);
+var squash19 = (text) => String(text ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+var clip15 = (text, max) => {
+  const clean = squash19(text);
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}\u2026` : clean;
 };
-var fold17 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var fold25 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var upper3 = (text) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 var list12 = (value) => Array.isArray(value) ? value : [];
 var relationsOn = (values) => !!values && typeof values === "object" && values["npcRelations.enabled"] !== false;
@@ -22658,7 +29582,7 @@ function besides(said) {
   return love && !said.split(/\s*(?:[,;&/]|\b(?:and|but|also|who are)\b)\s*/i).some((part) => RELATIVES.test(part)) ? love : "";
 }
 function bondOf(text) {
-  const said = squash18(text), past = PAST.exec(said), was = past && !/^former_partners$/.test(pick2(PHRASES, said)) ? pick2(BOND_WORDS, past[1]) : "";
+  const said = squash19(text), past = PAST.exec(said), was = past && !/^former_partners$/.test(pick2(PHRASES, said)) ? pick2(BOND_WORDS, past[1]) : "";
   if (was)
     return endedBond(was);
   if (/^(?:no|not|never|nothing)\b/i.test(said) && !/\b(?:longer|any ?more)\b/i.test(said))
@@ -22666,24 +29590,24 @@ function bondOf(text) {
   const bond = pick2(BOND_WORDS, said);
   return isLove(bond) ? bond : besides(said) || bond;
 }
-var OPPOSITE = { warm: "distant", steady: "strained", reconciling: "strained", strained: "steady", conflict: "steady", distant: "steady" };
-function toneOf(text) {
-  const said = squash18(text).replace(new RegExp(`\\b(?:distant|close)(?= (?:\\p{L}+ )?${KIN}\\b)`, "giu"), ""), not = /\b(?:no longer|not|never|less|hardly|far from)\s+(.+)$/i.exec(said), mood = not ? pick2(TONE_WORDS, not[1]) : "";
-  return mood ? pick2(TONE_WORDS, said.slice(0, not.index)) || OPPOSITE[mood] : pick2(TONE_WORDS, said);
+var OPPOSITE2 = { warm: "distant", steady: "strained", reconciling: "strained", strained: "steady", conflict: "steady", distant: "steady" };
+function toneOf2(text) {
+  const said = squash19(text).replace(new RegExp(`\\b(?:distant|close)(?= (?:\\p{L}+ )?${KIN}\\b)`, "giu"), ""), not = /\b(?:no longer|not|never|less|hardly|far from)\s+(.+)$/i.exec(said), mood = not ? pick2(TONE_WORDS, not[1]) : "";
+  return mood ? pick2(TONE_WORDS, said.slice(0, not.index)) || OPPOSITE2[mood] : pick2(TONE_WORDS, said);
 }
 var worse2 = (one, two) => TONE_WORDS.find(([tone]) => tone === one || tone === two)[0];
 var usualTone = (bond) => ({ friends: "warm", close_friends: "warm", interest: "warm", courting: "warm", partners: "warm", engaged: "warm", married: "warm", enemies: "conflict", rivals: "strained", separated: "distant", former_partners: "distant" })[bond] || "steady";
 function afterTurn(said) {
-  said = said.replace(/\s*\((?:from|was|were|previously|formerly|before|no longer|up from|after)\b[^()]*\)/gi, "").replace(/\([^()]*(?:\u2192|\u21D2|[-=]+>)[^()]*\)/gu, (inside) => bondOf(inside) || toneOf(inside) ? inside : "").trim();
+  said = said.replace(/\s*\((?:from|was|were|previously|formerly|before|no longer|up from|after)\b[^()]*\)/gi, "").replace(/\([^()]*(?:\u2192|\u21D2|[-=]+>)[^()]*\)/gu, (inside) => bondOf(inside) || toneOf2(inside) ? inside : "").trim();
   const turn = /^.*(?:\u2192|\u21D2|[-=]+>)\s*(.+)$/u.exec(said) || /^\s*from\b.+?\bto\b\s+(.+)$/i.exec(said) || /^.+?\b(?:turned(?: into)?|now|became|becoming)\b\s+(.+)$/i.exec(said);
-  return turn && (bondOf(turn[1]) || toneOf(turn[1])) ? turn[1] : said;
+  return turn && (bondOf(turn[1]) || toneOf2(turn[1])) ? turn[1] : said;
 }
 function tieOf2(said) {
-  const parts = afterTurn(squash18(said).replace(/\b(?:step|stage) ?\d{0,2}(?:\s*[:.)\u2013-]\s*|\s*\((?=[^()]*\)))/gi, "")).replace(/\(([^()]*)\)/g, ", $1").split(/\s*[,;\u00B7/]\s*|\s+[-\u2013\u2014]\s+|\s+but\s+/).map((part) => part.replace(/^(?:still|now|currently)\s+(?=\S)/i, "")).filter((part) => part && !/^(?:the )?(?:same(?: (?:tie|bond|as before))?|unchanged|no change|as before|still|tone)$/i.test(part));
+  const parts = afterTurn(squash19(said).replace(/\b(?:step|stage) ?\d{0,2}(?:\s*[:.)\u2013-]\s*|\s*\((?=[^()]*\)))/gi, "")).replace(/\(([^()]*)\)/g, ", $1").split(/\s*[,;\u00B7/]\s*|\s+[-\u2013\u2014]\s+|\s+but\s+/).map((part) => part.replace(/^(?:still|now|currently)\s+(?=\S)/i, "")).filter((part) => part && !/^(?:the )?(?:same(?: (?:tie|bond|as before))?|unchanged|no change|as before|still|tone)$/i.test(part));
   let tone = "";
   const rest = [];
   for (const part of parts) {
-    const count = part.split(" ").length, bond = bondOf(part), mood = toneOf(part);
+    const count = part.split(" ").length, bond = bondOf(part), mood = toneOf2(part);
     if (mood && count < 5 && (!bond || rest.length && !tone)) {
       tone = worse2(tone, mood);
       continue;
@@ -22691,7 +29615,7 @@ function tieOf2(said) {
     rest.push(part);
   }
   const name = rest.join(", ").replace(/^interest$/i, "Love interest"), bond = bondOf(name);
-  return { name: clip12(name.replace(/[.\s]+$/, ""), RELATIONS_LIMITS.tie), bond: bond || (name ? "other" : ""), tone: tone || toneOf(name) };
+  return { name: clip15(name.replace(/[.\s]+$/, ""), RELATIONS_LIMITS.tie), bond: bond || (name ? "other" : ""), tone: tone || toneOf2(name) };
 }
 var VERBS7 = {
   new: "new",
@@ -22731,10 +29655,10 @@ var verbIn = (row) => {
   const match = VERB5.exec(row);
   return match ? { verb: (match[1] || match[2] || match[3]).toLowerCase(), rest: match[4] } : null;
 };
-var EMPTY2 = /^["'\u201C\u201D([]*(?:none|nothing\b.{0,40}|no (?:one|changes?|ties|new|updates?)\b.{0,60}|unchanged|n\/a|[-\u2013\u2014]+|\.+)[.!]?["'\u201D)\]]*$/i;
+var EMPTY3 = /^["'\u201C\u201D([]*(?:none|nothing\b.{0,40}|no (?:one|changes?|ties|new|updates?)\b.{0,60}|unchanged|n\/a|[-\u2013\u2014]+|\.+)[.!]?["'\u201D)\]]*$/i;
 var NO_VALUE2 = /^["'\u201C\u201D([]*(?:none|unknown|not (?:known|stated|given|recorded|specified)\b.{0,40}|n\/a|unspecified|same|unchanged|[-\u2013\u2014]+|\?+|\u2026|\.+)[.!]?["'\u201D)\]]*$/i;
 var PLACEHOLDER7 = /^(?:step(?:, tone)?|step as .{1,60} now knows it(?:, tone)?|how they met and what draws them to each other|who they are|name|name \(.*\)|their tie|tone|bond|\u2026|\.{3}|what connects them|what happened|the reason|what .{1,60} found out|yes or no)$/i;
-var LABELS8 = [
+var LABELS9 = [
   ["tie", /^(?:tie|bond|step|stage|relation(?:ship)?|status|now|type)$/],
   ["tone", /^(?:tone|mood|feeling|atmosphere)$/],
   ["summary", /^(?:what(?: happened| connects them| (?:they|he|she|.{1,40}) (?:found out|learned|learns))?|summary|details?|description|state|note)$/],
@@ -22743,32 +29667,32 @@ var LABELS8 = [
   ["how", /^(?:how|source|learned (?:from|how|by|through))$/]
 ];
 var labelOf7 = (raw) => {
-  const said = squash18(raw).toLowerCase();
-  return LABELS8.find(([, pattern]) => pattern.test(said))?.[0] || (/(?<![\p{L}])(?:knows?|knew|known|aware|unaware|unknown|visible|public|secret|hidden|off-?screen|witnessed|saw)(?![\p{L}])/u.test(said) && said.length < 60 ? "knows" : "");
+  const said = squash19(raw).toLowerCase();
+  return LABELS9.find(([, pattern]) => pattern.test(said))?.[0] || (/(?<![\p{L}])(?:knows?|knew|known|aware|unaware|unknown|visible|public|secret|hidden|off-?screen|witnessed|saw)(?![\p{L}])/u.test(said) && said.length < 60 ? "knows" : "");
 };
 var SELF = "\uE000";
 var KNOWS = "(?:knows?|knew|known|aware|saw|seen|witnessed|heard|told|learned|learnt|noticed|informed|present|there|found out)";
-var PLAIN5 = new Set(`${SELF} know knows knew known aware unaware unknown saw seen witnessed told heard informed found out there present been visible public publicly openly open secret hidden off screen offscreen off-screen yes no not never yet nothing true false it this that of about to from by is isn't are was were wasn't does doesn't doesnt do did didn't didnt has have hasn't still already now fully only the a knowledge common who anyone everyone everybody nobody none one all but except and`.split(" "));
+var PLAIN6 = new Set(`${SELF} know knows knew known aware unaware unknown saw seen witnessed told heard informed found out there present been visible public publicly openly open secret hidden off screen offscreen off-screen yes no not never yet nothing true false it this that of about to from by is isn't are was were wasn't does doesn't doesnt do did didn't didnt has have hasn't still already now fully only the a knowledge common who anyone everyone everybody nobody none one all but except and`.split(" "));
 var DENIED3 = /\b(?:no|not|never|nothing|unknown|unaware|secret|hidden|off-?screen|false|nobody|none|dont|doesnt|didnt|isnt|wasnt)\b|n['\u2019]t\b/;
 var HEDGED = /\b(?:cannot|can|could|might|may|would|will|should|must|suspects?|guess(?:es)?|unsure|maybe|perhaps|if|until|unless|soon|later|before|without)\b/;
 function selfIn(text, names) {
-  const raw = squash18(text).replace(/[\u2019\u2018`]/g, "'"), letter = "[\\p{L}\\p{N}-]";
+  const raw = squash19(text).replace(/[\u2019\u2018`]/g, "'"), letter = "[\\p{L}\\p{N}-]";
   let said = raw;
   if (names.length) {
     const any = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
     said = raw.replace(new RegExp(`(?<!${letter})(?:${any})(?: (?:${any}))*(?!'s|${letter})`, "giu"), (word, at) => {
       const before = /(\S+) $/.exec(raw.slice(0, at))?.[1] || "", after = /^ ([\p{L}'-]+)/u.exec(raw.slice(at + word.length))?.[1] || "";
-      const other = (near) => /^\p{Lu}/u.test(near) && !/[,;:&()/]$/.test(near) && !PLAIN5.has(near.toLowerCase()) && !/^(?:does|can|to|yes|no)$/i.test(near) && !nameParts(`${near} X`).titled;
+      const other = (near) => /^\p{Lu}/u.test(near) && !/[,;:&()/]$/.test(near) && !PLAIN6.has(near.toLowerCase()) && !/^(?:does|can|to|yes|no)$/i.test(near) && !nameParts(`${near} X`).titled;
       if (other(before) || other(after))
         return word;
       return /^\p{Ll}/u.test(word) && before && !/^(?:to|by|from|only|does|but|except|and|&)$/i.test(before) ? word : SELF;
     });
   }
   said = said.toLowerCase().replace(/\b(?:the |your )?(?:main character|player character|character|player|protagonist|user|mc|pc)\b|\byou\b|\{\{user\}\}/g, SELF);
-  return squash18(said.replaceAll(SELF, ` ${SELF} `));
+  return squash19(said.replaceAll(SELF, ` ${SELF} `));
 }
 var tokensOf3 = (said) => said.split(/[^\p{L}\p{N}'\ue000-]+/u).filter(Boolean);
-var othersIn = (said) => tokensOf3(said).filter((word) => !PLAIN5.has(word));
+var othersIn = (said) => tokensOf3(said).filter((word) => !PLAIN6.has(word));
 function plainly(said) {
   const self = said.includes(SELF);
   if (new RegExp(`\\b(?:but|except(?: for)?|besides|other than|than) ${SELF}`).test(said))
@@ -22818,20 +29742,20 @@ var selfKnows = (part, names) => {
   return new RegExp(`^${SELF} (?:now |already )?(?:knows|saw|heard|witnessed|overheard)\\b`).test(said) && !DENIED3.test(said);
 };
 function playerWords(user, aliases = []) {
-  const all = [user, ...list12(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash18(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
+  const all = [user, ...list12(aliases)].filter((name) => typeof name === "string" && name.trim()).slice(0, 9).flatMap((name) => [squash19(name).toLowerCase().replace(/[\u2019\u2018`]/g, "'"), ...nameParts(name).core.filter((word) => word.length > 1)]);
   return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
 var unmark5 = (text) => String(text ?? "").replace(/\*+|`+|__+/g, "").replace(/(^|[\s([|])_+(?=\S)/g, "$1").replace(/(\S)_+(?=[\s:.,)\]|]|$)/g, "$1");
-var cleanName3 = (text) => squash18(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").replace(/^the\s+(?=\p{Ll})/u, "").trim();
+var cleanName3 = (text) => squash19(text).replace(/^\[([^\]]+)\]$/, "$1").replace(/^["\u201C\u201D'\u2018\u2019]+|["\u201C\u201D'\u2018\u2019]+$/g, "").replace(/(?<!\b(?:jr|sr))\.+$/i, "").replace(/^the\s+(?=\p{Ll})/u, "").trim();
 function personOf(text) {
-  const match = /^(.+?)\s*\(([^()]*)\)\s*$/.exec(squash18(text)) ?? /^([^()]+?)\s*\((.+)\)\s*$/.exec(squash18(text)), name = cleanName3(match ? match[1] : text), role = match ? clip12(match[2], RELATIONS_LIMITS.role) : "";
+  const match = /^(.+?)\s*\(([^()]*)\)\s*$/.exec(squash19(text)) ?? /^([^()]+?)\s*\((.+)\)\s*$/.exec(squash19(text)), name = cleanName3(match ? match[1] : text), role = match ? clip15(match[2], RELATIONS_LIMITS.role) : "";
   return { name, role: NO_VALUE2.test(role) || PLACEHOLDER7.test(role) || /^(?:role|who they are)$/i.test(role) ? "" : upper3(role) };
 }
 function peopleOf2(said) {
-  const sides = squash18(said).split(/\s*(?:&|\u2194)\s*/);
+  const sides = squash19(said).split(/\s*(?:&|\u2194)\s*/);
   if (sides.length === 2)
     said = sides.map((side) => side.replace(/^(\p{Lu}[^,()\u2013\u2014]*?)(?:,|\s+[-\u2013\u2014])\s+(?=\p{Ll})(?!(?:and|und|et|y|e|i|och|og|\u0438|\u0442\u0430|with)\s)([^()]+)$/u, "$1 ($2)")).join(" & ");
-  const parts = [], text = squash18(said).replace(/,\s*((?:jr|sr|jnr|snr|esq)\b\.?|(?:ii|iii|iv)\b)/gi, " $1").replace(/(?<!\)),\s+((?:the|an?|his|her|their)\s+[^,&|()\u2194/+]{2,60}?)(?=\s*(?:,|&|\u2194|\/|\+|$|\s(?:and|with)\s))/gi, " ($1)");
+  const parts = [], text = squash19(said).replace(/,\s*((?:jr|sr|jnr|snr|esq)\b\.?|(?:ii|iii|iv)\b)/gi, " $1").replace(/(?<!\)),\s+((?:the|an?|his|her|their)\s+[^,&|()\u2194/+]{2,60}?)(?=\s*(?:,|&|\u2194|\/|\+|$|\s(?:and|with)\s))/gi, " ($1)");
   let depth = 0, from = 0, read = 0;
   const separators = /\s*(?:<?[-\u2013\u2014=]*>|[\u2194\u21C4\u2192\u21D2\u2794\u27F6\u27F7\u00D7\u2665\u2764\u2661\uD83D\uDC95\uD83D\uDC9E\uD83D\uDC97\uD83D\uDC98\uD83D\uDC96\uD83D\uDC8D;]\uFE0F?|&|\+|\/)\s*|\s*,?\s+(?:and|with|vs\.?|x)\s+|\s*,\s*|\s+[-\u2013\u2014]\s+/giu;
   const marks = [...text.matchAll(separators)];
@@ -22866,13 +29790,13 @@ function rowsOf2(body) {
   for (const raw of body.replace(/\r\n?/g, `
 `).replace(/\uFF1A/g, ":").replace(/\uFF5C/g, "|").split(`
 `)) {
-    const row = squash18(unmark5(raw.slice(0, RELATIONS_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, ""))).replace(/^\|\s*/, "");
+    const row = squash19(unmark5(raw.slice(0, RELATIONS_LIMITS.row).replace(/<[^<>]*>/g, "").replace(/^\s*(?:(?:[-*\u2022+\u2013\u2014]|\d{1,2}[.)])\s+)+/, ""))).replace(/^\|\s*/, "");
     if (!row)
       continue;
     const label = /^(\p{L}[^:|]{0,60}?)\s*:/u.exec(row), verb = verbIn(row);
-    if (rows.length && label && (labelOf7(label[1]) || /^(?:likes?|loves|dislikes?|hates?|wants?|wishes|hopes?|goals?|values?|nature|personality|character)$/i.test(label[1]) && /^(?:persons?|people|about|profile)\b/i.test(rows.at(-1))) && !(verb && namesFit(peopleOf2(verb.rest.split("|")[0])) && !(labelOf7(verb.verb) === "tie" && !/[&\u2194]/u.test(verb.rest) && tieOf2(verb.rest.split("|")[0]).tone + bondOf(verb.rest.split("|")[0]))) && !EMPTY2.test(row))
+    if (rows.length && label && (labelOf7(label[1]) || /^(?:likes?|loves|dislikes?|hates?|wants?|wishes|hopes?|goals?|values?|nature|personality|character)$/i.test(label[1]) && /^(?:persons?|people|about|profile)\b/i.test(rows.at(-1))) && !(verb && namesFit(peopleOf2(verb.rest.split("|")[0])) && !(labelOf7(verb.verb) === "tie" && !/[&\u2194]/u.test(verb.rest) && tieOf2(verb.rest.split("|")[0]).tone + bondOf(verb.rest.split("|")[0]))) && !EMPTY3.test(row))
       rows[rows.length - 1] += ` | ${row}`;
-    else if (rows.length && !verb && !row.includes("|") && alone(rows.at(-1)) && !EMPTY2.test(row) && !saysNoNews(row) && !looksPair(row.split(/\s*:\s*/)[0]))
+    else if (rows.length && !verb && !row.includes("|") && alone(rows.at(-1)) && !EMPTY3.test(row) && !saysNoNews(row) && !looksPair(row.split(/\s*:\s*/)[0]))
       rows[rows.length - 1] += ` | ${row}`;
     else
       rows.push(row);
@@ -22895,11 +29819,11 @@ var traitsIn = (note) => {
 };
 var noteOf2 = (traits) => [traits[""], ...TRAITS.filter((name) => traits[name]).map((name) => `${name}: ${traits[name]}.`)].filter(Boolean).join(" ");
 function personOp(rest) {
-  const marks = [...rest.matchAll(TRAIT)], traits = {}, lead = squash18((marks.length ? rest.slice(0, marks[0].index) : rest).split("|")[0]).replace(/[\s:,;\u2013\u2014-]+$/, "");
+  const marks = [...rest.matchAll(TRAIT)], traits = {}, lead = squash19((marks.length ? rest.slice(0, marks[0].index) : rest).split("|")[0]).replace(/[\s:,;\u2013\u2014-]+$/, "");
   marks.forEach((mark, n) => {
-    const value = squash18(rest.slice(mark.index + mark[0].length, marks[n + 1]?.index).split("|").filter((part, at) => !at || !/^\s*\p{L}[^:]{0,60}:/u.test(part)).join(", ")).replace(/\s+,/g, ",").replace(/^[\s,.]+|[\s,.;]+$/g, "");
+    const value = squash19(rest.slice(mark.index + mark[0].length, marks[n + 1]?.index).split("|").filter((part, at) => !at || !/^\s*\p{L}[^:]{0,60}:/u.test(part)).join(", ")).replace(/\s+,/g, ",").replace(/^[\s,.]+|[\s,.;]+$/g, "");
     if (value && !NO_VALUE2.test(value) && !PLACEHOLDER7.test(value))
-      traits[traitOf(mark[2] || mark[3])] ||= clip12(value, 90);
+      traits[traitOf(mark[2] || mark[3])] ||= clip15(value, 90);
   });
   const pair = lead.includes("&") ? peopleOf2(lead) : [], role = pair.length ? null : /^([^,()]+),\s*(.+)$/.exec(lead), all = pair.length > 1 ? pair : [personOf(role ? `${role[1]} (${role[2]})` : lead)];
   return all.filter((who) => /\p{L}/u.test(who.name) && !PLACEHOLDER7.test(who.name) && who.name.length <= RELATIONS_LIMITS.name && who.name.split(" ").length < 7 && (Object.keys(traits).length || who.role)).map((who) => ({ op: "person", a: who, traits: { ...traits } }));
@@ -22910,7 +29834,7 @@ var STEP_NAMES = { engagement: "engaged", marriage: "married", romance: "dating"
 function plainHead(row, names) {
   const step = STEP_HEAD.exec(row);
   if (step && namesFit(peopleOf2(step[3]))) {
-    const next = squash18(step[4].split("|")[1] ?? "");
+    const next = squash19(step[4].split("|")[1] ?? "");
     return `${step[1] || "New"}: ${step[3].trim()} | ${isLove(bondOf(next)) ? next : STEP_NAMES[step[2].toLowerCase()] || step[2]}${isLove(bondOf(next)) ? step[4].replace(/^\s*\|[^|]*/, "") : ` ${step[4]}`}`;
   }
   const self = names.length ? `${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}|` : "";
@@ -22937,7 +29861,7 @@ function relationOps(body, dropped, names) {
   let none = false;
   for (const told of rowsOf2(body)) {
     const row = plainHead(told, names);
-    if (EMPTY2.test(row) || saysNoNews(row.replace(/^new\s*:\s*/i, ""))) {
+    if (EMPTY3.test(row) || saysNoNews(row.replace(/^new\s*:\s*/i, ""))) {
       none = true;
       continue;
     }
@@ -22954,8 +29878,8 @@ function relationOps(body, dropped, names) {
       if (pair && namesFit(peopleOf2(pair[1])) && !labelOf7(pair[1]))
         rest = `${pair[1]} | ${pair[2]}`;
     }
-    let parts = rest.replace(/\[([^[\]|]*)\]/g, "$1").split("|").map((part) => squash18(part).replace(/^["\u201C]([^"\u201C\u201D]*)["\u201D][.]?$/, "$1"));
-    if (EMPTY2.test(parts[0]) && parts.length < 3) {
+    let parts = rest.replace(/\[([^[\]|]*)\]/g, "$1").split("|").map((part) => squash19(part).replace(/^["\u201C]([^"\u201C\u201D]*)["\u201D][.]?$/, "$1"));
+    if (EMPTY3.test(parts[0]) && parts.length < 3) {
       none = true;
       continue;
     }
@@ -22983,7 +29907,7 @@ function relationOps(body, dropped, names) {
     for (const part of parts) {
       if (!part || PLACEHOLDER7.test(part))
         continue;
-      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf7(pair[1]) || (/^(?:yes|no)\b/i.test(pair[2]) && selfIn(pair[1], names) === SELF ? "knows" : "") : "", value = squash18(key ? pair[2] : part);
+      const pair = /^([^:]{1,60}):\s*(.*)$/.exec(part), key = pair ? labelOf7(pair[1]) || (/^(?:yes|no)\b/i.test(pair[2]) && selfIn(pair[1], names) === SELF ? "knows" : "") : "", value = squash19(key ? pair[2] : part);
       if (!value || PLACEHOLDER7.test(value) || key !== "knows" && (NO_VALUE2.test(value) || key !== "tie" && saysNoNews(value)))
         continue;
       if (key === "knows") {
@@ -23010,7 +29934,7 @@ function relationOps(body, dropped, names) {
     const nameOnly = (text) => text.split(" ").length < 6 && !!(tieOf2(text).bond && bondOf(text) || loose.length > 1 && tieOf2(text).tone) && !/^(?:his|her|their|my|an?|the)\b/i.test(text) && !/\b(?:is|are|was|were|has|have|had|owes?|told|said|saw|did|got|about|over)\b/i.test(text);
     if (!said.tie && loose.length && !(sentence(loose[0]) || op === "learned" && !nameOnly(loose[0])))
       said.tie = loose.shift();
-    if (!said.tone && loose.length > 1 && loose[0].split(" ").length < 4 && toneOf(loose[0]) && !bondOf(loose[0]))
+    if (!said.tone && loose.length > 1 && loose[0].split(" ").length < 4 && toneOf2(loose[0]) && !bondOf(loose[0]))
       said.tone = loose.shift();
     if (!said.summary && loose.length)
       said.summary = loose.shift();
@@ -23019,7 +29943,7 @@ function relationOps(body, dropped, names) {
     const plain = op === "learned" && !said.tie ? /^(?:that )?(?:they|the two(?: of them)?|both)\b.{0,30}?\b(?:are|were|got|have been|became)\b(.{0,60})/i.exec(said.summary)?.[1] || /^(?:that )?(?:he|she|\p{Lu}[\p{L}'\u2019-]+) (?:is|was) (?:(?:his|her|their|\p{Lu}[\p{L}-]+['\u2019]s) )(\p{L}+(?: \p{L}+)?)/u.exec(said.summary)?.[1] || "" : "";
     if (plain && bondOf(plain))
       said.found = bondOf(plain);
-    const tie = tieOf2(said.tie), mood = said.tone ? toneOf(said.tone) : "";
+    const tie = tieOf2(said.tie), mood = said.tone ? toneOf2(said.tone) : "";
     if (op !== "learned" && op !== "removed" && !tie.bond && !tie.tone && !mood && !said.summary) {
       if (parts.some((part) => NO_VALUE2.test(part) || saysNoNews(part)))
         none = true;
@@ -23027,7 +29951,7 @@ function relationOps(body, dropped, names) {
         dropped.count++;
       continue;
     }
-    const fields = { tie: tie.name, bond: tie.bond, tone: mood || tie.tone, summary: clip12(said.summary, RELATIONS_LIMITS.summary), why: clip12(said.why, RELATIONS_LIMITS.why), when: clip12(said.when, RELATIONS_LIMITS.when), how: clip12(said.how, RELATIONS_LIMITS.why), knows: said.knows, ...said.found ? { found: said.found } : {}, ...match?.verb === "ended" ? { ended: true } : {} };
+    const fields = { tie: tie.name, bond: tie.bond, tone: mood || tie.tone, summary: clip15(said.summary, RELATIONS_LIMITS.summary), why: clip15(said.why, RELATIONS_LIMITS.why), when: clip15(said.when, RELATIONS_LIMITS.when), how: clip15(said.how, RELATIONS_LIMITS.why), knows: said.knows, ...said.found ? { found: said.found } : {}, ...match?.verb === "ended" ? { ended: true } : {} };
     for (let i = 0;i < people.length; i++)
       for (let j = i + 1;j < people.length; j++)
         ops.push({ op, a: people[i], b: people[j], ...fields });
@@ -23068,21 +29992,21 @@ function freeId4(prefix, seed, taken) {
     id = `${base}_${n}`;
   return id;
 }
-var wordsIn = (text) => new Set(fold17(text).split(" ").filter((word) => word.length > 2));
+var wordsIn = (text) => new Set(fold25(text).split(" ").filter((word) => word.length > 2));
 var WEIGHT = { former_partners: 1, interest: 2, separated: 3, courting: 4, partners: 5, engaged: 6, married: 7 };
 var outranks = (next, before) => WEIGHT[next] > WEIGHT[before] || ["separated", "former_partners"].includes(next);
 function alike2(a, b) {
   const one = wordsIn(a), two = wordsIn(b);
   if (!one.size || !two.size)
-    return fold17(a) === fold17(b);
+    return fold25(a) === fold25(b);
   const shared = [...one].filter((word) => two.has(word)).length;
   return shared / Math.min(one.size, two.size) >= 0.7;
 }
 var SOUR = new Set(["conflict", "distant", "strained"]);
-var SMALL7 = new Set("that they them their there these those this with from have been were about told tell heard said says learn found after when what which whom into over each other between both some more than then still very just also only does because would could will shall".split(" "));
+var SMALL11 = new Set("that they them their there these those this with from have been were about told tell heard said says learn found after when what which whom into over each other between both some more than then still very just also only does because would could will shall".split(" "));
 var matters = (text, names) => {
-  const skip = new Set(fold17(names).split(" "));
-  return new Set(fold17(text).split(" ").filter((word) => word.length > 3 && !SMALL7.has(word) && !skip.has(word)).map((word) => word.slice(0, 5)));
+  const skip = new Set(fold25(names).split(" "));
+  return new Set(fold25(text).split(" ").filter((word) => word.length > 3 && !SMALL11.has(word) && !skip.has(word)).map((word) => word.slice(0, 5)));
 };
 function sameMatter(said, known, names) {
   const one = matters(said, names), two = matters(known, names);
@@ -23090,13 +30014,13 @@ function sameMatter(said, known, names) {
     return alike2(said, known);
   return [...one].filter((word) => two.has(word)).length / Math.min(one.size, two.size) >= 0.5;
 }
-var COUNT2 = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"];
-var NUMBER4 = `(\\d{1,5}|(?<!\\b(?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|hundred and|thousand and)[- ])(?:${COUNT2.join("|")}))`;
-var AGES = [new RegExp(`\\b${NUMBER4}[- ]?(?:years?|yrs?)[- ]?old\\b`, "i"), new RegExp(`\\b${NUMBER4}[- ]?(?:yo\\b|y/o\\b|y\\.o\\.|years? of age\\b)`, "i"), new RegExp(`\\bage[ds]?\\s*:?\\s*(?:about |around |only |just )?${NUMBER4}\\b`, "i"), new RegExp(`\\b(?:boy|girl|child|kid|lad|lass) of (?:about |around |only |just )?${NUMBER4}\\b`, "i"), new RegExp(`\\b(?:turn(?:s|ed|ing)|going on)\\s+${NUMBER4}\\b`, "i"), new RegExp(`(?:^|[,;(]\\s*)${NUMBER4}(?: years?| ?[fm])?\\s*(?=$|[,;)])`, "i")];
+var COUNT3 = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"];
+var NUMBER6 = `(\\d{1,5}|(?<!\\b(?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|hundred and|thousand and)[- ])(?:${COUNT3.join("|")}))`;
+var AGES = [new RegExp(`\\b${NUMBER6}[- ]?(?:years?|yrs?)[- ]?old\\b`, "i"), new RegExp(`\\b${NUMBER6}[- ]?(?:yo\\b|y/o\\b|y\\.o\\.|years? of age\\b)`, "i"), new RegExp(`\\bage[ds]?\\s*:?\\s*(?:about |around |only |just )?${NUMBER6}\\b`, "i"), new RegExp(`\\b(?:boy|girl|child|kid|lad|lass) of (?:about |around |only |just )?${NUMBER6}\\b`, "i"), new RegExp(`\\b(?:turn(?:s|ed|ing)|going on)\\s+${NUMBER6}\\b`, "i"), new RegExp(`(?:^|[,;(]\\s*)${NUMBER6}(?: years?| ?[fm])?\\s*(?=$|[,;)])`, "i")];
 var KIDS = /^(?:child|children|kids?|toddlers?|infants?|new-?borns?|baby|babies|boys?|girls?|minors?|teens?|teenagers?|adolescents?|pre-?teens?|tweens?|youngsters?|juveniles?|school-?(?:girl|boy|child|kid)s?|lads?|lass(?:ie)?s?|urchins?|kiddos?|pupils?|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th))-?graders?)$/i;
 var YOUNG2 = /\bunderaged?\b|\b(?:early|mid|late)[- ]teens\b|\bpre-?schoolers?\b|\bschool-?aged?\b|\bteen-?aged?\b(?! years)|\bin (?:his|her|their) (?:early |late |mid-?)?teens\b|\b(?:high|middle|elementary|primary|secondary|grade)[- ]?school(?:er|ers|[- ](?:student|pupil|girl|boy|kid|freshman|senior|junior|sophomore)s?)\b/i;
 var NOT_GROWN = /\bnot (?:yet |quite |even )*(?:an? )?(?:adult|grown|of age)\b/i;
-var LOOKS3 = /\b(?:looks?|looking|appears?|appearance|resembles?|body|form)\b.{0,30}\b(?:child|kid|girl|boy|toddler|teen(?:ager)?)\b|\bchild-?(?:sized|bodied)\b/i;
+var LOOKS4 = /\b(?:looks?|looking|appears?|appearance|resembles?|body|form)\b.{0,30}\b(?:child|kid|girl|boy|toddler|teen(?:ager)?)\b|\bchild-?(?:sized|bodied)\b/i;
 var judged = new Map;
 function minor(role, nature = "") {
   const key = `${role}
@@ -23109,13 +30033,13 @@ ${nature}`;
   return judged.get(key);
 }
 function isMinor(role, nature) {
-  const said = plainText(squash18(role)), more = plainText(squash18(nature)), all = `${said}; ${more}`;
-  if (LOOKS3.test(all) || looksChild(all) || NOT_GROWN.test(all))
+  const said = plainText(squash19(role)), more = plainText(squash19(nature)), all = `${said}; ${more}`;
+  if (LOOKS4.test(all) || looksChild(all) || NOT_GROWN.test(all))
     return true;
   let grown = false;
   for (const phrase of [...said.replace(/\by\/o\b/gi, "yo").split(/[;/]/), more])
     for (const pattern of AGES) {
-      const match = pattern.exec(phrase), age = match ? COUNT2.indexOf(match[1].toLowerCase()) + 1 || Number(match[1]) : 0;
+      const match = pattern.exec(phrase), age = match ? COUNT3.indexOf(match[1].toLowerCase()) + 1 || Number(match[1]) : 0;
       if (!age || /\b(?:of|with|to|for)\s+(?:an?|her|his|their|two|three|the)\b[^,;]*$/i.test(phrase.slice(0, match.index)))
         continue;
       if (age < 18)
@@ -23129,13 +30053,13 @@ function isMinor(role, nature) {
   }
   if (grown || /\b(?:adult|grown)\b/i.test(all) || saysAdult(all))
     return false;
-  const heads = (text) => text.split(/[,;/.]/).map((part) => squash18(part).split(/\s+(?:of|to|for|with|who|whom|whose|that|in|at|from|than|and|on|by|behind|as|d['\u2019]une?|\d{1,2}$)(?:\s+|$)/i)[0]);
+  const heads = (text) => text.split(/[,;/.]/).map((part) => squash19(part).split(/\s+(?:of|to|for|with|who|whom|whose|that|in|at|from|than|and|on|by|behind|as|d['\u2019]une?|\d{1,2}$)(?:\s+|$)/i)[0]);
   if (heads(all).some((part) => YOUNG2.test(part)) || /\bin (?:his|her|their) (?:early |late |mid-?)?teens\b/i.test(all))
     return true;
   return heads(said).some((part) => KIDS.test(part.split(" ").at(-1)) && !/^(?:not|no longer|hardly)\b/i.test(part) && !/\b(?:only|eldest|oldest|youngest|first-?born|second|third|middle|adopted|illegitimate|bastard|foster|love) child$/i.test(part)) || heads(more).some((part) => /^(?:an? |the )?(?:little |young |small |mere )?(?:child|kid|boy|girl|teen(?:ager)?|minor|toddler|schoolgirl|schoolboy)$/i.test(part)) || saysChild(said) || saysChild(more, { whole: true });
 }
 var minorName = (name) => {
-  const said = plainText(squash18(name)), note = /\((.+)\)/.exec(said)?.[1];
+  const said = plainText(squash19(name)), note = /\((.+)\)/.exec(said)?.[1];
   return !!note && minor(note) || KIDS.test(said) || YOUNG2.test(said) || /^(?:the|an?)\s/i.test(said) && minor(said);
 };
 function youngPeople(values, cast = values?.["world.cast"]) {
@@ -23167,10 +30091,10 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
   }
   const isPlayer = (name) => isPlayerName(name, [user]) || players.some((player) => {
     const { how, weak, marked } = compareNames(name, player);
-    return !!how && !weak && !marked && !(how === "longer" && isHouseName(fold17(player), [name, ...data.actors.map((item) => item.name)]));
+    return !!how && !weak && !marked && !(how === "longer" && isHouseName(fold25(player), [name, ...data.actors.map((item) => item.name)]));
   });
   function find(name) {
-    const said = fold17(name), exact = data.actors.find((item) => fold17(item.name) === said);
+    const said = fold25(name), exact = data.actors.find((item) => fold25(item.name) === said);
     if (exact)
       return exact;
     const hits = data.actors.map((item) => ({ item, ...compareNames(name, item.name) })).filter((hit) => hit.how && !hit.weak && !(hit.marked && hit.how === "longer")), same = hits.filter((hit) => hit.how === "same"), found = same.length ? same : hits;
@@ -23190,7 +30114,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
         time = "";
       }
     }
-    return clip12(time, RELATIONSHIP_LIMITS.storyTime) || `Reply ${index + 1}`;
+    return clip15(time, RELATIONSHIP_LIMITS.storyTime) || `Reply ${index + 1}`;
   };
   function person({ name, role: said }, reply, seen) {
     const role = said && trade(said);
@@ -23200,10 +30124,10 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
         const { how, marked } = compareNames(name, found.name);
         const before = { name: found.seen?.name ?? found.name, role: found.seen?.role ?? found.role };
         if (how === "longer" && !marked)
-          found.name = clip12(name, RELATIONSHIP_LIMITS.name);
+          found.name = clip15(name, RELATIONSHIP_LIMITS.name);
         if (role && !found.role)
           found.role = role;
-        const shown = seen ? { name: compareNames(name, before.name).how === "longer" ? clip12(name, RELATIONSHIP_LIMITS.name) : before.name, role: before.role || role || (plainRole(found.role) ? found.role : "") } : before;
+        const shown = seen ? { name: compareNames(name, before.name).how === "longer" ? clip15(name, RELATIONSHIP_LIMITS.name) : before.name, role: before.role || role || (plainRole(found.role) ? found.role : "") } : before;
         if (shown.name !== found.name || shown.role !== found.role)
           found.seen = shown;
         else
@@ -23223,7 +30147,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
       }
       data.actors.splice(idle, 1);
     }
-    const added = { id: freeId4("a", `${reply.key}|${fold17(name)}`, new Set(data.actors.map((item) => item.id))), name: clip12(name, RELATIONSHIP_LIMITS.name), role: role || "", note: "", origin: "story", ...role && !seen ? { seen: { name: clip12(name, RELATIONSHIP_LIMITS.name), role: "" } } : {} };
+    const added = { id: freeId4("a", `${reply.key}|${fold25(name)}`, new Set(data.actors.map((item) => item.id))), name: clip15(name, RELATIONSHIP_LIMITS.name), role: role || "", note: "", origin: "story", ...role && !seen ? { seen: { name: clip15(name, RELATIONSHIP_LIMITS.name), role: "" } } : {} };
     data.actors.push(added);
     return added;
   }
@@ -23255,7 +30179,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
       view.dropped++;
       return;
     }
-    if (fold17(op.a.name) === fold17(op.b.name)) {
+    if (fold25(op.a.name) === fold25(op.b.name)) {
       view.dropped++;
       return;
     }
@@ -23308,12 +30232,12 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
         return;
       const bond = op.ended ? "former_partners" : isLove(op.bond) ? op.bond : op.found;
       const state = { bond, tone: op.tone || usualTone(bond), summary: upper3(op.summary || op.tie || `${relationshipLabel({ bond })}.`), ...named(op) && !op.ended ? { tie: named(op) } : {} };
-      data.connections.push({ id: freeId4("c", `${reply.key}|${n}`, new Set(data.connections.map((item) => item.id))), aId: a.id, bId: b.id, origin: "story", note: op.why, baseline: { visibility: told ? "known" : "offscreen", storyTime: time, source: op.how ? clip12(`${source}: ${op.how}`, RELATIONSHIP_LIMITS.source) : source, state }, events: [] });
+      data.connections.push({ id: freeId4("c", `${reply.key}|${n}`, new Set(data.connections.map((item) => item.id))), aId: a.id, bId: b.id, origin: "story", note: op.why, baseline: { visibility: told ? "known" : "offscreen", storyTime: time, source: op.how ? clip15(`${source}: ${op.how}`, RELATIONSHIP_LIMITS.source) : source, state }, events: [] });
       done(data.connections.at(-1));
       return;
     }
     function discover(state, asOf) {
-      if (record(link, { kind: "discovery", asOf, visibility: "known", storyTime: time, source: op.how ? clip12(`${source}: ${op.how}`, RELATIONSHIP_LIMITS.source) : source, title: "Your character found out", summary: upper3(op.summary || op.how || `About ${pairName(link)}.`), state }, reply, n))
+      if (record(link, { kind: "discovery", asOf, visibility: "known", storyTime: time, source: op.how ? clip15(`${source}: ${op.how}`, RELATIONSHIP_LIMITS.source) : source, title: "Your character found out", summary: upper3(op.summary || op.how || `About ${pairName(link)}.`), state }, reply, n))
         done(link);
     }
     const now = truth(link), before = now.state, known = knownMoment(link), called = op.bond === "other" ? named(op) : "", said = op.bond && op.bond !== "other" ? op.bond : op.op === "learned" ? op.found || "" : "";
@@ -23346,7 +30270,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
         hit = moments[index] || null;
       }
       if (!hit && called)
-        hit = moments.findLast((moment) => fold17(moment.state.tie) === fold17(called)) || null;
+        hit = moments.findLast((moment) => fold25(moment.state.tie) === fold25(called)) || null;
       if (!hit && !said && op.tone && !called)
         hit = moments.findLast((moment) => moment.state.tone === op.tone) || null;
       if (!hit && op.op === "learned" && said)
@@ -23389,7 +30313,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
     }
     const before = traitsIn(found.note);
     if (found.origin === "story" || !found.note) {
-      found.note = clip12(noteOf2({ ...before, ...traits }), RELATIONS_LIMITS.note);
+      found.note = clip15(noteOf2({ ...before, ...traits }), RELATIONS_LIMITS.note);
       return;
     }
     for (const name of TRAITS) {
@@ -23406,7 +30330,7 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
       children ??= list12(typeof young === "function" ? young() : young);
       youths.set(name, minorName(name) || children.some((child) => {
         const { how, weak, marked } = compareNames(name, child);
-        return fold17(child) === fold17(name) || !!how && !weak && !marked;
+        return fold25(child) === fold25(name) || !!how && !weak && !marked;
       }));
     }
     return youths.get(name);
@@ -23458,11 +30382,11 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
   function callThem({ name, to }) {
     if (typeof name !== "string" || typeof to !== "string" || isPlayer(name) || isPlayer(to))
       return;
-    const person = data.actors.find((item) => fold17(item.name) === fold17(name)), other = find(to) || null;
+    const person = data.actors.find((item) => fold25(item.name) === fold25(name)), other = find(to) || null;
     if (!person || person.origin !== "story")
       return;
     if (!other || other === person) {
-      person.name = clip12(to, RELATIONSHIP_LIMITS.name);
+      person.name = clip15(to, RELATIONSHIP_LIMITS.name);
       if (person.seen)
         person.seen = { ...person.seen, name: person.name };
       return;
@@ -23484,8 +30408,8 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
       other.role = person.role;
     data.actors.splice(data.actors.indexOf(person), 1);
   }
-  const named = (op) => op.tie && fold17(op.tie) !== fold17(relationshipLabel({ bond: op.bond })) && op.tie.length <= RELATIONSHIP_LIMITS.tie ? upper3(op.tie) : "";
-  const text = (value, max) => typeof value === "string" ? clip12(value, max) : "";
+  const named = (op) => op.tie && fold25(op.tie) !== fold25(relationshipLabel({ bond: op.bond })) && op.tie.length <= RELATIONSHIP_LIMITS.tie ? upper3(op.tie) : "";
+  const text = (value, max) => typeof value === "string" ? clip15(value, max) : "";
   const clean = (raw) => raw?.op === "person" ? typeof raw.a?.name === "string" ? { op: "person", a: { name: raw.a.name, role: text(raw.a.role, RELATIONS_LIMITS.role) }, traits: Object.fromEntries(TRAITS.filter((name) => typeof raw.traits?.[name] === "string" && raw.traits[name].trim()).map((name) => [name, text(raw.traits[name], 90)])) } : null : raw && typeof raw.op === "string" && raw.a && raw.b && typeof raw.a.name === "string" && typeof raw.b.name === "string" ? {
     op: raw.op,
     a: { name: raw.a.name, role: text(raw.a.role, RELATIONS_LIMITS.role) },
@@ -23520,9 +30444,9 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
     onlyAdults();
   }
   view.young = data.actors.filter(isYoung).map((item) => item.id);
-  const known = new Set(data.connections.filter((link) => knownRevision(link) >= 0).flatMap((link) => [link.aId, link.bId])), seen = new Set(list12(met).map(fold17));
+  const known = new Set(data.connections.filter((link) => knownRevision(link) >= 0).flatMap((link) => [link.aId, link.bId])), seen = new Set(list12(met).map(fold25));
   for (const item of data.actors)
-    view.knowledge[item.id] = seen.has(fold17(item.name)) || list12(met).some((name) => {
+    view.knowledge[item.id] = seen.has(fold25(item.name)) || list12(met).some((name) => {
       const { how, weak, marked } = compareNames(name, item.name);
       return !!how && !weak && !marked;
     }) ? "met" : known.has(item.id) ? "heard_of" : "unknown";
@@ -23540,28 +30464,28 @@ function projectRelations(stored, replies, { absorbed = [], user = "", aliases =
   return view;
 }
 var dot = (text) => text.endsWith("\u2026") ? text : `${text}.`;
-var stripped3 = (text) => squash18(text).replace(/[.;\s]+$/, "");
+var stripped3 = (text) => squash19(text).replace(/[.;\s]+$/, "");
 function relationsPrompt(view, { user = "", tracking = true, family = false, notebook = false, near = [], now = "", silence = 0, regulars = null } = {}) {
-  const who = squash18(user) || "{{user}}", overview = relationshipView({ values: { "npcRelations.data": view.data } }), known = new Map(relationshipView({ values: { "npcRelations.data": view.data } }, "known").connections.map((item) => [item.id, item]));
+  const who = squash19(user) || "{{user}}", overview = relationshipView({ values: { "npcRelations.data": view.data } }), known = new Map(relationshipView({ values: { "npcRelations.data": view.data } }, "known").connections.map((item) => [item.id, item]));
   const young = (id) => view.young.includes(id);
   const links = overview.connections.filter((item) => item.origin !== "example" && !young(item.aId) && !young(item.bId));
   if (!links.length && !tracking)
     return "";
-  const people = new Map(overview.actors.map((item) => [item.id, item])), close = new Set(list12(near).map(fold17)), here = (id) => close.has(fold17(people.get(id)?.name));
+  const people = new Map(overview.actors.map((item) => [item.id, item])), close = new Set(list12(near).map(fold25)), here = (id) => close.has(fold25(people.get(id)?.name));
   const rank = (item) => (here(item.aId) ? 1 : 0) + (here(item.bId) ? 1 : 0);
   const order = links.map((item, n) => ({ item, n, rank: rank(item) })).sort((a, b) => b.rank - a.rank || (view.changed[b.item.id] ?? -1) - (view.changed[a.item.id] ?? -1) || b.n - a.n).map((entry) => entry.item);
-  const toneName = (tone) => ({ conflict: "in conflict" })[tone] || tone, told = (state) => `${clip12(relationshipLabel(state), 60)}, ${toneName(state.tone)}`;
+  const toneName = (tone) => ({ conflict: "in conflict" })[tone] || tone, told = (state) => `${clip15(relationshipLabel(state), 60)}, ${toneName(state.tone)}`;
   const out = ["<Current_Relations>"], today = now ? pointOf(now) : null, ago = (time) => today && time ? daysBetween(pointOf(time), today) : null;
   if (links.length) {
     out.push(`Love interests and couples among the people around ${who}, as they stand now:`);
     let used = 0;
     order.some((item, n) => {
       const a = people.get(item.aId), b = people.get(item.bId), full = n < RELATIONS_LIMITS.full || rank(item) > 0;
-      const name = (person) => `${clip12(person.name, 60)}${full && person.role ? ` (${clip12(person.role, 60)})` : ""}`;
+      const name = (person) => `${clip15(person.name, 60)}${full && person.role ? ` (${clip15(person.role, 60)})` : ""}`;
       const seen = known.get(item.id), stale = seen && (seen.current.bond !== item.current.bond || seen.current.tone !== item.current.tone);
-      const hidden = unseen(view.data, item.id), newest = !!hidden && hidden.sequence === revisionOf(view.data, item.id), words = seen && fold17(seen.current.summary) !== fold17(relationshipLabel(seen.current)) && !alike2(seen.current.summary, item.current.summary) && !(newest === false && sameMatter(seen.current.summary, item.current.summary, `${a.name} ${b.name} ${who}`)) ? clip12(stripped3(seen.current.summary), 110) : "";
-      const secret = !seen ? ` ${who} does not know.` : stale && seen.current.bond === "other" && !seen.current.tie && words ? ` ${who} knows only: ${dot(words)}` : stale ? ` ${who} still believes: ${dot(`${told(seen.current)}${full && words ? `. ${words}` : ""}`)}` : newest ? ` ${who} does not know ${dot(`this${words ? `, only: ${words}` : ""}`)}` : full && hidden && !alike2(hidden.summary, item.current.summary) ? ` ${who} does not know: ${dot(clip12(stripped3(hidden.summary), 110))}` : full && words ? ` ${who} knows: ${dot(words)}` : "";
-      const summary = full && fold17(item.current.summary) !== fold17(relationshipLabel(item.current)) ? ` ${dot(clip12(stripped3(item.current.summary), 150))}` : "";
+      const hidden = unseen(view.data, item.id), newest = !!hidden && hidden.sequence === revisionOf(view.data, item.id), words = seen && fold25(seen.current.summary) !== fold25(relationshipLabel(seen.current)) && !alike2(seen.current.summary, item.current.summary) && !(newest === false && sameMatter(seen.current.summary, item.current.summary, `${a.name} ${b.name} ${who}`)) ? clip15(stripped3(seen.current.summary), 110) : "";
+      const secret = !seen ? ` ${who} does not know.` : stale && seen.current.bond === "other" && !seen.current.tie && words ? ` ${who} knows only: ${dot(words)}` : stale ? ` ${who} still believes: ${dot(`${told(seen.current)}${full && words ? `. ${words}` : ""}`)}` : newest ? ` ${who} does not know ${dot(`this${words ? `, only: ${words}` : ""}`)}` : full && hidden && !alike2(hidden.summary, item.current.summary) ? ` ${who} does not know: ${dot(clip15(stripped3(hidden.summary), 110))}` : full && words ? ` ${who} knows: ${dot(words)}` : "";
+      const summary = full && fold25(item.current.summary) !== fold25(relationshipLabel(item.current)) ? ` ${dot(clip15(stripped3(item.current.summary), 150))}` : "";
       const step = bondSince(view.data, item.id), days = ago(step.time), since = days > 0 ? `, for ${step.already ? "at least " : ""}${days} ${days === 1 ? "day" : "days"}` : days === 0 && !step.already ? ", since today" : "";
       const line = `- ${name(a)} and ${name(b)}: ${told(item.current)}${since}.${summary}${secret}`;
       if (used + line.length > RELATIONS_LIMITS.prompt) {
@@ -23574,7 +30498,7 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
     });
     const driven = order.flatMap((item) => [item.aId, item.bId]).filter((id, n, all) => all.indexOf(id) === n && people.get(id).note).slice(0, 8);
     if (driven.length)
-      out.push("", "What they are like:", ...driven.map((id) => `- ${clip12(people.get(id).name, 60)}: ${clip12(people.get(id).note, 260)}`));
+      out.push("", "What they are like:", ...driven.map((id) => `- ${clip15(people.get(id).name, 60)}: ${clip15(people.get(id).note, 260)}`));
     out.push("", "Rules:", `- Let this show only when a scene gives a reason: a ring, a name that slips, a bad mood. What ${who} does not know stays out of ${who}'s sight until they see or hear it.`);
   }
   if (tracking) {
@@ -23582,7 +30506,7 @@ function relationsPrompt(view, { user = "", tracking = true, family = false, not
     const first = !links.length && !view.seen && !list12(view.data.removed).length;
     const alive = links.filter((item) => item.current.bond !== "former_partners").length;
     let quiet = !first && (days !== null ? days >= RELATIONS_LIMITS.quietDays || days >= 1 && silence >= RELATIONS_LIMITS.quietReplies : silence >= RELATIONS_LIMITS.quietReplies);
-    const regular = first || quiet && alive < RELATIONS_LIMITS.pairs ? list12(typeof regulars === "function" ? regulars() : regulars).slice(0, 8).map((name) => clip12(name, 40)) : [], one = regular.length ? `one of those who keep coming back (${regular.join(", ")})` : "somebody who keeps coming back";
+    const regular = first || quiet && alive < RELATIONS_LIMITS.pairs ? list12(typeof regulars === "function" ? regulars() : regulars).slice(0, 8).map((name) => clip15(name, 40)) : [], one = regular.length ? `one of those who keep coming back (${regular.join(", ")})` : "somebody who keeps coming back";
     if (quiet && !alive && !regular.length)
       quiet = false;
     if (first)
@@ -23960,37 +30884,37 @@ var WRITING_KINDS = Object.freeze({
   "stock-dialogue": { title: "Stock lines that flatten a voice", rule: "Anti-Repetition & Freshness Protocol \xB7 Vocabulary & Diction", where: "Dialogue" },
   questions: { title: "A stack of questions in one breath", rule: "Writing Style \xB7 Question Targeting", where: "Dialogue" }
 });
-var says = (source, flags = "iu") => new RegExp(source.replace(/OWN/g, "(?:his|her|their|its|your|my|[\\p{L}-]+[\u2019']s)").replace(/ANY/g, "(?:[\\p{L}\u2019'-]+ ){0,2}").replace(/LIST/g, "(?:[\\p{L}\u2019'-]+,? ){0,2}").replace(/SEEN/g, "(?:smoke|steam|dust|fog|mist|snow|ash|pollen|incense|sand|smog|fumes|haze|rain|damp|moisture|humidity|spores|embers|sparks|flies|birds?)"), flags);
+var says2 = (source, flags = "iu") => new RegExp(source.replace(/OWN/g, "(?:his|her|their|its|your|my|[\\p{L}-]+[\u2019']s)").replace(/ANY/g, "(?:[\\p{L}\u2019'-]+ ){0,2}").replace(/LIST/g, "(?:[\\p{L}\u2019'-]+,? ){0,2}").replace(/SEEN/g, "(?:smoke|steam|dust|fog|mist|snow|ash|pollen|incense|sand|smog|fumes|haze|rain|damp|moisture|humidity|spores|embers|sparks|flies|birds?)"), flags);
 var CLICHES = [
-  ["shivers down the spine", says(String.raw(__rawTemplate([
+  ["shivers down the spine", says2(String.raw(__rawTemplate([
     "\\b(?:shiver|chill|tingle|jolt)s?\\b[^.!?]{0,40}\\b(?:down|up|along|through) (?:[\\p{L}\u2019'-]+ ){0,2}spine\\b"
   ])`\b(?:shiver|chill|tingle|jolt)s?\b[^.!?]{0,40}\b(?:down|up|along|through) (?:[\p{L}\u2019'-]+ ){0,2}spine\b`))],
-  ["breath hitches", says(String.raw`\bbreath(?:ing)? (?:hitch(?:es|ed|ing)?|catch(?:es|ing)?|caught)\b|\b(?:hitch|catch) in OWN (?:breath|breathing|throat)\b`)],
+  ["breath hitches", says2(String.raw`\bbreath(?:ing)? (?:hitch(?:es|ed|ing)?|catch(?:es|ing)?|caught)\b|\b(?:hitch|catch) in OWN (?:breath|breathing|throat)\b`)],
   ["smirks", /\bsmirk(?:s|ed|ing)?\b/i],
-  ["eyes sparkling", says(String.raw(__rawTemplate([
+  ["eyes sparkling", says2(String.raw(__rawTemplate([
     "\\beyes? (?:(?:are|were|is|was) )?(?:sparkl|twinkl|glitter|glint|gleam)\\w*|\\b(?:glint|gleam|twinkle|sparkle)s? (?:of [\\p{L}\u2019'-]+ )?(?:in|behind) OWN ANYeyes?\\b"
   ])`\beyes? (?:(?:are|were|is|was) )?(?:sparkl|twinkl|glitter|glint|gleam)\w*|\b(?:glint|gleam|twinkle|sparkle)s? (?:of [\p{L}\u2019'-]+ )?(?:in|behind) OWN ANYeyes?\b`))],
   ["a mix of emotions", /\ba (?:mix|mixture|blend|cocktail) of (?:[\w\u2019'-]+,? ){0,6}?(?:emotions?|feelings?|fear|relief|anger|curiosity|amusement|surprise|concern|worry|sadness|sorrow|joy|pride|shame|guilt|hope|awe|confusion|frustration|excitement|exhaustion|affection|annoyance|irritation|disbelief|determination|longing|nervousness|anxiety|dread|grief|envy|admiration|respect|suspicion|embarrassment|disgust|fury|tenderness|exasperation|fondness|shock|wonder|resignation|apprehension|desire|pain|warmth|defiance|terror|panic)\b/i],
-  ["hangs in the air", says(String.raw`(?<!\bSEEN )\b(?:hang|hangs|hung|hanging|lingers?|lingered|lingering) (?:heavy |heavily |thick |thickly |there )?in the air\b|\b(?:words?|question|tension|truth|promise|accusation|implication|offer) (?:hang|hangs|hung|hanging|lingers?|lingered) (?:heavy |heavily )?between\b`)],
-  ["the air thick with", says(String.raw(__rawTemplate([
+  ["hangs in the air", says2(String.raw`(?<!\bSEEN )\b(?:hang|hangs|hung|hanging|lingers?|lingered|lingering) (?:heavy |heavily |thick |thickly |there )?in the air\b|\b(?:words?|question|tension|truth|promise|accusation|implication|offer) (?:hang|hangs|hung|hanging|lingers?|lingered) (?:heavy |heavily )?between\b`)],
+  ["the air thick with", says2(String.raw(__rawTemplate([
     "\\bthe air (?:(?:between|around) (?:the )?[\\p{L}\u2019'-]+ |in the [\\p{L}\u2019'-]+ )?(?:is |was |grows |grew |feels |felt |seems |seemed |hangs |hung )?(?:thick|heavy|charged|electric|alive|thickens?|thickened|crackles?|crackled|crackling|hums?|hummed) with\\b(?! ANYSEEN\\b)"
   ])`\bthe air (?:(?:between|around) (?:the )?[\p{L}\u2019'-]+ |in the [\p{L}\u2019'-]+ )?(?:is |was |grows |grew |feels |felt |seems |seemed |hangs |hung )?(?:thick|heavy|charged|electric|alive|thickens?|thickened|crackles?|crackled|crackling|hums?|hummed) with\b(?! ANYSEEN\b)`))],
-  ["barely above a whisper", says(String.raw`\bbarely (?:(?:above|more than|louder than|over) )?a whisper\b`)],
-  ["voice laced with", says(String.raw`\b(?:voice|words?|tone) (?:is |was |are |were )?(?:laced|dripping|drips?|dripped|thick|heavy|tinged) with\b`)],
+  ["barely above a whisper", says2(String.raw`\bbarely (?:(?:above|more than|louder than|over) )?a whisper\b`)],
+  ["voice laced with", says2(String.raw`\b(?:voice|words?|tone) (?:is |was |are |were )?(?:laced|dripping|drips?|dripped|thick|heavy|tinged) with\b`)],
   ["a testament to", /\ba testament to\b/i],
   ["sends a shiver through", /\b(?:send|sends|sent|sending) (?:a )?(?:jolt|shiver|chill|thrill)s? (?:of \w+ )?(?:through|down|up)\b/i],
-  ["heart pounding", says(String.raw`\bheart(?:beat)? (?:(?:is|was|starts?|started|begins?|began)(?: to)? )?(?:pound|hammer|thunder|thud|drum|rac(?:e|ing))\w*|\bheart skip(?:s|ped|ping)? a beat\b|\bpulse (?:rac(?:e|ing)|quicken|pound|hammer)\w*`)],
-  ["a heavy silence", says(String.raw(__rawTemplate([
+  ["heart pounding", says2(String.raw`\bheart(?:beat)? (?:(?:is|was|starts?|started|begins?|began)(?: to)? )?(?:pound|hammer|thunder|thud|drum|rac(?:e|ing))\w*|\bheart skip(?:s|ped|ping)? a beat\b|\bpulse (?:rac(?:e|ing)|quicken|pound|hammer)\w*`)],
+  ["a heavy silence", says2(String.raw(__rawTemplate([
     "\\b(?:pregnant|heavy|deafening|thick|palpable) silence\\b|\\bsilence (?:is |was |grows |grew |feels |felt |falls, |fell, |settles, )(?:[\\p{L}\u2019'-]+ )?(?:pregnant|heavy|deafening|thick|palpable)\\b|\\bsilence (?:stretch(?:es|ed)?|hangs|hung)\\b"
   ])`\b(?:pregnant|heavy|deafening|thick|palpable) silence\b|\bsilence (?:is |was |grows |grew |feels |felt |falls, |fell, |settles, )(?:[\p{L}\u2019'-]+ )?(?:pregnant|heavy|deafening|thick|palpable)\b|\bsilence (?:stretch(?:es|ed)?|hangs|hung)\b`))],
-  ["something flickers in their eyes", says(String.raw(__rawTemplate([
+  ["something flickers in their eyes", says2(String.raw(__rawTemplate([
     "\\b(?:something|(?:flicker|flash|shadow|hint) of [\\p{L}\u2019'-]+) (?:[\\p{L}\u2019'-]+ ){0,2}(?:(?:flicker|flash|pass|cross)\\w* (?:in|across|through|behind|over)|cross(?:es|ed)?) OWN ANY(?:eyes|face|gaze|features|expression)\\b"
   ])`\b(?:something|(?:flicker|flash|shadow|hint) of [\p{L}\u2019'-]+) (?:[\p{L}\u2019'-]+ ){0,2}(?:(?:flicker|flash|pass|cross)\w* (?:in|across|through|behind|over)|cross(?:es|ed)?) OWN ANY(?:eyes|face|gaze|features|expression)\b`))],
-  ["a smile that doesn\u2019t reach the eyes", says(String.raw(__rawTemplate([
+  ["a smile that doesn\u2019t reach the eyes", says2(String.raw(__rawTemplate([
     "\\b(?:(?:do|does|did)(?:n[\u2019']?t| not)|never) (?:quite |fully |really )?reach(?:es|ed)? OWN ANYeyes\\b"
   ])`\b(?:(?:do|does|did)(?:n[\u2019']?t| not)|never) (?:quite |fully |really )?reach(?:es|ed)? OWN ANYeyes\b`))],
-  ["the ghost of a smile", says(String.raw`\b(?:ghost|hint|shadow|whisper|trace) of a (?:smile|grin|smirk|laugh)\b`)],
-  ["a breath they didn\u2019t know they were holding", says(String.raw(__rawTemplate([
+  ["the ghost of a smile", says2(String.raw`\b(?:ghost|hint|shadow|whisper|trace) of a (?:smile|grin|smirk|laugh)\b`)],
+  ["a breath they didn\u2019t know they were holding", says2(String.raw(__rawTemplate([
     "\\bbreath (?:that )?(?:[\\p{L}\u2019'-]+ )?(?:did|had) ?n[\u2019']?o?t (?:even )?(?:known?|reali[sz]ed?) (?:[\\p{L}\u2019'-]+ ){0,3}holding\\b"
   ])`\bbreath (?:that )?(?:[\p{L}\u2019'-]+ )?(?:did|had) ?n[\u2019']?o?t (?:even )?(?:known?|reali[sz]ed?) (?:[\p{L}\u2019'-]+ ){0,3}holding\b`))],
   ["a dance of", /\ba (?:dance|symphony|tapestry|kaleidoscope) of\b/i],
@@ -23999,38 +30923,38 @@ var CLICHES = [
   ["eyes darken", /\b(?:eyes|gaze) (?:darken|darkens|darkened|darkening)\b/i],
   ["unspoken promise", /\bunspoken (?:promise|question|words|tension|understanding)\b/i],
   ["in that moment", /\bin that (?:moment|instant)\b/i],
-  ["a beat passes", says(String.raw`(?:^|\b(?:a|another|one) )(?:long |single |heavy )?beat (?:of silence )?pass(?:es|ed)\b|\b(?:after|for) a (?:long |single )?beat\b|\ba (?:long )?beat of silence\b`)],
-  ["something shifts", says(String.raw(__rawTemplate([
+  ["a beat passes", says2(String.raw`(?:^|\b(?:a|another|one) )(?:long |single |heavy )?beat (?:of silence )?pass(?:es|ed)\b|\b(?:after|for) a (?:long |single )?beat\b|\ba (?:long )?beat of silence\b`)],
+  ["something shifts", says2(String.raw(__rawTemplate([
     "\\bsomething (?:(?:in|about|behind|between) (?:OWN [\\p{L}\u2019'-]+|them|you|the air) )?(?:shift|change)(?:s|ed)\\b"
   ])`\bsomething (?:(?:in|about|behind|between) (?:OWN [\p{L}\u2019'-]+|them|you|the air) )?(?:shift|change)(?:s|ed)\b`))],
   ["padded over", /\bpad(?:s|ded) (?:over|across|toward|towards)\b/i]
 ];
 var TELLS = [
-  ["bites a lip", says(String.raw`\b(?:bit(?:es|ing|e)?|chew(?:s|ed|ing)?|nibbl(?:es?|ed|ing)|gnaw(?:s|ed|ing)?|worr(?:y|ies|ied|ying)|catch(?:es|ing)?|caught) (?:down )?(?:on |at )?OWN (?:(?:lower|bottom|inner) )?lip\b|\bteeth (?:catch|sink|dig|graze|worry)\w* (?:into |on |at )?OWN (?:lower |bottom )?lip\b`)],
-  ["clenches fists", says(String.raw`\b(?:clench|ball|curl|tighten)(?:es|s|ed|ing)? OWN (?:(?:hands?|fingers) into (?:[\p{L}-]+ )?fists?|fists?)\b|\bfists? (?:clench|tighten|ball)\w*|\b(?:hands?|fingers) (?:clench|curl|ball|tighten)\w* (?:into (?:[\p{L}-]+ )?fists?|at OWN sides?)\b`)],
-  ["jaw tightens", says(String.raw`\bjaw (?:clench|tighten|set|work)\w*|\b(?:clench|tighten|set)(?:es|s|ed|ing|ting)? OWN jaw\b|\bmuscle (?:tick|jump|twitch|feather|work)\w* (?:in|along) OWN jaw\b`)],
-  ["eyes narrow", says(String.raw`\b(?:eyes|gaze) (?:narrow|narrows|narrowed|narrowing)\b|\bnarrow(?:s|ed|ing)? OWN ANY(?:eyes|gaze)\b`)],
-  ["raises an eyebrow", says(String.raw`\b(?:rais(?:es?|ed|ing)|(?:arch|quirk|lift|cock)(?:es|s|ed|ing)?) (?:an?|one|OWN)(?: [\p{L}-]+){0,2} (?:eye)?brows?\b|\b(?:eye)?brows? (?:(?:is|are|was|were) )?(?:rais|ris(?:e|ing)|rose|arch|quirk|lift|shoots?|shot|climb)\w*`)],
-  ["crosses arms", says(String.raw`\b(?:cross|fold)(?:es|s|ed|ing)? OWN arms\b|\barms (?:are |were )?(?:folded|crossed|cross|fold)\b`)],
-  ["runs a hand through hair", says(String.raw`\b(?:run|runs|ran|running|rak(?:es?|ed|ing)|drag(?:s|ged|ging)?|comb(?:s|ed|ing)?|push(?:es|ed|ing)?) (?:a|one|OWN) (?:hands?|fingers) (?:back )?through OWN LISThair\b`)],
-  ["sighs", says(String.raw`\b(?:[Hh]e|[Ss]he|[Tt]hey|I|[Yy]ou|\p{Lu}\p{Ll}+) sigh(?:s|ed)\b|\b(?:I|[Yy]ou|[Tt]hey) sigh\b|\b(?:let(?:s|ting)? out|heav(?:es|ed|ing)|releas(?:es|ed|ing)|[Ww]ith) an? LISTsigh\b|\b[Aa] LISTsigh escapes\b|(?:^|, )[Ss]ighing\b`, "u")],
-  ["swallows hard", says(String.raw(__rawTemplate([
+  ["bites a lip", says2(String.raw`\b(?:bit(?:es|ing|e)?|chew(?:s|ed|ing)?|nibbl(?:es?|ed|ing)|gnaw(?:s|ed|ing)?|worr(?:y|ies|ied|ying)|catch(?:es|ing)?|caught) (?:down )?(?:on |at )?OWN (?:(?:lower|bottom|inner) )?lip\b|\bteeth (?:catch|sink|dig|graze|worry)\w* (?:into |on |at )?OWN (?:lower |bottom )?lip\b`)],
+  ["clenches fists", says2(String.raw`\b(?:clench|ball|curl|tighten)(?:es|s|ed|ing)? OWN (?:(?:hands?|fingers) into (?:[\p{L}-]+ )?fists?|fists?)\b|\bfists? (?:clench|tighten|ball)\w*|\b(?:hands?|fingers) (?:clench|curl|ball|tighten)\w* (?:into (?:[\p{L}-]+ )?fists?|at OWN sides?)\b`)],
+  ["jaw tightens", says2(String.raw`\bjaw (?:clench|tighten|set|work)\w*|\b(?:clench|tighten|set)(?:es|s|ed|ing|ting)? OWN jaw\b|\bmuscle (?:tick|jump|twitch|feather|work)\w* (?:in|along) OWN jaw\b`)],
+  ["eyes narrow", says2(String.raw`\b(?:eyes|gaze) (?:narrow|narrows|narrowed|narrowing)\b|\bnarrow(?:s|ed|ing)? OWN ANY(?:eyes|gaze)\b`)],
+  ["raises an eyebrow", says2(String.raw`\b(?:rais(?:es?|ed|ing)|(?:arch|quirk|lift|cock)(?:es|s|ed|ing)?) (?:an?|one|OWN)(?: [\p{L}-]+){0,2} (?:eye)?brows?\b|\b(?:eye)?brows? (?:(?:is|are|was|were) )?(?:rais|ris(?:e|ing)|rose|arch|quirk|lift|shoots?|shot|climb)\w*`)],
+  ["crosses arms", says2(String.raw`\b(?:cross|fold)(?:es|s|ed|ing)? OWN arms\b|\barms (?:are |were )?(?:folded|crossed|cross|fold)\b`)],
+  ["runs a hand through hair", says2(String.raw`\b(?:run|runs|ran|running|rak(?:es?|ed|ing)|drag(?:s|ged|ging)?|comb(?:s|ed|ing)?|push(?:es|ed|ing)?) (?:a|one|OWN) (?:hands?|fingers) (?:back )?through OWN LISThair\b`)],
+  ["sighs", says2(String.raw`\b(?:[Hh]e|[Ss]he|[Tt]hey|I|[Yy]ou|\p{Lu}\p{Ll}+) sigh(?:s|ed)\b|\b(?:I|[Yy]ou|[Tt]hey) sigh\b|\b(?:let(?:s|ting)? out|heav(?:es|ed|ing)|releas(?:es|ed|ing)|[Ww]ith) an? LISTsigh\b|\b[Aa] LISTsigh escapes\b|(?:^|, )[Ss]ighing\b`, "u")],
+  ["swallows hard", says2(String.raw(__rawTemplate([
     "\\bswallow(?:s|ed|ing)? (?:hard|thickly|audibly|dryly)\\b|\\b(?:he|she|they|you|i) swallow(?:s|ed)?(?=[.,;!\u2026\u2014\u2013]|$)|\\bthroat (?:bobs?|bobbed)\\b"
   ])`\bswallow(?:s|ed|ing)? (?:hard|thickly|audibly|dryly)\b|\b(?:he|she|they|you|i) swallow(?:s|ed)?(?=[.,;!\u2026\u2014\u2013]|$)|\bthroat (?:bobs?|bobbed)\b`))],
-  ["tilts the head", says(String.raw`\b(?:tilt|cock|cant)(?:s|ed|ing)? OWN head\b|\bhead (?:tilt|cock|cant)(?:s|ed|ing)\b`)],
-  ["rolls the eyes", says(String.raw`\broll(?:s|ed|ing|ing of| of)? (?:OWN|the) eyes\b|\beyes roll(?:s|ed|ing)?\b`)],
-  ["the corner of the mouth lifts", says(String.raw(__rawTemplate([
+  ["tilts the head", says2(String.raw`\b(?:tilt|cock|cant)(?:s|ed|ing)? OWN head\b|\bhead (?:tilt|cock|cant)(?:s|ed|ing)\b`)],
+  ["rolls the eyes", says2(String.raw`\broll(?:s|ed|ing|ing of| of)? (?:OWN|the) eyes\b|\beyes roll(?:s|ed|ing)?\b`)],
+  ["the corner of the mouth lifts", says2(String.raw(__rawTemplate([
     "\\bcorners? of OWN (?:mouth|lips?) (?:[\\p{L}\u2019'-]+ )?(?:lift|quirk|twitch|curl|tug|tick)\\w*|\\blips? (?:quirk|curl|twitch|curve)\\w*"
   ])`\bcorners? of OWN (?:mouth|lips?) (?:[\p{L}\u2019'-]+ )?(?:lift|quirk|twitch|curl|tug|tick)\w*|\blips? (?:quirk|curl|twitch|curve)\w*`))],
-  ["knuckles whiten", says(String.raw`\bknuckles (?:(?:are|were|turn(?:s|ed|ing)?|go|going|gone|went|bone) ){0,2}(?:whiten(?:s|ed|ing)?|white|bloodless|blanch\w*)\b|\bwhite-knuckled\b`)],
-  ["tucks hair behind an ear", says(String.raw(__rawTemplate([
+  ["knuckles whiten", says2(String.raw`\bknuckles (?:(?:are|were|turn(?:s|ed|ing)?|go|going|gone|went|bone) ){0,2}(?:whiten(?:s|ed|ing)?|white|bloodless|blanch\w*)\b|\bwhite-knuckled\b`)],
+  ["tucks hair behind an ear", says2(String.raw(__rawTemplate([
     "\\b(?:tuck|brush|push|sweep|hook)(?:es|s|ed|ing)? (?:[\\p{L}\u2019'-]+ ){0,4}(?:hair|strands?|locks?|wisps?|curls?|bangs|fringe) (?:of (?:[\\p{L}-]+ ){0,2}hair )?(?:back )?behind\\b"
   ])`\b(?:tuck|brush|push|sweep|hook)(?:es|s|ed|ing)? (?:[\p{L}\u2019'-]+ ){0,4}(?:hair|strands?|locks?|wisps?|curls?|bangs|fringe) (?:of (?:[\p{L}-]+ ){0,2}hair )?(?:back )?behind\b`))],
-  ["eyes widen", says(String.raw`\beyes (?:widen(?:s|ed|ing)?|go(?:es)? wide|went wide)\b|\bwiden(?:s|ed|ing)? OWN eyes\b`)],
-  ["clears the throat", says(String.raw`\bclear(?:s|ed|ing)? OWN throat\b`)],
-  ["rubs the back of the neck", says(String.raw`\b(?:rub|scratch)(?:es|s|bed|ed|bing|ing)? (?:at )?(?:the back|the nape) of OWN neck\b`)],
-  ["pinches the bridge of the nose", says(String.raw`\bpinch(?:es|ed|ing)? the bridge of OWN nose\b`)],
-  ["shifts weight from foot to foot", says(String.raw`\bshift(?:s|ed|ing)? OWN weight\b|\bshift(?:s|ed|ing)? from (?:one )?foot to\b`)]
+  ["eyes widen", says2(String.raw`\beyes (?:widen(?:s|ed|ing)?|go(?:es)? wide|went wide)\b|\bwiden(?:s|ed|ing)? OWN eyes\b`)],
+  ["clears the throat", says2(String.raw`\bclear(?:s|ed|ing)? OWN throat\b`)],
+  ["rubs the back of the neck", says2(String.raw`\b(?:rub|scratch)(?:es|s|bed|ed|bing|ing)? (?:at )?(?:the back|the nape) of OWN neck\b`)],
+  ["pinches the bridge of the nose", says2(String.raw`\bpinch(?:es|ed|ing)? the bridge of OWN nose\b`)],
+  ["shifts weight from foot to foot", says2(String.raw`\bshift(?:s|ed|ing)? OWN weight\b|\bshift(?:s|ed|ing)? from (?:one )?foot to\b`)]
 ];
 var PLAIN_LY = new Set("only early really finally family families fly reply belly jelly bully rally ally holy ugly silly chilly hilly daily weekly monthly yearly hourly supply apply rely multiply comply imply assembly butterfly dragonfly july italy sicily lily emily holly molly polly sally kelly billy likely unlikely friendly unfriendly lovely lonely elderly costly deadly homely worldly orderly exactly probably certainly directly entirely mostly mainly usually especially recently currently formerly previously originally eventually lately shortly nearly anomaly firefly underbelly potbelly tally folly gully valley melancholy monopoly homily trolley lolly dolly doily duly wholly curly burly surly wily oily wobbly bubbly crumbly cuddly wrinkly prickly tingly wooly woolly motherly fatherly brotherly sisterly cowardly scholarly heavenly deathly ghostly ghastly princely stately sprightly unruly leisurely masterly grizzly scaly squiggly gangly gnarly".split(" "));
 var DIALOGUE_OPENING = /^(?:(?:oh|but|okay|ok|well|uh|um|hey|and)[,.\u2026\u2014\u2013]*\s+)?(?:w-)?(?:(?:wait|hold on|hang on|hold up)(?: a (?:second|sec|minute|moment))?|whoa,? whoa)\b(?:,|\s?[\u2014\u2013]|-{1,2}|\.{3}|\u2026|\.(?=\s+what\b))/i;
@@ -24059,11 +30983,11 @@ var STOCK_DIALOGUE = [
 ];
 var PRONOUNS2 = new Set(["i", "you", "he", "she", "it", "we", "they", "his", "her", "its", "their", "my", "your", "our", "the", "a", "an", "this", "that", "there", "then", "and", "but"]);
 var STOP2 = new Set("a an the and or but if then than so as at by for from in into of on onto to with without within over under up down out off about after before again against all also am any are around away back be been being both can could did do does doing done each even every few had has have having he her here hers herself him himself his how i im is it its itself just like me more most my myself no nor not now of once one only other our ours out own same she should some such that thats the their theirs them themselves there these they this those through too until very was we were what when where which while who whom why will would you your yours yourself yourselves just still yet ever never almost again across along toward towards upon onto while".split(" "));
-var clip13 = (text, max) => {
+var clip16 = (text, max) => {
   const t = squash4(text);
   return t.length > max ? t.slice(0, max - 1).trimEnd() + "\u2026" : t;
 };
-function nameWords3(replies, names) {
+function nameWords4(replies, names) {
   const found = new Set;
   for (const name of names)
     for (const word of words5(name))
@@ -24144,7 +31068,7 @@ function repeatedRuns(read, { size, meant, named, glue }) {
       }
   return found.filter((item, n) => !found.some((other, m) => m !== n && other.text.includes(item.text) && (other.text.length > item.text.length || m < n))).sort((a, b) => b.at.size - a.at.size || b.text.length - a.text.length).slice(0, WRITING_LIMITS.phrases);
 }
-var pick3 = (list, max = WRITING_LIMITS.examples) => [...new Set(list.map((item) => clip13(item, WRITING_LIMITS.example)))].slice(0, max);
+var pick3 = (list, max = WRITING_LIMITS.examples) => [...new Set(list.map((item) => clip16(item, WRITING_LIMITS.example)))].slice(0, max);
 var replyList = (set) => [...set].sort((a, b) => a - b);
 function scanWriting(replies, { names = [], ignore = [], player = "", own = [] } = {}) {
   const read = (Array.isArray(replies) ? replies : []).filter((reply) => reply && typeof reply.text === "string" && reply.text.length <= WRITING_LIMITS.reply && isStoryText(reply.text)).map((reply) => ({ index: reply.index, user: typeof reply.user === "string" ? reply.user : "", prose: readProse(reply.text) }));
@@ -24155,7 +31079,7 @@ function scanWriting(replies, { names = [], ignore = [], player = "", own = [] }
   const tokens = (text) => letters ? [...text.replace(/[^\p{L}\p{N}]+/gu, "")] : words5(text);
   for (const reply of read)
     reply.tokens = reply.prose.narration.map(tokens);
-  const names_ = nameWords3(read, names);
+  const names_ = nameWords4(read, names);
   const proper = { has: (word) => names_.has(word) || names_.has(word.replace(/'s$/, "")) };
   const findings = [];
   const add = (kind, key, data) => findings.push({ kind, key: `${kind}:${key}`.slice(0, WRITING_LIMITS.ignoreLength), ...WRITING_KINDS[kind], ...data });
@@ -24292,7 +31216,7 @@ function scanWriting(replies, { names = [], ignore = [], player = "", own = [] }
       if (i - start >= 3 && keys[start] && new Set(reply.prose.narration.slice(start, i).map((sentence) => words5(sentence).join(" "))).size > 1) {
         if (!runs.has(reply.index))
           runs.set(reply.index, []);
-        runs.get(reply.index).push({ key: keys[start], length: i - start, example: reply.prose.narration.slice(start, Math.min(i, start + 3)).map((sentence) => clip13(sentence, 30)).join(" ") });
+        runs.get(reply.index).push({ key: keys[start], length: i - start, example: reply.prose.narration.slice(start, Math.min(i, start + 3)).map((sentence) => clip16(sentence, 30)).join(" ") });
       }
       start = i;
     }
@@ -24339,7 +31263,7 @@ function scanWriting(replies, { names = [], ignore = [], player = "", own = [] }
     for (let i = 0;i + length <= narration.length; i++) {
       const key = narration.slice(i, i + length).join(glue);
       if (runsOf.has(key)) {
-        add("echo", String(reply.index), { text: `Reply ${reply.index + 1} retells the player\u2019s message word for word.`, examples: [clip13(key, WRITING_LIMITS.example)], replies: [reply.index], note: reply.index === latest });
+        add("echo", String(reply.index), { text: `Reply ${reply.index + 1} retells the player\u2019s message word for word.`, examples: [clip16(key, WRITING_LIMITS.example)], replies: [reply.index], note: reply.index === latest });
         break;
       }
     }
@@ -24434,7 +31358,7 @@ function writingNote(findings) {
       byKind.set(item.kind, []);
     byKind.get(item.kind).push(...item.examples ?? []);
   }
-  const bullets = ORDER2.filter((kind) => byKind.has(kind)).slice(0, WRITING_LIMITS.bullets).map((kind) => "- " + BULLET3[kind]([...new Set(byKind.get(kind))].slice(0, kind === "phrase" || kind === "cliche" ? 4 : 2).map((item) => clip13(item, 60))));
+  const bullets = ORDER2.filter((kind) => byKind.has(kind)).slice(0, WRITING_LIMITS.bullets).map((kind) => "- " + BULLET3[kind]([...new Set(byKind.get(kind))].slice(0, kind === "phrase" || kind === "cliche" ? 4 : 2).map((item) => clip16(item, 60))));
   return [
     "Writing check for this roleplay reply: this chat\u2019s recent replies show habits that the selected Writing Style and the Core\u2019s rules already cover. Keep to those rules silently: do not mention or repeat this note, and ignore it in an OOC reply.",
     ...bullets,
@@ -24466,12 +31390,13 @@ var FAME_TAGS = new Set(["fame_update", "player_reputation"]);
 var RIVALS_TAGS = new Set(["rivals_update", "current_rivals"]);
 var FAMILY_TAGS = new Set(["family_update", "current_family"]);
 var RELATIONS_TAGS = new Set(["relations_update", "current_relations"]);
+var ROOMS_TAGS = new Set(["room_update", "current_room", "known_room"]);
 var QUESTS_TAGS = new Set(["quests_update", "current_quests"]);
 var SEEDS_TAGS = new Set(["seeds_update", "planted_seeds"]);
 var reservedIds3 = new Set(["__proto__", "constructor", "prototype"]);
 var own8 = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 var clone3 = (value) => structuredClone(value);
-var isRecord16 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var isRecord17 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var safeId5 = (value) => typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value) && !reservedIds3.has(value);
 function invalid4(path, expectation, strict) {
   if (strict)
@@ -24498,7 +31423,7 @@ function requiredString2(record, key, path, strict) {
     invalid4(`${path}.${key}`, "a non-empty string", strict);
   return value;
 }
-function recordId3(record, path, strict) {
+function recordId4(record, path, strict) {
   const id = requiredString2(record, "id", path, strict);
   if (!safeId5(id)) {
     invalid4(`${path}.id`, "an identifier using letters, digits, underscores, or hyphens", strict);
@@ -24535,7 +31460,7 @@ function recordArray(value, fallback, path, strict, cleanRecord) {
   const ids = new Set;
   arrayValue(value, fallback, path, strict).forEach((item, index) => {
     const itemPath = `${path}[${index}]`;
-    if (!isRecord16(item)) {
+    if (!isRecord17(item)) {
       invalid4(itemPath, "an object", strict);
       return;
     }
@@ -24553,9 +31478,9 @@ function recordArray(value, fallback, path, strict, cleanRecord) {
   return result;
 }
 function normalizeCustomBlocks(value, strict) {
-  const taken = new Set((Array.isArray(value) ? value : []).map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
+  const taken = new Set((Array.isArray(value) ? value : []).map((block) => String(isRecord17(block) ? block.tag : "").toLowerCase()));
   return recordArray(value, [], "blockStack.custom", strict, (item, path) => {
-    const id = recordId3(item, path, strict);
+    const id = recordId4(item, path, strict);
     const label = requiredString2(item, "label", path, strict);
     const tag = requiredString2(item, "tag", path, strict);
     if (id === "quests")
@@ -24610,7 +31535,7 @@ function normalizeFields(value, key, strict) {
 }
 function normalizeNotebook(value, strict) {
   return recordArray(value, defaultValues["demo.notebook"], "demo.notebook", strict, (item, path) => {
-    const id = recordId3(item, path, strict);
+    const id = recordId4(item, path, strict);
     const truth = requiredString2(item, "truth", path, strict);
     if (!id || !truth)
       return null;
@@ -24650,7 +31575,7 @@ function notebookExtras(item, path, strict) {
   }
   if (own8(item, "resolved") && item.resolved !== null) {
     const resolved = item.resolved;
-    if (!isRecord16(resolved) || !NOTEBOOK_RESOLUTIONS.has(resolved.how))
+    if (!isRecord17(resolved) || !NOTEBOOK_RESOLUTIONS.has(resolved.how))
       invalid4(`${path}.resolved`, "how the truth was resolved", strict);
     else if (item.past === true) {
       extra.resolved = { how: resolved.how, note: "" };
@@ -24673,7 +31598,7 @@ function notebookExtras(item, path, strict) {
 var NOTEBOOK_RESOLUTIONS = new Set(["player", "offscreen", "out", "learned", "user"]);
 function normalizeColorAssignments(value, strict) {
   return recordArray(value, defaultValues["dialogueColors.assignments"], "dialogueColors.assignments", strict, (item, path) => {
-    const id = recordId3(item, path, strict);
+    const id = recordId4(item, path, strict);
     const name = requiredString2(item, "name", path, strict);
     if (!id || !name)
       return null;
@@ -24708,6 +31633,8 @@ function normalizeArray(value, key, strict, nativeMode) {
     return normalizeCurrencies(value, { strict });
   if (key === "buildingLayout.locations")
     return normalizeBuildingLocations(value, { strict });
+  if (key === "buildingLayout.rooms")
+    return normalizeRooms(value);
   if (key === "familyTree.bots")
     return normalizeFamilyBots(value, { strict });
   if (["bodyState.regions", "bodyState.organs", "bodyState.trackers", "bodyState.armor"].includes(key))
@@ -24753,30 +31680,30 @@ function normalizeArray(value, key, strict, nativeMode) {
   return stringArray(value, defaultValues[key], key, strict);
 }
 function validateValues(values, { strict = true, nativeMode = false } = {}) {
-  if (!isRecord16(values)) {
+  if (!isRecord17(values)) {
     invalid4("values", "an object", strict);
     return clone3(defaultValues);
   }
   const newBodyFeature = !own8(values, "bodyState.enabled");
   const newQuestFeature = !own8(values, "questState.records");
-  if (newBodyFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord16(block) && block.id === "body")) {
+  if (newBodyFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord17(block) && block.id === "body")) {
     const ids = new Set(values["blockStack.custom"].map((block) => block?.id));
     let migratedId = "custom_body";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_body_${suffix}`;
-    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord16(block) && block.id === "body" ? { ...block, id: migratedId } : block) };
+    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord17(block) && block.id === "body" ? { ...block, id: migratedId } : block) };
     if (Array.isArray(values["blockStack.order"]))
       values["blockStack.order"] = values["blockStack.order"].map((id) => id === "body" ? migratedId : id);
     if (own8(values, "blockStack.overrides.body.visibility"))
       values[`blockStack.overrides.${migratedId}.visibility`] = values["blockStack.overrides.body.visibility"];
     delete values["blockStack.overrides.body.visibility"];
   }
-  if (newQuestFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord16(block) && block.id === "quests")) {
+  if (newQuestFeature && Array.isArray(values["blockStack.custom"]) && values["blockStack.custom"].some((block) => isRecord17(block) && block.id === "quests")) {
     const ids = new Set(values["blockStack.custom"].map((block) => block?.id));
     let migratedId = "custom_quests";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_quests_${suffix}`;
-    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord16(block) && block.id === "quests" ? { ...block, id: migratedId } : block) };
+    values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => isRecord17(block) && block.id === "quests" ? { ...block, id: migratedId } : block) };
     if (Array.isArray(values["blockStack.order"]))
       values["blockStack.order"] = values["blockStack.order"].map((id) => id === "quests" ? migratedId : id);
     if (own8(values, "blockStack.overrides.quests.visibility"))
@@ -24787,12 +31714,12 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
   const sharedPause = !own8(values, "inventory.tracking") && values["world.tracking"] === false;
   if (newInventoryFeature && Array.isArray(values["blockStack.custom"])) {
     const custom = values["blockStack.custom"];
-    const ids = new Set(custom.map((block) => block?.id)), tags = new Set(custom.map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
+    const ids = new Set(custom.map((block) => block?.id)), tags = new Set(custom.map((block) => String(isRecord17(block) ? block.tag : "").toLowerCase()));
     let migratedId = "custom_inventory";
     for (let suffix = 2;ids.has(migratedId); suffix++)
       migratedId = `custom_inventory_${suffix}`;
     const renamed = custom.map((block) => {
-      if (!isRecord16(block))
+      if (!isRecord17(block))
         return block;
       let next = block;
       if (block.id === "inventory")
@@ -24807,7 +31734,7 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
       return next;
     });
     values = { ...values, "blockStack.custom": renamed };
-    if (custom.some((block) => isRecord16(block) && block.id === "inventory")) {
+    if (custom.some((block) => isRecord17(block) && block.id === "inventory")) {
       if (Array.isArray(values["blockStack.order"]))
         values["blockStack.order"] = values["blockStack.order"].map((id) => id === "inventory" ? migratedId : id);
       if (own8(values, "blockStack.overrides.inventory.visibility"))
@@ -24818,13 +31745,13 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
   if (!own8(values, "bonds.base") && own8(values, "blockFields.bonds"))
     values = { ...values, "bonds.base": oldStarts(values["blockFields.bonds"]) };
   if (newInventoryFeature && Array.isArray(values["blockFields.sheet"])) {
-    values = { ...values, "blockFields.sheet": values["blockFields.sheet"].filter((item) => !(isRecord16(item) && typeof item.label === "string" && (/^gold$/i.test(item.label.trim()) && item.type === "number" || /^inventory$/i.test(item.label.trim()) && item.type === "list"))) };
+    values = { ...values, "blockFields.sheet": values["blockFields.sheet"].filter((item) => !(isRecord17(item) && typeof item.label === "string" && (/^gold$/i.test(item.label.trim()) && item.type === "number" || /^inventory$/i.test(item.label.trim()) && item.type === "list"))) };
   }
-  for (const [marker, reserved] of [["bonds.people", BONDS_TAGS], ["abilities.items", ABILITIES_TAGS], ["seeds.items", SEEDS_TAGS], ["questState.absorbed", QUESTS_TAGS], ["reputation.absorbed", FAME_TAGS], ["rivalState.absorbed", RIVALS_TAGS], ["familyTree.absorbed", FAMILY_TAGS], ["npcRelations.absorbed", RELATIONS_TAGS]]) {
+  for (const [marker, reserved] of [["bonds.people", BONDS_TAGS], ["abilities.items", ABILITIES_TAGS], ["seeds.items", SEEDS_TAGS], ["questState.absorbed", QUESTS_TAGS], ["reputation.absorbed", FAME_TAGS], ["rivalState.absorbed", RIVALS_TAGS], ["familyTree.absorbed", FAMILY_TAGS], ["npcRelations.absorbed", RELATIONS_TAGS], ["buildingLayout.rooms", ROOMS_TAGS]]) {
     if (!own8(values, marker) && Array.isArray(values["blockStack.custom"])) {
-      const tags = new Set(values["blockStack.custom"].map((block) => String(isRecord16(block) ? block.tag : "").toLowerCase()));
+      const tags = new Set(values["blockStack.custom"].map((block) => String(isRecord17(block) ? block.tag : "").toLowerCase()));
       values = { ...values, "blockStack.custom": values["blockStack.custom"].map((block) => {
-        if (!isRecord16(block) || typeof block.tag !== "string" || !reserved.has(block.tag.toLowerCase()))
+        if (!isRecord17(block) || typeof block.tag !== "string" || !reserved.has(block.tag.toLowerCase()))
           return block;
         let tag = `${block.tag}_Custom`;
         for (let n = 2;tags.has(tag.toLowerCase()); n++)
@@ -24918,6 +31845,7 @@ function validateValues(values, { strict = true, nativeMode = false } = {}) {
     clean["bodyState.tailIndex"] = -1;
   }
   clean["seeds.absorbed"] = clean["seeds.absorbed"].filter((key) => SEEDS_KEY.test(key));
+  clean["buildingLayout.absorbed"] = clean["buildingLayout.absorbed"].filter((key) => ROOMS_KEY.test(key));
   clean["seeds.tailKeys"] = clean["seeds.tailKeys"].filter((key) => SEEDS_KEY.test(key)).slice(-16);
   if (!Number.isSafeInteger(clean["seeds.tailIndex"]) || clean["seeds.tailIndex"] < -1) {
     invalid4("seeds.tailIndex", "a whole number of at least -1", strict);
@@ -25009,7 +31937,7 @@ function freshState() {
   };
 }
 function normalizeMap(value, options, path, strict) {
-  if (!isRecord16(value)) {
+  if (!isRecord17(value)) {
     invalid4(path, "an object", strict);
     return {};
   }
@@ -25024,7 +31952,7 @@ function normalizeMap(value, options, path, strict) {
   return result;
 }
 function normalizeState(input, { strict = false, nativeMode = false } = {}) {
-  if (!isRecord16(input)) {
+  if (!isRecord17(input)) {
     invalid4("state", "an object", strict);
     return freshState();
   }
@@ -25107,8 +32035,8 @@ function freshChatState() {
 
 // upstream/native-active-lore.js
 var LIMITS4 = Object.freeze({ entries: 200, content: 6000, recent: 12, title: 240 });
-var isRecord17 = (value) => value && typeof value === "object" && !Array.isArray(value);
-var fold18 = (value) => String(value ?? "").toLowerCase();
+var isRecord18 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var fold26 = (value) => String(value ?? "").toLowerCase();
 async function activeBookNames(getContext, importWorldInfo = async () => ({})) {
   const ctx = getContext();
   let wi = {};
@@ -25136,15 +32064,15 @@ async function activeBookNames(getContext, importWorldInfo = async () => ({})) {
   return books;
 }
 function pickEntries(book, entries, recentText, { scope = "global", limit = LIMITS4.entries } = {}) {
-  const text = fold18(recentText);
+  const text = fold26(recentText);
   const picked = [];
   for (const entry of entries) {
     if (picked.length >= limit)
       break;
-    if (!isRecord17(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
+    if (!isRecord18(entry) || entry.disable === true || typeof entry.content !== "string" || !entry.content.trim())
       continue;
     const keys = [...Array.isArray(entry.key) ? entry.key : [], ...Array.isArray(entry.keysecondary) ? entry.keysecondary : []].filter((key) => typeof key === "string" && key.trim());
-    const applies = scope === "persona" || entry.constant === true || keys.some((key) => !/^\/.*\/[a-z]*$/i.test(key) && text.includes(fold18(key.trim())));
+    const applies = scope === "persona" || entry.constant === true || keys.some((key) => !/^\/.*\/[a-z]*$/i.test(key) && text.includes(fold26(key.trim())));
     if (!applies)
       continue;
     picked.push({ id: `uid-${entry.uid}`, title: String(entry.comment || keys[0] || `Entry ${entry.uid}`).slice(0, LIMITS4.title), keys: keys.slice(0, 16), content: entry.content.slice(0, LIMITS4.content), enabled: true });
@@ -25154,12 +32082,12 @@ function pickEntries(book, entries, recentText, { scope = "global", limit = LIMI
 
 // upstream/ui/group-lore.js
 var LENGTH2 = 260;
-var plain6 = (text) => String(text ?? "").replace(/<[^<>]{1,80}>|\*+|__+|`+|^#{1,6}\s+/gm, " ").replace(/\s+/g, " ").trim();
-var fold19 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^the /, "");
+var plain7 = (text) => String(text ?? "").replace(/<[^<>]{1,80}>|\*+|__+|`+|^#{1,6}\s+/gm, " ").replace(/\s+/g, " ").trim();
+var fold27 = (text) => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\u2019']s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^the /, "");
 var COMMON = new Set("the a an of in at from and all people members member group guild order gang mafia clan family house company army guards guard watch knights council court cult faction organization organisation syndicate cartel party camp union royal city town village local residents villagers merchants nobles".split(" "));
-var clip14 = (text) => text.length > LENGTH2 ? `${text.slice(0, LENGTH2 - 1).replace(/\s+\S*$/, "")}\u2026` : text;
+var clip17 = (text) => text.length > LENGTH2 ? `${text.slice(0, LENGTH2 - 1).replace(/\s+\S*$/, "")}\u2026` : text;
 function fitOf(entry, name) {
-  const title = fold19(entry.comment), keys = (Array.isArray(entry.key) ? entry.key : []).filter((key) => typeof key === "string" && !/^\/.*\/[a-z]*$/i.test(key)).map(fold19);
+  const title = fold27(entry.comment), keys = (Array.isArray(entry.key) ? entry.key : []).filter((key) => typeof key === "string" && !/^\/.*\/[a-z]*$/i.test(key)).map(fold27);
   if (title === name)
     return 3;
   if (keys.includes(name))
@@ -25167,7 +32095,7 @@ function fitOf(entry, name) {
   return ` ${title} `.includes(` ${name} `) ? 1 : 0;
 }
 function loreAbout(group, entries) {
-  const full = fold19(group), own = full.split(" ").filter((word) => word.length > 2 && !COMMON.has(word)).join(" ");
+  const full = fold27(group), own = full.split(" ").filter((word) => word.length > 2 && !COMMON.has(word)).join(" ");
   if (!full)
     return "";
   for (const name of new Set([full, own])) {
@@ -25187,11 +32115,11 @@ function loreAbout(group, entries) {
     }
     if (!best)
       continue;
-    const text = plain6(best.content), at = fold19(text).includes(name) ? text.split(/(?<=[.!?:])\s+/).findIndex((sentence) => fold19(sentence).includes(name)) : -1;
+    const text = plain7(best.content), at = fold27(text).includes(name) ? text.split(/(?<=[.!?:])\s+/).findIndex((sentence) => fold27(sentence).includes(name)) : -1;
     if (fit === 3 || at === 0)
-      return clip14(text);
+      return clip17(text);
     if (at > 0)
-      return clip14(text.split(/(?<=[.!?:])\s+/).slice(at).join(" "));
+      return clip17(text.split(/(?<=[.!?:])\s+/).slice(at).join(" "));
   }
   return "";
 }
@@ -25576,13 +32504,13 @@ function attachFamily({ getContext, currentScope, storage, isReleaseSelected }) 
 // upstream/native-world-history.js
 var SETTINGS = /^(?:world\.|demo\.world\.|inventory\.tracking)/;
 var RUNS = 4;
-var NONE4 = Object.freeze([]);
+var NONE5 = Object.freeze([]);
 function createWorldHistory({ readWorld, readCard, stampOf }) {
   let marks = [], updates = [], stamps = [], runs = [];
   function follow(chat, skip) {
-    const own = chat.map(() => NONE4);
+    const own = chat.map(() => NONE5);
     for (const reply of readWorld(chat, { skip })) {
-      if (own[reply.index] === NONE4)
+      if (own[reply.index] === NONE5)
         own[reply.index] = [];
       own[reply.index].push(reply);
     }
@@ -25634,7 +32562,7 @@ function createWorldHistory({ readWorld, readCard, stampOf }) {
   }
   function spanOf(run, start, { before, names, skip }) {
     const span = { start, before, names, skip, open: [], worlds: [], first: null };
-    span.first = project(run, span, storedWorld(before ? before.values : run.values), NONE4, { partWay: true });
+    span.first = project(run, span, storedWorld(before ? before.values : run.values), NONE5, { partWay: true });
     return span;
   }
   function project(run, span, from, replies, more) {
@@ -25660,7 +32588,7 @@ function createWorldHistory({ readWorld, readCard, stampOf }) {
   }
   const openUpTo = (run, span, index) => updates.slice(0, index + 1).flatMap((list) => trackedReplies(run.values, list)).filter((reply) => !span.skip.has(reply.key));
   function step(run, index) {
-    const old = run.spans.at(-1), { persona } = marks[index], recent = run.people[index - 1] ?? NONE4;
+    const old = run.spans.at(-1), { persona } = marks[index], recent = run.people[index - 1] ?? NONE5;
     const people = persona && persona !== run.user ? [persona.slice(0, 80), ...recent.filter((name) => name !== persona.slice(0, 80))] : recent;
     const names = people.slice(0, 8).sort(), renamed = names.join(`
 `) !== old.names.join(`
@@ -26501,6 +33429,8 @@ var ALWAYS = [
   "npcRelations.before",
   "buildingLayout.locations",
   "buildingLayout.scene",
+  "buildingLayout.rooms",
+  "buildingLayout.absorbed",
   "blockStack.oldTags",
   "writing.ignore",
   "world.currencies",
@@ -26566,8 +33496,8 @@ function branchValues(values, chat) {
     }
   }).map(([, , prefixes]) => names.filter((key) => prefixes.some((prefix) => key.startsWith(prefix))))];
 }
-var PART_OF = { world: "world", inventory: "world", bonds: "bonds", abilities: "abilities", quests: "questState", body: "bodyState", family: "familyTree", reputation: "reputation", rivals: "rivalState", relationships: "npcRelations", notebook: "notebook", seeds: "seeds" };
-var branchLeft = (values, names) => list14(values?.["systems.left"]).filter((id) => names.includes(`${PART_OF[id]}.absorbed`));
+var PART_OF2 = { world: "world", inventory: "world", bonds: "bonds", abilities: "abilities", quests: "questState", body: "bodyState", family: "familyTree", reputation: "reputation", rivals: "rivalState", relationships: "npcRelations", notebook: "notebook", seeds: "seeds" };
+var branchLeft = (values, names) => list14(values?.["systems.left"]).filter((id) => names.includes(`${PART_OF2[id]}.absorbed`));
 
 // upstream/map-witness.js
 var speech = /["\u201C\u201D\u00AB\u00BB]|(?:^|[\s([])['\u2018]|['\u2019](?:$|[\s),.!?:;])/u;
@@ -26732,7 +33662,7 @@ function createStoryJournal() {
 
 // upstream/story-runtime-requests.js
 var SLOT12 = "radiance-within:requested-hud:v1";
-var KINDS2 = new Set(["world", "quest", "body"]);
+var KINDS3 = new Set(["world", "quest", "body"]);
 var receiptKey = (scope, id) => "radiance-within:hud-receipt:v1:" + JSON.stringify([scope, id]);
 function stamp2(value) {
   if (value instanceof Date)
@@ -26820,7 +33750,7 @@ function createStoryRequests({ getContext, currentScope, storage, isReleaseSelec
     }
   }
   async function queue(kind) {
-    if (!KINDS2.has(kind) || disposed || active && !active.sent || !globalThis.crypto?.getRandomValues || typeof getContext().setExtensionPrompt !== "function" || !["GENERATION_STARTED", "CHAT_COMPLETION_SETTINGS_READY", "MESSAGE_RECEIVED", "GENERATION_STOPPED", "GENERATION_ENDED"].every((key) => types?.[key]))
+    if (!KINDS3.has(kind) || disposed || active && !active.sent || !globalThis.crypto?.getRandomValues || typeof getContext().setExtensionPrompt !== "function" || !["GENERATION_STARTED", "CHAT_COMPLETION_SETTINGS_READY", "MESSAGE_RECEIVED", "GENERATION_STOPPED", "GENERATION_ENDED"].every((key) => types?.[key]))
       return false;
     const scope = currentScope();
     const chat = getContext().chat;
@@ -27261,6 +34191,91 @@ function attachSounds({ getContext, currentScope, storage, isReleaseSelected }) 
   return attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT13, isOn: enabled, write: () => SOUND_RULE });
 }
 
+// upstream/native-rooms.js
+var SLOT14 = "radiance-within:rooms";
+function createRoomsReader() {
+  const cache = new WeakMap;
+  return function read(chat, { skip = -1 } = {}) {
+    const replies = [];
+    if (!Array.isArray(chat))
+      return replies;
+    for (let index = 0;index < chat.length; index++) {
+      const message = chat[index];
+      if (index === skip || !isStoryReply(message) || typeof message.mes !== "string" || message.mes.length > 1e5)
+        continue;
+      let cached = cache.get(message);
+      if (!cached || cached.text !== message.mes || cached.swipe !== message.swipe_id) {
+        const parsed = /Room_Update|Current_Room/i.test(message.mes) ? parseRoomReply(message.mes) : null;
+        cached = { text: message.mes, swipe: message.swipe_id, entries: parsed ? roomReplyEntries(message, parsed, 0) : [] };
+        cache.set(message, cached);
+      }
+      for (const entry of cached.entries)
+        replies.push({ ...entry, index, ...hiddenMark(message) });
+    }
+    return replies;
+  };
+}
+var roomsOn = (values) => systemOn(values, "layout") && trackedParts(values).world && !(Array.isArray(values["world.off"]) && values["world.off"].includes("location"));
+function roomsNamed(text, building, here) {
+  const said = ` ${placeKey(String(text ?? "").slice(0, 4000)).replace(/[^\p{L}\p{N}' ]+/gu, " ")} `;
+  return building ? building.rooms.filter((room) => room !== here && room.record && said.includes(` ${placeKey(room.name)} `)).slice(-2).map((room) => room.record) : [];
+}
+function withEdits(record, plan, room) {
+  const drawn = plan?.saved && plan.location.rooms.find((item) => item.id === plan.roomOf(room));
+  if (!drawn)
+    return record;
+  const gone = new Set(drawn.gone ?? []), known = new Set(record.items.map(keyOf)), items = record.items.filter((item) => !gone.has(keyOf(item)));
+  for (const piece of plan.location.furniture)
+    if (piece.roomId === drawn.id && piece.own && !piece.key && !known.has(keyOf(piece)) && items.length < 60) {
+      known.add(keyOf(piece));
+      items.push({ name: piece.name, place: "" });
+    }
+  return { ...record, items };
+}
+function attachRooms({ getContext, currentScope, storage, isReleaseSelected }) {
+  const read = createRoomsReader(), readWorld = createWorldReader(), readCard = createCardReader();
+  function values(scope) {
+    if (!scope || currentScope() !== scope)
+      return null;
+    try {
+      const v = JSON.parse(storage.getItem(scope))?.values;
+      return v && typeof v === "object" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const userName = () => {
+    const name = getContext().name1;
+    return typeof name === "string" ? name.trim().slice(0, 80) : "";
+  };
+  function promptFor(scope, type) {
+    const v = values(scope);
+    if (!v || !roomsOn(v))
+      return null;
+    const chat = getContext().chat, list = Array.isArray(chat) ? chat : [], last = list.length - 1;
+    const skip = ["swipe", "regenerate"].includes(type) && list[last]?.is_user === false ? last : -1, user = userName();
+    const world = worldPlaces({ nativeMode: true, values: v, host: { worldState: { replies: readWorld(list, { skip }), latest: skip >= 0 ? skip : list.length, user, aliases: personaNames(list, user), card: readCard(list, v["world.card"], { skip }) } } });
+    const story = trackRooms(v, world, read(list, { skip })), { place } = story, inside = place.status === "inside";
+    const at = inside ? place.building : place.beside, known = at?.outside?.record, bare = !!at && !isDescribed2(known) && hasOutside(at, null);
+    if (!inside)
+      return roomsPrompt({ here: isDescribed2(known) ? at.outside.record : null, outside: bare ? at.name : "" });
+    const room = place.room, plan = story.plan(place.building), here = room?.record ? withEdits(room.record, plan, room) : null, roomId = room ? plan.roomOf(room) : "";
+    let together = [];
+    if (roomId) {
+      const placed = placePeople(plan.location, roomId, world.cast, () => "", { name: world.user, position: world.userPosition, was: world.userWas }), names = new Map(placed.drawn.map((person) => [person.id, person.kind === "user" ? world.user || "the player" : person.name]));
+      together = placed.together.map((group) => ({ names: group.ids.map((id) => names.get(id)).filter(Boolean), on: group.on })).filter((group) => group.names.length > 1);
+    }
+    const said = [...list.slice(-2)].reverse().find((message, at) => message?.is_user && list.length - 1 - at !== skip)?.mes ?? "";
+    return roomsPrompt({ here, where: room?.name ?? "", together, named: roomsNamed(said, place.building, room), known: place.building.rooms.filter((item) => item !== room && item.record).map((item) => item.record), outside: bare && isDescribed2(here) ? at.name : "" });
+  }
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT14, isOn: (scope) => roomsOn(values(scope)), write: promptFor });
+  return {
+    read: () => ({ replies: read(getContext().chat) }),
+    refresh: slot.refresh,
+    dispose: slot.dispose
+  };
+}
+
 // upstream/release/integrity.js
 var presetHashes = Object.freeze({
   "Radiance Within Holo Alpha 1": "59e5072c64e7ec161a01fb2f57bb6c7da34d7e15a1875a9b42d5a4fe57913ee6",
@@ -27290,9 +34305,9 @@ function selectedMode(context) {
 var warned = new Set;
 
 // upstream/native-language.js
-var SLOT14 = "radiance-within:story-language";
-var SILENT = new Set(["layout", "writing", "sounds"]);
-var writesTrackers = (values) => SYSTEMS.some((system) => !SILENT.has(system.id) && systemOn(values, system.id)) || panelBlocks(values).length > 0;
+var SLOT15 = "radiance-within:story-language";
+var SILENT = new Set(["writing", "sounds"]);
+var writesTrackers = (values) => SYSTEMS.some((system) => !SILENT.has(system.id) && (system.id === "layout" ? roomsOn(values) : systemOn(values, system.id))) || panelBlocks(values).length > 0;
 function attachLanguage({ getContext, currentScope, storage, isReleaseSelected }) {
   function rules(scope, type) {
     if (!scope || currentScope() !== scope)
@@ -27309,19 +34324,19 @@ function attachLanguage({ getContext, currentScope, storage, isReleaseSelected }
     const rule = rules(scope, kind);
     return sent === undefined ? !!rule : rule === sent;
   };
-  return attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT14, isOn, write: rules });
+  return attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT15, isOn, write: rules });
 }
 
 // upstream/native-scene.js
-var SLOT15 = "radiance-within:reply-panels";
-var isRecord18 = (value) => value && typeof value === "object" && !Array.isArray(value);
+var SLOT16 = "radiance-within:reply-panels";
+var isRecord19 = (value) => value && typeof value === "object" && !Array.isArray(value);
 function attachScene({ getContext, currentScope, storage, isReleaseSelected, innerChatter = () => "" }) {
   function values(scope) {
     if (!scope || currentScope() !== scope)
       return null;
     try {
       const v = JSON.parse(storage.getItem(scope))?.values;
-      return isRecord18(v) ? v : null;
+      return isRecord19(v) ? v : null;
     } catch {
       return null;
     }
@@ -27351,7 +34366,7 @@ function attachScene({ getContext, currentScope, storage, isReleaseSelected, inn
       blocks = isStoryReply(chat?.[last]) ? blocks.filter((block) => lastTag(chat[last].mes, block.tag) === null) : [];
     return panelPrompt(blocks, { ...names(), previous: readPanels(chat, blocks, { skip, players: players(chat), names: names() }), notebook: notebookOn(v), chatter: chatterText() });
   }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT15, isOn: (scope) => panelBlocks(values(scope)).length > 0, write: promptFor });
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT16, isOn: (scope) => panelBlocks(values(scope)).length > 0, write: promptFor });
   return {
     view() {
       const scope = currentScope(), v = values(scope);
@@ -27376,7 +34391,7 @@ function attachScene({ getContext, currentScope, storage, isReleaseSelected, inn
 }
 
 // upstream/native-relations.js
-var SLOT16 = "radiance-within:relations";
+var SLOT17 = "radiance-within:relations";
 function createRelationsReader() {
   const cache = new WeakMap;
   return function read(chat, { skip = -1, names = [] } = {}) {
@@ -27501,7 +34516,7 @@ function attachRelations({ getContext, currentScope, storage, isReleaseSelected 
     const names = view.data.actors.map((actor) => actor.name);
     return relationsPrompt(view, { user, tracking: relationsTracking(v), family: familyOn(v), notebook: v["notebook.tracking"] !== false, near: nearRivals(chat, names, skip), now: time.now, silence: silenceAfter(chat, replies, skip), regulars: () => recurring(chat, people(v, chat, skip, user, partners), skip, [user, ...aliases]) });
   }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT16, isOn: enabled, write: promptFor });
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT17, isOn: enabled, write: promptFor });
   return {
     read() {
       const chat = getContext().chat, user = userName(), aliases = personaNames(chat, user), v = values(currentScope()), replies = read(chat, { names: playerWords(user, aliases) }), times = {}, on = relationsOn(v);
@@ -27522,7 +34537,7 @@ function attachRelations({ getContext, currentScope, storage, isReleaseSelected 
 }
 
 // upstream/native-writing.js
-var SLOT17 = "radiance-within:writing-check";
+var SLOT18 = "radiance-within:writing-check";
 var MAX_REPLY2 = 1e5;
 var HIDDEN4 = new RegExp(`<(${ALL_HIDDEN_TAGS.join("|")})(?:\\s[^<>]*)?>`, "gi");
 function withoutBareBlocks(text) {
@@ -27628,7 +34643,7 @@ function attachWriting({ getContext, currentScope, storage, isReleaseSelected })
     }
     return writingNote(findings(v, chat, skip));
   }
-  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT17, isOn: (scope) => writingNoteOn(values(scope)), write: noteFor });
+  const slot = attachStorySlot({ getContext, currentScope, isReleaseSelected, name: SLOT18, isOn: (scope) => writingNoteOn(values(scope)), write: noteFor });
   return {
     read(asked, own) {
       const v = values(currentScope()), chat = getContext().chat;
@@ -27869,6 +34884,7 @@ function createCore(options) {
   const importWorldInfo = async () => ({ selected_world_info: await options.lore?.books() ?? [] });
   const fame = attachReputation({ ...nativeServices, importWorldInfo });
   const seeds = attachSeeds({ ...nativeServices, importWorldInfo });
+  const rooms = attachRooms(nativeServices);
   const body = attachBody(nativeServices);
   const quests = attachQuests(nativeServices);
   const palette = attachDialoguePrompt({ ...nativeServices, document: plainPage(() => options.lightPage?.() === true) });
@@ -27878,7 +34894,7 @@ function createCore(options) {
   const relations = attachRelations(nativeServices);
   const writing = attachWriting(nativeServices);
   const publicContext = createPublicContext({ ...nativeServices, readWorld: () => story.read(chat, requests.receiptFor).world });
-  const services = { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, body, quests, palette, scene, rivals, family, relations, writing, publicContext, sounds, language };
+  const services = { story, requests, dialogue, notebook, worldState, bonds, abilities, fame, seeds, rooms, body, quests, palette, scene, rivals, family, relations, writing, publicContext, sounds, language };
   let read = null;
   function values() {
     const scope = currentScope(), text = scope ? settled.getItem(scope) : null;
@@ -27894,7 +34910,7 @@ function createCore(options) {
     return read.values;
   }
   function refresh() {
-    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, writing])
+    for (const service of [sounds, language, notebook, worldState, bonds, abilities, fame, rivals, family, relations, quests, seeds, rooms, writing])
       service.refresh();
   }
   return {
@@ -27962,7 +34978,7 @@ var from2 = async (read) => {
     await read();
   } catch {}
 };
-async function entriesOf(spindle2, userId, id) {
+async function entriesOf2(spindle2, userId, id) {
   const keys = (entry, list) => entry.use_regex ? list.map((key) => /^\/.*\/[a-z]*$/i.test(key) ? key : `/${key}/${entry.case_sensitive ? "" : "i"}`) : list;
   const entries = [];
   while (entries.length < LIMITS5.scanned) {
@@ -27975,7 +34991,7 @@ async function entriesOf(spindle2, userId, id) {
 }
 var chatLore = (spindle2, userId, context) => ({
   books: async () => [...(await booksOf(spindle2, userId, context(), context().characterId)).keys()],
-  entries: (id) => entriesOf(spindle2, userId, id)
+  entries: (id) => entriesOf2(spindle2, userId, id)
 });
 async function readActiveLore(spindle2, userId, context, chat) {
   const books = await booksOf(spindle2, userId, context, context.groupId === null ? context.characterId : null);
@@ -27990,7 +35006,7 @@ async function readActiveLore(spindle2, userId, context, chat) {
       const book = await spindle2.world_books.get(id, userId);
       if (!book)
         return;
-      const picked = pickEntries(book.name, await entriesOf(spindle2, userId, id), recent, { scope, limit: left });
+      const picked = pickEntries(book.name, await entriesOf2(spindle2, userId, id), recent, { scope, limit: left });
       left -= picked.length;
       if (picked.length)
         result.push({ id: `lv-${scope}-${id}`.slice(0, 100), name: `${book.name} (Lumiverse, ${scope})`, scope, mode: "included", active: true, entries: picked });
@@ -32526,7 +39542,7 @@ Apply the OOC Protocol to actual requests and external limits. In OOC mode, answ
 };
 // spindle.json
 var spindle_default = {
-  version: "0.13.0",
+  version: "0.14.0",
   name: "Radiance Within",
   identifier: "radiance_within",
   author: "Radiance Within contributors; Lumiverse port. Based on Megumin Suite by KazumaONIISAN",
@@ -32945,10 +39961,10 @@ function strip(text, tags) {
   const chat = [{ is_user: false, mes: text }];
   return stripHiddenHistory(chat, "normal", tags) ? chat[0].mes : text;
 }
-var wordsOf2 = (text) => text.replace(/<!--|-->/g, "").split(/\n|<br\s*\/?>/i).map((line) => line.replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").trim());
+var wordsOf3 = (text) => text.replace(/<!--|-->/g, "").split(/\n|<br\s*\/?>/i).map((line) => line.replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").trim());
 function tells(sent, stored, safe) {
-  const known = new Set(wordsOf2(safe)), hidden = new Set(wordsOf2(stored).filter((line) => /[\p{L}\p{N}]/u.test(line) && !known.has(line)));
-  return wordsOf2(sent).some((line) => hidden.has(line));
+  const known = new Set(wordsOf3(safe)), hidden = new Set(wordsOf3(stored).filter((line) => /[\p{L}\p{N}]/u.test(line) && !known.has(line)));
+  return wordsOf3(sent).some((line) => hidden.has(line));
 }
 function stripChanged(sent, stored, tags, secrets = false) {
   const added = /(?:<\/font>)*$/.exec(sent)[0], clean = strip(stored, tags), safe = secrets ? withoutSecretBlocks(clean).trim() : clean;
@@ -33305,12 +40321,12 @@ class ChatSession {
 var isStopped = (error) => error instanceof Stopped;
 
 // src/shared/parts.ts
-var PART4 = 128 * 1024;
+var PART5 = 128 * 1024;
 var AHEAD = 3;
 function cut2(text) {
   const parts = [];
   for (let at = 0;at < text.length; ) {
-    let end = Math.min(text.length, at + PART4);
+    let end = Math.min(text.length, at + PART5);
     if (end < text.length && (text.charCodeAt(end - 1) & 64512) === 55296)
       end--;
     parts.push(text.slice(at, end));
@@ -33377,7 +40393,7 @@ class PartSender {
   next() {
     while (!this.current && this.queue.length) {
       const message = this.queue.shift(), text = JSON.stringify(message);
-      if (text.length <= PART4)
+      if (text.length <= PART5)
         this.post(message);
       else
         this.begin(message, cut2(text));
@@ -33673,9 +40689,9 @@ class UserFiles {
 
 // src/backend/memory-script.ts
 var SCRIPT_ID = "radiance_within_memory";
-var SECRET = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
-var COMMENTED = `${[...new Set([...ALL_HIDDEN_TAGS, ...RESERVED_BLOCK_TAGS.filter((tag) => tag.includes("_"))])].join("|")}|${SECRET}`;
-var BARE = `${HIDDEN_BLOCK_TAGS.filter((tag) => tag.endsWith("_Update")).join("|")}|${SECRET}`;
+var SECRET2 = "Notebook(?:[_ -]?Update)?|Author[_ -]?Notebook|Seeds[_ -]?Update|Planted[_ -]?Seeds|Relations[_ -]?Update|Current[_ -]?Relations|(?:NPC[_ -]?)?Inner[_ -]?Chatter";
+var COMMENTED = `${[...new Set([...ALL_HIDDEN_TAGS, ...RESERVED_BLOCK_TAGS.filter((tag) => tag.includes("_"))])].join("|")}|${SECRET2}`;
+var BARE = `${HIDDEN_BLOCK_TAGS.filter((tag) => tag.endsWith("_Update")).join("|")}|${SECRET2}`;
 var NEXT2 = "\\n\\[(?:USER|CHARACTER) \\| ";
 var IN_COMMENT = `(?:(?!-->|${NEXT2})[\\s\\S])`;
 var BEYOND = `${NEXT2}|<!--|<\\s?\\1\\b[^<>]{0,80}>`;

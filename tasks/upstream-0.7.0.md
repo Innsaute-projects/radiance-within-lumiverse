@@ -354,7 +354,7 @@ Nothing.
 - `ui/building-people.js`: where people stand, also for the instruction; runs as it is.
 - `ui/building-layout.js`: the page and the window's tab (with `takeInRooms`); runs as it is, with the focus repair of part 1.
 - `ui/main.js`: `rooms` from the host; see part 5.
-- `ui/reply-blocks.js`: `<Room_Update>` is a hidden block, `Current_Room` its misnaming. The history filter, the lorebook scan, the memory script (`memory-script.ts` builds its pattern from these lists) and the veil (`veil.ts` likewise) take it from there.
+- `ui/reply-blocks.js`: `<Room_Update>` is a hidden block, `Current_Room` its misnaming. The history filter, the lorebook scan, the memory script (`memory-script.ts` builds its pattern from these lists) and the veil (`veil.ts` likewise) take it from there. `Current_Room` counts as hidden inside a comment only, as the other records' names do: outside one the reader sees it, and the original leaves it in the history too.
 - `ui/rooms-model.js`, `ui/rooms-track.js`: see part 2.
 - `ui/system-switch.js`: `takeInStory` takes the rooms in, which is how "Continue in a new chat" gets them; runs in the frame.
 - `ui/systems.js`, `ui/workspace-state.js`, `ui/world-model.js`, `ui/world-panels.js`: the switch's words, the two new saved fields, place names, and what the plan is told of the sky and of who is away; run as they are.
