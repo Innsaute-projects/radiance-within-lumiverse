@@ -70,3 +70,4 @@
 2026-12-30  D-69: the branch `beating-wound` (0.11.1) is pushed, so that the user can try it on their own Lumiverse; it stays apart from `main` (user). Until 31 December this one was D-65 here, a number that `main` had given out too
 2026-12-31  D-70: the beating wound is brought to 0.13.0 (D-68) as 0.13.1, on the same branch (user). Not pushed: the pushed branch is still 0.11.1
 2026-12-31  D-71: `main` with 0.13.0 and the branch `beating-wound` with 0.13.1 are pushed (user), the branch while its full run was going on for the second time; no tags; everything after that needs a new word
+2027-01-01  D-72: the port moves to the original's 0.9.0 in three rounds, one after the other by `docs/UPDATING.md`: its 0.7.0 as 0.14.0, its 0.7.1 as 0.15.0, its 0.8.0 to 0.9.0 together as 0.16.0; each built by a task-owner and reviewed by a verifier (user, from a cloud session, on the branch `claude/vigilant-bardeen-ki7fhc`). Nothing is pushed before the user's word

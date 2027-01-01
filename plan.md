@@ -6,7 +6,7 @@ The groundwork is in the base commit: `upstream/` is 0.6.3, the build and all te
 
 See every change of the original with `git diff ab254ed HEAD -- upstream/<file>`.
 
-## Contracts (version 8)
+## Contracts (version 9)
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### Function signatures
@@ -31,6 +31,7 @@ Agents never change this section. The orchestrator may add to it (a new optional
 - (v6, task 13) `BackendCalls.saveRecords({ chatId, text }): boolean`, true only once the text is on disk; `toast` takes `duration?`; the frame asks its window `continueChat(state, count)` (`src/workspace/messages.ts`).
 - (v7, D-41) `ChatContext.personaText?: string`: the persona's description, at most 20,000 characters, for the original's guess at who admires the player; absent without one. `RadianceClient.byHand(key)`: a save the page itself has just made was a person's own act (the answer to a rival), so `onRefused` tells of it too.
 - (v8, D-68) `BackendCalls.groupLore(): Record<string, string>`: what the lorebooks said of organizations for the last reply, by their names. The backend alone reads them; the workspace shows them in "What the AI receives" of Fame & Infamy.
+- (v9, D-72) `services.rooms` (`src/shared/contract.ts`): what upstream's `attachRooms` returns. The backend's core writes its prompt; pages and the frame read it with their own core. The bridge answers `readRooms`, and what the World State window hands to upstream's layout carries `rooms` beside `worldState` and `colors`, as `readLayout` in upstream's `index.js`.
 
 ### State shape
 - A write that is not confirmed is held by the page, never by the frame alone.
@@ -230,6 +231,19 @@ Produces:    "Continue in a new chat" as in the original; every line of parts 1,
 Does NOT:    port the Summaryception rule; write to the old chat
 Shared:      none
 Done-check:  the tests of the design; `scripts/check.sh` PASS; `scripts/check.sh --e2e tests/e2e/full.ts` PASS
+
+### Rounds to the original's 0.9.0 (D-72)
+One after the other: each replaces `upstream/`. The orchestrator does steps 2, 7, 8 and 9 of `docs/UPDATING.md` and owns `docs/`, `CHANGES.md`, `CHANGELOG.md`, `README.md`, `HANDOFF.md`, the version numbers, `dist/` and `upstream/`; a task does steps 3, 4 and 6, and puts what belongs in those documents into its report, word for word. In a cloud session every check needs `CHROME=/opt/pw-browsers/chromium`, and the `--browsers` and `--e2e` runs are the orchestrator's.
+
+### Task 24: the original's 0.7.0, the Building Layout overhaul   [owner]
+Depends on:  `upstream/` at 0.7.0
+Owns:        `src/core/`, `src/backend/`, `src/compat/`, `src/workspace/`, `src/frontend/`, `src/shared/contract.ts` (only what version 9 of the Contracts names), `scripts/patches.ts`, `scripts/build.ts`, `scripts/build-workspace.ts`; `tests/engine/`, `tests/workspace/`, `tests/inchat/`, `tests/contracts/`; `tasks/upstream-0.7.0.md`
+Accepts:     `docs/UPDATING.md`, steps 3, 4 and 6; `git diff c57b768 HEAD -- upstream/` is what the original changed
+Produces:    the room tracker at every place the original has it: attached, refreshed after a save and disposed of in the core; its instruction in the prompt of a story reply (also swipe, regenerate, continue, a dry run), and none while the layout, the World State or its Location is off; `readRooms` in the workspace; `rooms` in the layout of the World State window and the dock; "Continue in a new chat" takes the rooms along. Every changed line of parts 1 to 6 accounted for in `tasks/upstream-0.7.0.md`, one line for each file of part 7
+Shared:      none
+Does:        reads what `native-rooms.js` and everything it imports ask of their host, and what of it nobody answers here; checks that `<Room_Update>` blocks are hidden and kept out of everything the other hidden blocks are kept out of (the memory script, the veil, a page that is still writing); checks what the new pages and the window draw against styles, pictures and events in the shadow roots, at both widths; where the window holds reads back while a reply is written (`heldReads`), the rooms are held too
+Does NOT:    change upstream's rules or test them again; push; touch the version numbers
+Done-check:  `scripts/check.sh` PASS; tests for what the port wrote (the prompt in the backend, the bridge, the window); contracts pinned in a commit of their own, each difference found in the original's diff; `scripts/check-scope.sh --label task-24 --base c57b768` changes only what the original's changelog explains
 
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
