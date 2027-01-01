@@ -4,9 +4,10 @@
 // reply's bar would show. A port of upstream's host-character-state.js. It is only a display and never part of the
 // message's text.
 // Above the bar, and without one too, a reply has its notices, in this order: somebody wants to be your rival, until you
-// answered (upstream's ui/rival-notice.js), your body needs looking after (ui/body-notice.js), people think worse of you, or
-// better (ui/infamy-notice.js, ui/fame-notice.js), a quest was taken on or ended (ui/quest-notice.js), a title of Standing
-// changed (ui/standing-notice.js). Each is there while its system is on and shown.
+// answered (upstream's ui/rival-notice.js), your body needs looking after (ui/body-notice.js), your stamina or mana runs
+// low or is full again (ui/meter-notice.js), people think worse of you, or better (ui/infamy-notice.js,
+// ui/fame-notice.js), a quest was taken on or ended (ui/quest-notice.js), a title of Standing changed
+// (ui/standing-notice.js). Each is there while its system is on and shown.
 //
 // Lumiverse keeps what ctx.dom.inject() puts under a message through scrolling, so a bar is put in once and then only
 // changed. When the row comes back, the bar is put back here at once: Lumiverse does so only later, and a row that grows
@@ -17,6 +18,7 @@ import { renderBodyNotice } from '#up/ui/body-notice.js';
 import { renderFameNotice } from '#up/ui/fame-notice.js';
 import { renderInfamyNotice } from '#up/ui/infamy-notice.js';
 import { renderCharacterState } from '#up/ui/live-panels.js';
+import { renderMeterNotices } from '#up/ui/meter-notice.js';
 import { renderQuestNotices } from '#up/ui/quest-notice.js';
 import { isWrittenReply } from '#up/ui/reply-blocks.js';
 import { renderRivalNotices } from '#up/ui/rival-notice.js';
@@ -108,7 +110,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
     let known = notices.get(id);
     if (known?.key !== key) notices.set(id, known = { key, html: source.history ? renderStandingNotices(titleChanges({ people: source.history.at(index), fields: source.history.fields }, index + 1)) : '' });
     const at = index + 1;
-    return renderRivalNotices(source.asking?.get(at)) + renderBodyNotice(source.hurt?.get(at)) + renderInfamyNotice(source.named?.get(at)) + renderFameNotice(source.named?.get(at)) + renderQuestNotices(source.turns?.get(at)) + known.html;
+    return renderRivalNotices(source.asking?.get(at)) + renderBodyNotice(source.hurt?.wounds.get(at)) + renderMeterNotices(source.hurt?.meters.get(at)) + renderInfamyNotice(source.named?.get(at)) + renderFameNotice(source.named?.get(at)) + renderQuestNotices(source.turns?.get(at)) + known.html;
   }
 
   /** The message a reply is being written into now: it has no bar until it is finished. */
@@ -193,7 +195,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
         if (!bar) continue;
       }
       if (bar.news !== news) { if (announce(bar, news)) opened = bar; moved = true; }
-      // The last message of the chat, yours too: only there a notice of Body State goes on moving.
+      // The last message of the chat, yours too: only there a notice of Body State, Stamina or Mana goes on moving.
       bar.notices?.classList.toggle('is-last', id === (coming ? writing : last));
       if (!shows) { if (bar.key) { bar.box.remove(); bar.key = ''; bar.swipe = -1; moved = true; } continue; }
       if (known) continue;
@@ -265,7 +267,7 @@ export function attachCharacterBars({ ctx, client, memory, list, openPage, answe
       bar.notices = document.createElement('div');
       // Or they would come in again whenever Lumiverse puts a reply that was scrolled away back on the page.
       // Not before the last one ended: the light on a fame notice runs longer than the notice moves. What a notice of Body
-      // State does goes on for good, and is not waited for.
+      // State, Stamina or Mana does goes on for good, and is not waited for.
       bar.notices.addEventListener('animationend', event => { const node = event.currentTarget as Element; if (!node.getAnimations({ subtree: true }).some(one => one.playState !== 'finished' && one.effect?.getComputedTiming().endTime !== Infinity)) node.classList.remove('is-new'); });
       bar.notices.addEventListener('click', event => { answered(bar, event); });
       bar.notices.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });

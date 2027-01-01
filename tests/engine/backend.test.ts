@@ -184,7 +184,7 @@ describe('a story', () => {
   test('a wound has a notice, which follows swipes, branches and its switch, and is told once', async () => {
     const table = new Table(), { host } = table, chat = host.newChat(), view = await table.view(chat), wound = (line: string) => hidden(['Body_Update', line]);
     // By the number of the reply among the replies: how grave its notice is.
-    const stages = ({ core }: { core: any }) => core.services.scene.bar().body ? [...core.services.body.turns() ?? []].map(([at, alert]: any) => [core.snapshot.messages.slice(0, at).filter((message: any) => !message.is_user).length, alert.stage]) : null;
+    const stages = ({ core }: { core: any }) => core.services.scene.bar().body ? [...core.services.body.turns()?.wounds ?? []].map(([at, alert]: any) => [core.snapshot.messages.slice(0, at).filter((message: any) => !message.is_user).length, alert.stage]) : null;
     const before = stages(view)!.length;
     expect(before).toBe(0);
     const first = await table.play(chat, 'One.', `A.${wound('Left arm: severe | poisoned | black around the cut')}`);

@@ -46,6 +46,17 @@ test('the warning beside Megumin Suite names Lumiverse’s extension list', asyn
   expect(card).not.toContain('SillyTavern');
 });
 
+// The notices stand in a shadow root, which has no #chat: a rule that still asks for it never counts, and nothing says so.
+test('every rule of the notices that asks for the page’s chat is patched', async () => {
+  const css = await read('host-character-state.css'), patch = patches.find(item => item.file === 'host-character-state.css')!;
+  // What is taken is the rules of the wounds and of Stamina and Mana, and of no other notice.
+  expect(patch.find).toContain('.radiance-body-notice');
+  expect(patch.find).toContain('.radiance-meter-notice');
+  expect(patch.find).not.toMatch(/radiance-(rival|infamy|fame|quest)-/);
+  // What stays are the margins of SillyTavern's document style.
+  expect(applyPatches('host-character-state.css', css).replaceAll('body.documentstyle #chat ', '')).not.toMatch(/#chat|last_mes/);
+});
+
 test('no page speaks of SillyTavern or of what only stands there', async () => {
   // Never on a page of the port. Whatever upstream adds to this list has to be looked at.
   const unseen = [

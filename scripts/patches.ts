@@ -19,9 +19,9 @@ function say(file: string, find: string, replace: string): Patch {
   return { file, find, replace, why: 'names the app the reader is in' };
 }
 
-/** Upstream's rules for the Body State notices, from their comment to the next notice's. */
+/** Upstream's rules for the notices of Body State, and of Stamina and Mana after them: from the wound's comment to the next other notice's. */
 const bodyNotices = /\/\* Your body needs looking after[^]*?(?=\/\* What a reply did to your name)/.exec(readFileSync(join(upstream, 'host-character-state.css'), 'utf8'))?.[0]
-  ?? 'the rules of the Body State notices, which no longer stand between these two comments';
+  ?? 'the rules of the Body State, Stamina and Mana notices, which no longer stand between these two comments';
 
 export const patches: readonly Patch[] = [
   // The page runs in a sandboxed frame: no query string, and no way to reach into the window around it.

@@ -40,6 +40,14 @@ index 96c60c2..0a9225d 100644
  
    // ------------------------------------------------------------ the replies --
 ```
+**Accounted for** (every changed line above is in `host-character-state.js`, whose counterpart is `src/frontend/inchat/character-bar.ts`):
+
+| Lines | What became of them |
+|---|---|
+| the header comment, -3 +4: Stamina and Mana among the notices and in their order | ported to the header comment of `character-bar.ts` |
+| `import { renderMeterNotices } from './ui/meter-notice.js'` | ported to `character-bar.ts` |
+| `noticesOf`: `renderBodyNotice(source.hurt?.wounds.get(…))` and then `renderMeterNotices(source.hurt?.meters.get(…))` | ported to `noticesOf` in `character-bar.ts`, the only reader of `body.turns()` in `src/` (the other is a test, `tests/engine/backend.test.ts`, brought to the new shape; `lab/hunt/twin.ts` compares whatever it gives, Maps included, and needs nothing) |
+
 ## 2. New files: does the port need them?
 - ui/assets/mana-crystal-2.webp
 - ui/assets/mana-crystal-3.webp
@@ -51,6 +59,9 @@ index 96c60c2..0a9225d 100644
 - ui/assets/stamina-smear.webp
 - ui/meter-alerts.js
 - ui/meter-notice.js
+
+**Accounted for:** the eight pictures are taken as they are: `scripts/build.ts` finds them in the style sheet and puts them into `dist/assets`, and `styles.ts` writes Lumiverse's address for them, as for the others. `ui/meter-alerts.js` is imported by `ui/body-alerts.js` and comes along; it asks nothing of its host. `ui/meter-notice.js` is imported by `host-character-state.js`, so `character-bar.ts` imports it.
+
 ## 3. Files that are gone
 ## 4. New lines that name SillyTavern, or the browser as the place of saves
 ```
@@ -67,10 +78,19 @@ ui/meter-alerts.js:     3: ['You feel like you can’t cast anything.', 'The arc
 ui/meter-alerts.js:     full: ['Your arcane fuel is back at full capacity.'],
 ui/meter-notice.js: const NAMES = { stamina: 'Stamina State', mana: 'Mana State' };
 ```
+
+**Accounted for:** none of these names a file, a setting or a place that Lumiverse does not have. The sayings and the two names are upstream's and are shown as they are; "Body State notices" is the switch on the Body State page, which is there.
+
 ## 5. What the workspace asks of its host (host-state.js, ui/main.js)
 ```diff
 ```
+
+**Accounted for:** nothing new is asked.
+
 ## 6. Presets
+
+**Accounted for:** no preset changed.
+
 ## 7. All other changed files: by file
 ```
  CHANGELOG.md                  |  16 +++++++++++++
@@ -94,3 +114,27 @@ ui/meter-notice.js: const NAMES = { stamina: 'Stamina State', mana: 'Mana State'
  ui/meter-notice.js            |  14 +++++++++++
  19 files changed, 218 insertions(+), 16 deletions(-)
 ```
+
+**Accounted for:**
+
+| File | What became of it |
+|---|---|
+| `CHANGELOG.md` | upstream's own words; the port's entry is the orchestrator's |
+| `NOTICE.md` | upstream's own credits; the port's `NOTICE.md` points to it |
+| `host-character-state.css` | taken as it is, but for the patch: the new rules stand between the same two comments as the wound's, so `#chat .last_mes` and `#chat` are taken out of them too (`scripts/patches.ts`, checked in `tests/workspace/patches.test.ts`) |
+| `host-character-state.js` | written again by hand, part 1 |
+| `manifest.json` | the original's version number; the port has its own |
+| `native-body.js` | runs as it is: `turns()` now gives `{ wounds, meters }` |
+| `ui/assets/mana-crystal-2.webp` | taken as it is |
+| `ui/assets/mana-crystal-3.webp` | taken as it is |
+| `ui/assets/mana-crystal.webp` | taken as it is |
+| `ui/assets/mana-glow.webp` | taken as it is |
+| `ui/assets/mana-smear.webp` | taken as it is |
+| `ui/assets/stamina-glow.webp` | taken as it is |
+| `ui/assets/stamina-lungs.webp` | taken as it is |
+| `ui/assets/stamina-smear.webp` | taken as it is |
+| `ui/body-alerts.js` | runs as it is |
+| `ui/body-state.js` | runs as it is: the switch's new words are on the workspace page |
+| `ui/building-floors.js` | runs as it is: the repair of the floor for an "upstairs hallway" |
+| `ui/meter-alerts.js` | runs as it is |
+| `ui/meter-notice.js` | runs as it is |

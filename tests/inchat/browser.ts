@@ -212,16 +212,16 @@ await check('a reply that changed a title of Standing says so, above its bar', a
   assert.equal(await page.locator('.radiance-notices').count(), 0);
 });
 
-// Rivals, a wound, Infamy, Fame, quests and Standing in one reply: upstream's words in upstream's order, with your answer in the first.
+// Rivals, a wound, Stamina and Mana, Infamy, Fame, quests and Standing in one reply: upstream's words in upstream's order, with your answer in the first.
 const TOLD = {
-  Body_Update: ['Thorax: critical | bleeding | run through'],
+  Body_Update: ['Thorax: critical | bleeding | run through', 'Stamina: 28/100 | staggering', 'Mana: 8/100 | one spell too many'],
   Rivals_Update: ['Julius Juukulius.New: envious | Cause: declared | Tie: acquaintance | Said: "Next time I will be faster." | Wants: to prove himself', 'Kai.New: hostile | Cause: grudge | Tie: stranger | Said: "You took my place."'],
   Fame_Update: ['Deed: Robbed the granary | Among: Arlam villagers | Seen as: condemned | Weight: major | Source: the miller saw it', 'Deed: Carried the elder home | Among: Harrow townsfolk | Seen as: admired | Weight: major | Source: the elder'],
   Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'],
   Bonds_Update: ['Mira.Standing: +3 (you kept your word)'], NPC_Inner_Chatter: ['Mira: Well then.'],
 };
 const noticesIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-notices > *')]).map(node => node.className.split(' ')[0]!.replace('radiance-', '')), id);
-const ALL = ['rival-notice', 'rival-notice', 'body-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
+const ALL = ['rival-notice', 'rival-notice', 'body-notice', 'meter-notice', 'meter-notice', 'infamy-notice', 'fame-notice', 'quest-notice', 'notice'];
 /** The story goes on with this reply; first, Mira is met, so that her Standing can change, and people have heard of you: the first report is what they knew before. */
 async function tells(page: any, pause: Visit['pause'], told: Record<string, string[]>) {
   await page.evaluate(() => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She nods.', { Bonds_Update: ['Mira.Known: Standing 23 (old friends)'], Fame_Update: ['Known as: a traveller | Type: occupation | Among: Arlam villagers'] })]); });
@@ -281,10 +281,11 @@ await check('a wound has its notice, whose heart beats under the newest message 
   page.on('response', (response: any) => { const name = /([\w-]+)\.webp$/.exec(response.url())?.[1]; if (name) pictures.push(`${name} ${response.status()}`); });
   const last = () => page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId), told = (body: string[]) => tells(page, pause, { Body_Update: body });
   await start();
-  assert.deepEqual([await noticesIn(page, 'm5'), await noticesIn(page, 'm7')], [['body-notice'], []], 'the cut at the ford, said once');
+  assert.deepEqual([await noticesIn(page, 'm5'), await noticesIn(page, 'm7')], [['body-notice', 'meter-notice'], []], 'the cut at the ford, said once, and the breath it took');
   await page.locator('.row[data-message-id="m5"]').scrollIntoViewIfNeeded();
   await pause(300);
-  assert.deepEqual([...new Set(pictures)].sort(), ['body-bleed-1 200', 'body-glow 200', 'body-heart 200', 'body-ink 200'], 'only what is shown is fetched');
+  const stamina = ['stamina-glow 200', 'stamina-lungs 200', 'stamina-smear 200'];
+  assert.deepEqual([...new Set(pictures)].sort(), ['body-bleed-1 200', 'body-glow 200', 'body-heart 200', 'body-ink 200', ...stamina], 'only what is shown is fetched');
   await shot('body-notice-1');
   await page.evaluate(watchNotices);
   await told(['Right leg: severe | bleeding, fracture | the shin is broken']);
@@ -305,7 +306,7 @@ await check('a wound has its notice, whose heart beats under the newest message 
   assert.deepEqual(await parts(third), ['beat-3', 'echo-3', 'flick-3', 'glow-3', 'jolt-3', 'part-3', 'pen', 'pump-3', 'slip-3', 'still', 'wave']);
   await row(third).scrollIntoViewIfNeeded();
   await shot('body-notice-3');
-  assert.deepEqual([...new Set(pictures)].sort(), ['body-bleed-1 200', 'body-bleed-2 200', 'body-bleed-3 200', 'body-glow 200', 'body-heart 200', 'body-ink 200']);
+  assert.deepEqual([...new Set(pictures)].sort(), ['body-bleed-1 200', 'body-bleed-2 200', 'body-bleed-3 200', 'body-glow 200', 'body-heart 200', 'body-ink 200', ...stamina]);
   // Scrolled away and back, it goes on as before and does not come in again.
   await cameIn(page);
   await page.evaluate((id: string) => { window.rwLab.chatView.unmount(id); }, third);
@@ -339,6 +340,147 @@ await check('a wound has its notice, whose heart beats under the newest message 
   await row(third).locator('.radiance-body-notice [data-nav]').click();
   assert.deepEqual(await page.evaluate(() => window.rwLab.opened), ['body']);
 });
+
+// Stamina and Mana: one notice each under the reply that brought them past a line, or full again.
+const spent = (stamina: number, mana: number) => ({ Body_Update: [`Stamina: ${stamina}/100`, `Mana: ${mana}/100`] });
+/** Of each notice of Stamina and Mana under a message: its kind and stage, and its last line. */
+const metersIn = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)?.querySelectorAll('[data-spindle-inj-id] > div') ?? []].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-meter-notice')]).map(node => `${node.className.replace(/radiance-meter-notice| ?is-/g, ' ').trim().replace(/\s+/g, ' ')} | ${node.querySelector('small')!.textContent}`), id);
+/** Width and height of each, and the width of what they stand in. */
+const meterBoxes = (page: any, id: string): Promise<number[][]> => page.evaluate((id: string) => [...window.rwLab.chatView.row(id)!.querySelectorAll('[data-spindle-inj-id] > div')].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-meter-notice')]).map(node => [node.getBoundingClientRect().width, node.getBoundingClientRect().height, node.parentElement!.getBoundingClientRect().width].map(Math.round)), id);
+/** The names of what moves in them, without the extension's prefix. */
+const metersMove = (page: any, id: string): Promise<string[]> => page.evaluate((id: string) => [...new Set([...window.rwLab.chatView.row(id)!.querySelectorAll('[data-spindle-inj-id] > div')].flatMap(host => [...host.shadowRoot!.querySelectorAll('.radiance-meter-notice')]).flatMap(node => node.getAnimations({ subtree: true })).map(one => (one as CSSAnimation).animationName.replace('radiance-', '')))].sort(), id);
+const METER_PICTURE = /\/(?:stamina|mana)-[\w-]+\.webp$/;
+/** You go on, and this is the answer; gives its message's id. */
+const answers = (page: any, told: Record<string, string[]>) => page.evaluate((told: any) => { const { put, back, story } = window.rwLab; put(back.chat().length, [story.message(true, 'Go on.'), story.reply('She watches you.', told)]); return back.chat().at(-1)!.lumiId; }, told);
+
+await check('Stamina and Mana have their notices, with their pictures, at their height at once', async ({ page, start, shot, pause }) => {
+  const pictures = new Set<string>();
+  let arrive = () => {};
+  const held = new Promise<void>(done => { arrive = done; });
+  await page.route(METER_PICTURE, async (route: any) => { await held; await route.continue(); });
+  page.on('response', (response: any) => { if (METER_PICTURE.test(response.url())) pictures.add(`${/([\w-]+)\.webp$/.exec(response.url())![1]} ${response.status()}`); });
+  await start();
+  await page.evaluate(watchNotices);
+  // The cut at the ford already told the first stage of Stamina, so the walk begins at the second.
+  await tells(page, pause, { ...spent(25, 25), Quests_Update: ['Accepted: Wolf hunt | Type: Quest | From: Holt | Goal: Wolves slain 0/3'] });
+  const first = await page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId);
+  assert.deepEqual(await noticesIn(page, first), ['meter-notice', 'meter-notice', 'quest-notice'], 'Stamina first, above the rest');
+  assert.deepEqual(await metersIn(page, first), ['stamina 2 | Stamina State • 25%', 'mana 2 | Mana State • 25%']);
+  assert.deepEqual(await cameIn(page), [first]);
+  await pause(900);
+  // Nothing of a picture has a size of its own: or the chat would jump as one arrived.
+  const before = await meterBoxes(page, first);
+  assert.equal(pictures.size, 0);
+  arrive();
+  await page.waitForLoadState('networkidle');
+  await pause(300);
+  assert.deepEqual(await meterBoxes(page, first), before);
+  for (const [width, height, of] of before) assert.ok(width! <= of! && height! >= 108, `${width} x ${height} in ${of}`);
+  assert.deepEqual(await metersMove(page, first), ['body-pen', 'body-still', 'lungs-2', 'mana-glow', 'mana-run', 'mana-spark']);
+  const row = (id: string) => page.locator(`.row[data-message-id="${id}"] .radiance-notices`), look = async (id: string, name: string) => { await row(id).evaluate((node: HTMLElement) => node.scrollIntoView({ block: 'center' })); await pause(300); await shot(name); };
+  await look(first, 'meters-2');
+  // Each stage, and full again. Only the newest goes on moving.
+  const third = await answers(page, spent(5, 5));
+  await pause(1500);
+  assert.deepEqual(await metersIn(page, third), ['stamina 3 | Stamina State • 5%', 'mana 3 | Mana State • 5%']);
+  assert.deepEqual([await metersMove(page, first), await metersMove(page, third)], [[], ['body-pen', 'body-still', 'lungs-3', 'mana-flicker', 'mana-run', 'mana-spark']]);
+  await look(third, 'meters-3');
+  const full = await answers(page, spent(100, 100));
+  await pause(1500);
+  assert.deepEqual(await metersIn(page, full), ['stamina full | Stamina State • 100%', 'mana full | Mana State • 100%']);
+  assert.match(await row(full).innerText(), /You’re at your full strength\.[\s\S]*Your arcane fuel is back at full capacity\./);
+  assert.deepEqual(await metersMove(page, full), ['body-pen', 'body-still', 'lungs-full', 'mana-glow', 'mana-run', 'mana-spark']);
+  await look(full, 'meters-full');
+  const low = await answers(page, spent(55, 55));
+  await pause(1500);
+  assert.deepEqual(await metersIn(page, low), ['stamina 1 | Stamina State • 55%', 'mana 1 | Mana State • 55%']);
+  assert.deepEqual(await metersMove(page, low), ['body-pen', 'body-still', 'lungs-1', 'mana-glow', 'mana-run', 'mana-spark']);
+  await look(low, 'meters-1');
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual([...pictures].sort(), ['mana-crystal', 'mana-crystal-2', 'mana-crystal-3', 'mana-glow', 'mana-smear', 'stamina-glow', 'stamina-lungs', 'stamina-smear'].map(name => `${name} 200`));
+  // Less motion: nothing moves, the sparks and the running light are gone, and the trace is drawn whole.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepEqual(await metersMove(page, full), []);
+  assert.deepEqual(await row(low).evaluate((node: Element) => [getComputedStyle(node.querySelector('.radiance-meter-sparks')!).visibility, getComputedStyle(node.querySelector('.is-stamina .radiance-meter-line > i')!).visibility, getComputedStyle(node.querySelector('.is-stamina .radiance-meter-line')!, '::before').opacity]), ['hidden', 'hidden', '0.85']);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+});
+
+await check('notices of Stamina and Mana come again only where the story brings them', async ({ page, start, pause }) => {
+  await start();
+  await page.evaluate(watchNotices);
+  await tells(page, pause, spent(25, 25));
+  const low = await page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId), both = ['stamina 2 | Stamina State • 25%', 'mana 2 | Mana State • 25%'];
+  const full = await answers(page, spent(100, 100));
+  await pause(1500);
+  assert.deepEqual(await cameIn(page), [low, full]);
+  // Scrolled away and back.
+  await page.evaluate((id: string) => { window.rwLab.chatView.unmount(id); }, full);
+  await pause();
+  await page.evaluate(() => { const { chatView, back } = window.rwLab; chatView.mount(back.chat().at(-1)!); });
+  await pause(300);
+  assert.deepEqual([(await metersIn(page, full)).length, await cameIn(page)], [2, []]);
+  // Another version of the reply brings its own, and one that brings nothing takes them away.
+  const swipe = (at: number, told: Record<string, string[]>) => page.evaluate(([at, told]: any) => { const { put, back, story } = window.rwLab, chat = back.chat(), old = chat.at(-1)!; put(chat.length - 1, [{ ...old, swipe_id: at, mes: `She waits.\n\n${story.hidden(told)}` }]); }, [at, told]);
+  await swipe(1, spent(5, 80));
+  await pause(1500);
+  assert.deepEqual([await metersIn(page, full), await cameIn(page)], [['stamina 3 | Stamina State • 5%'], [full]]);
+  await swipe(2, spent(45, 55));
+  await pause(300);
+  assert.deepEqual([await metersIn(page, full), await noticesIn(page, full)], [[], []]);
+  await swipe(3, spent(100, 100));
+  await pause(1500);
+  assert.equal((await metersIn(page, full)).length, 2);
+  await cameIn(page);
+  // The newest is deleted: the one before it moves again, and does not come in again.
+  await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length - 2, []); });
+  await pause(300);
+  assert.deepEqual([await metersIn(page, low), await cameIn(page)], [both, []]);
+  assert.ok((await metersMove(page, low)).includes('lungs-2'));
+  // Another chat, and back: they are old news.
+  const chat = await page.evaluate(() => { const { back, chatView } = window.rwLab, kept = structuredClone(back.chat()); back.open({ chatId: 'chat-2' }, []); chatView.show([]); return kept; });
+  await pause();
+  assert.equal(await page.locator('.radiance-notices').count(), 0);
+  await page.evaluate((chat: any) => { const { back, chatView } = window.rwLab; back.open({ chatId: 'chat-1' }, chat); chatView.show(back.chat()); }, chat);
+  await pause(300);
+  assert.deepEqual([await metersIn(page, low), await cameIn(page)], [both, []]);
+  // A reply on its way has none, and with its first words it is the newest. You sent nothing, so that the one before it was until then.
+  await page.evaluate((told: any) => { const { back, chatView, story } = window.rwLab, next = story.reply('Morning.', told); (window as any).next = next; back.generating(true, 'normal', next.lumiId); chatView.show([...back.chat(), { ...next, mes: '' }]); }, spent(8, 25));
+  await pause(300);
+  assert.ok((await metersMove(page, low)).includes('lungs-2'), 'no words yet');
+  await page.evaluate(() => { window.rwLab.chatView.mount((window as any).next, 'Morn', true); });
+  await pause(300);
+  const next: string = await page.evaluate(() => (window as any).next.lumiId);
+  assert.deepEqual([await metersIn(page, next), await metersMove(page, low)], [[], []]);
+  await page.evaluate(() => { const { put, back } = window.rwLab; put(back.chat().length, [(window as any).next]); });
+  await pause(300);
+  assert.deepEqual(await metersIn(page, next), [], 'not before it is finished');
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause(1500);
+  assert.deepEqual([await metersIn(page, next), await cameIn(page)], [['stamina 3 | Stamina State • 8%'], [next]]);
+  // Written anew, it comes in anew, also with the same words.
+  await page.evaluate(() => window.rwLab.back.generating(true, 'regenerate'));
+  await pause(300);
+  assert.deepEqual(await metersIn(page, next), []);
+  await page.evaluate(() => window.rwLab.back.generating(false));
+  await pause(1500);
+  assert.deepEqual([await metersIn(page, next), await cameIn(page)], [['stamina 3 | Stamina State • 8%'], [next]]);
+  // The workspace's switch for Body State notices is theirs too.
+  await page.evaluate(() => { const { back, story } = window.rwLab, [entry] = story.saved('chat-1', { 'bodyState.notices': false }); back.store([{ ...entry!, rev: 2 }]); });
+  await pause(300);
+  assert.equal(await page.locator('.radiance-meter-notice').count(), 0);
+});
+
+await check('notices of Stamina and Mana on a phone', async ({ page, start, shot, pause }) => {
+  await start();
+  await tells(page, pause, spent(25, 25));
+  const id = await page.evaluate(() => window.rwLab.back.chat().at(-1)!.lumiId);
+  for (const [width, height, of] of await meterBoxes(page, id)) assert.ok(width! <= of! && of! <= 390 && height! >= 108, `${width} x ${height} in ${of}`);
+  // The light around the lungs and the crystal reaches past the notice, as in upstream: never past the chat.
+  assert.equal(await page.locator('.scroller').evaluate((area: HTMLElement) => area.scrollWidth - area.clientWidth), 0);
+  await page.locator(`.row[data-message-id="${id}"] .radiance-notices`).evaluate((node: HTMLElement) => node.scrollIntoView({ block: 'center' }));
+  await pause(1200);
+  await shot('meters-phone');
+}, PHONE);
 
 await check('an answer that cannot be saved opens the Rivals page', async ({ page, start, pause }) => {
   await start();
