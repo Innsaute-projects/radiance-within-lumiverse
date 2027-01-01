@@ -1,0 +1,16 @@
+NO CONCERNS
+Reviewed 11638bc..3ec7d15
+
+Concerns:
+None. Looked beyond their own case at: the new shape of body.turns() (no other reader left in src/); the patch range in scripts/patches.ts (the new rules and the moved --wipe-in rule, including whether dropping #chat lowers a selector enough to lose to a base or reduced-motion rule; I saw none); the eight pictures through the build and assets.url; the changed tests and the absence of approval lines. The only uncommitted files in the worktree are dist/ build output, among them the eight new pictures, which are still untracked. Nothing was run.
+
+Design choices:
+- Stamina and Mana notices stand after the wound and before Infamy, in every reply, and beside the bar or the World State tab alike (upstream; plan).
+- One switch, "Body State notices", turns off both the wound's and the meters' notices; there is no separate one (upstream; plan).
+- A notice comes on falling to 60, 30 or 10 percent and on being full again; the same line is told again only after the meter was 10 points clear of it, and a fall through several tells only the gravest (upstream).
+- Only resources whose name contains "stamina" or "mana" have notices; a renamed one has none (upstream).
+- Existing chats: notices are worked out from the whole history, so older replies gain them after the update without anything having happened (upstream; follows from the plan).
+- Wording rotates through upstream's lists by how often that stage was told, so a changed earlier reply can change the words under a later one (upstream).
+- Only the last message's notice keeps moving; with reduced motion nothing moves (upstream; the port marks the last message itself).
+- The light around the lungs and crystal reaches about 12px past the notice, and on a phone this was judged from the stand-in page only (owner's assumption).
+- No new line in CHANGES.md; two existing lines are to be widened, and that text and the CHANGELOG entry are left to the orchestrator (owner).
