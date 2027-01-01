@@ -271,3 +271,6 @@
 2027-01-01 04:21:04	25	verify	NO CONCERNS
 2027-01-01 04:21:38	25	note	reviewed again on Opus (D-75): NO CONCERNS; a bug of the original is in docs/UPSTREAM-BUGS.md, 11; full.ts fetches the pictures of Stamina and Mana too
 2027-01-01 04:32:51	orch	note	0.15.0 (12fdf24): check --browsers --e2e PASS, seams PASS, scope 6 areas explained; --e2e PASS again with the new pictures; pushed to main (D-73)
+2027-01-01 04:46:58	26	built	0.8.0-0.9.0 in, check PASS; report tasks/task-26.report.md
+2027-01-01 04:48:54	26	verify	CONCERNS 4
+2027-01-01 04:49:45	26	note	verify: all four concerns are defects of the port (the hidden window, the UI scale, the turned pop-up, the menu's top); sent to the owner with the fixes

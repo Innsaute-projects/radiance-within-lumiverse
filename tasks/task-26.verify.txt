@@ -1,0 +1,35 @@
+CONCERNS 4
+Reviewed 92f26d5..e2bd3a3
+
+What each change is for:
+- scripts/patches.ts: takes out host.css's "the window fills the screen" rule, which is made for SillyTavern's page. If upstream rewords it, the patch matches nothing and the build says so.
+- inchat/place.ts, world-window.ts, world-frame.ts, inchat.css: the World State window is full screen by upstream's FULL_SCREEN as well as by Lumiverse's narrow width, closes by the back gesture, and keeps the notch free at its sides.
+- inchat/buttons.ts: Quick access has a height limit and stays inside both sides; the buttons move to Extras by width alone, as before.
+- workspace-window.ts: full screen at the same sizes; the notch's padding now comes from host.css.
+- tests, snapshots, tasks/: the new sizes, the story's time, the monthly question; prompts pinned; accounting, report, scope.
+No change without a tie to the task. Uncommitted in the worktree: dist/ only.
+
+Concerns:
+1. inchat/world-window.ts, the back gesture after the window was hidden: hiding it with Lumiverse's own widget menu leaves it "open" here (the code says so itself at `open`), and only closing gives the gesture back. Open on a phone, hide with that menu, press back: that press would go to a window nobody sees, and seem to do nothing. Hiding is Lumiverse's own, so upstream has no such case.
+2. inchat/world-window.ts `hearBack` against `isSheet`: the two ask different questions, and `hearBack` only once, at opening. (a) A tablet whose "UI scale" makes it count as narrow (820 wide at 1.4) gets the full-screen window without the gesture, so back leaves the chat; the accounting's "FULL_SCREEN covers it" does not hold there. (b) Opened on a wide screen and then folded or split narrow: full screen, no gesture. The other way round: a floating window that Escape or back closes from anywhere, also from the message box. (b) is the same in the original.
+3. World State opened from the drawer on a phone on its side: now always Lumiverse's pop-up, and a pop-up's layout (`is-narrow`) and height limit are set once, at opening; only the floating window follows a resize. Open it sideways, then turn the phone upright: the wide layout in a narrow pop-up about 350 high. Sideways phones with room beside the drawer had the floating window before. The test opens this pop-up but does not turn it.
+4. inchat/buttons.ts `placeMenu`, little room above the message box: the menu is at least 120 high and hangs from the bottom, where upstream counts from the top and never goes above 4. On a phone on its side with a long draft in the message box, or with the keyboard up, its top could go above the chat view, and scrolling the menu does not bring that part back. The tests measure it with an empty message box. The reason given for leaving out upstream's "from the top" speaks of the page's height only.
+
+Looked at beyond their own case, without a concern: every reader of isSheet, PHONE_WIDTH and is-narrow; Lumiverse does not drag a full-screen widget, so the kept place is not overwritten; the body's new padding replaces a 0; the workspace dialog's own back gesture; `world.savedAt` in a new chat; messages reach native-world.js whole; Lumiverse's viewport tag, for whether a keyboard could switch the window to full screen.
+
+Approvals: no approval file, which fits: the prompt snapshots follow the newer original (docs/UPDATING.md) in a commit of their own, and nothing in src/ changed after it. next-chat.test.ts sets one sentence aside, exactly as the original's own changed test does; story-time.test.ts looks at that sentence by itself, though not in a continued chat.
+
+Design choices:
+- What counts as a phone: up to 700 wide, or up to 1000 wide and 500 high (plan, the original's), or up to 600 in Lumiverse's own scaled pixels (the port's, kept). So a low, small window on a computer gets the full-screen World State too, and widths 601 to 700, a floating window until now, do as well.
+- On its side the full-screen window keeps the wide layout; only an upright phone gets the narrow one (owner).
+- On its side the two buttons stay beside the message box; only up to 600 wide do they move to the Extras menu (owner).
+- From the drawer on any phone the window opens as Lumiverse's pop-up instead of behind or beside the drawer (owner). See concern 3.
+- The back gesture closes the window only where the browser has CloseWatcher; elsewhere, such as on an iPhone, back does what it did (plan, the original's). It also closes the pop-up (owner).
+- Quick access is not closed by the back gesture (the original's).
+- A place and size from a wider screen are kept and come back there (plan, the original's).
+- Quick access stays anchored from the bottom (owner's assumption), doubtful: see concern 4.
+- The original's rules for SillyTavern's message box under 450 pixels are left out (owner's assumption; the plan asked to look first).
+- The header's buttons keep the port's slightly larger sizes over the original's new ones (owner).
+- The workspace page may be 3.4 MB instead of 3.2 (owner; it is 3.22 now).
+- In every prompt with trackers the chat outweighs the records; a date a reply shows outweighs its hidden update; the Family Tree asks once a story month, in two replies (plan, the original's). Existing chats get this at once, and prompts grow a little.
+- "What the AI receives" on the Family Tree page leaves the monthly question out, as in the original (plan: "do as the original does"; reported as an upstream bug).
