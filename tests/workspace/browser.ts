@@ -1018,6 +1018,40 @@ await check('on a phone the pages fit, and the map and the tree open as in the o
   assert.equal(ours!.audiences, true);
 }, 'port', { width: 390, height: 844 });
 
+// The original's 0.9.0: its window fills a phone upright and on its side, and every page fits down to 320 pixels.
+await check('the smallest phone and phones on their side: the window fills the screen, and the pages fit', async at => {
+  const window = (side: Visit) => side.page.locator('#radiance-within-dialog').evaluate((dialog: HTMLElement) => {
+    const { x, y, width, height } = dialog.getBoundingClientRect(), style = getComputedStyle(dialog), header = dialog.querySelector('header')!;
+    return { box: [x, y, width, height].map(Math.round), border: style.borderTopWidth, radius: style.borderTopLeftRadius, header: Math.round(header.getBoundingClientRect().height) };
+  });
+  const original = await visit('original', { width: 844, height: 390 });
+  await at.page.setViewportSize({ width: 844, height: 390 });
+  await original.open('world'); await at.open('world');
+  assert.deepEqual(await window(at), await window(original));
+  assert.deepEqual((await window(at)).box, [0, 0, 844, 390]);
+  await original.context.close();
+  await at.shot('side-world');
+  for (const [width, height] of [[568, 320], [320, 568]] as const) {
+    await at.page.setViewportSize({ width, height });
+    await at.page.waitForTimeout(300);
+    assert.deepEqual((await window(at)).box, [0, 0, width, height]);
+    // A category chosen in the menu keeps it open, for a page to be chosen from it.
+    await at.frame.locator('[data-action="mobile-nav"]:visible').first().click();
+    await at.frame.locator('.rail-button[data-category="extension"]').click();
+    await at.page.waitForTimeout(300);
+    assert.equal(await at.frame.locator('[data-action="mobile-nav"]').first().getAttribute('aria-expanded'), 'true');
+    await at.frame.locator('.nav-link[data-nav="quests"]').click();
+    const slides: string[] = [];
+    for (const id of PAGES) {
+      await at.go(id);
+      await at.page.waitForTimeout(100);
+      if (await at.frame.locator('body').evaluate(() => document.documentElement.scrollWidth > innerWidth)) slides.push(id);
+      if (['blocks', 'family', 'rivals'].includes(id)) await at.shot(`fits-${width}x${height}-${id}`);
+    }
+    assert.deepEqual([width, height, slides], [width, height, []]);
+  }
+}, 'port', { width: 844, height: 390 });
+
 await browser.close();
 site.stop();
 console.log(failed ? `${failed} failed` : 'All passed');
