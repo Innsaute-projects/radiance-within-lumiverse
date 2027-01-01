@@ -1,10 +1,10 @@
-# task-26: 9cdb43a against 12fdf24 (12fdf24)
+# task-26: dd096e4 against 12fdf24 (12fdf24)
 # source  scripts/patches.ts                           |  12 +++
-# source  src/frontend/inchat/buttons.ts               |   9 ++-
+# source  src/frontend/inchat/buttons.ts               |  14 +++-
 # source  src/frontend/inchat/inchat.css               |   2 +-
 # source  src/frontend/inchat/place.ts                 |  15 +++-
 # source  src/frontend/inchat/world-frame.ts           |   5 +-
-# source  src/frontend/inchat/world-window.ts          |  21 ++++-
+# source  src/frontend/inchat/world-window.ts          |  45 ++++++++++-
 # source  src/frontend/workspace-window.ts             |   8 +-
 # source  upstream/CHANGELOG.md                        |  64 ++++++++++++++++
 # source  upstream/README.md                           |   2 +-
