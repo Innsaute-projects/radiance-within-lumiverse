@@ -1539,7 +1539,7 @@ await check('a phone on its side: the window fills the screen, and the place fro
   await page.evaluate((saved: any) => localStorage.setItem('radiance-within:hud-window', JSON.stringify(saved)), wider);
   await start();
   await world();
-  const widget = () => page.locator('.widget').boundingBox().then(box => [box!.x, box!.y, box!.width, box!.height].map(Math.round));
+  const widget = () => page.locator('.widget').boundingBox().then((box: { x: number; y: number; width: number; height: number } | null) => [box!.x, box!.y, box!.width, box!.height].map(Math.round));
   assert.deepEqual(await widget(), [0, 0, 844, 390]);
   assert.deepEqual([await hud.locator('.radiance-hud-size').isVisible(), await hud.locator('.radiance-hud-grip').isVisible(), await page.locator('.widget [data-spindle-float-resize-handle]').isVisible()], [false, false, false]);
   // As wide as it is, it is laid out as a wide window, and upstream's own rule for a phone's window is not in it.

@@ -68,7 +68,9 @@ async function asks(table: Table, chat: string): Promise<string> {
   await table.host.settle();
   return told;
 }
-const lines = (text: string) => text.replace(/\b(Reply|reply|message) \d+( of the chat before)?\b|\bearlier(?= (Trust|Affection) )/g, 'Reply #').split('\n');
+// A chat that goes on from saved records is told that they are newer than its messages, as in the original's test.
+const SAVED = ' It was saved after the chat’s last reply, so what it says now is right, also against older messages.';
+const lines = (text: string) => text.replace(SAVED, '').replace(/\b(Reply|reply|message) \d+( of the chat before)?\b|\bearlier(?= (Trust|Affection) )/g, 'Reply #').split('\n');
 function same(after: string, before: string): void {
   const now = lines(after), then = lines(before);
   expect(now.filter(line => !then.includes(line))).toEqual(then.filter(line => !now.includes(line)));
