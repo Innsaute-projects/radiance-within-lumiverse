@@ -33,3 +33,22 @@ Design choices:
 - The workspace page may be 3.4 MB instead of 3.2 (owner; it is 3.22 now).
 - In every prompt with trackers the chat outweighs the records; a date a reply shows outweighs its hidden update; the Family Tree asks once a story month, in two replies (plan, the original's). Existing chats get this at once, and prompts grow a little.
 - "What the AI receives" on the Family Tree page leaves the monthly question out, as in the original (plan: "do as the original does"; reported as an upstream bug).
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed e2bd3a3..6ef2dd3
+
+Earlier concerns:
+1. Resolved. The window stops listening when its root leaves the page and listens again when it is shown; closing stops the watching too.
+2. Half resolved. (a), full screen by the "UI scale" alone: resolved, the gesture asks the same `isSheet`. (b), the size changing while the window is open: unchanged, see below.
+3. Resolved. The pop-up is laid out anew at a resize, and the height it asks for does both ways.
+4. Resolved. The menu stops 4 below the top of the chat view and covers its button or the message box instead.
+
+Concerns:
+1. inchat/world-window.ts, the rest of concern 2: the gesture is settled when the window opens or is shown again, while `fit` changes between floating and full screen at every resize without touching it. Open on an unfolded phone or a wide split screen, then fold or narrow it: full screen, and back leaves the chat. The other way round, a floating window still closes on back, or on Escape pressed in the message box. The original does the same, so it may be meant to stay; but the report says that all four concerns are mended and does not name this part.
+
+Looked at beyond their own case, without a concern: a widget moved within the page or shown again on a wide screen; the pop-up's resize listener after it is dismissed; the menu's height with its padding; the fake Lumiverse's new scale, which is 1 for every other test. The full-screen tests changed only by sharing their helper. Uncommitted: dist/ only.
+
+New design choices:
+- With too little room, Quick access covers its button and part of the message box, a draft included, until it is closed (owner, as the original's).
+- On a phone the drawer's pop-up asks for nine tenths of the longer side, so on its side it fills the height Lumiverse allows instead of nine tenths of it (owner).
+- A window hidden with Lumiverse's "Hide" stays open unseen; back then does what it does without the window (owner).

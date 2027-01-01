@@ -274,3 +274,7 @@
 2027-01-01 04:46:58	26	built	0.8.0-0.9.0 in, check PASS; report tasks/task-26.report.md
 2027-01-01 04:48:54	26	verify	CONCERNS 4
 2027-01-01 04:49:45	26	note	verify: all four concerns are defects of the port (the hidden window, the UI scale, the turned pop-up, the menu's top); sent to the owner with the fixes
+2027-01-01 04:56:10	26	built	review's four concerns mended, check PASS; report tasks/task-26.report.md
+2027-01-01 04:56:50	26	verify	CONCERNS 1
+2027-01-01 04:57:04	26	note	the concern of round 2 is the original's: it settles the back gesture as the window opens (host-buttons.js, openHud), and the port does the same; docs/UPSTREAM-BUGS.md, 13
+2027-01-01 04:57:04	26	done	CONCERNS 1 after round 2, the original's own behaviour; the four of round 1 mended
