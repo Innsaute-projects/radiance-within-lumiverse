@@ -49,6 +49,11 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
 11. **Stamina and Mana say nothing after you filled them by hand.** `ui/meter-alerts.js`, `followMeters`: a line that was told is forgotten only when a reply lifts the meter clear
    of it, not when you do. To see it: let a reply bring Stamina to 25, set it to 100 on the Body State page, and let the next reply bring it to 55. No notice comes; after a reply that
    fills it again, one does. Run, with that function alone, in 0.7.1.
+12. **The Family Tree's "What the AI receives" leaves out part of what is sent:** the question once a story month, and the whole cards of those who are near. `native-family.js` gives its
+   reading a function, `asks`, and `host-state.js`, `readFamily`, passes the reading through JSON, which drops it; `ui/family-tree.js` asks `host.asks?.(view)` and gets nothing. The AI
+   does receive it. To see it: let a story month pass for a character made in the story, and open that view. Read, in 0.9.0.
+13. **The phone's back gesture is settled as the World State window opens.** `host-buttons.js`, where `hud.back` is made: a window opened on a wide screen that then becomes a phone's (a
+   phone that folds, a split screen) fills the screen without the gesture, and one opened on a phone still closes on back, or on Escape, when it floats. Read, in 0.9.0.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.

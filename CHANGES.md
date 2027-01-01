@@ -8,7 +8,7 @@ seemed nicer.
 
 **In short**
 
-- The original's code is in `upstream/`, unedited. 164 of its 169 script files run in the port as they are, 20 of them with
+- The original's code is in `upstream/`, unedited. 166 of its 171 script files run in the port as they are, 20 of them with
   small text patches made while building.
 - The preset texts are word for word the same.
 - Saved chat messages are never changed, as in the original.
@@ -36,8 +36,8 @@ Contents: [1. What you may notice](#1-what-you-may-notice) · [2. Left out](#2-l
 
 | Difference | Why |
 |---|---|
-| On a phone, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
-| The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone. Without the `ui_panels` permission it opens as a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
+| On a phone held upright, World State and Quick access are in the Extras menu. | Lumiverse's message box has no room for two more buttons there. |
+| The World State window keeps 12 pixels from the screen's edges, lies under Lumiverse's drawer and over the Quick access menu, and fills the screen on a phone, upright or on its side. Opened from the drawer there, or without the `ui_panels` permission, it is a pop-up. | The port makes it one of Lumiverse's floating widgets, which have these rules. |
 | "Open in the Background" shows nothing at Lumiverse's usual chat width. Set Chat Width to "Compact" or "Comfortable" in Lumiverse's settings, under Chat, to see it. The World State page says so. | The rule is the original's: it only takes room that is free beside the chat. Lumiverse's usual width is "full", which leaves none. |
 | The Character State bar, and the notices above it, stand under a reply, not inside its card. | Lumiverse's cards take swipes and touches for themselves. |
 | The notices follow Lumiverse's Font Scale from 14 pixels, not SillyTavern's from 15. | They are to be as large as the chat's text, which starts at 14 here. |
@@ -150,7 +150,7 @@ Lumiverse serves them to the page.
 
 ## 4. Patches to the original's files
 
-56 small text replacements in 20 script files and one stylesheet, made while building. Each must match exactly once, or the build stops. The full list
+57 small text replacements in 20 script files and two stylesheets, made while building. Each must match exactly once, or the build stops. The full list
 is in `scripts/patches.ts`.
 
 | Patches | What for |

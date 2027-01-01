@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0
+
+Moved to Radiance Within 0.9.0, from 0.7.1, with its 0.8.0 and 0.8.1. Its own words are in `upstream/CHANGELOG.md`.
+
+- **Phones and tablets.** The World State window and the workspace fill the screen of a phone, upright and on its side. The back gesture closes them, where
+  the browser supports that. Quick access stays on the screen and scrolls. Pages, dialogs and notices fit screens down to 320 pixels wide, and small
+  buttons take taps from a little around them. It goes by the size of the window, so a small window on a computer has it too.
+- **The story decides the date, the time and the season.** Every reply says all three, and where a reply shows its reader another date or time than its
+  hidden update, the one you see counts. An earlier time, "two weeks later" and a night that passes midnight are understood now.
+- **The chat outweighs every record.** Where World State, Bonds, Quests or any other system disagrees with what the chat has shown, the chat is right and
+  the record is corrected. What you set by hand holds.
+- **The Family Tree follows how its people change.** Characters made in your story have cards in sections; growing, a new tattoo or a learned skill is
+  written down by itself, with its story date. Once a story month the AI is asked what changed. Death and divorce are handled, and you can say whom
+  somebody likes the most.
+
+The instructions sent to the AI are about 170 tokens longer, and each reply writes two or three short lines more.
+
 ## 0.15.0
 
 Moved to Radiance Within 0.7.1, from 0.7.0. Its own words are in `upstream/CHANGELOG.md`.
