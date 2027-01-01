@@ -268,3 +268,5 @@
 2027-01-01 04:13:52	25	verify	NO CONCERNS
 2027-01-01 04:14:04	25	done	NO CONCERNS
 2027-01-01 04:14:56	26	launched	worktree /home/user/radiance-within-lumiverse/.claude/worktrees/task-26, branch task-26
+2027-01-01 04:21:04	25	verify	NO CONCERNS
+2027-01-01 04:21:38	25	note	reviewed again on Opus (D-75): NO CONCERNS; a bug of the original is in docs/UPSTREAM-BUGS.md, 11; full.ts fetches the pictures of Stamina and Mana too

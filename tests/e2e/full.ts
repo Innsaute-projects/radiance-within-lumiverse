@@ -252,9 +252,11 @@ await check('a rival asks under the reply, and your answer reaches the server an
   assert.match(await rival.innerText(), /Julius Juukulius would like to become your rival/);
   await page.waitForFunction(() => (window as any).cameIn.length > 0);
   assert.deepEqual((await Promise.all(pictures)).map((response: any) => [response.status(), response.headers()['content-type']]), [[200, 'image/webp'], [200, 'image/webp']]);
-  // Those of the lighter wounds are built too.
+  // Those of the lighter wounds, and of Stamina and Mana, are built too.
   const sample: string = (await pictures[0]!).url();
-  assert.deepEqual(await page.evaluate((all: string[]) => Promise.all(all.map(async url => (await fetch(url)).status)), ['body-bleed-1', 'body-bleed-2', 'body-glow', 'body-ink'].map(name => sample.replace('body-bleed-3', name))), [200, 200, 200, 200]);
+  const others = ['body-bleed-1', 'body-bleed-2', 'body-glow', 'body-ink', 'stamina-smear', 'stamina-glow', 'stamina-lungs', 'mana-smear', 'mana-glow', 'mana-crystal', 'mana-crystal-2', 'mana-crystal-3'];
+  const got = await page.evaluate((all: [string, string][]) => Promise.all(all.map(async ([name, url]) => `${name} ${(await fetch(url)).status}`)), others.map(name => [name, sample.replace('body-bleed-3', name)] as [string, string]));
+  assert.deepEqual(got, others.map(name => `${name} 200`));
   await shot('rival');
   // As large as the chat's text.
   const size = (selector: string) => page.locator(selector).last().evaluate((node: Element) => getComputedStyle(node).fontSize);

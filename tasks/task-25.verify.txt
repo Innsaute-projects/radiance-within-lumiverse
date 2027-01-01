@@ -1,0 +1,29 @@
+NO CONCERNS
+Reviewed 11638bcdb83f6add06ed7dd05e6facf6a4413d45..3ec7d159a248d2318b73e69446eb11fda4d86460
+
+What each change is for:
+- src/frontend/inchat/character-bar.ts: reads the new { wounds, meters } of body.turns() and draws the notices of Stamina and Mana after the wound, before Infamy. Same line as the original's; the rest is comments.
+- scripts/patches.ts: only the comment and the fallback text. The range between the two comments now holds the new rules by itself.
+- tests/engine/backend.test.ts: the new shape. tests/workspace/patches.test.ts: no rule still asks for #chat or .last_mes. tests/inchat/browser.ts: the new notices, and the story's own "Stamina: 60/100" that now has one.
+- tasks/: accounting, report, scope.
+
+Concerns:
+None. Looked at beyond their own case, by reading only: every reader of body.turns() (src/, lab/, tests/; lab/hunt/twin.ts takes nested Maps); the weight of each patched rule once #chat is gone, against its base, is-new and reduced-motion rules; the moved --wipe-in; the names of the eight pictures against the pattern that the build and the styles share; when is-new goes while endless animations run; greeted/fresh after a swipe, a regenerate, a deletion, a chat switch and an answered rival; the place the chat is kept at under taller notices.
+Approvals: no contract snapshot differs and no approval file exists, which fits. The changed tests follow the original's new shape and its new notice (D-72).
+Not run by the owner, as the report says: --e2e and --browsers. The end-to-end test fetches only the wound's pictures, so a pass there says nothing about the eight new ones in a real Lumiverse.
+
+Upstream, not the port's (read from the code, not run, not counted):
+- ui/meter-alerts.js, followMeters: the lines already told are not cleared by what you set by hand. Stamina falls to 25 in the story, you put it back to 100 on the Body State page, a reply brings it to 55 or 25: it looks like no notice comes, though the meter was far clear of the line. Not in docs/UPSTREAM-BUGS.md; the original's own notes only say that a change by hand is no news itself.
+
+Design choices:
+- Notices come at 60, 30 and 10 percent and when full again; a line is told again only after the meter was 10 points clear of it; a fall through several tells the gravest (the original, through D-72 and the plan).
+- On by default and in chats that exist already: older replies get notices too, worked out from the whole history, so old chats grow taller after the update. They do not come in moving (the original, plan).
+- One switch for wounds, Stamina and Mana together, none for Stamina and Mana alone (the original, plan). per plan, but doubtful: in a story where both are spent often, the only way to quiet them also turns off the warnings about wounds.
+- Order: rivals, wound, Stamina, Mana, Infamy, Fame, quests, Standing (the original, plan).
+- Only a resource with "Stamina" or "Mana" as a word in its name has notices; a renamed one, such as Chakra, silently has none (the original).
+- The texts are the original's, in turn. Some assume a caster, such as "You used to be a mage." (the original).
+- They are only to be read: unlike the wound's, they have no line that opens the Body State page (the original).
+- They move under the chat's last message only, and stand still with reduced motion (the original; the port marks the last message itself).
+- The light around the lungs and the crystal may reach about 12px past the notice, judged on the stand-in page only (owner).
+- No new difference in CHANGES.md, two lines widened; the CHANGELOG text is proposed in the report (owner).
+- lab/try has no command for these notices; left open in the report (owner).

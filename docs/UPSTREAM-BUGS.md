@@ -46,6 +46,9 @@ Found while comparing the port with the original 0.6.3 and 0.6.4 and with Lumive
 10. **An old injury gets a notice of its own after a save on the Body State page.** `ui/body-alerts.js`, `bodyAlerts`: replies taken into your own record are told again
    from a blank body, so one that only spoke of a leg lost before the story looks like a new wound (until 0.6.22 with reminders). Set a leg to lost, let a reply restate it with another
    note, then save anything on the page. Read, not run.
+11. **Stamina and Mana say nothing after you filled them by hand.** `ui/meter-alerts.js`, `followMeters`: a line that was told is forgotten only when a reply lifts the meter clear
+   of it, not when you do. To see it: let a reply bring Stamina to 25, set it to 100 on the Body State page, and let the next reply bring it to 55. No notice comes; after a reply that
+   fills it again, one does. Run, with that function alone, in 0.7.1.
 
 Only in its tests: `dev/tests/blocks.test.mjs`, "A new block does not begin with what a deleted one of the same tag held", looks for `12` in a text that also holds
 the clock (`blk_<milliseconds>`), so it fails now and then. Run it again.
