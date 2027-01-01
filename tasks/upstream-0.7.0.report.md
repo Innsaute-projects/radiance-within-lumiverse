@@ -1,6 +1,6 @@
 # The port at the original's 0.7.0 (`406c1b9`)
 
-Port version 0.14.0 (D-72), 1 January, made in a cloud session on the branch `claude/vigilant-bardeen-ki7fhc`: task 24, built by a task-owner.
+Port version 0.14.0 (D-72), 1 January, made in a cloud session and pushed to `main` (D-73): task 24, built by a task-owner.
 
 **New for players:** see `CHANGELOG.md`: the Building Layout with rooms that the story describes, the ground around a building, and the rooms in "Continue in a new chat".
 
@@ -8,7 +8,7 @@ Port version 0.14.0 (D-72), 1 January, made in a cloud session on the branch `cl
 
 **What differs from the original:** nothing new that a player notices.
 
-**Checks.** The full run (three browsers, real Lumiverse at the pinned commit) and `scripts/check-seams.sh` passed on `65b1a47`. Scope: 18 areas, all of the Building Layout: its instruction in the prompts (lines added only), its two saved fields, its page and its tab. One test was changed: the workspace page may be 3.2 MB instead of 2.9, for the original's new drawings; it has 3.17.
+**Checks.** The full run (three browsers, real Lumiverse at the pinned commit) and `scripts/check-seams.sh` passed on `cee1a40`. Scope: 18 areas, all of the Building Layout: its instruction in the prompts (lines added only), its two saved fields, its page and its tab. One test was changed: the workspace page may be 3.2 MB instead of 2.9, for the original's new drawings; it has 3.17.
 
 **Review** (the verifier, `tasks/task-24.verify.txt`): two concerns, neither a defect. A record's name that a reply repeats outside a comment stays in Lumiverse's memory; the original leaves the same in its own history, as the reader sees it. The page's size: above.
 

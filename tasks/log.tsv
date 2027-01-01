@@ -262,3 +262,5 @@
 2027-01-01 03:49:12	24	note	verify concern 1 is no defect: the original leaves a record's name outside a comment in its own history too (withoutHiddenBlocks, tried for all 12 names), as the reader sees it; the sentence in upstream-0.7.0.md is corrected. Concern 2: the page limit follows the original's own drawings (D-72), as at 0.12.0
 2027-01-01 03:49:12	24	done	CONCERNS 2, neither a defect
 2027-01-01 03:52:41	25	launched	worktree /home/user/radiance-within-lumiverse/.claude/worktrees/task-25, branch task-25
+2027-01-01 04:04:10	orch	note	0.14.0 (65b1a47): check --browsers --e2e PASS, seams PASS, scope 18 areas explained
+2027-01-01 04:07:23	orch	note	0.14.0 pushed to main as cee1a40 (D-73); Claude-Session lines removed before it, hashes of 1 January changed: tasks/commit-map.tsv

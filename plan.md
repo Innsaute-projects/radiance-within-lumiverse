@@ -248,12 +248,12 @@ Done-check:  `scripts/check.sh` PASS; tests for what the port wrote (the prompt 
 ### Task 25: the original's 0.7.1, the notices of Stamina and Mana   [owner]
 Depends on:  24 merged, `upstream/` at 0.7.1
 Owns:        as task 24, without `src/shared/contract.ts` and with `tests/preset/` left alone; `tasks/upstream-0.7.1.md` in place of the other
-Accepts:     `docs/UPDATING.md`, steps 3, 4 and 6; `git diff 65b1a47 HEAD -- upstream/` is what the original changed
+Accepts:     `docs/UPDATING.md`, steps 3, 4 and 6; `git diff cee1a40 HEAD -- upstream/` is what the original changed
 Produces:    the notices of Stamina and Mana under a reply, in the original's order (after the wound, before Infamy); every changed line of parts 1 to 6 accounted for in `tasks/upstream-0.7.1.md`, one line for each file of part 7
 Shared:      none
 Does:        every reader of what `body.turns()` gives goes by its new shape (`wounds`, `meters`), not only the one in `character-bar.ts`: search for them; the patch in `scripts/patches.ts` that takes the rules between two comments of `host-character-state.css` still takes what it means to and no more, and the new rules are treated for what that patch is for; the eight new pictures are in `dist/assets` and are fetched by the address the others use; a notice has its height at once, so that the chat does not jump (0.9.1 in `HANDOFF.md`); reduced motion; the notice coming again after a swipe, a deleted reply, a chat switch and while a reply is written
 Does NOT:    change upstream's rules or test them again; push; touch the version numbers; touch the branch `beating-wound`
-Done-check:  `scripts/check.sh` PASS; a browser check for the new notices in `tests/inchat/browser.ts`, with their pictures and their order; contracts, if any differ, pinned in a commit of their own; `scripts/check-scope.sh --label task-25 --base 65b1a47` changes only what the original's changelog explains
+Done-check:  `scripts/check.sh` PASS; a browser check for the new notices in `tests/inchat/browser.ts`, with their pictures and their order; contracts, if any differ, pinned in a commit of their own; `scripts/check-scope.sh --label task-25 --base cee1a40` changes only what the original's changelog explains
 
 ### Review A, B, C: the port beside the original   [read-only, general-purpose, opus]
 Not numbered tasks: they change nothing and write `tasks/review-A.md`, `-B.md`, `-C.md` in the main checkout. A: core, compat and backend. B: the chat page. C: workspace, presets, build and shared. They start with batch 1 on the base commit and leave out what tasks 1 to 3 are to add. The orchestrator checks their findings after the merge, and the user picks what is fixed (`/wave`).
