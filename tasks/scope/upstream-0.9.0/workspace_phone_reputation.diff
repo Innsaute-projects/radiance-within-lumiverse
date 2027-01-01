@@ -1,0 +1,448 @@
+--- baseline
++++ now
+@@ -1,6 +1,6 @@
+-div#app [0,0,388,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-  div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
++div#app [0,0,390,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,390,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.navigation-shell [-304,0,304,740] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   nav.workspace-rail [-304,0,68,740] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+     span.rail-home [-293,14,46,46] rgb(73, 55, 34) rgb(255, 242, 207) 16px hidden 
+      svg [-284,23,28,28] rgb(73, 55, 34) rgba(0, 0, 0, 0) 16px hidden 
+@@ -12,6 +12,6 @@
+     button.rail-button [-293,200,46,46] rgb(195, 209, 223) rgba(212, 227, 240, 0.067) 16px hidden 
+      svg [-281,212,22,22] rgb(195, 209, 223) rgba(0, 0, 0, 0) 16px hidden 
+-    div.rail-spacer [-270,256,0,468] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   aside.sidebar [-236,0,236,738] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
++    div.rail-spacer [-270,256,0,470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   aside.sidebar [-236,0,236,740] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
+     div.brand [-236,0,235,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+      div.brand-heading [-221,12,205,31] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+@@ -27,133 +27,130 @@
+      span [-192,102,81,21] rgb(190, 205, 221) rgba(0, 0, 0, 0) 13px hidden Find a setting
+      kbd [-60,104,38,18] rgb(159, 177, 199) rgba(0, 0, 0, 0) 11px hidden Ctrl K
+-    nav.nav-scroll [-236,136,235,462] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-     div.nav-category-heading [-216,159,195,113] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      h2 [-216,159,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Extension Configuration
+-      p [-216,188,195,66] rgb(174, 191, 208) rgba(0, 0, 0, 0) 13px hidden Choose your reply blocks and customize the tools around your story.
+-     button.nav-link [-226,292,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,304,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,302,42,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Blocks
+-     button.nav-link [-226,341,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,353,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,351,76,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden World State
+-     button.nav-link [-226,389,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,401,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,399,61,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Inventory
+-     button.nav-link [-226,437,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,450,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,447,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Bonds
+-     button.nav-link [-226,486,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,498,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,496,52,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Abilities
+-     button.nav-link [-226,534,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,546,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,544,99,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Quests & Tasks
+-     button.nav-link [-226,583,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,595,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,593,71,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Body State
+-     button.nav-link [-226,631,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,643,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,641,73,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Family Tree
+-     button.nav-link [-226,679,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,692,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,689,98,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Building Layout
+-     button.nav-link.active [-226,728,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,740,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,738,101,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Fame & Infamy
+-     button.nav-link [-226,776,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,788,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,786,36,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Rivals
+-     button.nav-link [-226,825,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,837,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,835,117,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden NPC Relationships
+-     button.nav-link [-226,873,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,885,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,883,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden The Notebook
+-     div.sidebar-cat [-226,918,215,171] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      img [-217,928,198,155] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-    button.sidebar-note [-236,598,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-     svg [-216,626,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
+-     span [-185,616,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
+-      br [-66,618,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-      strong [-185,639,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
+-    div.sidebar-bottom [-236,675,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
+-     div.workspace-profile [-226,689,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      span.profile-avatar [-226,690,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-219,696,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       span.profile-status.online [-200,716,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
+-      div [-182,689,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-       strong [-182,689,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
+-       span [-182,709,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
+-      button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-   header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+-    div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    nav.nav-scroll [-236,136,235,464] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++     div.nav-category-heading [-216,150,195,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      h2 [-216,150,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Extension Configuration
++     button.nav-link [-226,197,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,209,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,207,42,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Blocks
++     button.nav-link [-226,245,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,258,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,255,76,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden World State
++     button.nav-link [-226,294,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,306,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,304,61,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Inventory
++     button.nav-link [-226,342,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,354,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,352,41,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Bonds
++     button.nav-link [-226,391,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,403,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,401,52,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Abilities
++     button.nav-link [-226,439,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,451,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,449,99,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Quests & Tasks
++     button.nav-link [-226,487,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,500,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,497,71,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Body State
++     button.nav-link [-226,536,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,548,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,546,73,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Family Tree
++     button.nav-link [-226,584,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,596,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,594,98,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Building Layout
++     button.nav-link.active [-226,633,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,645,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,643,101,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Fame & Infamy
++     button.nav-link [-226,681,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,693,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,691,36,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden Rivals
++     button.nav-link [-226,729,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,741,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,739,117,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden NPC Relationships
++     button.nav-link [-226,778,215,42] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,790,18,18] rgb(167, 187, 207) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,788,91,22] rgb(193, 206, 222) rgba(0, 0, 0, 0) 14px hidden The Notebook
++    button.sidebar-note [-236,600,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++     svg [-216,628,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
++     span [-185,618,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
++      br [-66,620,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++      strong [-185,641,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
++    div.sidebar-bottom [-236,677,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
++     div.workspace-profile [-226,691,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      span.profile-avatar [-226,692,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-219,698,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       span.profile-status.online [-200,718,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
++      div [-182,691,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++       strong [-182,691,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
++       span [-182,711,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
++      button.icon-btn [-40,695,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-34,701,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++  div.main-shell [0,0,390,3579] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   header.topbar [0,0,390,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
++    div.topbar-left [9,12,260,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      button.icon-btn.mobile-toggle [9,12,38,38] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [18,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+      span.channel-name [51,20,94,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Fame & Infamy
+-    button.toolbar-search [271,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-     svg [280,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-    div.topbar-actions [311,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     button.btn.btn-primary.save-button [311,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
+-      svg [321,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-     button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-      svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,3517] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-    div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    button.toolbar-search [273,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++     svg [282,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++    div.topbar-actions [313,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     button.btn.btn-primary.save-button [313,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
++      svg [323,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++     button.icon-btn.more-button [351,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++      svg [357,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,390,3517] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.workspace-context [16,82,358,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,83,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+       span [16,89,83,19] rgb(217, 225, 232) rgba(0, 0, 0, 0) 12px Fame & Infamy
+-     span.profile-button.profile-label [192,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
+-      svg [204,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
+-      span [226,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
+-    div.page-heading.page-heading-reputation [16,139,356,125] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     div [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      h1 [16,139,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Fame & Infamy
+-      p [16,186,356,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px What groups of people have heard about you, true or not, and what they think of you for it.
+-    section.panel.sys-switch [16,289,356,84] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     div.panel-body [17,290,354,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row.sys-row.is-on [41,305,306,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-copy [41,305,246,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.setting-label [41,305,246,52] rgb(230, 234, 240) rgba(0, 0, 0, 0) 16px Fame & Infamy Toggle
++     span.profile-button.profile-label [194,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
++      svg [206,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
++      span [228,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
++    div.page-heading.page-heading-reputation [16,139,358,125] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      h1 [16,139,358,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Fame & Infamy
++      p [16,186,358,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px What groups of people have heard about you, true or not, and what they think of you for it.
++    section.panel.sys-switch [16,289,358,84] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     div.panel-body [17,290,356,82] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row.sys-row.is-on [41,305,308,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-copy [41,305,248,52] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.setting-label [41,305,248,52] rgb(230, 234, 240) rgba(0, 0, 0, 0) 16px Fame & Infamy Toggle
+          svg [41,309,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 16px 
+          span.sys-state [41,335,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+           b.is-now [41,335,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+           b [87,336,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-       button.switch.on [305,319,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-        span [326,323,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    div.rp-workspace [16,397,356,3042] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     section.panel.rp-story-card [16,397,356,898] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [17,398,354,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.switch.on [307,319,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++        span [328,323,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++    div.rp-workspace [16,397,358,3042] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     section.panel.rp-story-card [16,397,358,898] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [17,398,356,63] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        div [36,417,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         h2 [36,417,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story tracking
+-      div.panel-body [17,461,354,833] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row [36,480,316,207] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,480,256,189] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,480,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story spread word of you
+-         p [36,508,256,162] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Deeds that get around, rumors, news, bounties, public roles and nicknames are added here, with who told it and who heard it. Word reaches another group only when someone in the story carries it there. How one person feels about you stays in Bonds.
+-        button.switch.on [310,562,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,566,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row [36,687,316,201] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,704,256,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,704,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Fame notices
+-         p [36,732,256,139] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A green notice under a reply when people think better of you for it: a new title or nickname, good deeds and rumors that get around, a public tie, or a bounty that criminals or enemies put on you.
+-        button.switch.on [310,775,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,779,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row [36,888,316,201] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,905,256,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,905,256,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Infamy notices
+-         p [36,933,256,139] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A red notice under a reply when people think worse of you for it: a new title or nickname, deeds and bad rumors that get around, a bad deed that only those who wanted it know of, a tie they condemn, or a bounty of the law.
+-        button.switch.on [310,976,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,980,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       p.rp-preview-note [36,1103,316,64] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++      div.panel-body [17,461,356,833] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-row [36,480,318,207] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,480,258,189] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,480,258,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story spread word of you
++         p [36,508,258,162] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Deeds that get around, rumors, news, bounties, public roles and nicknames are added here, with who told it and who heard it. Word reaches another group only when someone in the story carries it there. How one person feels about you stays in Bonds.
++        button.switch.on [312,562,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,566,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row [36,687,318,201] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,704,258,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,704,258,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Fame notices
++         p [36,732,258,139] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A green notice under a reply when people think better of you for it: a new title or nickname, good deeds and rumors that get around, a public tie, or a bounty that criminals or enemies put on you.
++        button.switch.on [312,775,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,779,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row [36,888,318,201] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,905,258,166] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,905,258,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Infamy notices
++         p [36,933,258,139] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px A red notice under a reply when people think worse of you for it: a new title or nickname, deeds and bad rumors that get around, a bad deed that only those who wanted it know of, a tie they condemn, or a bounty of the law.
++        button.switch.on [312,976,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,980,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       p.rp-preview-note [36,1103,318,64] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+         svg [36,1106,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        span [57,1103,295,64] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive this and may report changes: the last one in reply 4. Reply 4 added “Pulled Petra out of the river”.
+-       div.s-card-actions [36,1185,316,90] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span [57,1103,297,64] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive this and may report changes: the last one in reply 4. Reply 4 added “Pulled Petra out of the river”.
++       div.s-card-actions [36,1185,318,90] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         button.btn.secondary [36,1185,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+          svg [52,1197,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+         button.btn [36,1235,281,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Let the story fill in what is missing
+          svg [52,1246,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-     div.rp-toolbar.rp-header [16,1317,356,234] rgb(248, 245, 236) rgb(20, 42, 62) 16px 
+-      div.rp-audience-heading [31,1332,326,88] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div.rp-toolbar.rp-header [16,1317,358,234] rgb(248, 245, 236) rgb(20, 42, 62) 16px 
++      div.rp-audience-heading [31,1332,328,88] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        span.rp-person-symbol [31,1353,46,46] rgb(239, 212, 155) rgba(0, 0, 0, 0) 16px 
+         svg [42,1364,24,24] rgb(239, 212, 155) rgba(0, 0, 0, 0) 16px 
+@@ -179,21 +176,21 @@
+             svg [186,1535,17,17] rgb(239, 210, 147) rgba(0, 0, 0, 0) 14px 
+             span [215,1521,94,45] rgb(201, 214, 226) rgba(0, 0, 0, 0) 14px Manage audiences
+-      div.rp-recognition [31,1434,310,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       span [53,1438,167,20] rgb(184, 200, 216) rgba(0, 0, 0, 0) 13px Recognition here
+-       strong [232,1436,109,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Known to a few
+-       small [53,1464,167,18] rgb(184, 200, 216) rgba(0, 0, 0, 0) 12px From 1 confirmed public event
+-      div.rp-toolbar-actions [31,1496,326,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.rp-recognition [31,1434,328,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       span [31,1438,207,20] rgb(184, 200, 216) rgba(0, 0, 0, 0) 13px Recognition here
++       strong [250,1436,109,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Known to a few
++       small [31,1464,207,18] rgb(184, 200, 216) rgba(0, 0, 0, 0) 12px From 1 confirmed public event
++      div.rp-toolbar-actions [31,1496,328,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+        button.rp-square-button [31,1498,36,36] rgb(185, 203, 220) rgba(255, 255, 255, 0.016) 16px 
+         svg [41,1508,17,17] rgb(185, 203, 220) rgba(0, 0, 0, 0) 16px 
+-       button.btn.btn-sm.btn-primary [76,1496,281,40] rgb(48, 39, 27) rgb(255, 240, 198) 14px 
+-        svg [153,1508,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px 
+-        span [178,1505,101,22] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px Record update
+-     section.rp-world [16,1574,356,95] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
+-      div.rp-world-view [33,1588,322,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       strong [33,1588,322,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++       button.btn.btn-sm.btn-primary [76,1496,283,40] rgb(48, 39, 27) rgb(255, 240, 198) 14px 
++        svg [154,1508,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px 
++        span [179,1505,101,22] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px Record update
++     section.rp-world [16,1574,358,95] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
++      div.rp-world-view [33,1588,324,67] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       strong [33,1588,324,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+         svg [33,1591,15,15] rgb(184, 200, 216) rgba(0, 0, 0, 0) 14px 
+         span [55,1588,268,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px The whole world does not know you yet
+-       span.rp-world-line [33,1613,322,42] rgb(159, 179, 198) rgba(0, 0, 0, 0) 13px It takes 5 settlements that respect or distrust you, or one extraordinary deed that people know was yours.
+-     div.reputation-tabs [16,1691,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       span.rp-world-line [33,1613,324,42] rgb(159, 179, 198) rgba(0, 0, 0, 0) 13px It takes 5 settlements that respect or distrust you, or one extraordinary deed that people know was yours.
++     div.reputation-tabs [16,1691,358,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       button#reputation-group_1uyraqm-tab-overview.reputation-tab [16,1691,65,36] rgb(243, 211, 151) rgba(0, 0, 0, 0) 14px Overview
+       button#reputation-group_1uyraqm-tab-deeds.reputation-tab [103,1691,71,36] rgb(184, 200, 216) rgba(0, 0, 0, 0) 14px Deeds
+@@ -205,88 +202,88 @@
+       button#reputation-group_1uyraqm-tab-ties.reputation-tab [459,1691,98,36] rgb(184, 200, 216) rgba(0, 0, 0, 0) 14px Public ties
+        span.rp-tab-count [535,1691,20,20] rgb(201, 214, 226) rgba(214, 230, 245, 0.08) 12px 0
+-     div.rp-tab-content [16,1746,356,1672] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div#reputation-group_1uyraqm-panel-overview [16,1746,356,1672] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.rp-summary-grid.has-4 [16,1746,356,446] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        article.rp-score-card.rp-title-card.is-fame.is-earned [16,1746,172,187] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
+-         div.rp-score-label [35,1765,134,46] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Fame
++     div.rp-tab-content [16,1746,358,1672] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div#reputation-group_1uyraqm-panel-overview [16,1746,358,1672] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.rp-summary-grid.has-4 [16,1746,358,446] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        article.rp-score-card.rp-title-card.is-fame.is-earned [16,1746,173,187] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
++         div.rp-score-label [35,1765,135,46] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Fame
+           svg [35,1767,17,17] rgb(239, 210, 147) rgba(0, 0, 0, 0) 15px 
+-          span [35,1794,134,17] rgb(163, 183, 201) rgba(0, 0, 0, 0) 12px Title here
+-         strong.rp-title-value [35,1825,134,22] rgb(239, 210, 147) rgba(0, 0, 0, 0) 18.236px Appreciated
+-         p.rp-title-basis [35,1853,134,39] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px From 1 confirmed deed known here
+-        article.rp-score-card.rp-title-card.is-infamy [200,1746,172,187] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
+-         div.rp-score-label [219,1765,134,46] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Infamy
+-          svg [219,1767,17,17] rgb(232, 166, 164) rgba(0, 0, 0, 0) 15px 
+-          span [219,1794,134,17] rgb(163, 183, 201) rgba(0, 0, 0, 0) 12px Title here
+-         strong.rp-title-value [219,1825,134,44] rgb(169, 188, 205) rgba(0, 0, 0, 0) 18.4px No notoriety recorded
+-         p.rp-title-basis [219,1875,134,39] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px No condemned deeds known here
+-        article.rp-score-card.rp-title-card.is-standing.is-earned [16,1945,356,122] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
+-         div.rp-score-label [35,1964,318,23] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Standing with them
++          span [35,1794,135,17] rgb(163, 183, 201) rgba(0, 0, 0, 0) 12px Title here
++         strong.rp-title-value [35,1825,135,22] rgb(239, 210, 147) rgba(0, 0, 0, 0) 18.33px Appreciated
++         p.rp-title-basis [35,1853,135,39] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px From 1 confirmed deed known here
++        article.rp-score-card.rp-title-card.is-infamy [201,1746,173,187] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
++         div.rp-score-label [220,1765,135,46] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Infamy
++          svg [220,1767,17,17] rgb(232, 166, 164) rgba(0, 0, 0, 0) 15px 
++          span [220,1794,135,17] rgb(163, 183, 201) rgba(0, 0, 0, 0) 12px Title here
++         strong.rp-title-value [220,1825,135,44] rgb(169, 188, 205) rgba(0, 0, 0, 0) 18.4px No notoriety recorded
++         p.rp-title-basis [220,1875,135,39] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px No condemned deeds known here
++        article.rp-score-card.rp-title-card.is-standing.is-earned [16,1945,358,122] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
++         div.rp-score-label [35,1964,320,23] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Standing with them
+           svg [35,1967,17,17] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px 
+-         strong.rp-title-value [35,2001,318,22] rgb(198, 211, 222) rgba(0, 0, 0, 0) 18.236px Useful
+-         p.rp-title-basis [35,2028,318,20] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px From 1 admired deed known here
+-        article.rp-score-card.rp-bounty-summary [16,2079,356,113] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
+-         div.rp-score-label [35,2098,235,23] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Bounties
++         strong.rp-title-value [35,2001,320,22] rgb(198, 211, 222) rgba(0, 0, 0, 0) 18.33px Useful
++         p.rp-title-basis [35,2029,320,20] rgb(169, 188, 205) rgba(0, 0, 0, 0) 13px From 1 admired deed known here
++        article.rp-score-card.rp-bounty-summary [16,2079,358,113] rgb(248, 245, 236) rgb(21, 42, 62) 16px 
++         div.rp-score-label [35,2098,237,23] rgb(216, 225, 233) rgba(0, 0, 0, 0) 15px Bounties
+           svg [35,2101,17,17] rgb(178, 200, 216) rgba(0, 0, 0, 0) 15px 
+-         div.rp-bounty-count [286,2105,67,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          strong [286,2105,20,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 32px 0
+-          span [314,2118,39,22] rgb(148, 169, 188) rgba(0, 0, 0, 0) 14px active
+-         p.rp-bounty-total [35,2126,235,21] rgb(200, 212, 223) rgba(0, 0, 0, 0) 13px No confirmed active notices
+-         button.rp-text-button [35,2153,235,20] rgb(233, 205, 151) rgba(0, 0, 0, 0) 13px View notices
+-       div.rp-overview-columns [16,2210,356,855] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        section.reputation-panel [16,2210,356,423] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
+-         header.rp-section-heading [17,2211,354,119] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.rp-bounty-count [288,2105,67,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          strong [288,2105,20,35] rgb(248, 245, 236) rgba(0, 0, 0, 0) 32px 0
++          span [316,2118,39,22] rgb(148, 169, 188) rgba(0, 0, 0, 0) 14px active
++         p.rp-bounty-total [35,2127,237,21] rgb(200, 212, 223) rgba(0, 0, 0, 0) 13px No confirmed active notices
++         button.rp-text-button [35,2154,237,20] rgb(233, 205, 151) rgba(0, 0, 0, 0) 13px View notices
++       div.rp-overview-columns [16,2210,358,855] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        section.reputation-panel [16,2210,358,423] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
++         header.rp-section-heading [17,2211,356,119] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+           div [34,2228,294,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+            h2 [34,2228,294,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px What you’re known for
+            p [34,2256,294,22] rgb(175, 194, 212) rgba(0, 0, 0, 0) 14px Confirmed deeds that reached this audience.
+           button.rp-text-button [34,2291,62,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px All deeds
+-         div.rp-record-list [17,2330,354,302] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          article.rp-record.is-compact.rp-kind-deed [30,2343,328,276] rgb(248, 245, 236) rgb(14, 34, 53) 16px 
+-           div.rp-record-top [47,2360,294,27] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.rp-record-list [17,2330,356,302] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          article.rp-record.is-compact.rp-kind-deed [30,2343,330,276] rgb(248, 245, 236) rgb(14, 34, 53) 16px 
++           div.rp-record-top [47,2360,296,27] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+             span.rp-kind-label [47,2364,96,20] rgb(174, 191, 208) rgba(0, 0, 0, 0) 13px Known deed
+              svg [47,2367,14,14] rgb(223, 196, 135) rgba(0, 0, 0, 0) 13px 
+-            span.rp-certainty.is-confirmed [240,2360,101,27] rgb(188, 214, 210) rgba(183, 214, 220, 0.04) 14px Confirmed
+-             svg [247,2368,12,12] rgb(188, 214, 210) rgba(0, 0, 0, 0) 14px 
+-           h3 [47,2397,294,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++            span.rp-certainty.is-confirmed [242,2360,101,27] rgb(188, 214, 210) rgba(183, 214, 220, 0.04) 14px Confirmed
++             svg [249,2368,12,12] rgb(188, 214, 210) rgba(0, 0, 0, 0) 14px 
++           h3 [47,2397,296,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+             button.rp-record-title [47,2397,210,24] rgb(237, 240, 237) rgba(0, 0, 0, 0) 16px Pulled Petra out of the river
+-           p.rp-record-summary [47,2427,294,26] rgb(190, 205, 221) rgba(0, 0, 0, 0) 16px He jumped in.
++           p.rp-record-summary [47,2427,296,26] rgb(190, 205, 221) rgba(0, 0, 0, 0) 16px He jumped in.
+            span.rp-impact.is-positive [47,2467,136,28] rgb(223, 203, 150) rgba(223, 203, 150, 0.035) 14px Admired · Notable
+-           div.rp-record-meta [47,2506,294,22] rgb(181, 197, 213) rgba(0, 0, 0, 0) 14px 
++           div.rp-record-meta [47,2506,296,22] rgb(181, 197, 213) rgba(0, 0, 0, 0) 14px 
+             span [47,2506,53,22] rgb(181, 197, 213) rgba(0, 0, 0, 0) 14px Petra
+              svg [47,2509,13,13] rgb(138, 163, 186) rgba(0, 0, 0, 0) 14px 
+             span [115,2506,167,22] rgb(181, 197, 213) rgba(0, 0, 0, 0) 14px 3 October 1204 · 23:40
+              svg [115,2509,13,13] rgb(138, 163, 186) rgba(0, 0, 0, 0) 14px 
+-           div.rp-reach [47,2534,294,22] rgb(157, 179, 200) rgba(0, 0, 0, 0) 14px Known to Harrow millers
++           div.rp-reach [47,2534,296,22] rgb(157, 179, 200) rgba(0, 0, 0, 0) 14px Known to Harrow millers
+             svg [47,2537,13,13] rgb(138, 163, 186) rgba(0, 0, 0, 0) 14px 
+-           div.rp-record-foot [47,2569,294,33] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++           div.rp-record-foot [47,2569,296,33] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+             button.rp-text-button [47,2581,102,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px Source & reach
+-            span [216,2582,125,18] rgb(165, 183, 201) rgba(0, 0, 0, 0) 12px From the story, reply 4
+-        aside.rp-overview-side [16,2653,356,412] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         section.reputation-panel [16,2653,356,179] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
+-          header.rp-section-heading [17,2654,354,85] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++            span [218,2583,125,18] rgb(165, 183, 201) rgba(0, 0, 0, 0) 12px From the story, reply 4
++        aside.rp-overview-side [16,2653,358,412] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         section.reputation-panel [16,2653,358,179] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
++          header.rp-section-heading [17,2654,356,85] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+            div [34,2671,220,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+             h2 [34,2671,220,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Your public ties
+             p [34,2699,220,22] rgb(175, 194, 212) rgba(0, 0, 0, 0) 14px Only the connections known here.
+-           button.rp-text-button [304,2671,51,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px View all
+-          div.rp-tie-list [17,2739,354,92] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-           p.rp-inline-empty [37,2739,314,85] rgb(169, 190, 209) rgba(0, 0, 0, 0) 14px No occupation, family ties or connections have been established publicly.
+-         section.rp-knowledge-card [16,2852,356,212] rgb(248, 245, 236) rgb(16, 36, 56) 16px 
++           button.rp-text-button [306,2671,51,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px View all
++          div.rp-tie-list [17,2739,356,92] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++           p.rp-inline-empty [37,2739,316,85] rgb(169, 190, 209) rgba(0, 0, 0, 0) 14px No occupation, family ties or connections have been established publicly.
++         section.rp-knowledge-card [16,2852,358,212] rgb(248, 245, 236) rgb(16, 36, 56) 16px 
+           svg [36,2872,20,20] rgb(217, 189, 131) rgba(0, 0, 0, 0) 16px 
+-          h3 [36,2904,316,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Known here, not everywhere
+-          p [36,2934,316,71] rgb(178, 196, 213) rgba(0, 0, 0, 0) 14px Reputation follows reports, witnesses and evidence. Other places may know a different story.
++          h3 [36,2904,318,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px Known here, not everywhere
++          p [36,2934,318,71] rgb(178, 196, 213) rgba(0, 0, 0, 0) 14px Reputation follows reports, witnesses and evidence. Other places may know a different story.
+           button.rp-text-button [36,3022,162,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px How knowledge spreads
+-       section.reputation-panel.rp-circulating [16,3085,356,332] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
+-        header.rp-section-heading [17,3086,354,119] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       section.reputation-panel.rp-circulating [16,3085,358,332] rgb(248, 245, 236) rgb(19, 40, 60) 16px 
++        header.rp-section-heading [17,3086,356,119] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          div [34,3103,261,50] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+           h2 [34,3103,261,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px What people are saying
+           p [34,3131,261,22] rgb(175, 194, 212) rgba(0, 0, 0, 0) 14px News and uncertain claims stay distinct.
+          button.rp-text-button [34,3166,69,21] rgb(233, 205, 151) rgba(0, 0, 0, 0) 14px All reports
+-        div.rp-report-grid [17,3205,354,211] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         div.rp-empty.is-compact [30,3218,328,185] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span [174,3242,40,40] rgb(177, 198, 216) rgba(210, 225, 239, 0.03) 16px 
+-           svg [183,3251,23,23] rgb(177, 198, 216) rgba(0, 0, 0, 0) 16px 
+-          h3 [107,3294,173,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Nothing circulating here
+-          p [50,3326,288,51] rgb(177, 195, 212) rgba(0, 0, 0, 0) 15px No public rumors or news have reached this audience.
+-     footer.rp-footer [16,3417,356,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-    footer.content-footer [16,3474,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++        div.rp-report-grid [17,3205,356,211] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         div.rp-empty.is-compact [30,3218,330,185] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span [175,3242,40,40] rgb(177, 198, 216) rgba(210, 225, 239, 0.03) 16px 
++           svg [184,3251,23,23] rgb(177, 198, 216) rgba(0, 0, 0, 0) 16px 
++          h3 [108,3294,173,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px Nothing circulating here
++          p [50,3326,290,51] rgb(177, 195, 212) rgba(0, 0, 0, 0) 15px No public rumors or news have reached this audience.
++     footer.rp-footer [16,3417,358,22] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    footer.content-footer [16,3474,358,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+      span.save-state.saved [16,3498,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+       svg [16,3502,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 

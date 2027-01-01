@@ -1,0 +1,124 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,1380,1362] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,1380,1362] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,1380,1399] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,1380,1399] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [0,0,304,804] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    nav.workspace-rail [0,0,68,804] rgb(248, 245, 236) rgba(7, 23, 39, 0.95) 16px 
+@@ -88,5 +88,5 @@
+       button.icon-btn [264,758,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+        svg [270,764,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-  div.main-shell [304,0,1076,1362] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [304,0,1076,1399] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [304,0,1076,68] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [332,21,602,26] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -104,5 +104,5 @@
+      button.icon-btn.more-button [1318,15,34,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [1325,23,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [304,68,1076,1294] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [304,68,1076,1331] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [338,92,1008,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [338,99,239,21] rgb(166, 189, 209) rgba(0, 0, 0, 0) 13px 
+@@ -128,5 +128,5 @@
+        button.switch.on [1279,248,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+         span [1300,252,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    div.ft-workspace [338,313,1008,936] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.ft-workspace [338,313,1008,973] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.ft-toolbar [338,313,1008,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       div.ft-bot-scope [338,317,257,47] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -145,5 +145,5 @@
+        button.btn.btn-sm.btn-primary [1208,321,138,38] rgb(48, 39, 27) rgb(255, 240, 198) 14px Add member
+         svg [1220,331,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 14px 
+-     div.ft-workbench [338,383,1008,524] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div.ft-workbench [338,383,1008,561] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+       section.ft-canvas-panel [338,383,662,524] rgb(248, 245, 236) rgb(13, 34, 51) 16px 
+        h2.ft-sr-only [338,383,1,1] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Your family, connected
+@@ -175,5 +175,5 @@
+           i.fd-legend-original [603,849,9,9] rgb(158, 180, 195) rgba(188, 170, 206, 0.07) 14px 
+         p.fd-tree-help [339,872,660,34] rgb(129, 155, 174) rgba(0, 0, 0, 0) 13px Select a person to explore their connections. Use their camera button to add a picture.
+-      section.ft-member-panel [1018,383,328,497] rgb(248, 245, 236) rgb(16, 38, 56) 16px 
++      section.ft-member-panel [1018,383,328,561] rgb(248, 245, 236) rgb(16, 38, 56) 16px 
+        header.ft-member-header [1019,384,326,232] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+         div.ft-member-identity [1037,404,290,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -182,8 +182,8 @@
+           span.ft-portrait-camera [1073,448,25,25] rgb(38, 52, 58) rgb(223, 197, 142) 16px 
+            svg [1079,454,14,14] rgb(38, 52, 58) rgba(0, 0, 0, 0) 16px 
+-         div.ft-member-heading [1111,404,140,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-          span.ft-eyebrow [1111,404,140,20] rgb(158, 183, 199) rgba(0, 0, 0, 0) 13px Original family member
+-          h2 [1111,426,140,27] rgb(248, 245, 236) rgba(0, 0, 0, 0) 20px Bram
+-          p [1111,456,140,22] rgb(213, 196, 159) rgba(0, 0, 0, 0) 14px Cousin
++         div.ft-member-heading [1111,404,108,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++          span.ft-eyebrow [1111,404,108,20] rgb(158, 183, 199) rgba(0, 0, 0, 0) 13px Made in this story
++          h2 [1111,426,108,27] rgb(248, 245, 236) rgba(0, 0, 0, 0) 20px Bram
++          p [1111,456,108,22] rgb(213, 196, 159) rgba(0, 0, 0, 0) 14px Cousin
+         div.ft-member-tools [1037,495,290,104] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+          div.ft-member-actions [1037,495,290,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -198,33 +198,38 @@
+         button#family-details-story-m_bvcvbb-tab-connections.ft-detail-tab [1129,617,98,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Connections
+         button#family-details-story-m_bvcvbb-tab-growth.ft-detail-tab [1267,617,64,44] rgb(164, 189, 205) rgba(0, 0, 0, 0) 14px Growth
+-       div.ft-member-content.has-profile [1019,661,326,218] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div#family-details-story-m_bvcvbb-panel-profile.ft-detail-pane [1037,697,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         section.ft-profile-section [1037,697,290,159] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.ft-member-content.has-profile [1019,661,326,282] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div#family-details-story-m_bvcvbb-panel-profile.ft-detail-pane [1037,697,290,223] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         section.ft-profile-section [1037,697,290,223] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+           dl.ft-profile-fields [1037,697,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+            div.ft-profile-short [1037,697,290,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-            dt [1037,697,290,21] rgb(175, 195, 208) rgba(0, 0, 0, 0) 14px Age / life stage
++            dt [1037,697,290,21] rgb(175, 195, 208) rgba(0, 0, 0, 0) 14px Age
+             dd [1037,725,290,27] rgb(209, 221, 229) rgba(0, 0, 0, 0) 16px 51
+-          p.ft-empty-copy.ft-open-fields [1037,784,290,71] rgb(161, 186, 202) rgba(0, 0, 0, 0) 14px Not recorded yet: Species, appearance, height, scent, clothing, personality, voice, interests, skills, background, needs.
+-     section.panel.ft-story-card [338,929,1008,296] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-      header.panel-head [339,930,1006,65] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div [363,952,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        h2 [363,952,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story tracking
+-      div.panel-body [339,995,1006,229] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row [363,1015,958,92] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [363,1015,892,74] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [363,1015,892,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story keep your family
+-         p [363,1042,892,46] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Relatives, marriages, births, adoptions, pets, birthdays and losses are added when a reply establishes them. A secret stays in the notebook until it comes out.
+-        button.switch.on [1279,1039,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [1300,1043,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       p.ft-status [363,1121,958,21] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        svg [363,1124,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
+-        span [384,1121,489,21] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive your family and may add to it: the last change was in reply 4.
+-       div.s-card-actions [363,1160,958,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        button.btn.secondary [363,1160,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
+-         svg [379,1172,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    footer.content-footer [338,1284,1008,46] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [338,1308,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [338,1312,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [359,1308,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [1091,1308,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [1253,1310,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++          p.ft-empty-copy.ft-open-fields [1037,784,290,71] rgb(161, 186, 202) rgba(0, 0, 0, 0) 14px Not recorded yet: Height, build, other physical traits, hair, eyes, other looks, attire, biography, occupation.
++          section.ft-log [1037,876,290,44] rgb(248, 245, 236) rgba(11, 33, 51, 0.4) 16px 
++           button.ft-log-toggle [1038,877,288,42] rgb(217, 227, 233) rgba(0, 0, 0, 0) 15px 
++            span [1051,886,149,24] rgb(217, 227, 233) rgba(0, 0, 0, 0) 15px Background changes
++            em [1209,888,23,20] rgb(180, 200, 213) rgba(207, 221, 230, 0.11) 13px 0
++            svg [1299,891,14,14] rgb(217, 227, 233) rgba(0, 0, 0, 0) 15px 
++     section.panel.ft-story-card [338,966,1008,296] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++      header.panel-head [339,967,1006,65] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div [363,989,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        h2 [363,989,108,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story tracking
++      div.panel-body [339,1032,1006,229] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-row [363,1052,958,92] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [363,1052,892,74] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [363,1052,892,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Let the story keep your family
++         p [363,1079,892,46] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Relatives, marriages, births, adoptions, pets, birthdays and losses are added when a reply establishes them. A secret stays in the notebook until it comes out.
++        button.switch.on [1279,1076,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [1300,1080,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       p.ft-status [363,1157,958,21] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++        svg [363,1160,14,14] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px 
++        span [384,1157,489,21] rgb(157, 177, 197) rgba(0, 0, 0, 0) 13px Story replies receive your family and may add to it: the last change was in reply 4.
++       div.s-card-actions [363,1197,958,40] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        button.btn.secondary [363,1197,220,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px See what the AI receives
++         svg [379,1208,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++    footer.content-footer [338,1321,1008,46] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [338,1345,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [338,1349,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [359,1345,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [1091,1345,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [1253,1347,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

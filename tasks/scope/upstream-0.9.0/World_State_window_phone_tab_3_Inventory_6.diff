@@ -1,0 +1,15 @@
+--- baseline
++++ now
+@@ -101,8 +101,8 @@
+       details.rp-drawer [12,887,366,46] rgb(248, 245, 236) rgba(197, 214, 227, 0.02) 15px 
+        summary [13,888,364,44] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px 
+-        svg [27,902,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
+-        span.rp-drawer-title [53,898,109,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px What happened
+-        span.rp-drawer-count [172,898,80,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 10 changes
+-        svg [349,903,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
++        svg [25,902,16,16] rgb(217, 199, 159) rgba(0, 0, 0, 0) 14px 
++        span.rp-drawer-title [49,898,109,22] rgb(213, 223, 228) rgba(0, 0, 0, 0) 14px What happened
++        span.rp-drawer-count [166,898,80,23] rgb(185, 201, 214) rgba(191, 214, 229, 0.063) 12px 10 changes
++        svg [351,903,14,14] rgb(181, 199, 213) rgba(0, 0, 0, 0) 14px 
+        div.rp-drawer-body [13,932,364,565] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 
+         ul.w-log [27,934,336,549] rgb(248, 245, 236) rgba(0, 0, 0, 0) 15px 

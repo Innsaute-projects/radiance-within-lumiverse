@@ -1,0 +1,571 @@
+--- baseline
++++ now
+@@ -1,6 +1,6 @@
+-div#app [0,0,388,3311] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,3311] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-  div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
++div#app [0,0,390,3247] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,390,3247] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.navigation-shell [-304,0,304,740] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   nav.workspace-rail [-304,0,68,740] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+     span.rail-home [-293,14,46,46] rgb(73, 55, 34) rgb(255, 242, 207) 16px hidden 
+      svg [-284,23,28,28] rgb(73, 55, 34) rgba(0, 0, 0, 0) 16px hidden 
+@@ -12,6 +12,6 @@
+     button.rail-button.selected [-293,200,46,46] rgb(255, 241, 209) rgba(0, 0, 0, 0) 16px hidden 
+      svg [-281,212,22,22] rgb(255, 241, 209) rgba(0, 0, 0, 0) 16px hidden 
+-    div.rail-spacer [-270,256,0,468] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-   aside.sidebar [-236,0,236,738] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
++    div.rail-spacer [-270,256,0,470] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++   aside.sidebar [-236,0,236,740] rgb(248, 245, 236) rgba(16, 40, 61, 0.99) 16px hidden 
+     div.brand [-236,0,235,78] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+      div.brand-heading [-221,12,205,31] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+@@ -27,76 +27,73 @@
+      span [-192,102,81,21] rgb(190, 205, 221) rgba(0, 0, 0, 0) 13px hidden Find a setting
+      kbd [-60,104,38,18] rgb(159, 177, 199) rgba(0, 0, 0, 0) 11px hidden Ctrl K
+-    nav.nav-scroll [-236,136,235,462] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-     div.nav-category-heading [-216,159,195,113] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      h2 [-216,159,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Settings
+-      p [-216,188,195,66] rgb(174, 191, 208) rgba(0, 0, 0, 0) 13px hidden Make this workspace your own and manage your saved settings.
+-     button.nav-link.active [-226,292,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
+-      svg [-215,304,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
+-      span [-186,302,57,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Settings
+-     div.sidebar-cat [-226,421,215,171] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      img [-217,431,198,155] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-    button.sidebar-note [-236,598,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-     svg [-216,626,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
+-     span [-185,616,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
+-      br [-66,618,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
+-      strong [-185,639,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
+-    div.sidebar-bottom [-236,675,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
+-     div.workspace-profile [-226,689,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-      span.profile-avatar [-226,690,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-219,696,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
+-       span.profile-status.online [-200,716,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
+-      div [-182,689,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+-       strong [-182,689,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
+-       span [-182,709,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
+-      button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-       svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,3311] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-   header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+-    div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    nav.nav-scroll [-236,136,235,464] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++     div.nav-category-heading [-216,150,195,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      h2 [-216,150,195,21] rgb(243, 228, 198) rgba(0, 0, 0, 0) 14px hidden Settings
++     button.nav-link.active [-226,197,215,42] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden 
++      svg [-215,209,18,18] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px hidden 
++      span [-186,207,57,22] rgb(255, 244, 220) rgba(0, 0, 0, 0) 14px hidden Settings
++    button.sidebar-note [-236,600,235,77] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++     svg [-216,628,21,21] rgb(227, 203, 153) rgba(0, 0, 0, 0) 12px hidden 
++     span [-185,618,119,41] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden Find your way around
++      br [-66,620,0,16] rgb(194, 187, 171) rgba(0, 0, 0, 0) 12px hidden 
++      strong [-185,641,98,16] rgb(229, 215, 185) rgba(0, 0, 0, 0) 12px hidden Workspace guide
++    div.sidebar-bottom [-236,677,235,63] rgb(248, 245, 236) rgba(8, 25, 43, 0.682) 16px hidden 
++     div.workspace-profile [-226,691,215,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++      span.profile-avatar [-226,692,35,35] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-219,698,22,22] rgb(255, 228, 173) rgba(0, 0, 0, 0) 16px hidden 
++       span.profile-status.online [-200,718,10,10] rgb(255, 228, 173) rgb(163, 218, 197) 16px hidden 
++      div [-182,691,100,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
++       strong [-182,691,100,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px hidden Your workspace
++       span [-182,711,100,16] rgb(166, 185, 205) rgba(0, 0, 0, 0) 10px hidden Active chat
++      button.icon-btn [-40,695,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++       svg [-34,701,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
++  div.main-shell [0,0,390,3247] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   header.topbar [0,0,390,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
++    div.topbar-left [9,12,260,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      button.icon-btn.mobile-toggle [9,12,38,38] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [18,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+      span.channel-name [51,20,53,21] rgb(248, 245, 236) rgba(0, 0, 0, 0) 13px Settings
+-    button.toolbar-search [271,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-     svg [280,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
+-    div.topbar-actions [311,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     button.btn.btn-primary.save-button [311,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
+-      svg [321,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
+-     button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-      svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,3249] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-    div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    button.toolbar-search [273,13,36,36] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++     svg [282,22,18,18] rgb(180, 198, 219) rgba(0, 0, 0, 0) 13px 
++    div.topbar-actions [313,13,68,36] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     button.btn.btn-primary.save-button [313,13,36,36] rgb(48, 39, 27) rgb(255, 240, 198) 13px 
++      svg [323,22,17,17] rgb(48, 39, 27) rgba(0, 0, 0, 0) 13px 
++     button.icon-btn.more-button [351,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++      svg [357,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,390,3185] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++    div.workspace-context [16,82,358,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,45,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+       span [16,89,45,19] rgb(217, 225, 232) rgba(0, 0, 0, 0) 12px Settings
+-     span.profile-button.profile-label [192,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
+-      svg [204,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
+-      span [226,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
+-    div.page-heading [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-     div [16,139,356,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      h1 [16,139,356,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Settings
+-      p [16,186,356,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Your story language and pronouns, saved settings, and workspace information.
+-    section.panel.settings-reach [16,264,356,413] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,265,354,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,284,316,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,284,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Where your settings apply
+-       p [36,314,316,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Your story language, blocks, switches, tracker fields and Writing Check options.
+-     div.panel-body [17,381,354,295] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.setting-row [36,400,316,183] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-copy [36,400,256,165] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.setting-label [36,400,256,45] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Use the same settings with every bot and chat
+-        p [36,450,256,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Off: a new bot or chat starts with the settings you changed last, and each chat then keeps its own. Turn this on and every chat uses the ones you see here.
+-       button.switch [310,471,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
+-        span [314,475,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
+-      p.settings-note [36,584,316,74] rgb(180, 198, 217) rgba(0, 0, 0, 0) 14px Your preset and engine version are already the same everywhere. What a story has tracked always stays with that chat.
+-    section.panel.settings-language [16,701,356,350] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,702,354,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,721,316,101] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,721,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story language
+-       p [36,751,316,71] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The language your story is written in, and how it refers to your character. Trackers and everything else in the extension stay in English.
+-     div.panel-body [17,842,354,208] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.form-grid [36,861,316,170] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       label.field [36,861,316,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.field-label [36,861,316,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Language
+-        span.select-wrap [36,892,316,44] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         select [36,892,316,44] rgb(238, 240, 243) rgb(10, 26, 44) 14px 
++     span.profile-button.profile-label [194,83,180,31] rgb(183, 197, 211) rgba(11, 32, 51, 0.36) 12px 
++      svg [206,92,14,14] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px 
++      span [228,89,134,19] rgb(183, 197, 211) rgba(0, 0, 0, 0) 12px Current chat workspace
++    div.page-heading [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++     div [16,139,358,100] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      h1 [16,139,358,37] rgb(248, 245, 236) rgba(0, 0, 0, 0) 28.8px Settings
++      p [16,186,358,53] rgb(202, 213, 223) rgba(0, 0, 0, 0) 15px Your story language and pronouns, saved settings, and workspace information.
++    section.panel.settings-reach [16,264,358,413] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,265,356,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,284,318,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,284,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Where your settings apply
++       p [36,314,318,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Your story language, blocks, switches, tracker fields and Writing Check options.
++     div.panel-body [17,381,356,295] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.setting-row [36,400,318,183] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-copy [36,400,258,165] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.setting-label [36,400,258,45] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Use the same settings with every bot and chat
++        p [36,450,258,115] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Off: a new bot or chat starts with the settings you changed last, and each chat then keeps its own. Turn this on and every chat uses the ones you see here.
++       button.switch [312,471,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
++        span [316,475,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
++      p.settings-note [36,584,318,74] rgb(180, 198, 217) rgba(0, 0, 0, 0) 14px Your preset and engine version are already the same everywhere. What a story has tracked always stays with that chat.
++    section.panel.settings-language [16,701,358,350] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,702,356,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,721,318,101] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,721,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Story language
++       p [36,751,318,71] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px The language your story is written in, and how it refers to your character. Trackers and everything else in the extension stay in English.
++     div.panel-body [17,842,356,208] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.form-grid [36,861,318,170] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       label.field [36,861,318,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.field-label [36,861,318,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Language
++        span.select-wrap [36,892,318,44] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         select [36,892,318,44] rgb(238, 240, 243) rgb(10, 26, 44) 14px 
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px Neutral (mixed languages)
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px English
+@@ -130,207 +127,207 @@
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px Tiếng Việt (Vietnamese)
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px Another language…
+-         svg [326,907,14,14] rgb(158, 175, 200) rgba(0, 0, 0, 0) 16px 
+-       label.field [36,956,316,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        span.field-label [36,956,316,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Your character’s pronouns
+-        span.select-wrap [36,987,316,44] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         select [36,987,316,44] rgb(238, 240, 243) rgb(10, 26, 44) 14px 
++         svg [328,907,14,14] rgb(158, 175, 200) rgba(0, 0, 0, 0) 16px 
++       label.field [36,956,318,75] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        span.field-label [36,956,318,22] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Your character’s pronouns
++        span.select-wrap [36,987,318,44] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         select [36,987,318,44] rgb(238, 240, 243) rgb(10, 26, 44) 14px 
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px Not set
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px He
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px She
+           option [0,0,0,0] rgb(238, 240, 243) rgba(0, 0, 0, 0) 14px They
+-         svg [326,1002,14,14] rgb(158, 175, 200) rgba(0, 0, 0, 0) 16px 
+-    section.panel.people-place [16,1075,356,341] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,1076,354,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,1095,316,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,1095,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Character State
+-       p [36,1125,316,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Where you see Character thoughts and Bonds, in every chat.
+-     div.panel-body [17,1192,354,223] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.segmented [36,1211,316,87] rgb(248, 245, 236) rgb(13, 29, 48) 16px 
++         svg [328,1002,14,14] rgb(158, 175, 200) rgba(0, 0, 0, 0) 16px 
++    section.panel.people-place [16,1075,358,301] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,1076,356,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,1095,318,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,1095,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Character State
++       p [36,1125,318,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Where you see Character thoughts and Bonds, in every chat.
++     div.panel-body [17,1192,356,183] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.segmented [36,1211,318,47] rgb(248, 245, 236) rgb(13, 29, 48) 16px 
+        button.selected [41,1216,125,37] rgb(255, 243, 213) rgba(217, 225, 231, 0.13) 13px Under each reply
+-       button [41,1256,180,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px In the World State window
+-      p.settings-note [36,1298,316,98] rgb(180, 198, 217) rgba(0, 0, 0, 0) 14px A bar with Character thoughts and Bonds stands under each reply. The extension draws it from what the reply reported, so either way costs the same tokens.
+-    section.panel [16,1440,356,1020] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,1441,354,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,1460,316,101] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,1460,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Systems
+-       p [36,1490,316,71] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px While a system is off, nothing about it is sent to the AI or read from replies. What it has recorded is kept.
+-     div.panel-body [17,1581,354,878] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.sys-list [36,1600,316,840] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       div.setting-row.sys-row.is-on [36,1600,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1612,231,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1612,231,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px World State Toggle
+-          svg [36,1615,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [196,1612,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [196,1612,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [241,1613,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1611,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1615,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1648,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1660,215,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1660,215,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Inventory Toggle
+-          svg [36,1663,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [180,1660,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [180,1660,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [226,1661,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1659,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1663,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1696,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1708,194,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1708,194,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Bonds Toggle
+-          svg [36,1711,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [159,1708,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [159,1708,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [204,1709,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1707,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1711,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1744,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1756,206,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1756,206,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Abilities Toggle
+-          svg [36,1759,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [171,1756,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [171,1756,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [217,1757,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1755,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1759,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1792,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1804,254,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1804,254,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Quests & Tasks Toggle
+-          svg [36,1807,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [219,1804,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [219,1804,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [264,1805,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1803,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1807,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1840,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1852,226,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1852,226,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Body State Toggle
+-          svg [36,1855,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [191,1852,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [191,1852,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [236,1853,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1851,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1855,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1888,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1900,228,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1900,228,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Family Tree Toggle
+-          svg [36,1903,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [193,1900,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [193,1900,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [238,1901,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1899,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1903,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1936,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1948,254,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1948,254,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Building Layout Toggle
+-          svg [36,1951,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [219,1948,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [219,1948,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [265,1949,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1947,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1951,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,1984,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,1996,251,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,1996,251,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Fame & Infamy Toggle
+-          svg [36,1999,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [216,1996,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [216,1996,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [262,1997,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,1995,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,1999,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,2032,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2044,190,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2044,190,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Rivals Toggle
+-          svg [36,2047,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [155,2044,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [155,2044,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [201,2045,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,2043,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,2047,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,2080,316,72] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2091,256,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2091,256,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px NPC Relationships Toggle
+-          svg [36,2094,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [36,2117,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [36,2117,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [82,2118,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,2103,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,2107,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,2152,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2164,246,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2164,246,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px The Notebook Toggle
+-          svg [36,2167,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [211,2164,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [211,2164,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [256,2165,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,2163,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,2167,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,2200,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2212,247,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2212,247,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Planted Seeds Toggle
+-          svg [36,2215,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [212,2212,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [212,2212,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [258,2213,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,2211,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,2215,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-on [36,2248,316,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2260,247,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2260,247,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Writing Check Toggle
+-          svg [36,2263,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [212,2260,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b.is-now [212,2260,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
+-           b [257,2261,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
+-        button.switch.on [310,2259,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+-         span [331,2263,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-       div.setting-row.sys-row.is-off [36,2296,316,72] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2307,256,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2307,256,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Dialogue Colors Toggle
+-          svg [36,2310,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [36,2334,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b [36,2335,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
+-           b.is-now [70,2334,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
+-        button.switch [310,2319,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
+-         span [314,2323,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
+-       div.setting-row.sys-row.is-off [36,2368,316,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        div.setting-copy [36,2379,256,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         span.setting-label [36,2379,256,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Cinematic Sounds Toggle
+-          svg [36,2382,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
+-          span.sys-state [36,2406,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
+-           b [36,2407,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
+-           b.is-now [70,2406,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
+-        button.switch [310,2392,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
+-         span [314,2396,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
+-    section.panel [16,2484,356,316] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,2485,354,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,2504,316,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,2504,316,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Workspace
+-       p [36,2533,316,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Manage the Radiance Within workspace for this chat.
+-     div.panel-body [17,2601,354,197] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.button-row [36,2638,316,141] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       button.btn [36,2638,177,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Export workspace
+-        svg [52,2650,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-       button.btn [36,2688,178,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Import workspace
+-        svg [52,2700,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
+-       button.btn.btn-subtle [36,2739,170,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Reset workspace
+-        svg [52,2750,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-    section.panel [16,2823,356,347] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
+-     header.panel-head [17,2824,354,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div [36,2843,175,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       h2 [36,2843,175,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px About Radiance Within
+-       p [36,2873,175,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px You Make my Day Brighter
+-     div.panel-body [17,2917,354,253] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-      div.settings-about [36,2939,316,190] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-       span.settings-spark [36,2939,38,38] rgb(247, 216, 155) rgba(0, 0, 0, 0) 16px 
+-        svg [44,2946,23,23] rgb(247, 216, 155) rgba(0, 0, 0, 0) 16px 
+-       div [87,2939,265,190] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-        p [87,2939,265,81] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px Radiance Within’s interface is based on Megumin Suite 11.5 by KazumaONIISAN / Arif-salah.
+-        div.button-row [87,3038,265,91] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+-         a.btn.btn-subtle [87,3038,158,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Original source
+-          svg [103,3049,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-         a.btn.btn-subtle [87,3088,124,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px CC BY-NC 4.0
+-    footer.content-footer [16,3206,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,3230,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,3233,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,3230,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,3261,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,3263,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++       button [169,1216,180,37] rgb(181, 199, 220) rgba(0, 0, 0, 0) 13px In the World State window
++      p.settings-note [36,1258,318,98] rgb(180, 198, 217) rgba(0, 0, 0, 0) 14px A bar with Character thoughts and Bonds stands under each reply. The extension draws it from what the reply reported, so either way costs the same tokens.
++    section.panel [16,1400,358,996] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,1401,356,140] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,1420,318,101] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,1420,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Systems
++       p [36,1450,318,71] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px While a system is off, nothing about it is sent to the AI or read from replies. What it has recorded is kept.
++     div.panel-body [17,1541,356,853] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.sys-list [36,1560,318,815] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       div.setting-row.sys-row.is-on [36,1560,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1572,231,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1572,231,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px World State Toggle
++          svg [36,1575,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [196,1572,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [196,1572,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [241,1573,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1571,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1575,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1608,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1620,215,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1620,215,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Inventory Toggle
++          svg [36,1623,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [180,1620,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [180,1620,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [226,1621,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1619,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1623,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1656,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1668,194,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1668,194,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Bonds Toggle
++          svg [36,1671,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [159,1668,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [159,1668,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [204,1669,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1667,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1671,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1704,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1716,206,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1716,206,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Abilities Toggle
++          svg [36,1719,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [171,1716,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [171,1716,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [217,1717,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1715,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1719,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1752,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1764,254,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1764,254,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Quests & Tasks Toggle
++          svg [36,1767,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [219,1764,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [219,1764,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [264,1765,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1763,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1767,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1800,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1812,226,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1812,226,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Body State Toggle
++          svg [36,1815,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [191,1812,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [191,1812,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [236,1813,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1811,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1815,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1848,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1860,228,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1860,228,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Family Tree Toggle
++          svg [36,1863,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [193,1860,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [193,1860,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [238,1861,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1859,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1863,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1896,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1908,254,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1908,254,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Building Layout Toggle
++          svg [36,1911,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [219,1908,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [219,1908,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [265,1909,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1907,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1911,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1944,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,1956,251,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,1956,251,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Fame & Infamy Toggle
++          svg [36,1959,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [216,1956,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [216,1956,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [262,1957,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,1955,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,1959,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,1992,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2004,190,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2004,190,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Rivals Toggle
++          svg [36,2007,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [155,2004,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [155,2004,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [201,2005,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,2003,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,2007,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,2040,318,72] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2051,258,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2051,258,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px NPC Relationships Toggle
++          svg [36,2054,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [36,2078,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [36,2078,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [82,2079,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,2063,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,2067,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,2112,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2125,246,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2125,246,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px The Notebook Toggle
++          svg [36,2127,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [211,2125,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [211,2125,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [256,2126,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,2123,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,2127,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,2160,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2173,247,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2173,247,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Planted Seeds Toggle
++          svg [36,2175,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [212,2173,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [212,2173,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [258,2174,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,2171,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,2175,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-on [36,2208,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2221,247,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2221,247,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Writing Check Toggle
++          svg [36,2223,17,17] rgb(244, 210, 145) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [212,2221,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b.is-now [212,2221,32,23] rgb(244, 210, 145) rgba(244, 210, 145, 0.08) 13px ON
++           b [257,2222,26,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px OFF
++        button.switch.on [312,2219,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
++         span [333,2223,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
++       div.setting-row.sys-row.is-off [36,2256,318,48] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2269,256,23] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2269,256,23] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Dialogue Colors Toggle
++          svg [36,2271,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [221,2269,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b [221,2270,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
++           b.is-now [255,2269,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
++        button.switch [312,2267,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
++         span [316,2271,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
++       div.setting-row.sys-row.is-off [36,2304,318,71] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        div.setting-copy [36,2315,258,49] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         span.setting-label [36,2315,258,49] rgb(230, 234, 240) rgba(0, 0, 0, 0) 14px Cinematic Sounds Toggle
++          svg [36,2318,17,17] rgb(151, 171, 193) rgba(0, 0, 0, 0) 14px 
++          span.sys-state [36,2342,71,23] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px /
++           b [36,2343,20,21] rgb(151, 171, 193) rgba(0, 0, 0, 0) 13px ON
++           b.is-now [70,2342,38,23] rgb(248, 245, 236) rgba(226, 235, 244, 0.07) 13px OFF
++        button.switch [312,2328,42,25] rgb(248, 245, 236) rgb(82, 105, 128) 16px 
++         span [316,2332,17,17] rgb(248, 245, 236) rgb(237, 242, 246) 16px 
++    section.panel [16,2420,358,316] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,2421,356,116] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,2440,318,77] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,2440,318,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px Workspace
++       p [36,2469,318,48] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Manage the Radiance Within workspace for this chat.
++     div.panel-body [17,2537,356,197] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.button-row [36,2574,318,141] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       button.btn [36,2574,177,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Export workspace
++        svg [52,2586,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++       button.btn [36,2624,178,40] rgb(248, 245, 236) rgb(33, 53, 73) 14px Import workspace
++        svg [52,2636,17,17] rgb(248, 245, 236) rgba(0, 0, 0, 0) 14px 
++       button.btn.btn-subtle [36,2675,170,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Reset workspace
++        svg [52,2687,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++    section.panel [16,2759,358,347] rgb(248, 245, 236) rgba(20, 40, 59, 0.95) 16px 
++     header.panel-head [17,2760,356,93] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div [36,2779,175,54] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       h2 [36,2779,175,24] rgb(248, 245, 236) rgba(0, 0, 0, 0) 17px About Radiance Within
++       p [36,2809,175,24] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px You Make my Day Brighter
++     div.panel-body [17,2853,356,253] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++      div.settings-about [36,2875,318,190] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++       span.settings-spark [36,2875,38,38] rgb(247, 216, 155) rgba(0, 0, 0, 0) 16px 
++        svg [44,2882,23,23] rgb(247, 216, 155) rgba(0, 0, 0, 0) 16px 
++       div [87,2875,267,190] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++        p [87,2875,267,81] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px Radiance Within’s interface is based on Megumin Suite 11.5 by KazumaONIISAN / Arif-salah.
++        div.button-row [87,2974,267,91] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++         a.btn.btn-subtle [87,2974,158,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Original source
++          svg [103,2985,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
++         a.btn.btn-subtle [87,3024,124,40] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px CC BY-NC 4.0
++    footer.content-footer [16,3142,358,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,3166,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,3169,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,3166,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,3197,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,3199,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
