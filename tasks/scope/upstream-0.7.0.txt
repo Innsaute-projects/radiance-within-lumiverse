@@ -1,0 +1,83 @@
+# upstream-0.7.0: 65b1a47 against c57b768 (c57b768)
+# source  package.json                                      |   2 +-
+# source  spindle.json                                      |   2 +-
+# source  src/core/core.ts                                  |   7 +-
+# source  src/frontend/inchat/readers.ts                    |   2 +-
+# source  src/frontend/inchat/world-panel.ts                |   4 +-
+# source  src/shared/contract.ts                            |   2 +-
+# source  src/workspace/bridge.ts                           |   5 +-
+# source  upstream/CHANGELOG.md                             |  29 +++
+# source  upstream/chat-branch.js                           |   2 +-
+# source  upstream/dev/docs/building-layout.md              |  52 +++--
+# source  upstream/dev/host-tests/rooms.test.mjs            | 239 ++++++++++++++++++++++
+# source  upstream/dev/host-tests/story-sends.test.mjs      |   3 +-
+# source  upstream/dev/story-tests/building-sketch.test.mjs |  14 +-
+# source  upstream/dev/story-tests/building-track.test.mjs  |  35 +++-
+# source  upstream/dev/tests/building-decor.test.mjs        | 215 ++++++++++++++++++++
+# source  upstream/dev/tests/building-facing.test.mjs       | 140 +++++++++++++
+# source  upstream/dev/tests/building-floors.test.mjs       |  65 ++++++
+# source  upstream/dev/tests/building-grounds.test.mjs      | 352 ++++++++++++++++++++++++++++++++
+# source  upstream/dev/tests/building-pins.test.mjs         |  71 +++++++
+# source  upstream/dev/tests/building-plans.test.mjs        | 175 ++++++++++++++++
+# source  upstream/dev/tests/building-refresh.test.mjs      |  38 +++-
+# source  upstream/dev/tests/layout-people.test.mjs         |  97 ++++++++-
+# source  upstream/dev/tests/rooms-model.test.mjs           |  69 +++++++
+# source  upstream/dev/tests/scene-people.test.mjs          |   4 +-
+# source  upstream/host-state.js                            |   6 +-
+# source  upstream/index.js                                 |  12 +-
+# source  upstream/manifest.json                            |   2 +-
+# source  upstream/native-language.js                       |   5 +-
+# source  upstream/native-rooms.js                          |  92 +++++++++
+# source  upstream/ui/building-art-more.js                  | 359 +++++++++++++++++++++++++++++++++
+# source  upstream/ui/building-art.js                       |  41 +++-
+# source  upstream/ui/building-decor.js                     | 197 ++++++++++++++++++
+# source  upstream/ui/building-diagram.css                  |   4 +
+# source  upstream/ui/building-diagram.js                   | 280 +++++++++++++++++++++-----
+# source  upstream/ui/building-facing.js                    |  94 +++++++++
+# source  upstream/ui/building-floors.js                    | 106 ++++++++--
+# source  upstream/ui/building-furnish.js                   | 263 ++++++++++++++++++------
+# source  upstream/ui/building-grounds-art.js               | 267 +++++++++++++++++++++++++
+# source  upstream/ui/building-grounds.js                   | 286 ++++++++++++++++++++++++++
+# source  upstream/ui/building-keep.js                      | 105 ++++++++++
+# source  upstream/ui/building-layout.css                   |  20 ++
+# source  upstream/ui/building-layout.js                    | 285 ++++++++++++++++++--------
+# source  upstream/ui/building-mass.js                      | 102 ++++++++++
+# source  upstream/ui/building-model.js                     | 129 +++++++++---
+# source  upstream/ui/building-people.js                    | 277 +++++++++++++++++++------
+# source  upstream/ui/building-pieces.js                    | 115 +++++++++++
+# source  upstream/ui/building-pins.js                      |  28 +++
+# source  upstream/ui/building-plans.js                     | 232 +++++++++++++++++++++
+# source  upstream/ui/building-rooms.js                     | 468 +++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/building-seats.js                     |  52 +++++
+# source  upstream/ui/building-shapes.js                    | 156 +++++++++++++++
+# source  upstream/ui/building-site.js                      | 678 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/building-track.js                     | 485 ++++++++++++++++++++++++++++++--------------
+# source  upstream/ui/building-ways.js                      |  67 +++++++
+# source  upstream/ui/main.js                               |   1 +
+# source  upstream/ui/reply-blocks.js                       |  10 +-
+# source  upstream/ui/rooms-model.js                        | 439 ++++++++++++++++++++++++++++++++++++++++
+# source  upstream/ui/rooms-track.js                        |  72 +++++++
+# source  upstream/ui/system-switch.js                      |   2 +
+# source  upstream/ui/systems.js                            |   2 +-
+# source  upstream/ui/workspace-state.js                    |   6 +-
+# source  upstream/ui/world-model.js                        |   9 +-
+# source  upstream/ui/world-panels.js                       |   4 +-
+World_State_window_desktop_tab_2_Building_Layout: 41 lines came, 23 went   tasks/scope/upstream-0.7.0/World_State_window_desktop_tab_2_Building_Layout.diff
+World_State_window_phone_tab_2_Building_Layout: 88 lines came, 70 went   tasks/scope/upstream-0.7.0/World_State_window_phone_tab_2_Building_Layout.diff
+message_to_the_backend_rw_store-set: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/message_to_the_backend_rw_store-set.diff
+message_to_the_page_rw_snapshot: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/message_to_the_page_rw_snapshot.diff
+message_to_the_page_rw_store: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/message_to_the_page_rw_store.diff
+prompt_after_a_change_on_the_page: 20 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_after_a_change_on_the_page.diff
+prompt_branch: 20 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_branch.diff
+prompt_continue: 20 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_continue.diff
+prompt_first_reply: 24 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_first_reply.diff
+prompt_regenerate: 24 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_regenerate.diff
+prompt_second_reply: 20 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_second_reply.diff
+prompt_swipe: 24 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_swipe.diff
+prompt_third_reply: 24 lines came, 0 went   tasks/scope/upstream-0.7.0/prompt_third_reply.diff
+saved_state_after_the_story: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/saved_state_after_the_story.diff
+saved_u1_workspaces_character-mira_chat-1: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/saved_u1_workspaces_character-mira_chat-1.diff
+saved_u1_workspaces_character-mira_chat-17: 2 lines came, 0 went   tasks/scope/upstream-0.7.0/saved_u1_workspaces_character-mira_chat-17.diff
+workspace_desktop_layout: 82 lines came, 59 went   tasks/scope/upstream-0.7.0/workspace_desktop_layout.diff
+workspace_phone_layout: 108 lines came, 85 went   tasks/scope/upstream-0.7.0/workspace_phone_layout.diff
+CHANGED 18 areas

@@ -1,0 +1,220 @@
+--- baseline
++++ now
+@@ -1,4 +1,4 @@
+-div#app [0,0,388,2006] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+- div.app-shell [0,0,388,2006] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++div#app [0,0,388,2298] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++ div.app-shell [0,0,388,2298] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+   div.navigation-shell [-304,0,304,738] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px hidden 
+    nav.workspace-rail [-304,0,68,738] rgb(248, 245, 236) rgb(7, 25, 41) 16px hidden 
+@@ -87,5 +87,5 @@
+       button.icon-btn [-40,693,29,29] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+        svg [-34,699,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px hidden 
+-  div.main-shell [0,0,388,2006] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++  div.main-shell [0,0,388,2298] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+    header.topbar [0,0,388,62] rgb(248, 245, 236) rgba(12, 33, 53, 0.85) 16px 
+     div.topbar-left [9,12,258,38] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+@@ -100,5 +100,5 @@
+      button.icon-btn.more-button [349,13,30,36] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+       svg [355,21,20,20] rgb(190, 201, 215) rgba(0, 0, 0, 0) 16px 
+-   main#page-content.content-wrap [0,62,388,1944] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
++   main#page-content.content-wrap [0,62,388,2236] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+     div.workspace-context [16,82,356,34] rgb(248, 245, 236) rgba(0, 0, 0, 0) 16px 
+      div.breadcrumb [16,89,84,19] rgb(166, 189, 209) rgba(0, 0, 0, 0) 12px 
+@@ -122,5 +122,5 @@
+        button.switch.on [305,307,42,25] rgb(248, 245, 236) rgb(226, 199, 149) 16px 
+         span [326,311,17,17] rgb(248, 245, 236) rgb(68, 54, 33) 16px 
+-    div.bl-workspace.bl-tracked [16,385,356,1481] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++    div.bl-workspace.bl-tracked [16,385,356,1772] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+      div.bl-toolbar [16,385,356,228] rgb(220, 229, 232) rgb(20, 44, 61) 16px 
+       div.bl-location-heading [32,401,324,88] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+@@ -138,86 +138,109 @@
+        button.btn.btn-sm.btn-subtle [186,558,170,38] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px Edit saved layouts
+         svg [198,569,17,17] rgb(190, 201, 215) rgba(0, 0, 0, 0) 14px 
+-     div.bl-workbench [16,627,356,1239] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-      section.bl-plan-panel [16,627,356,753] rgb(220, 229, 232) rgb(14, 37, 54) 16px 
+-       header.bl-plan-toolbar [17,628,354,147] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++     div.bl-workbench [16,627,356,1531] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++      section.bl-plan-panel [16,627,356,731] rgb(220, 229, 232) rgb(14, 37, 54) 16px 
++       header.bl-plan-toolbar [17,628,354,189] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+         div [32,643,169,67] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+          span.bl-eyebrow [32,643,169,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px Sketch from the story
+          h2 [32,664,169,46] rgb(233, 230, 218) rgba(0, 0, 0, 0) 17.6px Room
+           span [32,690,169,20] rgb(216, 184, 135) rgba(0, 0, 0, 0) 13px · You are here
+-        div.bl-plan-actions [32,724,153,36] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         div.bl-zoom [32,724,153,36] rgb(220, 229, 232) rgba(7, 28, 43, 0.3) 16px 
+-          button.bl-square-button [35,727,29,29] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
+-           svg [41,733,17,17] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
+-          button.bl-zoom-value [65,727,43,30] rgb(184, 205, 217) rgba(0, 0, 0, 0) 13px 100%
+-          button.bl-square-button [109,727,29,29] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
+-           svg [115,733,17,17] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
+-          button.bl-zoom-value.bl-zoom-fit [139,732,43,20] rgb(184, 205, 217) rgba(0, 0, 0, 0) 13px Fit
+-       div.bl-floors [17,775,354,97] rgb(220, 229, 232) rgb(12, 29, 41) 16px 
+-        button.bl-floor [35,786,116,34] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px 
+-         span [49,794,65,18] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px Basement
+-         small [121,795,16,16] rgb(143, 169, 184) rgba(0, 0, 0, 0) 12px 0/1
+-        button.bl-floor [157,786,132,34] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px 
+-         span [171,794,82,18] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px Ground floor
+-         small [260,795,15,16] rgb(143, 169, 184) rgba(0, 0, 0, 0) 12px 1/5
+-        button.bl-floor.is-shown [35,826,130,34] rgb(255, 233, 198) rgba(240, 201, 142, 0.12) 14px 
+-         svg [49,836,14,14] rgb(240, 201, 142) rgba(0, 0, 0, 0) 14px 
+-         span [70,834,58,18] rgb(255, 233, 198) rgba(0, 0, 0, 0) 14px 2nd floor
+-         small [135,835,16,16] rgb(217, 189, 141) rgba(0, 0, 0, 0) 12px 1/6
+-       div.bd-building-diagram [17,872,354,418] rgb(220, 229, 232) rgb(16, 35, 49) 16px 
+-        div.bd-scroll-region [17,872,354,290] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         div.bd-canvas-size [17,872,354,290] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-          svg [17,872,354,290] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-        div.bd-plan-key [17,1162,354,74] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         span [32,1177,139,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Your current room
+-          i.bd-key-current [32,1181,14,14] rgb(164, 186, 199) rgb(119, 88, 63) 14px 
+-         span [189,1177,123,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Explored rooms
+-          i.bd-key-other [189,1181,14,14] rgb(164, 186, 199) rgb(52, 67, 76) 14px 
+-         span [32,1208,129,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Not explored yet
+-          i.bd-key-unexplored [32,1211,14,14] rgb(198, 214, 223) rgb(34, 50, 60) 11px ?
+-         span [179,1208,53,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Door
+-          i.bd-key-door [179,1211,14,14] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px 
+-         span [251,1208,78,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Window
+-          i.bd-key-window [251,1214,18,7] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px 
+-        p.bd-plan-help [17,1236,354,54] rgb(130, 158, 175) rgba(0, 0, 0, 0) 13px Select a room to see its details. Your marker has a gold ring.
+-       footer.bl-plan-caption [17,1290,354,89] rgb(127, 156, 175) rgba(0, 0, 0, 0) 12px 
+-        span [31,1301,277,19] rgb(127, 156, 175) rgba(0, 0, 0, 0) 12px 2 of 12 rooms explored, 3 floors · 34 × 27 grid units
+-        span [31,1331,326,38] rgb(159, 183, 173) rgba(0, 0, 0, 0) 12px A sketch: rooms appear as the story visits them. The rest of the building is a guess until you save and edit it.
+-         svg [31,1343,13,13] rgb(159, 183, 173) rgba(0, 0, 0, 0) 12px 
+-      aside.bl-inspector [16,1398,356,468] rgb(220, 229, 232) rgb(19, 43, 60) 16px 
+-       section.bl-inspector-section.bl-people [17,1399,354,264] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-        header.bl-section-heading [37,1419,314,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         div [37,1419,90,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-          span.bl-eyebrow [37,1419,90,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px In the scene
+-          h2 [37,1440,90,25] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px 2 people
+-        p.bl-section-help [37,1470,314,46] rgb(145, 173, 191) rgba(0, 0, 0, 0) 14px From the World State: you and everyone it lists as present.
+-        ul.bl-person-list [37,1529,314,114] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-         li.bl-track-person [37,1529,314,57] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-          span.bl-person-marker.is-user [43,1542,31,31] rgb(19, 35, 49) rgb(110, 168, 245) 14px U
+-          span.bl-person-copy [85,1536,260,43] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-           strong [85,1536,260,21] rgb(224, 232, 236) rgba(0, 0, 0, 0) 15px You
+-           small [85,1559,260,20] rgb(145, 174, 191) rgba(0, 0, 0, 0) 13px Ari
+-         li.bl-track-person [37,1598,314,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-          span.bl-person-marker [43,1605,31,31] rgb(19, 35, 49) rgb(232, 129, 135) 14px M
+-          span.bl-person-copy [85,1610,260,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
+-           strong [85,1610,260,21] rgb(224, 232, 236) rgba(0, 0, 0, 0) 15px Mira
+-       section.bl-inspector-section [17,1663,354,202] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-        header.bl-section-heading [37,1684,314,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         div [37,1684,179,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-          span.bl-eyebrow [37,1684,179,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px Rooms the story visited
+-          h2 [37,1705,179,25] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px 2 in
+-           bdi [69,1705,116,24] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px Copper Kettle
+-        div.bl-item-list [37,1736,314,109] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
+-         button.bl-item-row.is-here [37,1736,314,53] rgb(204, 220, 227) rgba(189, 208, 220, 0.07) 14px 
+-          span [42,1743,172,39] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px Room
+-           small [42,1764,172,18] rgb(130, 159, 177) rgba(0, 0, 0, 0) 12px 2nd floor · Once · last in reply 4
+-          em.bl-track-here [302,1753,44,18] rgb(236, 198, 138) rgba(0, 0, 0, 0) 12px Here
+-           svg [302,1756,13,13] rgb(236, 198, 138) rgba(0, 0, 0, 0) 12px 
+-         button.bl-item-row [37,1792,314,53] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px 
+-          span [42,1799,192,39] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px Common room
+-           small [42,1820,192,18] rgb(130, 159, 177) rgba(0, 0, 0, 0) 12px Ground floor · Once · last in reply 2
+-    footer.content-footer [16,1901,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
+-     span.save-state.saved [16,1925,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      svg [16,1929,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
+-      span#save-caption [37,1925,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
+-     span [16,1957,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
+-      a [178,1959,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits
++        div.bl-plan-actions [32,724,324,78] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         div.bl-view [32,724,203,35] rgb(220, 229, 232) rgba(7, 28, 43, 0.3) 16px 
++          button.bl-view-option [35,727,84,29] rgb(246, 227, 189) rgba(216, 184, 135, 0.15) 13px This room
++          button.bl-view-option [121,727,111,29] rgb(184, 205, 217) rgba(0, 0, 0, 0) 13px Whole building
++         div.bl-zoom [32,766,153,36] rgb(220, 229, 232) rgba(7, 28, 43, 0.3) 16px 
++          button.bl-square-button [35,769,29,29] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
++           svg [41,775,17,17] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
++          button.bl-zoom-value [65,769,43,30] rgb(184, 205, 217) rgba(0, 0, 0, 0) 13px 100%
++          button.bl-square-button [109,769,29,29] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
++           svg [115,775,17,17] rgb(164, 189, 204) rgba(0, 0, 0, 0) 16px 
++          button.bl-zoom-value.bl-zoom-fit [139,774,43,20] rgb(184, 205, 217) rgba(0, 0, 0, 0) 13px Fit
++       div.bl-floors [17,817,354,57] rgb(220, 229, 232) rgb(12, 29, 41) 16px 
++        button.bl-floor [35,828,132,34] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px 
++         span [49,836,82,18] rgb(180, 200, 212) rgba(0, 0, 0, 0) 14px Ground floor
++         small [138,837,15,16] rgb(143, 169, 184) rgba(0, 0, 0, 0) 12px 1/5
++        button.bl-floor.is-shown [173,828,130,34] rgb(255, 233, 198) rgba(240, 201, 142, 0.12) 14px 
++         svg [187,838,14,14] rgb(240, 201, 142) rgba(0, 0, 0, 0) 14px 
++         span [208,836,58,18] rgb(255, 233, 198) rgba(0, 0, 0, 0) 14px 2nd floor
++         small [274,837,16,16] rgb(217, 189, 141) rgba(0, 0, 0, 0) 12px 1/6
++       div.bd-building-diagram.is-room [17,874,354,394] rgb(220, 229, 232) rgb(16, 35, 49) 16px 
++        div.bd-scroll-region [17,874,354,236] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         div.bd-canvas-size [17,874,354,236] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++          svg [17,874,354,236] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++        div.bd-plan-key [17,1110,354,104] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         span [32,1125,139,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Your current room
++          i.bd-key-current [32,1128,14,14] rgb(164, 186, 199) rgb(119, 88, 63) 14px 
++         span [189,1125,90,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Useful now
++          i.bd-key-pin [189,1130,11,11] rgb(164, 186, 199) rgb(217, 64, 47) 14px 
++         span [32,1156,123,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Explored rooms
++          i.bd-key-other [32,1159,14,14] rgb(164, 186, 199) rgb(52, 67, 76) 14px 
++         span [173,1156,129,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Not explored yet
++          i.bd-key-unexplored [173,1159,14,14] rgb(198, 214, 223) rgb(34, 50, 60) 11px ?
++         span [32,1186,53,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Door
++          i.bd-key-door [32,1189,14,14] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px 
++         span [103,1186,78,20] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px Window
++          i.bd-key-window [103,1192,18,7] rgb(164, 186, 199) rgba(0, 0, 0, 0) 14px 
++        p.bd-plan-help [17,1214,354,54] rgb(130, 158, 175) rgba(0, 0, 0, 0) 13px Select a room to see its details. Your marker has a gold ring. An arrow shows which way someone faces.
++       footer.bl-plan-caption [17,1268,354,89] rgb(127, 156, 175) rgba(0, 0, 0, 0) 12px 
++        span [31,1279,236,19] rgb(127, 156, 175) rgba(0, 0, 0, 0) 12px 2 of 11 rooms explored, 2 floors · 19 × 19.5 m
++        span [31,1309,326,38] rgb(159, 183, 173) rgba(0, 0, 0, 0) 12px A sketch: rooms appear as the story visits them. The rest of the building is a guess until you save and edit it.
++         svg [31,1321,13,13] rgb(159, 183, 173) rgba(0, 0, 0, 0) 12px 
++      aside.bl-inspector [16,1376,356,782] rgb(220, 229, 232) rgb(19, 43, 60) 16px 
++       section.bl-inspector-section.bl-people [17,1377,354,264] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++        header.bl-section-heading [37,1397,314,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         div [37,1397,90,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++          span.bl-eyebrow [37,1397,90,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px In the scene
++          h2 [37,1418,90,25] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px 2 people
++        p.bl-section-help [37,1448,314,46] rgb(145, 173, 191) rgba(0, 0, 0, 0) 14px From the World State: you and everyone it lists as present.
++        ul.bl-person-list [37,1507,314,114] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         li.bl-track-person [37,1507,314,57] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++          span.bl-person-marker.is-user [43,1520,31,31] rgb(19, 35, 49) rgb(110, 168, 245) 14px U
++          span.bl-person-copy [85,1514,260,43] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++           strong [85,1514,260,21] rgb(224, 232, 236) rgba(0, 0, 0, 0) 15px You
++           small [85,1537,260,20] rgb(145, 174, 191) rgba(0, 0, 0, 0) 13px Ari
++         li.bl-track-person [37,1576,314,45] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++          span.bl-person-marker [43,1583,31,31] rgb(19, 35, 49) rgb(232, 129, 135) 14px M
++          span.bl-person-copy [85,1588,260,21] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++           strong [85,1588,260,21] rgb(224, 232, 236) rgba(0, 0, 0, 0) 15px Mira
++       section.bl-inspector-section.bl-room-about [17,1641,354,314] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++        header.bl-section-heading [37,1662,314,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         div [37,1662,123,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++          span.bl-eyebrow [37,1662,123,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px About this room
++          h2 [37,1683,123,25] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px Room
++        p.bl-room-story [37,1713,314,42] rgb(196, 213, 222) rgba(0, 0, 0, 0) 14px The innkeeper’s daughter slept here
++         span [37,1713,314,19] rgb(216, 184, 135) rgba(0, 0, 0, 0) 12px Its story
++        p.bl-room-state [37,1764,314,42] rgb(196, 213, 222) rgba(0, 0, 0, 0) 14px one candle burns
++         span [37,1764,314,19] rgb(216, 184, 135) rgba(0, 0, 0, 0) 12px Now
++        p.bl-room-size [37,1814,314,21] rgb(169, 191, 206) rgba(0, 0, 0, 0) 13px 5 × 4 m
++        ul.bl-room-things [37,1844,314,90] rgb(190, 201, 215) rgba(0, 0, 0, 0) 15px 
++         li [37,1844,40,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Rug
++         li [82,1844,41,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Bed
++         li [129,1844,54,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Chest
++         li [187,1844,54,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Letter
++         li [246,1844,65,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Cabinet
++         li [37,1876,92,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Potted plant
++         li [134,1876,64,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Tall fern
++         li [204,1876,66,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Painting
++         li [37,1908,94,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Wall lamp ×2
++         li [136,1908,109,27] rgb(213, 225, 232) rgba(0, 0, 0, 0) 13px Vase of flowers
++       section.bl-inspector-section [17,1954,354,202] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++        header.bl-section-heading [37,1975,314,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         div [37,1975,179,46] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++          span.bl-eyebrow [37,1975,179,18] rgb(142, 171, 188) rgba(0, 0, 0, 0) 12px Rooms the story visited
++          h2 [37,1996,179,25] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px 2 in
++           bdi [69,1996,116,24] rgb(236, 237, 231) rgba(0, 0, 0, 0) 18px Copper Kettle
++        div.bl-item-list [37,2028,314,109] rgb(220, 229, 232) rgba(0, 0, 0, 0) 16px 
++         button.bl-item-row.is-here [37,2028,314,53] rgb(204, 220, 227) rgba(189, 208, 220, 0.07) 14px 
++          span [42,2035,172,39] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px Room
++           small [42,2056,172,18] rgb(130, 159, 177) rgba(0, 0, 0, 0) 12px 2nd floor · Once · last in reply 4
++          em.bl-track-here [302,2045,44,18] rgb(236, 198, 138) rgba(0, 0, 0, 0) 12px Here
++           svg [302,2048,13,13] rgb(236, 198, 138) rgba(0, 0, 0, 0) 12px 
++         button.bl-item-row [37,2084,314,53] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px 
++          span [42,2091,192,39] rgb(204, 220, 227) rgba(0, 0, 0, 0) 14px Common room
++           small [42,2112,192,18] rgb(130, 159, 177) rgba(0, 0, 0, 0) 12px Ground floor · Once · last in reply 2
++    footer.content-footer [16,2193,356,77] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px 
++     span.save-state.saved [16,2217,55,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      svg [16,2220,14,14] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px 
++      span#save-caption [37,2217,34,22] rgb(182, 215, 197) rgba(0, 0, 0, 0) 12px Ready
++     span [16,2248,255,22] rgb(151, 175, 198) rgba(0, 0, 0, 0) 12px Built on Megumin Suite v11.5 ·
++      a [178,2250,93,16] rgb(188, 203, 217) rgba(0, 0, 0, 0) 12px Source & credits

@@ -1,0 +1,10 @@
+--- baseline
++++ now
+@@ -51,5 +51,7 @@
+ value<json>.values.bonds.tailKeys[]: empty
+ value<json>.values.bonds.tracking: boolean
++value<json>.values.buildingLayout.absorbed[]: empty
+ value<json>.values.buildingLayout.locations[]: empty
++value<json>.values.buildingLayout.rooms[]: empty
+ value<json>.values.buildingLayout.scene.locationId: string
+ value<json>.values.buildingLayout.scene.mode: string
